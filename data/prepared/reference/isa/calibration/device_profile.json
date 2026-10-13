@@ -1,0 +1,39 @@
+{
+  "torch": "2.4.1",
+  "triton": "3.6.0",
+  "python": "3.10.12",
+  "device_repr": "_CudaDeviceProperties(name='BW', major=9, minor=3, gcnArchName='gfx936:sramecc+:xnack-', total_memory=65520MB, multi_processor_count=80)",
+  "device": {
+    "gcnArchName": "gfx936:sramecc+:xnack-",
+    "is_integrated": 0,
+    "is_multi_gpu_board": 0,
+    "major": 9,
+    "max_threads_per_multi_processor": 2560,
+    "minor": 3,
+    "multi_processor_count": 80,
+    "name": "BW",
+    "total_memory": 68702699520
+  },
+  "driver": {
+    "max_shared_mem": 65536,
+    "max_num_regs": 196608,
+    "multiprocessor_count": 80,
+    "sm_clock_rate": 1500000,
+    "mem_clock_rate": 1800000,
+    "mem_bus_width": 4096,
+    "arch": "gfx936:sramecc+:xnack-",
+    "warpSize": 64,
+    "max_threads_per_sm": 2560
+  },
+  "versions": {
+    "flagtree": "0.6.0+hcu.git7a8d56c3"
+  },
+  "hipcc --version": {
+    "rc": 0,
+    "output": "dcc version: 24.10.0-0\nclang version 15.0.0\nTarget: x86_64-unknown-linux-gnu\nThread model: posix\nInstalledDir: /opt/dtk-25.04/llvm/bin\n"
+  },
+  "hy-smi --showclocks": {
+    "rc": 0,
+    "output": "\n================================= System Management Interface ==================================\n================================================================================================\nHCU[0]\t\t: fclk clock level: 0 (1390Mhz)\nHCU[0]\t\t: mclk clock level: 0 (1800Mhz)\nHCU[0]\t\t: sclk clock level: 10 (1500Mhz)\nHCU[0]\t\t: socclk clock level: 0 (1079Mhz)\nHCU[0]\t\t: pcie clock level: 2 (32.0GT/s, x16 1100Mhz)\n================================================================================================\n======================================== End of SMI Log ========================================\n\n"
+  }
+}

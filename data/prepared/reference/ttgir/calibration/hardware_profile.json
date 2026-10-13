@@ -1,0 +1,15 @@
+{
+  "compute_units": 80,
+  "wave_size": 64,
+  "max_waves_per_cu": 40,
+  "max_blocks_per_cu": 16,
+  "vgpr_words_per_cu": 196608,
+  "lds_bytes_per_cu": 65536,
+  "allocation_granule_vgpr": 4,
+  "source": "device_profile.json / Slurm 880391",
+  "provisional_attributes": [
+    "max_blocks_per_cu",
+    "allocation_granule_vgpr",
+    "LDS per-CU vs per-block semantics"
+  ]
+}

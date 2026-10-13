@@ -1,0 +1,840 @@
+{
+  "schema": "mix-primitive-range-sources.v1",
+  "independent_of_operator_timings": true,
+  "records": [
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_add_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/build/v_add_f32.s",
+      "sha256": "706523ed4bbc283df9a1ed4312ad60a82984880465f664f34192ed85090a5ca8",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_add_u32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/build/v_add_u32.s",
+      "sha256": "2e3bedb173ff0126360e5734b89c677a7cbc365c45dbb75ea049eacaa4d87958",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_and_b32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/build/v_and_b32.s",
+      "sha256": "042a3e7e2371797cabc9969bca885269a8c0ba3889f08460ef8af9a2ba97e9bd",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_fma_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/build/v_fma_f32.s",
+      "sha256": "877df069827eae56c3f374871b18f5791285766acddae97cb2d115d1a75a084b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_lshlrev_b32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/build/v_lshlrev_b32.s",
+      "sha256": "9a8e3620b429ab13f7ce98de3cb6537ccb91cc1af14248f197342441dba3f26d",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_lshrrev_b32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/build/v_lshrrev_b32.s",
+      "sha256": "e6079fa8961b8aabd3882e5fb485ac82d655a68530bd17eb1ae8a5dc5705b111",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_mul_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/build/v_mul_f32.s",
+      "sha256": "d36f02717aea6dafa3f1e5679fd758bc62ca71277a014128b546244fbc42109f",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_xor_b32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/build/v_xor_b32.s",
+      "sha256": "6298064a8b1ba8676c70bdb8e760dc877ee14a3449796a875cad99c3a558a23b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_add_f32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_add_f32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_add_f32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_add_f32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_add_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_add_f32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_add_u32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_add_u32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_add_u32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_add_u32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_add_u32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_add_u32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_and_b32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_and_b32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_and_b32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_and_b32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_and_b32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_and_b32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_fma_f32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_fma_f32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_fma_f32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_fma_f32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_fma_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_fma_f32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_lshlrev_b32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_lshlrev_b32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_lshlrev_b32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_lshlrev_b32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_lshlrev_b32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_lshlrev_b32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_lshrrev_b32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_lshrrev_b32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_lshrrev_b32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_lshrrev_b32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_lshrrev_b32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_lshrrev_b32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_mul_f32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_mul_f32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_mul_f32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_mul_f32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_mul_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_mul_f32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_xor_b32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_xor_b32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_xor_b32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_xor_b32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/logs/v_xor_b32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/logs/v_xor_b32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/probe.cpp",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/probe.cpp",
+      "sha256": "3f1655896c419786228ba57c60abf4d11a3281415a2024c09336290d058e7d1c",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/batch.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/batch.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_add_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_add_f32.csv",
+      "sha256": "2b3fd88c64097014a6a4140ee92214d1fd16c7b201213227646c255b8704db50",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_add_f32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_add_f32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_add_u32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_add_u32.csv",
+      "sha256": "431c2e52fae62ce2a82422a073f5de4af97aa305e59e17c7328484c0d3bb4e0d",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_add_u32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_add_u32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_and_b32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_and_b32.csv",
+      "sha256": "2d7e1ea78289f4d7dd63bb0fcd72f9a434a6dedb84df433b5a2dc8b84941736a",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_and_b32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_and_b32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_fma_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_fma_f32.csv",
+      "sha256": "ef72d98a7019fad4e35c49df7ae29e77227426673d728958293693b19a665c06",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_fma_f32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_fma_f32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_lshlrev_b32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_lshlrev_b32.csv",
+      "sha256": "f9b15ce5615ba203cb15269a095683bfeaa4d0b173c65a39918b54dcfb30b4b8",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_lshlrev_b32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_lshlrev_b32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_lshrrev_b32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_lshrrev_b32.csv",
+      "sha256": "5de28380327f8c12ee7195ef7ccf48e2f1bd52e70dd8153a8093ed4d703d7cdc",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_lshrrev_b32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_lshrrev_b32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_mul_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_mul_f32.csv",
+      "sha256": "7753476d963deb02ba29ee71fce0119c47b7a11b259baf821165e28d1abbfdfd",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_mul_f32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_mul_f32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_xor_b32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_xor_b32.csv",
+      "sha256": "1604003c8a0901c001803d3950905cf3acc03649a9bf7bd62be2c81057041db1",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_xor_b32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-register-885092/results/v_xor_b32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_add_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/build/v_add_f32.s",
+      "sha256": "d2c2ae6b3f9cbfd80e0efe005c7a5818102ff5cb696d60bd230ad53168a0c5e7",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_add_u32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/build/v_add_u32.s",
+      "sha256": "a7ccbce811c33d388d182c179913c0ef24914b1b524855c4d641a8d3b03c608b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_and_b32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/build/v_and_b32.s",
+      "sha256": "82bb77b4bb003474fe1621df2349418c3413c4b987022d0ff503f45a1305bbc4",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_fma_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/build/v_fma_f32.s",
+      "sha256": "9b8fec9534f9a4a046f5dc8d4f352c35d5c5a6a33958572fd63d6dcbeba815b7",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_lshlrev_b32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/build/v_lshlrev_b32.s",
+      "sha256": "53310b7c12b84bb98e40bed9652b9878b205911e4e5f0984b9e14ecc0fe7d2df",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_lshrrev_b32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/build/v_lshrrev_b32.s",
+      "sha256": "e06ae373942b9dc25f1efcac705e6350b6fc861d22c98f13008770c69ac9f907",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_mul_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/build/v_mul_f32.s",
+      "sha256": "e9441de01ddd03cfdfcd283609a588ec55d44668fe11c568beb7ff8e150c1f8e",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_xor_b32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/build/v_xor_b32.s",
+      "sha256": "23433b48048b70554d5125c038252970ad1377ac1b40bbede68469044f2fc79b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_add_f32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_add_f32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_add_f32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_add_f32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_add_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_add_f32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_add_u32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_add_u32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_add_u32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_add_u32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_add_u32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_add_u32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_and_b32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_and_b32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_and_b32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_and_b32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_and_b32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_and_b32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_fma_f32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_fma_f32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_fma_f32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_fma_f32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_fma_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_fma_f32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_lshlrev_b32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_lshlrev_b32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_lshlrev_b32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_lshlrev_b32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_lshlrev_b32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_lshlrev_b32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_lshrrev_b32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_lshrrev_b32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_lshrrev_b32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_lshrrev_b32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_lshrrev_b32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_lshrrev_b32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_mul_f32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_mul_f32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_mul_f32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_mul_f32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_mul_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_mul_f32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_xor_b32.asm.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_xor_b32.asm.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_xor_b32.compile.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_xor_b32.compile.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/logs/v_xor_b32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/logs/v_xor_b32.run.log",
+      "sha256": "14fed058ad1652f113c5f74994349099beafb453e943e3428446e755499fea9b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/probe.cpp",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/probe.cpp",
+      "sha256": "730b586a02fd937a4acc17bb710892a7d54ea89be9a7f450c4fc333f83085b5f",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/batch.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/batch.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_add_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_add_f32.csv",
+      "sha256": "be10e41dc45f11736eace9826f78c3567c5dbc50f0a39cde23fbcb54f8e61452",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_add_f32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_add_f32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_add_u32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_add_u32.csv",
+      "sha256": "0b5f0edab7cb84a0529f2bfb9519027d9a00712292e557194795583cf70419ed",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_add_u32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_add_u32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_and_b32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_and_b32.csv",
+      "sha256": "f93ddfe77fbd4a6ab524c81c70befce6fa0914982ee7cd5771632391119a0ba1",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_and_b32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_and_b32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_fma_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_fma_f32.csv",
+      "sha256": "7d94e15405cb4734883c8cebdcdfaceef2b713d8992a04e963550001a9c63a3a",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_fma_f32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_fma_f32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_lshlrev_b32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_lshlrev_b32.csv",
+      "sha256": "ea64473e4ecf44de98ffdd1905b64b55b9435f5da95bfd48524bb796181c09e9",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_lshlrev_b32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_lshlrev_b32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_lshrrev_b32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_lshrrev_b32.csv",
+      "sha256": "f65f6ed42921b1a2c5fa07ec42dc5ec9f1c7684ead0e14c7a118dcbb4bdcede9",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_lshrrev_b32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_lshrrev_b32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_mul_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_mul_f32.csv",
+      "sha256": "5beb6382d3e3b3918570f7461f25407af1632bab894a546b3c1c8f02e26db318",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_mul_f32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_mul_f32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_xor_b32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_xor_b32.csv",
+      "sha256": "5b7d78dec21af77d8f5a730a00e4ffb1920eb42c09c8698486b085bdc6becca0",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_xor_b32.exit_code",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/valu-wave-885074/results/v_xor_b32.exit_code",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/build/v_exp_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/build/v_exp_f32.s",
+      "sha256": "8393519ae6ed97bf556e1986c4d44c5bae65e9a00ff6563f322aa3de16ca73aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/build/v_log_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/build/v_log_f32.s",
+      "sha256": "4136eb5cefacc549e5aaf09a887c9ad4009eeda956923a167f6b2505ea4bc19c",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/build/v_rcp_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/build/v_rcp_f32.s",
+      "sha256": "af2237e99ea98eda2634a318ecc795e89e3b7537e3f1c132c4ac7a0d7c606ba9",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/build/v_rsq_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/build/v_rsq_f32.s",
+      "sha256": "e28c2dfc46fef5c1adb566f78e1dfa17f86129772e736942bc3d49d97869750a",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/build/v_sqrt_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/build/v_sqrt_f32.s",
+      "sha256": "7669e95d396c7b887647e544a39d0c0016aae8a0008e2b939a059362e07ff101",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/logs/v_exp_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/logs/v_exp_f32.run.log",
+      "sha256": "8b01b2a08385db93310d89872d9b0de0e2d65fd31adfc219b7606527428600e2",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/logs/v_log_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/logs/v_log_f32.run.log",
+      "sha256": "8b01b2a08385db93310d89872d9b0de0e2d65fd31adfc219b7606527428600e2",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/logs/v_rcp_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/logs/v_rcp_f32.run.log",
+      "sha256": "8b01b2a08385db93310d89872d9b0de0e2d65fd31adfc219b7606527428600e2",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/logs/v_rsq_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/logs/v_rsq_f32.run.log",
+      "sha256": "8b01b2a08385db93310d89872d9b0de0e2d65fd31adfc219b7606527428600e2",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/logs/v_sqrt_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/logs/v_sqrt_f32.run.log",
+      "sha256": "8b01b2a08385db93310d89872d9b0de0e2d65fd31adfc219b7606527428600e2",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/batch.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/batch.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/v_exp_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/v_exp_f32.csv",
+      "sha256": "8c092fde74a4eb6552df078dc4c7b3cbc2f1ec28e72afdd31e4f68fe207fc3b1",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/v_exp_f32.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/v_exp_f32.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/v_log_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/v_log_f32.csv",
+      "sha256": "29ea59a7baec6e65334913315e8276b75a078a8ca305b36251d127ce071aee7b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/v_log_f32.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/v_log_f32.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/v_rcp_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/v_rcp_f32.csv",
+      "sha256": "6ac89493be00bae9c14628c411b16ad253ed329a045ce5c479bc363cbff8be3d",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/v_rcp_f32.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/v_rcp_f32.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/v_rsq_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/v_rsq_f32.csv",
+      "sha256": "0813fa29778a9f7b012d7a92beda1f3a51b76bdd080605e0cc764b308567ae01",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/v_rsq_f32.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/v_rsq_f32.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/v_sqrt_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/v_sqrt_f32.csv",
+      "sha256": "ccc0756f1bf306cf174bb4ac503511ad6de5051d92e49b7c1304f1a02682e5d7",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/sfu-880647/results/v_sqrt_f32.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/sfu-880647/results/v_sqrt_f32.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/build/v_div_fixup_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/build/v_div_fixup_f32.s",
+      "sha256": "dcdffdd25bd6b7549cf01efc06fe24c0b1e525ea518a79b797f6a516ac77fa2c",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/build/v_div_fmas_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/build/v_div_fmas_f32.s",
+      "sha256": "1857861eb2d4155aa191d59c0b9a46f2f9965b8816422a5a1a0a622ed9297a66",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/build/v_div_scale_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/build/v_div_scale_f32.s",
+      "sha256": "db2a1b6956a26307cc877ecea9349617f1cee15a257c7a47dd199eb895ede653",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/logs/v_div_fixup_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/logs/v_div_fixup_f32.run.log",
+      "sha256": "8b01b2a08385db93310d89872d9b0de0e2d65fd31adfc219b7606527428600e2",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/logs/v_div_fmas_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/logs/v_div_fmas_f32.run.log",
+      "sha256": "8b01b2a08385db93310d89872d9b0de0e2d65fd31adfc219b7606527428600e2",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/logs/v_div_scale_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/logs/v_div_scale_f32.run.log",
+      "sha256": "8b01b2a08385db93310d89872d9b0de0e2d65fd31adfc219b7606527428600e2",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/results/batch.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/results/batch.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/results/v_div_fixup_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/results/v_div_fixup_f32.csv",
+      "sha256": "beeac93506d5f9f5644ca940c634929d5fd8d3c8eb130a520445416ac87fbadc",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/results/v_div_fixup_f32.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/results/v_div_fixup_f32.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/results/v_div_fmas_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/results/v_div_fmas_f32.csv",
+      "sha256": "2c0394363af521ff2ef7aba413c5bd17de03fc20b355be97f7eda17b3a70721d",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/results/v_div_fmas_f32.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/results/v_div_fmas_f32.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/results/v_div_scale_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/results/v_div_scale_f32.csv",
+      "sha256": "d3eae55e763768a521569bcbf7070978593dc62b332ca7e6fc903ce84310efc9",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/division-880964/results/v_div_scale_f32.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/division-880964/results/v_div_scale_f32.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/iflag-881217/build/v_rcp_iflag_f32.s",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/iflag-881217/build/v_rcp_iflag_f32.s",
+      "sha256": "0dea5361ea10d94bd8f862cf0bab33f2a5751ec03618346dde8756cd4d0ca04b",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/iflag-881217/logs/v_rcp_iflag_f32.run.log",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/iflag-881217/logs/v_rcp_iflag_f32.run.log",
+      "sha256": "8b01b2a08385db93310d89872d9b0de0e2d65fd31adfc219b7606527428600e2",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/iflag-881217/results/batch.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/iflag-881217/results/batch.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/iflag-881217/results/v_rcp_iflag_f32.csv",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/iflag-881217/results/v_rcp_iflag_f32.csv",
+      "sha256": "24b8de1673128e34f26be2ca3eb67afee1265b2e68c886223081a3a4d1316bef",
+      "kind": "independent raw primitive/provenance asset"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/calibration/iflag-881217/results/v_rcp_iflag_f32.exit",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/iflag-881217/results/v_rcp_iflag_f32.exit",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "kind": "independent raw primitive/provenance asset"
+    }
+  ]
+}

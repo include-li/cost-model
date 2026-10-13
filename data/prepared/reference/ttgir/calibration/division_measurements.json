@@ -1,0 +1,455 @@
+{
+  "job": "880964",
+  "target": "gfx936",
+  "wave_size": 64,
+  "resource_family": "VALU",
+  "raw_source": "/home/li/dcu/cost_model-op/calibration/division-880964",
+  "ops": {
+    "v_div_fixup_f32": {
+      "latency_increment_normalized": 2.9107142857142856,
+      "issue_interval": 3.9677734375,
+      "metric_contract": "matched-control incremental latency of normalized dependent native sequence; independent issue interval fitted over counts",
+      "variants": {
+        "dependent_normalized:1": {
+          "slope_cycles_per_instruction": 2.9107142857142856,
+          "intercept_ticks": 336.0,
+          "points": [
+            [
+              1024,
+              3408.0
+            ],
+            [
+              2048,
+              6160.0
+            ],
+            [
+              4096,
+              12304.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:8": {
+          "slope_cycles_per_instruction": 3.9677734375,
+          "intercept_ticks": 956.0,
+          "points": [
+            [
+              8192,
+              33724.0
+            ],
+            [
+              16384,
+              65568.0
+            ],
+            [
+              32768,
+              131104.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:16": {
+          "slope_cycles_per_instruction": 4.02772739955357,
+          "intercept_ticks": 1994.000000000029,
+          "points": [
+            [
+              16384,
+              68554.0
+            ],
+            [
+              32768,
+              133120.0
+            ],
+            [
+              65536,
+              266240.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:32": {
+          "slope_cycles_per_instruction": 4.027500697544642,
+          "intercept_ticks": 3990.0,
+          "points": [
+            [
+              32768,
+              137110.0
+            ],
+            [
+              65536,
+              266216.0
+            ],
+            [
+              131072,
+              532456.0
+            ]
+          ],
+          "samples_per_point": 30
+        }
+      },
+      "assembly_validation": {
+        "_Z5probeILi1ELb1ELb1EEvPmPfi": {
+          "streams": 1,
+          "test": true,
+          "dependent": true,
+          "static_target_count": 8,
+          "expected_unrolled": 8
+        },
+        "_Z5probeILi1ELb0ELb1EEvPmPfi": {
+          "streams": 1,
+          "test": false,
+          "dependent": true,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi8ELb1ELb0EEvPmPfi": {
+          "streams": 8,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 64,
+          "expected_unrolled": 64
+        },
+        "_Z5probeILi8ELb0ELb0EEvPmPfi": {
+          "streams": 8,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi16ELb1ELb0EEvPmPfi": {
+          "streams": 16,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 128,
+          "expected_unrolled": 128
+        },
+        "_Z5probeILi16ELb0ELb0EEvPmPfi": {
+          "streams": 16,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi32ELb1ELb0EEvPmPfi": {
+          "streams": 32,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 256,
+          "expected_unrolled": 256
+        },
+        "_Z5probeILi32ELb0ELb0EEvPmPfi": {
+          "streams": 32,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        }
+      },
+      "source_raw": "/home/li/dcu/cost_model-op/calibration/division-880964/results/v_div_fixup_f32.csv",
+      "raw_sha256": "beeac93506d5f9f5644ca940c634929d5fd8d3c8eb130a520445416ac87fbadc",
+      "source_assembly": "/home/li/dcu/cost_model-op/calibration/division-880964/build/v_div_fixup_f32.s",
+      "assembly_sha256": "dcdffdd25bd6b7549cf01efc06fe24c0b1e525ea518a79b797f6a516ac77fa2c",
+      "independent_of_operator_timings": true,
+      "resource": "VALU"
+    },
+    "v_div_fmas_f32": {
+      "latency_increment_normalized": 4.909598214285714,
+      "issue_interval": 4.907505580357142,
+      "metric_contract": "matched-control incremental latency of normalized dependent native sequence; independent issue interval fitted over counts",
+      "variants": {
+        "dependent_normalized:1": {
+          "slope_cycles_per_instruction": 4.909598214285714,
+          "intercept_ticks": 339.9999999999982,
+          "points": [
+            [
+              1024,
+              5460.0
+            ],
+            [
+              2048,
+              10256.0
+            ],
+            [
+              4096,
+              20496.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:8": {
+          "slope_cycles_per_instruction": 4.907505580357142,
+          "intercept_ticks": 884.0,
+          "points": [
+            [
+              8192,
+              41332.0
+            ],
+            [
+              16384,
+              80920.0
+            ],
+            [
+              32768,
+              161816.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:16": {
+          "slope_cycles_per_instruction": 5.000104631696428,
+          "intercept_ticks": 1786.0,
+          "points": [
+            [
+              16384,
+              84218.0
+            ],
+            [
+              32768,
+              164864.0
+            ],
+            [
+              65536,
+              329728.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:32": {
+          "slope_cycles_per_instruction": 5.124529157366071,
+          "intercept_ticks": 3626.0,
+          "points": [
+            [
+              32768,
+              172586.0
+            ],
+            [
+              65536,
+              337908.0
+            ],
+            [
+              131072,
+              675828.0
+            ]
+          ],
+          "samples_per_point": 30
+        }
+      },
+      "assembly_validation": {
+        "_Z5probeILi1ELb1ELb1EEvPmPfi": {
+          "streams": 1,
+          "test": true,
+          "dependent": true,
+          "static_target_count": 8,
+          "expected_unrolled": 8
+        },
+        "_Z5probeILi1ELb0ELb1EEvPmPfi": {
+          "streams": 1,
+          "test": false,
+          "dependent": true,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi8ELb1ELb0EEvPmPfi": {
+          "streams": 8,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 64,
+          "expected_unrolled": 64
+        },
+        "_Z5probeILi8ELb0ELb0EEvPmPfi": {
+          "streams": 8,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi16ELb1ELb0EEvPmPfi": {
+          "streams": 16,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 128,
+          "expected_unrolled": 128
+        },
+        "_Z5probeILi16ELb0ELb0EEvPmPfi": {
+          "streams": 16,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi32ELb1ELb0EEvPmPfi": {
+          "streams": 32,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 256,
+          "expected_unrolled": 256
+        },
+        "_Z5probeILi32ELb0ELb0EEvPmPfi": {
+          "streams": 32,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        }
+      },
+      "source_raw": "/home/li/dcu/cost_model-op/calibration/division-880964/results/v_div_fmas_f32.csv",
+      "raw_sha256": "2c0394363af521ff2ef7aba413c5bd17de03fc20b355be97f7eda17b3a70721d",
+      "source_assembly": "/home/li/dcu/cost_model-op/calibration/division-880964/build/v_div_fmas_f32.s",
+      "assembly_sha256": "1857861eb2d4155aa191d59c0b9a46f2f9965b8816422a5a1a0a622ed9297a66",
+      "independent_of_operator_timings": true,
+      "resource": "VALU"
+    },
+    "v_div_scale_f32": {
+      "latency_increment_normalized": 3.912388392857143,
+      "issue_interval": 4.090506417410714,
+      "metric_contract": "matched-control incremental latency of normalized dependent native sequence; independent issue interval fitted over counts",
+      "variants": {
+        "dependent_normalized:1": {
+          "slope_cycles_per_instruction": 3.912388392857143,
+          "intercept_ticks": 330.0,
+          "points": [
+            [
+              1024,
+              4426.0
+            ],
+            [
+              2048,
+              8208.0
+            ],
+            [
+              4096,
+              16400.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:8": {
+          "slope_cycles_per_instruction": 4.218680245535714,
+          "intercept_ticks": 930.0,
+          "points": [
+            [
+              8192,
+              35746.0
+            ],
+            [
+              16384,
+              69664.0
+            ],
+            [
+              32768,
+              139296.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:16": {
+          "slope_cycles_per_instruction": 4.150774274553571,
+          "intercept_ticks": 2106.0,
+          "points": [
+            [
+              16384,
+              70714.0
+            ],
+            [
+              32768,
+              137216.0
+            ],
+            [
+              65536,
+              274432.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:32": {
+          "slope_cycles_per_instruction": 4.090506417410714,
+          "intercept_ticks": 3932.0,
+          "points": [
+            [
+              32768,
+              139100.0
+            ],
+            [
+              65536,
+              270312.0
+            ],
+            [
+              131072,
+              540648.0
+            ]
+          ],
+          "samples_per_point": 30
+        }
+      },
+      "assembly_validation": {
+        "_Z5probeILi1ELb1ELb1EEvPmPfi": {
+          "streams": 1,
+          "test": true,
+          "dependent": true,
+          "static_target_count": 8,
+          "expected_unrolled": 8
+        },
+        "_Z5probeILi1ELb0ELb1EEvPmPfi": {
+          "streams": 1,
+          "test": false,
+          "dependent": true,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi8ELb1ELb0EEvPmPfi": {
+          "streams": 8,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 64,
+          "expected_unrolled": 64
+        },
+        "_Z5probeILi8ELb0ELb0EEvPmPfi": {
+          "streams": 8,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi16ELb1ELb0EEvPmPfi": {
+          "streams": 16,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 128,
+          "expected_unrolled": 128
+        },
+        "_Z5probeILi16ELb0ELb0EEvPmPfi": {
+          "streams": 16,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi32ELb1ELb0EEvPmPfi": {
+          "streams": 32,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 256,
+          "expected_unrolled": 256
+        },
+        "_Z5probeILi32ELb0ELb0EEvPmPfi": {
+          "streams": 32,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        }
+      },
+      "source_raw": "/home/li/dcu/cost_model-op/calibration/division-880964/results/v_div_scale_f32.csv",
+      "raw_sha256": "d3eae55e763768a521569bcbf7070978593dc62b332ca7e6fc903ce84310efc9",
+      "source_assembly": "/home/li/dcu/cost_model-op/calibration/division-880964/build/v_div_scale_f32.s",
+      "assembly_sha256": "db2a1b6956a26307cc877ecea9349617f1cee15a257c7a47dd199eb895ede653",
+      "independent_of_operator_timings": true,
+      "resource": "VALU"
+    }
+  },
+  "limitations": [
+    "Dependent metric is normalized recurrence incremental rather than proof of every possible operand hazard latency.",
+    "Independent issue values are native sequence costs with compiler-inserted hazard handling; per-op counts validated in device assembly.",
+    "No measured or assumed operator winner used for parameter selection."
+  ]
+}

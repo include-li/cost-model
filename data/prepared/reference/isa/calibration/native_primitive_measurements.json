@@ -1,0 +1,446 @@
+{
+  "schema": "bw1000-independent-native-primitives-v1",
+  "job": 883062,
+  "target": "gfx936",
+  "wave_size": 64,
+  "independent_of_operator_timings": true,
+  "validated_output_lanes": 69120,
+  "validated_native_functions": 24,
+  "sources": {
+    "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/native_ldexp_probe.cpp": "8848b10e5f5bc2b4233f17d489b8df2025db6723483c34799f3d22d8fd64f0f1",
+    "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/native_ldexp.sbatch": "fd8624810c93402096e4f875f5af2ba111988a6f70a32376ae2385d23423aff5",
+    "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/logs/toolchain.log": "92a4e4a0f5c8c11b14b27815c03375483765662290945596a1e744f70fb77ad1"
+  },
+  "ops": {
+    "v_ldexp_f32": {
+      "latency_increment_normalized": 4.402343749999999,
+      "issue_interval": 3.996721540178571,
+      "resource": "SFU",
+      "source_raw": "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/results/ldexp_exp0.csv",
+      "metric_contract": "Matched-control incremental latency of a normalized dependent native sequence; issue interval from count slopes of independent streams. Normal finite FP32, exponents -1/0/+1; not an operator distribution.",
+      "resource_assignment": "Existing exponential-operation service family; sharing of the physical issue queue with other SFUs remains an explicit approximation, not vendor-confirmed by this isolated probe.",
+      "variants": [
+        {
+          "exponent": -1,
+          "latency_increment_normalized": 4.402343749999999,
+          "issue_interval": 3.995814732142857,
+          "variants": {
+            "dependent_normalized:1": {
+              "slope_cycles_per_instruction": 4.402343749999999,
+              "intercept_ticks": 354.0,
+              "points": [
+                [
+                  1024,
+                  4962.0
+                ],
+                [
+                  2048,
+                  9220.0
+                ],
+                [
+                  4096,
+                  18436.0
+                ]
+              ],
+              "samples_per_point": 30
+            },
+            "issue_constant_input:8": {
+              "slope_cycles_per_instruction": 4.030343191964286,
+              "intercept_ticks": 926.0,
+              "points": [
+                [
+                  8192,
+                  34206.0
+                ],
+                [
+                  16384,
+                  66564.0
+                ],
+                [
+                  32768,
+                  133124.0
+                ]
+              ],
+              "samples_per_point": 30
+            },
+            "issue_constant_input:16": {
+              "slope_cycles_per_instruction": 3.995814732142857,
+              "intercept_ticks": 2020.0,
+              "points": [
+                [
+                  16384,
+                  68068.0
+                ],
+                [
+                  32768,
+                  132084.0
+                ],
+                [
+                  65536,
+                  264180.0
+                ]
+              ],
+              "samples_per_point": 30
+            },
+            "issue_constant_input:32": {
+              "slope_cycles_per_instruction": 4.027814592633928,
+              "intercept_ticks": 3930.0,
+              "points": [
+                [
+                  32768,
+                  137050.0
+                ],
+                [
+                  65536,
+                  266192.0
+                ],
+                [
+                  131072,
+                  532432.0
+                ]
+              ],
+              "samples_per_point": 30
+            }
+          },
+          "assembly_validation": {
+            "_Z5probeILi1ELb1ELb1EEvPmPfi": {
+              "streams": 1,
+              "test": true,
+              "dependent": true,
+              "target_opcode_count": 8
+            },
+            "_Z5probeILi1ELb0ELb1EEvPmPfi": {
+              "streams": 1,
+              "test": false,
+              "dependent": true,
+              "target_opcode_count": 0
+            },
+            "_Z5probeILi8ELb1ELb0EEvPmPfi": {
+              "streams": 8,
+              "test": true,
+              "dependent": false,
+              "target_opcode_count": 64
+            },
+            "_Z5probeILi8ELb0ELb0EEvPmPfi": {
+              "streams": 8,
+              "test": false,
+              "dependent": false,
+              "target_opcode_count": 0
+            },
+            "_Z5probeILi16ELb1ELb0EEvPmPfi": {
+              "streams": 16,
+              "test": true,
+              "dependent": false,
+              "target_opcode_count": 128
+            },
+            "_Z5probeILi16ELb0ELb0EEvPmPfi": {
+              "streams": 16,
+              "test": false,
+              "dependent": false,
+              "target_opcode_count": 0
+            },
+            "_Z5probeILi32ELb1ELb0EEvPmPfi": {
+              "streams": 32,
+              "test": true,
+              "dependent": false,
+              "target_opcode_count": 256
+            },
+            "_Z5probeILi32ELb0ELb0EEvPmPfi": {
+              "streams": 32,
+              "test": false,
+              "dependent": false,
+              "target_opcode_count": 0
+            }
+          },
+          "source_raw": "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/results/ldexp_exp-1.csv",
+          "raw_sha256": "cae3009c615e879fe063c0a58a2b60ae4166dafd5251e445ae1cd12dbc0c0f38",
+          "source_assembly": "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/build/ldexp_exp-1.s",
+          "assembly_sha256": "6c222540e925406eb75592d6fa671317dc625fdf739feb7a7b9523b492c7ecbc",
+          "runtime_provenance": "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/logs/ldexp_exp-1.run.log"
+        },
+        {
+          "exponent": 0,
+          "latency_increment_normalized": 4.403459821428571,
+          "issue_interval": 3.9983956473214284,
+          "variants": {
+            "dependent_normalized:1": {
+              "slope_cycles_per_instruction": 4.403459821428571,
+              "intercept_ticks": 350.0,
+              "points": [
+                [
+                  1024,
+                  4958.0
+                ],
+                [
+                  2048,
+                  9220.0
+                ],
+                [
+                  4096,
+                  18436.0
+                ]
+              ],
+              "samples_per_point": 30
+            },
+            "issue_constant_input:8": {
+              "slope_cycles_per_instruction": 4.030482700892857,
+              "intercept_ticks": 922.0,
+              "points": [
+                [
+                  8192,
+                  34202.0
+                ],
+                [
+                  16384,
+                  66564.0
+                ],
+                [
+                  32768,
+                  133124.0
+                ]
+              ],
+              "samples_per_point": 30
+            },
+            "issue_constant_input:16": {
+              "slope_cycles_per_instruction": 3.9983956473214284,
+              "intercept_ticks": 1872.0,
+              "points": [
+                [
+                  16384,
+                  67920.0
+                ],
+                [
+                  32768,
+                  132084.0
+                ],
+                [
+                  65536,
+                  264180.0
+                ]
+              ],
+              "samples_per_point": 30
+            },
+            "issue_constant_input:32": {
+              "slope_cycles_per_instruction": 4.0299072265625,
+              "intercept_ticks": 3689.999999999942,
+              "points": [
+                [
+                  32768,
+                  136810.0
+                ],
+                [
+                  65536,
+                  266192.0
+                ],
+                [
+                  131072,
+                  532432.0
+                ]
+              ],
+              "samples_per_point": 30
+            }
+          },
+          "assembly_validation": {
+            "_Z5probeILi1ELb1ELb1EEvPmPfi": {
+              "streams": 1,
+              "test": true,
+              "dependent": true,
+              "target_opcode_count": 8
+            },
+            "_Z5probeILi1ELb0ELb1EEvPmPfi": {
+              "streams": 1,
+              "test": false,
+              "dependent": true,
+              "target_opcode_count": 0
+            },
+            "_Z5probeILi8ELb1ELb0EEvPmPfi": {
+              "streams": 8,
+              "test": true,
+              "dependent": false,
+              "target_opcode_count": 64
+            },
+            "_Z5probeILi8ELb0ELb0EEvPmPfi": {
+              "streams": 8,
+              "test": false,
+              "dependent": false,
+              "target_opcode_count": 0
+            },
+            "_Z5probeILi16ELb1ELb0EEvPmPfi": {
+              "streams": 16,
+              "test": true,
+              "dependent": false,
+              "target_opcode_count": 128
+            },
+            "_Z5probeILi16ELb0ELb0EEvPmPfi": {
+              "streams": 16,
+              "test": false,
+              "dependent": false,
+              "target_opcode_count": 0
+            },
+            "_Z5probeILi32ELb1ELb0EEvPmPfi": {
+              "streams": 32,
+              "test": true,
+              "dependent": false,
+              "target_opcode_count": 256
+            },
+            "_Z5probeILi32ELb0ELb0EEvPmPfi": {
+              "streams": 32,
+              "test": false,
+              "dependent": false,
+              "target_opcode_count": 0
+            }
+          },
+          "source_raw": "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/results/ldexp_exp0.csv",
+          "raw_sha256": "819efffa0d98a9df40773add2821c50a2bd3ffdb9902cb097485db9f4fe4aa67",
+          "source_assembly": "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/build/ldexp_exp0.s",
+          "assembly_sha256": "6c9927a677ae90b362abd7a0082a8eace235a08609d35ff32f60687d0aa2b275",
+          "runtime_provenance": "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/logs/ldexp_exp0.run.log"
+        },
+        {
+          "exponent": 1,
+          "latency_increment_normalized": 4.402343749999999,
+          "issue_interval": 3.996721540178571,
+          "variants": {
+            "dependent_normalized:1": {
+              "slope_cycles_per_instruction": 4.402343749999999,
+              "intercept_ticks": 354.0,
+              "points": [
+                [
+                  1024,
+                  4962.0
+                ],
+                [
+                  2048,
+                  9220.0
+                ],
+                [
+                  4096,
+                  18436.0
+                ]
+              ],
+              "samples_per_point": 30
+            },
+            "issue_constant_input:8": {
+              "slope_cycles_per_instruction": 4.030552455357142,
+              "intercept_ticks": 924.0000000000146,
+              "points": [
+                [
+                  8192,
+                  34204.0
+                ],
+                [
+                  16384,
+                  66568.0
+                ],
+                [
+                  32768,
+                  133128.0
+                ]
+              ],
+              "samples_per_point": 30
+            },
+            "issue_constant_input:16": {
+              "slope_cycles_per_instruction": 3.996721540178571,
+              "intercept_ticks": 1972.0,
+              "points": [
+                [
+                  16384,
+                  68020.0
+                ],
+                [
+                  32768,
+                  132088.0
+                ],
+                [
+                  65536,
+                  264184.0
+                ]
+              ],
+              "samples_per_point": 30
+            },
+            "issue_constant_input:32": {
+              "slope_cycles_per_instruction": 4.028721400669643,
+              "intercept_ticks": 3829.999999999942,
+              "points": [
+                [
+                  32768,
+                  136950.0
+                ],
+                [
+                  65536,
+                  266196.0
+                ],
+                [
+                  131072,
+                  532436.0
+                ]
+              ],
+              "samples_per_point": 30
+            }
+          },
+          "assembly_validation": {
+            "_Z5probeILi1ELb1ELb1EEvPmPfi": {
+              "streams": 1,
+              "test": true,
+              "dependent": true,
+              "target_opcode_count": 8
+            },
+            "_Z5probeILi1ELb0ELb1EEvPmPfi": {
+              "streams": 1,
+              "test": false,
+              "dependent": true,
+              "target_opcode_count": 0
+            },
+            "_Z5probeILi8ELb1ELb0EEvPmPfi": {
+              "streams": 8,
+              "test": true,
+              "dependent": false,
+              "target_opcode_count": 64
+            },
+            "_Z5probeILi8ELb0ELb0EEvPmPfi": {
+              "streams": 8,
+              "test": false,
+              "dependent": false,
+              "target_opcode_count": 0
+            },
+            "_Z5probeILi16ELb1ELb0EEvPmPfi": {
+              "streams": 16,
+              "test": true,
+              "dependent": false,
+              "target_opcode_count": 128
+            },
+            "_Z5probeILi16ELb0ELb0EEvPmPfi": {
+              "streams": 16,
+              "test": false,
+              "dependent": false,
+              "target_opcode_count": 0
+            },
+            "_Z5probeILi32ELb1ELb0EEvPmPfi": {
+              "streams": 32,
+              "test": true,
+              "dependent": false,
+              "target_opcode_count": 256
+            },
+            "_Z5probeILi32ELb0ELb0EEvPmPfi": {
+              "streams": 32,
+              "test": false,
+              "dependent": false,
+              "target_opcode_count": 0
+            }
+          },
+          "source_raw": "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/results/ldexp_exp1.csv",
+          "raw_sha256": "ef5b5f49ab62ba2b8cba1a6425494dfb131467f2d6c5a623586f92624fd605b6",
+          "source_assembly": "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/build/ldexp_exp1.s",
+          "assembly_sha256": "9188a24ec014d9d1530ef51c2558373141dcdbbd0b0dc28e2f7718ff113c57f7",
+          "runtime_provenance": "/home/li/dcu/cost-model-isa/calibration/ldexp-883062/logs/ldexp_exp1.run.log"
+        }
+      ],
+      "independent_of_operator_timings": true
+    }
+  },
+  "limitations": [
+    "Normalized recurrence increment is not a universal isolated instruction latency.",
+    "Finite normal operands only; exceptional/denormal inputs not calibrated.",
+    "Resource family mapping is an explicit model approximation; no operator timing was used."
+  ]
+}

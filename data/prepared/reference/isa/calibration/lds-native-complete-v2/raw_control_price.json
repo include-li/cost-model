@@ -1,0 +1,19 @@
+{
+  "opcode": "v_xor_b32",
+  "operand_scene": "register",
+  "native_control_operations_per_iteration": 2,
+  "price": {
+    "latency": 4.421316964285714,
+    "interval": 3.984898158482143,
+    "resource": "VALU",
+    "source": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_xor_b32.csv:operand_scene=register",
+    "evidence": "measured",
+    "notes": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection. Exact measured register-source opcode family.",
+    "service_interval": null,
+    "issue_batch_cycles": []
+  },
+  "source_table": "/home/li/dcu/cost-model-isa/calibration/valu_native_measurements.json",
+  "source_table_sha256": "6a13d5748d72cd4cd77697f1e3fca89b57282ec2c3b2b59728173715e571c794",
+  "independent_of_operator_timings": true,
+  "purpose": "Account for two dependent XOR register operations in the RAW-loop control, not a fitted operator coefficient."
+}

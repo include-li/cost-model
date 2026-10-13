@@ -1,0 +1,4 @@
+WARNING: Could not find any rocm files on this host!
+WARNING: Overriding HOME environment variable with APPTAINERENV_HOME is not permitted
+device=BW arch=gfx936:sramecc+:xnack- compute_units=80 wave_size=64
+Launch params (512, 1, 1) are larger than launch bounds (256) for kernel _Z5probeILi8ELb1ELb0EEvPmPji please add __launch_bounds__ to kernel define or use --gpu-max-threads-per-block recompile program ! 

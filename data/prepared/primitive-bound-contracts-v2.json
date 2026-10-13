@@ -1,0 +1,6 @@
+{
+  "schema": "mix-primitive-bound-contracts.v2",
+  "independent_of_operator_timings": true,
+  "contracts": {},
+  "notes": "No new terminal ISA gate. Explicit primitive contracts may be added only from independent calibration; empty by default leaves TTGIR evidence conservative."
+}
