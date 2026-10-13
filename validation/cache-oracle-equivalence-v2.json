@@ -1,0 +1,33 @@
+{
+  "analysis_seconds": 0.8721868090215139,
+  "comparisons_checked": 1,
+  "configuration_hash": "8aa7dc41bf3ed93d6d501448c3a7556d36a2bcc13239c8d7643c7d0103776b4e",
+  "errors": [],
+  "evidence_encoding": "complete canonical JSON; ordinary tuple-to-array serialization plus audited copied-asset path/hash relocation; no removed fields or numerical tolerance",
+  "full_evidence_matches": 1,
+  "requests_total": 1,
+  "rows": [
+    {
+      "full_evidence_equal_after_asset_relocation": true,
+      "isa_execution_status": "completed",
+      "isa_only_result": "baseline_better",
+      "isa_relation": "left_better",
+      "left": "c000",
+      "mix_decided_by": "isa",
+      "mix_isa_evidence_equal": true,
+      "mix_relation": "left_better",
+      "original_delta_cost": 22.441785539899538,
+      "original_evidence_hash": "f64cf6a46c1d6483e44eaafd96f39de83c09a9bdf8521ff2e9d4c86652f4ba9a",
+      "original_result": "baseline_better",
+      "reference_relation_equal": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/requests/008f574856653e02c1c2fb8f51ed0d848f82dfa06c1df3d6abf311e5f98d416f.json",
+      "request_hash": "a3f41d015d8a7262c53439415ddff05e20df5fd1a7a7881bdd2859b64553376b",
+      "right": "c001",
+      "snapshot_evidence_hash": "f64cf6a46c1d6483e44eaafd96f39de83c09a9bdf8521ff2e9d4c86652f4ba9a"
+    }
+  ],
+  "sample_only_not_full_quality_acceptance": true,
+  "schema": "mix-isa-equivalence-audit.v1",
+  "snapshot_manifest_sha256": "1626e2305129efdb344e8b3e20eeb824b8e8c8a5bc01e9e4adfff21132da6a02",
+  "status": "passed"
+}

@@ -1,0 +1,53 @@
+{
+  "validation_payloads_copied": false,
+  "records": [
+    {
+      "original": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/artifacts/final/case_00/gluon_equivalent/kernel.ttgir",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/pools/recovery-smoke-1/native/inputs/kernels/8cde732147918430b94523a48423dd366802b0fe3e1ffa211a02f9a3d03d17f6/kernel.ttgir",
+      "sha256": "e6541a34215f954122d7593e52441936cc13b8e9f95f9f1f0f64a6e1c130350f",
+      "kind": "native lowered input"
+    },
+    {
+      "original": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/artifacts/final/case_00/gluon_equivalent/kernel.llir",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/pools/recovery-smoke-1/native/inputs/kernels/8cde732147918430b94523a48423dd366802b0fe3e1ffa211a02f9a3d03d17f6/kernel.llir",
+      "sha256": "b371f37c79c2e89fa411d87f4e49172e2615e664dab97a2aab4ee5d3ca4b8c1d",
+      "kind": "native lowered input"
+    },
+    {
+      "original": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/artifacts/final/case_00/gluon_equivalent/kernel.amdgcn",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/pools/recovery-smoke-1/native/inputs/kernels/8cde732147918430b94523a48423dd366802b0fe3e1ffa211a02f9a3d03d17f6/kernel.amdgcn",
+      "sha256": "e8cc708d08e4e080c1791355957a111c8bc6ca23a82ea0c35ba720e4b2b1c310",
+      "kind": "native lowered input"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/cases/compiler_metadata/fused_deepseek_v4_qnorm_rope_kv_rope_insert__0_baseline_0_actual_emitted.json",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/pools/recovery-smoke-1/native/inputs/kernels/8cde732147918430b94523a48423dd366802b0fe3e1ffa211a02f9a3d03d17f6/metadata.json",
+      "sha256": "2371bc2cec812659f646bdc884540a65298d2c95b3f294fbb88a4e239bd1f997",
+      "kind": "native lowered input"
+    },
+    {
+      "original": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/artifacts/final/case_00/gluon_optimized/kernel.ttgir",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/pools/recovery-smoke-1/native/inputs/kernels/5dccc09e34b5a0d0386c5e5aad07e1f70297dbedc18f1d6d2b7345c7c566221b/kernel.ttgir",
+      "sha256": "080b60094a6fbda11dc401162b4437642729359ecbcd1305ed9a0c2e9c95984c",
+      "kind": "native lowered input"
+    },
+    {
+      "original": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/artifacts/final/case_00/gluon_optimized/kernel.llir",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/pools/recovery-smoke-1/native/inputs/kernels/5dccc09e34b5a0d0386c5e5aad07e1f70297dbedc18f1d6d2b7345c7c566221b/kernel.llir",
+      "sha256": "a27fa8dafbbc83e8a70027efb1055e251f2788c16e8277d2d237eb091580a7e9",
+      "kind": "native lowered input"
+    },
+    {
+      "original": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/artifacts/final/case_00/gluon_optimized/kernel.amdgcn",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/pools/recovery-smoke-1/native/inputs/kernels/5dccc09e34b5a0d0386c5e5aad07e1f70297dbedc18f1d6d2b7345c7c566221b/kernel.amdgcn",
+      "sha256": "0b259072392275170ab06fac25183bd0e93cf97854a3d01e945165b29d7051c7",
+      "kind": "native lowered input"
+    },
+    {
+      "original": "/home/li/dcu/cost-model-isa/cases/compiler_metadata/fused_deepseek_v4_qnorm_rope_kv_rope_insert__0_candidate_0_actual_emitted.json",
+      "frozen": "/home/li/dcu/cost-model-mix/data/prepared/pools/recovery-smoke-1/native/inputs/kernels/5dccc09e34b5a0d0386c5e5aad07e1f70297dbedc18f1d6d2b7345c7c566221b/metadata.json",
+      "sha256": "cc081439fef42fbaa01c0288b2019ce25a2d2acaa812700c35b93ab5113e82ed",
+      "kind": "native lowered input"
+    }
+  ]
+}

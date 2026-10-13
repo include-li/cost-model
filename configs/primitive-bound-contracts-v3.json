@@ -1,0 +1,12 @@
+{
+  "schema": "mix-primitive-bound-contracts.v3",
+  "independent_of_operator_timings": true,
+  "contracts": {},
+  "notes": "No new terminal ISA gate. Explicit primitive contracts may be added only from independent calibration; empty by default leaves TTGIR evidence conservative.",
+  "raw_domain_manifest": {
+    "path": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/contracts.json",
+    "sha256": "ac86f4d3e07433c27d6c40d3b0b7fdc0d23d5e84e57e7c40b594f397fb380f08",
+    "source_map": "/home/li/dcu/cost-model-mix/data/prepared/primitive-ranges/manifest.json",
+    "source_map_sha256": "57e6ea3bfa1b172a440d649644ac725fe3d66abc9100b223a7b3301a59625595"
+  }
+}

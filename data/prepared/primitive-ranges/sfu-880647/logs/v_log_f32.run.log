@@ -1,0 +1,2 @@
+WARNING: Could not find any rocm files on this host!
+WARNING: Overriding HOME environment variable with APPTAINERENV_HOME is not permitted

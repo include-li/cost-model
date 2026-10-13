@@ -1,0 +1,5814 @@
+{
+  "schema": "bw1000-independent-native-valu-v1",
+  "jobs": {
+    "literal_inline": 885074,
+    "register": 885092
+  },
+  "target": "gfx936",
+  "wave_size": 64,
+  "independent_of_operator_timings": true,
+  "scenes": {
+    "literal_inline": {
+      "v_add_f32": {
+        "latency_increment_normalized": 3.9084821428571423,
+        "issue_interval": 4.966552734375,
+        "resource": "VALU",
+        "operand_scene": "literal_inline",
+        "issue_per_wave_by_waves": {
+          "1": 4.966552734375,
+          "2": 5.0,
+          "4": 5.0,
+          "8": 8.656197684151786,
+          "16": 16.711181640624996
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.98662109375,
+          "4": 3.9732421875,
+          "8": 4.590054816763735,
+          "16": 4.755189995471081
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9084821428571423,
+            "intercept_ticks": 328.0,
+            "points": [
+              [
+                1024,
+                4424.0
+              ],
+              [
+                2048,
+                8192.0
+              ],
+              [
+                4096,
+                16384.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.969377790178571,
+            "intercept_ticks": 890.0,
+            "points": [
+              [
+                8192,
+                41850.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": 11.999999999985448,
+            "points": [
+              [
+                8192,
+                40972.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": 11.999999999985448,
+            "points": [
+              [
+                8192,
+                40972.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.708321707589285,
+            "intercept_ticks": -10.0,
+            "points": [
+              [
+                8192,
+                71328.0
+              ],
+              [
+                16384,
+                142668.0
+              ],
+              [
+                32768,
+                285344.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.711181640624996,
+            "intercept_ticks": 14.000000000058208,
+            "points": [
+              [
+                8192,
+                136924.0
+              ],
+              [
+                16384,
+                273792.0
+              ],
+              [
+                32768,
+                547612.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.966552734375,
+            "intercept_ticks": 1918.0,
+            "points": [
+              [
+                16384,
+                83838.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": -2.9103830456733704e-11,
+            "points": [
+              [
+                16384,
+                81920.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": -2.9103830456733704e-11,
+            "points": [
+              [
+                16384,
+                81920.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.656197684151786,
+            "intercept_ticks": 25.999999999941792,
+            "points": [
+              [
+                16384,
+                141852.0
+              ],
+              [
+                32768,
+                283668.0
+              ],
+              [
+                65536,
+                567320.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.724591936383927,
+            "intercept_ticks": 154.0,
+            "points": [
+              [
+                16384,
+                274192.0
+              ],
+              [
+                32768,
+                548152.0
+              ],
+              [
+                65536,
+                1096228.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 5.108572823660714,
+            "intercept_ticks": 3644.0,
+            "points": [
+              [
+                32768,
+                172092.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.140625,
+            "intercept_ticks": -32.00000000005821,
+            "points": [
+              [
+                32768,
+                168416.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.140625,
+            "intercept_ticks": -32.00000000005821,
+            "points": [
+              [
+                32768,
+                168416.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.916957310267856,
+            "intercept_ticks": 48.0,
+            "points": [
+              [
+                32768,
+                292224.0
+              ],
+              [
+                65536,
+                584452.0
+              ],
+              [
+                131072,
+                1168804.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 17.128880092075892,
+            "intercept_ticks": 125.99999999976717,
+            "points": [
+              [
+                32768,
+                561416.0
+              ],
+              [
+                65536,
+                1122668.0
+              ],
+              [
+                131072,
+                2245248.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_add_f32.csv",
+        "raw_sha256": "be10e41dc45f11736eace9826f78c3567c5dbc50f0a39cde23fbcb54f8e61452",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_add_f32.s",
+        "assembly_sha256": "d2c2ae6b3f9cbfd80e0efe005c7a5818102ff5cb696d60bd230ad53168a0c5e7",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_add_u32": {
+        "latency_increment_normalized": 3.5000000000000004,
+        "issue_interval": 3.9852469308035716,
+        "resource": "VALU",
+        "operand_scene": "literal_inline",
+        "issue_per_wave_by_waves": {
+          "1": 3.9852469308035716,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943219866071429
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9926234654017858,
+          "4": 3.9852469308035716,
+          "8": 3.989142577852256,
+          "16": 3.999439976899047
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.5000000000000004,
+            "intercept_ticks": -1.8189894035458565e-12,
+            "points": [
+              [
+                1024,
+                3584.0
+              ],
+              [
+                2048,
+                7168.0
+              ],
+              [
+                4096,
+                14336.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9875139508928568,
+            "intercept_ticks": 370.0,
+            "points": [
+              [
+                8192,
+                33138.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                32780.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                32780.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                65484.0
+              ],
+              [
+                16384,
+                130956.0
+              ],
+              [
+                32768,
+                261900.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943219866071429,
+            "intercept_ticks": 91.99999999994179,
+            "points": [
+              [
+                8192,
+                130692.0
+              ],
+              [
+                16384,
+                261316.0
+              ],
+              [
+                32768,
+                522516.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9852469308035716,
+            "intercept_ticks": 846.0,
+            "points": [
+              [
+                16384,
+                66382.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                16384,
+                65536.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                16384,
+                65536.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.995744977678571,
+            "intercept_ticks": 16.0,
+            "points": [
+              [
+                16384,
+                131016.0
+              ],
+              [
+                32768,
+                262024.0
+              ],
+              [
+                65536,
+                524024.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.995588030133927,
+            "intercept_ticks": 150.0,
+            "points": [
+              [
+                16384,
+                262212.0
+              ],
+              [
+                32768,
+                524308.0
+              ],
+              [
+                65536,
+                1048432.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.094517299107142,
+            "intercept_ticks": 1672.0,
+            "points": [
+              [
+                32768,
+                136328.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -32.0,
+            "points": [
+              [
+                32768,
+                134624.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -32.0,
+            "points": [
+              [
+                32768,
+                134624.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.18226841517857,
+            "intercept_ticks": 24.000000000116415,
+            "points": [
+              [
+                32768,
+                268136.0
+              ],
+              [
+                65536,
+                536264.0
+              ],
+              [
+                131072,
+                1072488.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.339146205357142,
+            "intercept_ticks": 47.99999999976717,
+            "points": [
+              [
+                32768,
+                535456.0
+              ],
+              [
+                65536,
+                1070840.0
+              ],
+              [
+                131072,
+                2141656.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 65,
+            "control_target_count": 1,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 129,
+            "control_target_count": 1,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 257,
+            "control_target_count": 1,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_add_u32.csv",
+        "raw_sha256": "0b5f0edab7cb84a0529f2bfb9519027d9a00712292e557194795583cf70419ed",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_add_u32.s",
+        "assembly_sha256": "a7ccbce811c33d388d182c179913c0ef24914b1b524855c4d641a8d3b03c608b",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_and_b32": {
+        "latency_increment_normalized": 3.5000000000000004,
+        "issue_interval": 3.9847237723214284,
+        "resource": "VALU",
+        "operand_scene": "literal_inline",
+        "issue_per_wave_by_waves": {
+          "1": 3.9847237723214284,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943219866071429
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9923618861607142,
+          "4": 3.9847237723214284,
+          "8": 3.988618907973747,
+          "16": 3.9989149552419034
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.5000000000000004,
+            "intercept_ticks": -1.8189894035458565e-12,
+            "points": [
+              [
+                1024,
+                3584.0
+              ],
+              [
+                2048,
+                7168.0
+              ],
+              [
+                4096,
+                14336.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.987723214285714,
+            "intercept_ticks": 364.0,
+            "points": [
+              [
+                8192,
+                33132.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                32780.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                32780.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                65484.0
+              ],
+              [
+                16384,
+                130956.0
+              ],
+              [
+                32768,
+                261900.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943219866071429,
+            "intercept_ticks": 91.99999999994179,
+            "points": [
+              [
+                8192,
+                130692.0
+              ],
+              [
+                16384,
+                261316.0
+              ],
+              [
+                32768,
+                522516.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9847237723214284,
+            "intercept_ticks": 876.0,
+            "points": [
+              [
+                16384,
+                66412.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                16384,
+                65536.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                16384,
+                65536.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.995744977678571,
+            "intercept_ticks": 16.0,
+            "points": [
+              [
+                16384,
+                131016.0
+              ],
+              [
+                32768,
+                262024.0
+              ],
+              [
+                65536,
+                524024.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.995588030133927,
+            "intercept_ticks": 150.0,
+            "points": [
+              [
+                16384,
+                262212.0
+              ],
+              [
+                32768,
+                524308.0
+              ],
+              [
+                65536,
+                1048432.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.094970703125,
+            "intercept_ticks": 1620.0,
+            "points": [
+              [
+                32768,
+                136276.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -32.0,
+            "points": [
+              [
+                32768,
+                134624.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -32.0,
+            "points": [
+              [
+                32768,
+                134624.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.18226841517857,
+            "intercept_ticks": 24.000000000116415,
+            "points": [
+              [
+                32768,
+                268136.0
+              ],
+              [
+                65536,
+                536264.0
+              ],
+              [
+                131072,
+                1072488.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.339146205357142,
+            "intercept_ticks": 47.99999999976717,
+            "points": [
+              [
+                32768,
+                535456.0
+              ],
+              [
+                65536,
+                1070840.0
+              ],
+              [
+                131072,
+                2141656.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 16,
+            "control_target_count": 8,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_and_b32.csv",
+        "raw_sha256": "f93ddfe77fbd4a6ab524c81c70befce6fa0914982ee7cd5771632391119a0ba1",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_and_b32.s",
+        "assembly_sha256": "82bb77b4bb003474fe1621df2349418c3413c4b987022d0ff503f45a1305bbc4",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_fma_f32": {
+        "latency_increment_normalized": 3.906808035714285,
+        "issue_interval": 4.967389787946428,
+        "resource": "VALU",
+        "operand_scene": "literal_inline",
+        "issue_per_wave_by_waves": {
+          "1": 4.967389787946428,
+          "2": 5.0,
+          "4": 5.0,
+          "8": 8.656180245535714,
+          "16": 16.711286272321427
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9869559151785712,
+          "4": 3.9739118303571423,
+          "8": 4.590837664692373,
+          "16": 4.755961648432836
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.906808035714285,
+            "intercept_ticks": 334.0,
+            "points": [
+              [
+                1024,
+                4430.0
+              ],
+              [
+                2048,
+                8192.0
+              ],
+              [
+                4096,
+                16384.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.969447544642857,
+            "intercept_ticks": 888.0,
+            "points": [
+              [
+                8192,
+                41848.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": 11.999999999985448,
+            "points": [
+              [
+                8192,
+                40972.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": 11.999999999985448,
+            "points": [
+              [
+                8192,
+                40972.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.708321707589285,
+            "intercept_ticks": -6.0,
+            "points": [
+              [
+                8192,
+                71332.0
+              ],
+              [
+                16384,
+                142672.0
+              ],
+              [
+                32768,
+                285348.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.711286272321427,
+            "intercept_ticks": 20.0,
+            "points": [
+              [
+                8192,
+                136928.0
+              ],
+              [
+                16384,
+                273804.0
+              ],
+              [
+                32768,
+                547620.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.967389787946428,
+            "intercept_ticks": 1870.0,
+            "points": [
+              [
+                16384,
+                83790.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": -2.9103830456733704e-11,
+            "points": [
+              [
+                16384,
+                81920.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": -2.9103830456733704e-11,
+            "points": [
+              [
+                16384,
+                81920.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.656180245535714,
+            "intercept_ticks": 28.0,
+            "points": [
+              [
+                16384,
+                141852.0
+              ],
+              [
+                32768,
+                283672.0
+              ],
+              [
+                65536,
+                567320.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.724522181919642,
+            "intercept_ticks": 162.0,
+            "points": [
+              [
+                16384,
+                274200.0
+              ],
+              [
+                32768,
+                548156.0
+              ],
+              [
+                65536,
+                1096232.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 5.109218052455357,
+            "intercept_ticks": 3570.0,
+            "points": [
+              [
+                32768,
+                172018.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.140625,
+            "intercept_ticks": -32.00000000005821,
+            "points": [
+              [
+                32768,
+                168416.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.140625,
+            "intercept_ticks": -32.00000000005821,
+            "points": [
+              [
+                32768,
+                168416.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.916922433035714,
+            "intercept_ticks": 52.0,
+            "points": [
+              [
+                32768,
+                292228.0
+              ],
+              [
+                65536,
+                584452.0
+              ],
+              [
+                131072,
+                1168804.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 17.12879289899553,
+            "intercept_ticks": 142.00000000023283,
+            "points": [
+              [
+                32768,
+                561428.0
+              ],
+              [
+                65536,
+                1122680.0
+              ],
+              [
+                131072,
+                2245252.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_fma_f32.csv",
+        "raw_sha256": "7d94e15405cb4734883c8cebdcdfaceef2b713d8992a04e963550001a9c63a3a",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_fma_f32.s",
+        "assembly_sha256": "9b8fec9534f9a4a046f5dc8d4f352c35d5c5a6a33958572fd63d6dcbeba815b7",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_lshlrev_b32": {
+        "latency_increment_normalized": 3.5000000000000004,
+        "issue_interval": 3.9853166852678568,
+        "resource": "VALU",
+        "operand_scene": "literal_inline",
+        "issue_per_wave_by_waves": {
+          "1": 3.9853166852678568,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943219866071429
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9926583426339284,
+          "4": 3.9853166852678568,
+          "8": 3.989212400502723,
+          "16": 3.999509979786666
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.5000000000000004,
+            "intercept_ticks": -1.8189894035458565e-12,
+            "points": [
+              [
+                1024,
+                3584.0
+              ],
+              [
+                2048,
+                7168.0
+              ],
+              [
+                4096,
+                14336.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.987653459821428,
+            "intercept_ticks": 366.00000000001455,
+            "points": [
+              [
+                8192,
+                33134.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                32780.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                32780.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                65484.0
+              ],
+              [
+                16384,
+                130956.0
+              ],
+              [
+                32768,
+                261900.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943219866071429,
+            "intercept_ticks": 91.99999999994179,
+            "points": [
+              [
+                8192,
+                130692.0
+              ],
+              [
+                16384,
+                261316.0
+              ],
+              [
+                32768,
+                522516.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9853166852678568,
+            "intercept_ticks": 842.0,
+            "points": [
+              [
+                16384,
+                66378.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                16384,
+                65536.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                16384,
+                65536.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.995744977678571,
+            "intercept_ticks": 16.0,
+            "points": [
+              [
+                16384,
+                131016.0
+              ],
+              [
+                32768,
+                262024.0
+              ],
+              [
+                65536,
+                524024.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.995588030133927,
+            "intercept_ticks": 150.0,
+            "points": [
+              [
+                16384,
+                262212.0
+              ],
+              [
+                32768,
+                524308.0
+              ],
+              [
+                65536,
+                1048432.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.0947788783482135,
+            "intercept_ticks": 1642.0,
+            "points": [
+              [
+                32768,
+                136298.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -32.0,
+            "points": [
+              [
+                32768,
+                134624.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -32.0,
+            "points": [
+              [
+                32768,
+                134624.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.18226841517857,
+            "intercept_ticks": 24.000000000116415,
+            "points": [
+              [
+                32768,
+                268136.0
+              ],
+              [
+                65536,
+                536264.0
+              ],
+              [
+                131072,
+                1072488.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.339146205357142,
+            "intercept_ticks": 47.99999999976717,
+            "points": [
+              [
+                32768,
+                535456.0
+              ],
+              [
+                65536,
+                1070840.0
+              ],
+              [
+                131072,
+                2141656.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 9,
+            "control_target_count": 1,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 257,
+            "control_target_count": 1,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_lshlrev_b32.csv",
+        "raw_sha256": "ea64473e4ecf44de98ffdd1905b64b55b9435f5da95bfd48524bb796181c09e9",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_lshlrev_b32.s",
+        "assembly_sha256": "53310b7c12b84bb98e40bed9652b9878b205911e4e5f0984b9e14ecc0fe7d2df",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_lshrrev_b32": {
+        "latency_increment_normalized": 3.5000000000000004,
+        "issue_interval": 3.986083984374999,
+        "resource": "VALU",
+        "operand_scene": "literal_inline",
+        "issue_per_wave_by_waves": {
+          "1": 3.986083984374999,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943219866071429
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9930419921874996,
+          "4": 3.986083984374999,
+          "8": 3.9899804496578684,
+          "16": 4.000280011550475
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.5000000000000004,
+            "intercept_ticks": -1.8189894035458565e-12,
+            "points": [
+              [
+                1024,
+                3584.0
+              ],
+              [
+                2048,
+                7168.0
+              ],
+              [
+                4096,
+                14336.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9875837053571423,
+            "intercept_ticks": 368.0,
+            "points": [
+              [
+                8192,
+                33136.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                32780.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                32780.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                65484.0
+              ],
+              [
+                16384,
+                130956.0
+              ],
+              [
+                32768,
+                261900.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943219866071429,
+            "intercept_ticks": 91.99999999994179,
+            "points": [
+              [
+                8192,
+                130692.0
+              ],
+              [
+                16384,
+                261316.0
+              ],
+              [
+                32768,
+                522516.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.986083984374999,
+            "intercept_ticks": 798.0000000000291,
+            "points": [
+              [
+                16384,
+                66334.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                16384,
+                65536.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                16384,
+                65536.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.995744977678571,
+            "intercept_ticks": 16.0,
+            "points": [
+              [
+                16384,
+                131016.0
+              ],
+              [
+                32768,
+                262024.0
+              ],
+              [
+                65536,
+                524024.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.995588030133927,
+            "intercept_ticks": 150.0,
+            "points": [
+              [
+                16384,
+                262212.0
+              ],
+              [
+                32768,
+                524308.0
+              ],
+              [
+                65536,
+                1048432.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.095127650669642,
+            "intercept_ticks": 1602.0,
+            "points": [
+              [
+                32768,
+                136258.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -32.0,
+            "points": [
+              [
+                32768,
+                134624.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -32.0,
+            "points": [
+              [
+                32768,
+                134624.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.18226841517857,
+            "intercept_ticks": 24.000000000116415,
+            "points": [
+              [
+                32768,
+                268136.0
+              ],
+              [
+                65536,
+                536264.0
+              ],
+              [
+                131072,
+                1072488.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.339146205357142,
+            "intercept_ticks": 47.99999999976717,
+            "points": [
+              [
+                32768,
+                535456.0
+              ],
+              [
+                65536,
+                1070840.0
+              ],
+              [
+                131072,
+                2141656.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_lshrrev_b32.csv",
+        "raw_sha256": "f65f6ed42921b1a2c5fa07ec42dc5ec9f1c7684ead0e14c7a118dcbb4bdcede9",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_lshrrev_b32.s",
+        "assembly_sha256": "e06ae373942b9dc25f1efcac705e6350b6fc861d22c98f13008770c69ac9f907",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_mul_f32": {
+        "latency_increment_normalized": 3.9140624999999996,
+        "issue_interval": 4.967180524553571,
+        "resource": "VALU",
+        "operand_scene": "literal_inline",
+        "issue_per_wave_by_waves": {
+          "1": 4.967180524553571,
+          "2": 5.0,
+          "4": 5.0,
+          "8": 8.656197684151786,
+          "16": 16.711181640624996
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9868722098214284,
+          "4": 3.973744419642857,
+          "8": 4.5906350162475995,
+          "16": 4.75579106863713
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9140624999999996,
+            "intercept_ticks": 308.0,
+            "points": [
+              [
+                1024,
+                4404.0
+              ],
+              [
+                2048,
+                8192.0
+              ],
+              [
+                4096,
+                16384.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.969726562499999,
+            "intercept_ticks": 880.0000000000146,
+            "points": [
+              [
+                8192,
+                41840.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": 11.999999999985448,
+            "points": [
+              [
+                8192,
+                40972.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": 11.999999999985448,
+            "points": [
+              [
+                8192,
+                40972.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.708321707589285,
+            "intercept_ticks": -10.0,
+            "points": [
+              [
+                8192,
+                71328.0
+              ],
+              [
+                16384,
+                142668.0
+              ],
+              [
+                32768,
+                285344.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.711181640624996,
+            "intercept_ticks": 14.000000000058208,
+            "points": [
+              [
+                8192,
+                136924.0
+              ],
+              [
+                16384,
+                273792.0
+              ],
+              [
+                32768,
+                547612.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.967180524553571,
+            "intercept_ticks": 1882.0,
+            "points": [
+              [
+                16384,
+                83802.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": -2.9103830456733704e-11,
+            "points": [
+              [
+                16384,
+                81920.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": -2.9103830456733704e-11,
+            "points": [
+              [
+                16384,
+                81920.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.656197684151786,
+            "intercept_ticks": 25.999999999941792,
+            "points": [
+              [
+                16384,
+                141852.0
+              ],
+              [
+                32768,
+                283668.0
+              ],
+              [
+                65536,
+                567320.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.724591936383927,
+            "intercept_ticks": 154.0,
+            "points": [
+              [
+                16384,
+                274192.0
+              ],
+              [
+                32768,
+                548152.0
+              ],
+              [
+                65536,
+                1096228.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 5.108014787946428,
+            "intercept_ticks": 3708.0,
+            "points": [
+              [
+                32768,
+                172156.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.140625,
+            "intercept_ticks": -32.00000000005821,
+            "points": [
+              [
+                32768,
+                168416.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.140625,
+            "intercept_ticks": -32.00000000005821,
+            "points": [
+              [
+                32768,
+                168416.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.916957310267856,
+            "intercept_ticks": 48.0,
+            "points": [
+              [
+                32768,
+                292224.0
+              ],
+              [
+                65536,
+                584452.0
+              ],
+              [
+                131072,
+                1168804.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 17.128880092075892,
+            "intercept_ticks": 125.99999999976717,
+            "points": [
+              [
+                32768,
+                561416.0
+              ],
+              [
+                65536,
+                1122668.0
+              ],
+              [
+                131072,
+                2245248.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_mul_f32.csv",
+        "raw_sha256": "5beb6382d3e3b3918570f7461f25407af1632bab894a546b3c1c8f02e26db318",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_mul_f32.s",
+        "assembly_sha256": "e9441de01ddd03cfdfcd283609a588ec55d44668fe11c568beb7ff8e150c1f8e",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_xor_b32": {
+        "latency_increment_normalized": 3.9151785714285707,
+        "issue_interval": 4.966657366071428,
+        "resource": "VALU",
+        "operand_scene": "literal_inline",
+        "issue_per_wave_by_waves": {
+          "1": 4.966657366071428,
+          "2": 5.0,
+          "4": 5.0,
+          "8": 8.656197684151786,
+          "16": 16.711181640624996
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9866629464285712,
+          "4": 3.9733258928571424,
+          "8": 4.590151516677713,
+          "16": 4.755290174332089
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9151785714285707,
+            "intercept_ticks": 304.0,
+            "points": [
+              [
+                1024,
+                4400.0
+              ],
+              [
+                2048,
+                8192.0
+              ],
+              [
+                4096,
+                16384.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.969447544642857,
+            "intercept_ticks": 888.0,
+            "points": [
+              [
+                8192,
+                41848.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": 11.999999999985448,
+            "points": [
+              [
+                8192,
+                40972.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": 11.999999999985448,
+            "points": [
+              [
+                8192,
+                40972.0
+              ],
+              [
+                16384,
+                81932.0
+              ],
+              [
+                32768,
+                163852.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.708321707589285,
+            "intercept_ticks": -10.0,
+            "points": [
+              [
+                8192,
+                71328.0
+              ],
+              [
+                16384,
+                142668.0
+              ],
+              [
+                32768,
+                285344.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.711181640624996,
+            "intercept_ticks": 14.000000000058208,
+            "points": [
+              [
+                8192,
+                136924.0
+              ],
+              [
+                16384,
+                273792.0
+              ],
+              [
+                32768,
+                547612.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.966657366071428,
+            "intercept_ticks": 1912.0,
+            "points": [
+              [
+                16384,
+                83832.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": -2.9103830456733704e-11,
+            "points": [
+              [
+                16384,
+                81920.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.0,
+            "intercept_ticks": -2.9103830456733704e-11,
+            "points": [
+              [
+                16384,
+                81920.0
+              ],
+              [
+                32768,
+                163840.0
+              ],
+              [
+                65536,
+                327680.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.656197684151786,
+            "intercept_ticks": 25.999999999941792,
+            "points": [
+              [
+                16384,
+                141852.0
+              ],
+              [
+                32768,
+                283668.0
+              ],
+              [
+                65536,
+                567320.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.724591936383927,
+            "intercept_ticks": 154.0,
+            "points": [
+              [
+                16384,
+                274192.0
+              ],
+              [
+                32768,
+                548152.0
+              ],
+              [
+                65536,
+                1096228.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 5.1088169642857135,
+            "intercept_ticks": 3616.0,
+            "points": [
+              [
+                32768,
+                172064.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.140625,
+            "intercept_ticks": -32.00000000005821,
+            "points": [
+              [
+                32768,
+                168416.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.140625,
+            "intercept_ticks": -32.00000000005821,
+            "points": [
+              [
+                32768,
+                168416.0
+              ],
+              [
+                65536,
+                336864.0
+              ],
+              [
+                131072,
+                673760.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.916957310267856,
+            "intercept_ticks": 48.0,
+            "points": [
+              [
+                32768,
+                292224.0
+              ],
+              [
+                65536,
+                584452.0
+              ],
+              [
+                131072,
+                1168804.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 17.128880092075892,
+            "intercept_ticks": 125.99999999976717,
+            "points": [
+              [
+                32768,
+                561416.0
+              ],
+              [
+                65536,
+                1122668.0
+              ],
+              [
+                131072,
+                2245248.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/results/v_xor_b32.csv",
+        "raw_sha256": "5b7d78dec21af77d8f5a730a00e4ffb1920eb42c09c8698486b085bdc6becca0",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-wave-885074/build/v_xor_b32.s",
+        "assembly_sha256": "23433b48048b70554d5125c038252970ad1377ac1b40bbede68469044f2fc79b",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      }
+    },
+    "register": {
+      "v_add_f32": {
+        "latency_increment_normalized": 4.419642857142857,
+        "issue_interval": 3.9848632812499996,
+        "resource": "VALU",
+        "operand_scene": "register",
+        "issue_per_wave_by_waves": {
+          "1": 3.9848632812499996,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943917410714286
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9924316406249998,
+          "4": 3.9848632812499996,
+          "8": 3.9887585532746823,
+          "16": 3.9988800027999925
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.419642857142857,
+            "intercept_ticks": 272.0,
+            "points": [
+              [
+                1024,
+                4880.0
+              ],
+              [
+                2048,
+                9200.0
+              ],
+              [
+                4096,
+                18416.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9872349330357144,
+            "intercept_ticks": 390.0,
+            "points": [
+              [
+                8192,
+                33158.0
+              ],
+              [
+                16384,
+                65560.0
+              ],
+              [
+                32768,
+                131096.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 24.0,
+            "points": [
+              [
+                8192,
+                32792.0
+              ],
+              [
+                16384,
+                65560.0
+              ],
+              [
+                32768,
+                131096.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 24.0,
+            "points": [
+              [
+                8192,
+                32792.0
+              ],
+              [
+                16384,
+                65560.0
+              ],
+              [
+                32768,
+                131096.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 24.0,
+            "points": [
+              [
+                8192,
+                65496.0
+              ],
+              [
+                16384,
+                130968.0
+              ],
+              [
+                32768,
+                261912.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943917410714286,
+            "intercept_ticks": 104.0,
+            "points": [
+              [
+                8192,
+                130712.0
+              ],
+              [
+                16384,
+                261336.0
+              ],
+              [
+                32768,
+                522552.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9848632812499996,
+            "intercept_ticks": 860.0,
+            "points": [
+              [
+                16384,
+                66396.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.995744977678571,
+            "intercept_ticks": 8.0,
+            "points": [
+              [
+                16384,
+                131008.0
+              ],
+              [
+                32768,
+                262016.0
+              ],
+              [
+                65536,
+                524016.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.994960239955356,
+            "intercept_ticks": 178.0,
+            "points": [
+              [
+                16384,
+                262240.0
+              ],
+              [
+                32768,
+                524300.0
+              ],
+              [
+                65536,
+                1048424.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.110595703125,
+            "intercept_ticks": 1612.0,
+            "points": [
+              [
+                32768,
+                136780.0
+              ],
+              [
+                65536,
+                270296.0
+              ],
+              [
+                131072,
+                540632.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.125,
+            "intercept_ticks": -40.0,
+            "points": [
+              [
+                32768,
+                135128.0
+              ],
+              [
+                65536,
+                270296.0
+              ],
+              [
+                131072,
+                540632.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.125,
+            "intercept_ticks": -40.0,
+            "points": [
+              [
+                32768,
+                135128.0
+              ],
+              [
+                65536,
+                270296.0
+              ],
+              [
+                131072,
+                540632.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.212864467075892,
+            "intercept_ticks": 18.0,
+            "points": [
+              [
+                32768,
+                269132.0
+              ],
+              [
+                65536,
+                538264.0
+              ],
+              [
+                131072,
+                1076492.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.401079450334823,
+            "intercept_ticks": 45.99999999976717,
+            "points": [
+              [
+                32768,
+                537484.0
+              ],
+              [
+                65536,
+                1074896.0
+              ],
+              [
+                131072,
+                2149772.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_add_f32.csv",
+        "raw_sha256": "2b3fd88c64097014a6a4140ee92214d1fd16c7b201213227646c255b8704db50",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_add_f32.s",
+        "assembly_sha256": "706523ed4bbc283df9a1ed4312ad60a82984880465f664f34192ed85090a5ca8",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_add_u32": {
+        "latency_increment_normalized": 4.0,
+        "issue_interval": 3.9847586495535707,
+        "resource": "VALU",
+        "operand_scene": "register",
+        "issue_per_wave_by_waves": {
+          "1": 3.9847586495535707,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943219866071429
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9923793247767854,
+          "4": 3.9847586495535707,
+          "8": 3.9886538192989804,
+          "16": 3.9989499566857125
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                1024,
+                4096.0
+              ],
+              [
+                2048,
+                8192.0
+              ],
+              [
+                4096,
+                16384.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9875837053571423,
+            "intercept_ticks": 364.0,
+            "points": [
+              [
+                8192,
+                33132.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 8.0,
+            "points": [
+              [
+                8192,
+                32776.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 8.0,
+            "points": [
+              [
+                8192,
+                32776.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 28.0,
+            "points": [
+              [
+                8192,
+                65500.0
+              ],
+              [
+                16384,
+                130972.0
+              ],
+              [
+                32768,
+                261916.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943219866071429,
+            "intercept_ticks": 107.99999999994179,
+            "points": [
+              [
+                8192,
+                130708.0
+              ],
+              [
+                16384,
+                261332.0
+              ],
+              [
+                32768,
+                522532.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9847586495535707,
+            "intercept_ticks": 866.0,
+            "points": [
+              [
+                16384,
+                66402.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.99598911830357,
+            "intercept_ticks": 32.0,
+            "points": [
+              [
+                16384,
+                131044.0
+              ],
+              [
+                32768,
+                262036.0
+              ],
+              [
+                65536,
+                524060.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.995832170758927,
+            "intercept_ticks": 166.0,
+            "points": [
+              [
+                16384,
+                262240.0
+              ],
+              [
+                32768,
+                524320.0
+              ],
+              [
+                65536,
+                1048468.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.094970703125,
+            "intercept_ticks": 1592.0,
+            "points": [
+              [
+                32768,
+                136248.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -60.0,
+            "points": [
+              [
+                32768,
+                134596.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -60.0,
+            "points": [
+              [
+                32768,
+                134596.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.198747907366071,
+            "intercept_ticks": 32.0,
+            "points": [
+              [
+                32768,
+                268692.0
+              ],
+              [
+                65536,
+                537340.0
+              ],
+              [
+                131072,
+                1074660.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.38650948660714,
+            "intercept_ticks": 100.00000000023283,
+            "points": [
+              [
+                32768,
+                537068.0
+              ],
+              [
+                65536,
+                1073984.0
+              ],
+              [
+                131072,
+                2147920.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 65,
+            "control_target_count": 1,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 129,
+            "control_target_count": 1,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 257,
+            "control_target_count": 1,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_add_u32.csv",
+        "raw_sha256": "431c2e52fae62ce2a82422a073f5de4af97aa305e59e17c7328484c0d3bb4e0d",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_add_u32.s",
+        "assembly_sha256": "2e3bedb173ff0126360e5734b89c677a7cbc365c45dbb75ea049eacaa4d87958",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_and_b32": {
+        "latency_increment_normalized": 4.0,
+        "issue_interval": 3.984444754464285,
+        "resource": "VALU",
+        "operand_scene": "register",
+        "issue_per_wave_by_waves": {
+          "1": 3.984444754464285,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943219866071429
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9922223772321426,
+          "4": 3.984444754464285,
+          "8": 3.9883396173718753,
+          "16": 3.998634943691427
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                1024,
+                4096.0
+              ],
+              [
+                2048,
+                8192.0
+              ],
+              [
+                4096,
+                16384.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9875837053571423,
+            "intercept_ticks": 364.0,
+            "points": [
+              [
+                8192,
+                33132.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 8.0,
+            "points": [
+              [
+                8192,
+                32776.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 8.0,
+            "points": [
+              [
+                8192,
+                32776.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 28.0,
+            "points": [
+              [
+                8192,
+                65500.0
+              ],
+              [
+                16384,
+                130972.0
+              ],
+              [
+                32768,
+                261916.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943219866071429,
+            "intercept_ticks": 107.99999999994179,
+            "points": [
+              [
+                8192,
+                130708.0
+              ],
+              [
+                16384,
+                261332.0
+              ],
+              [
+                32768,
+                522532.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.984444754464285,
+            "intercept_ticks": 884.0,
+            "points": [
+              [
+                16384,
+                66420.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.99598911830357,
+            "intercept_ticks": 32.0,
+            "points": [
+              [
+                16384,
+                131044.0
+              ],
+              [
+                32768,
+                262036.0
+              ],
+              [
+                65536,
+                524060.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.995832170758927,
+            "intercept_ticks": 166.0,
+            "points": [
+              [
+                16384,
+                262240.0
+              ],
+              [
+                32768,
+                524320.0
+              ],
+              [
+                65536,
+                1048468.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.094709123883928,
+            "intercept_ticks": 1622.0,
+            "points": [
+              [
+                32768,
+                136278.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -60.0,
+            "points": [
+              [
+                32768,
+                134596.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -60.0,
+            "points": [
+              [
+                32768,
+                134596.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.198747907366071,
+            "intercept_ticks": 32.0,
+            "points": [
+              [
+                32768,
+                268692.0
+              ],
+              [
+                65536,
+                537340.0
+              ],
+              [
+                131072,
+                1074660.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.38650948660714,
+            "intercept_ticks": 100.00000000023283,
+            "points": [
+              [
+                32768,
+                537068.0
+              ],
+              [
+                65536,
+                1073984.0
+              ],
+              [
+                131072,
+                2147920.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 16,
+            "control_target_count": 8,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_and_b32.csv",
+        "raw_sha256": "2d7e1ea78289f4d7dd63bb0fcd72f9a434a6dedb84df433b5a2dc8b84941736a",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_and_b32.s",
+        "assembly_sha256": "042a3e7e2371797cabc9969bca885269a8c0ba3889f08460ef8af9a2ba97e9bd",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_fma_f32": {
+        "latency_increment_normalized": 4.912946428571428,
+        "issue_interval": 4.997942243303571,
+        "resource": "VALU",
+        "operand_scene": "register",
+        "issue_per_wave_by_waves": {
+          "1": 4.997942243303571,
+          "2": 5.03125,
+          "4": 5.03125,
+          "8": 8.577985491071429,
+          "16": 16.633754185267858
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9867596495119786,
+          "4": 3.973519299023957,
+          "8": 4.661180412119634,
+          "16": 4.807518194760998
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.912946428571428,
+            "intercept_ticks": 296.0,
+            "points": [
+              [
+                1024,
+                5416.0
+              ],
+              [
+                2048,
+                10224.0
+              ],
+              [
+                4096,
+                20464.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 5.031947544642857,
+            "intercept_ticks": 896.0,
+            "points": [
+              [
+                8192,
+                42368.0
+              ],
+              [
+                16384,
+                82964.0
+              ],
+              [
+                32768,
+                165908.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.0625,
+            "intercept_ticks": 20.0,
+            "points": [
+              [
+                8192,
+                41492.0
+              ],
+              [
+                16384,
+                82964.0
+              ],
+              [
+                32768,
+                165908.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.0625,
+            "intercept_ticks": 20.0,
+            "points": [
+              [
+                8192,
+                41492.0
+              ],
+              [
+                16384,
+                82964.0
+              ],
+              [
+                32768,
+                165908.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.577985491071429,
+            "intercept_ticks": 88.0,
+            "points": [
+              [
+                8192,
+                70360.0
+              ],
+              [
+                16384,
+                140628.0
+              ],
+              [
+                32768,
+                281172.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.633754185267858,
+            "intercept_ticks": 142.0,
+            "points": [
+              [
+                8192,
+                136396.0
+              ],
+              [
+                16384,
+                272684.0
+              ],
+              [
+                32768,
+                545192.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.997942243303571,
+            "intercept_ticks": 1898.0,
+            "points": [
+              [
+                16384,
+                84330.0
+              ],
+              [
+                32768,
+                164852.0
+              ],
+              [
+                65536,
+                329716.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.03125,
+            "intercept_ticks": -12.0,
+            "points": [
+              [
+                16384,
+                82420.0
+              ],
+              [
+                32768,
+                164852.0
+              ],
+              [
+                65536,
+                329716.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.03125,
+            "intercept_ticks": -12.0,
+            "points": [
+              [
+                16384,
+                82420.0
+              ],
+              [
+                32768,
+                164852.0
+              ],
+              [
+                65536,
+                329716.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.6661376953125,
+            "intercept_ticks": 50.0,
+            "points": [
+              [
+                16384,
+                142040.0
+              ],
+              [
+                32768,
+                284016.0
+              ],
+              [
+                65536,
+                567996.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.73828125,
+            "intercept_ticks": 220.0,
+            "points": [
+              [
+                16384,
+                274452.0
+              ],
+              [
+                32768,
+                548712.0
+              ],
+              [
+                65536,
+                1097176.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 5.123849051339286,
+            "intercept_ticks": 3676.0,
+            "points": [
+              [
+                32768,
+                172636.0
+              ],
+              [
+                65536,
+                337880.0
+              ],
+              [
+                131072,
+                675800.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 5.15625,
+            "intercept_ticks": -40.0,
+            "points": [
+              [
+                32768,
+                168920.0
+              ],
+              [
+                65536,
+                337880.0
+              ],
+              [
+                131072,
+                675800.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 5.15625,
+            "intercept_ticks": -40.0,
+            "points": [
+              [
+                32768,
+                168920.0
+              ],
+              [
+                65536,
+                337880.0
+              ],
+              [
+                131072,
+                675800.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.949920654296875,
+            "intercept_ticks": 55.0,
+            "points": [
+              [
+                32768,
+                293316.0
+              ],
+              [
+                65536,
+                586612.0
+              ],
+              [
+                131072,
+                1173134.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 17.19308471679687,
+            "intercept_ticks": 137.0,
+            "points": [
+              [
+                32768,
+                563518.0
+              ],
+              [
+                65536,
+                1126906.0
+              ],
+              [
+                131072,
+                2253668.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_fma_f32.csv",
+        "raw_sha256": "ef72d98a7019fad4e35c49df7ae29e77227426673d728958293693b19a665c06",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_fma_f32.s",
+        "assembly_sha256": "877df069827eae56c3f374871b18f5791285766acddae97cb2d115d1a75a084b",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_lshlrev_b32": {
+        "latency_increment_normalized": 4.0,
+        "issue_interval": 3.9845145089285707,
+        "resource": "VALU",
+        "operand_scene": "register",
+        "issue_per_wave_by_waves": {
+          "1": 3.9845145089285707,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943219866071429
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9922572544642854,
+          "4": 3.9845145089285707,
+          "8": 3.988409440022343,
+          "16": 3.9987049465790454
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                1024,
+                4096.0
+              ],
+              [
+                2048,
+                8192.0
+              ],
+              [
+                4096,
+                16384.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9875139508928568,
+            "intercept_ticks": 366.0,
+            "points": [
+              [
+                8192,
+                33134.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 8.0,
+            "points": [
+              [
+                8192,
+                32776.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 8.0,
+            "points": [
+              [
+                8192,
+                32776.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 28.0,
+            "points": [
+              [
+                8192,
+                65500.0
+              ],
+              [
+                16384,
+                130972.0
+              ],
+              [
+                32768,
+                261916.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943219866071429,
+            "intercept_ticks": 107.99999999994179,
+            "points": [
+              [
+                8192,
+                130708.0
+              ],
+              [
+                16384,
+                261332.0
+              ],
+              [
+                32768,
+                522532.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9845145089285707,
+            "intercept_ticks": 880.0000000000291,
+            "points": [
+              [
+                16384,
+                66416.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.99598911830357,
+            "intercept_ticks": 32.0,
+            "points": [
+              [
+                16384,
+                131044.0
+              ],
+              [
+                32768,
+                262036.0
+              ],
+              [
+                65536,
+                524060.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.995832170758927,
+            "intercept_ticks": 166.0,
+            "points": [
+              [
+                16384,
+                262240.0
+              ],
+              [
+                32768,
+                524320.0
+              ],
+              [
+                65536,
+                1048468.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.095040457589286,
+            "intercept_ticks": 1583.9999999999418,
+            "points": [
+              [
+                32768,
+                136240.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -60.0,
+            "points": [
+              [
+                32768,
+                134596.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -60.0,
+            "points": [
+              [
+                32768,
+                134596.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.198747907366071,
+            "intercept_ticks": 32.0,
+            "points": [
+              [
+                32768,
+                268692.0
+              ],
+              [
+                65536,
+                537340.0
+              ],
+              [
+                131072,
+                1074660.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.38650948660714,
+            "intercept_ticks": 100.00000000023283,
+            "points": [
+              [
+                32768,
+                537068.0
+              ],
+              [
+                65536,
+                1073984.0
+              ],
+              [
+                131072,
+                2147920.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 9,
+            "control_target_count": 1,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 257,
+            "control_target_count": 1,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_lshlrev_b32.csv",
+        "raw_sha256": "f9b15ce5615ba203cb15269a095683bfeaa4d0b173c65a39918b54dcfb30b4b8",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_lshlrev_b32.s",
+        "assembly_sha256": "9a8e3620b429ab13f7ce98de3cb6537ccb91cc1af14248f197342441dba3f26d",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_lshrrev_b32": {
+        "latency_increment_normalized": 4.0,
+        "issue_interval": 3.984619140625,
+        "resource": "VALU",
+        "operand_scene": "register",
+        "issue_per_wave_by_waves": {
+          "1": 3.984619140625,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943219866071429
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9923095703125,
+          "4": 3.984619140625,
+          "8": 3.988514173998045,
+          "16": 3.998809950910475
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                1024,
+                4096.0
+              ],
+              [
+                2048,
+                8192.0
+              ],
+              [
+                4096,
+                16384.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9875139508928568,
+            "intercept_ticks": 366.0,
+            "points": [
+              [
+                8192,
+                33134.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 8.0,
+            "points": [
+              [
+                8192,
+                32776.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 8.0,
+            "points": [
+              [
+                8192,
+                32776.0
+              ],
+              [
+                16384,
+                65544.0
+              ],
+              [
+                32768,
+                131080.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 28.0,
+            "points": [
+              [
+                8192,
+                65500.0
+              ],
+              [
+                16384,
+                130972.0
+              ],
+              [
+                32768,
+                261916.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943219866071429,
+            "intercept_ticks": 107.99999999994179,
+            "points": [
+              [
+                8192,
+                130708.0
+              ],
+              [
+                16384,
+                261332.0
+              ],
+              [
+                32768,
+                522532.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.984619140625,
+            "intercept_ticks": 874.0,
+            "points": [
+              [
+                16384,
+                66410.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.99598911830357,
+            "intercept_ticks": 32.0,
+            "points": [
+              [
+                16384,
+                131044.0
+              ],
+              [
+                32768,
+                262036.0
+              ],
+              [
+                65536,
+                524060.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.995832170758927,
+            "intercept_ticks": 166.0,
+            "points": [
+              [
+                16384,
+                262240.0
+              ],
+              [
+                32768,
+                524320.0
+              ],
+              [
+                65536,
+                1048468.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.094255719866072,
+            "intercept_ticks": 1673.9999999998836,
+            "points": [
+              [
+                32768,
+                136330.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -60.0,
+            "points": [
+              [
+                32768,
+                134596.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -60.0,
+            "points": [
+              [
+                32768,
+                134596.0
+              ],
+              [
+                65536,
+                269252.0
+              ],
+              [
+                131072,
+                538564.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.198747907366071,
+            "intercept_ticks": 32.0,
+            "points": [
+              [
+                32768,
+                268692.0
+              ],
+              [
+                65536,
+                537340.0
+              ],
+              [
+                131072,
+                1074660.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.38650948660714,
+            "intercept_ticks": 100.00000000023283,
+            "points": [
+              [
+                32768,
+                537068.0
+              ],
+              [
+                65536,
+                1073984.0
+              ],
+              [
+                131072,
+                2147920.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_lshrrev_b32.csv",
+        "raw_sha256": "5de28380327f8c12ee7195ef7ccf48e2f1bd52e70dd8153a8093ed4d703d7cdc",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_lshrrev_b32.s",
+        "assembly_sha256": "e6079fa8961b8aabd3882e5fb485ac82d655a68530bd17eb1ae8a5dc5705b111",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_mul_f32": {
+        "latency_increment_normalized": 4.41796875,
+        "issue_interval": 3.9853166852678568,
+        "resource": "VALU",
+        "operand_scene": "register",
+        "issue_per_wave_by_waves": {
+          "1": 3.9853166852678568,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943219866071429
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9926583426339284,
+          "4": 3.9853166852678568,
+          "8": 3.989212400502723,
+          "16": 3.999509979786666
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.41796875,
+            "intercept_ticks": 278.0,
+            "points": [
+              [
+                1024,
+                4886.0
+              ],
+              [
+                2048,
+                9200.0
+              ],
+              [
+                4096,
+                18416.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9875139508928568,
+            "intercept_ticks": 370.0,
+            "points": [
+              [
+                8192,
+                33138.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                32780.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                32780.0
+              ],
+              [
+                16384,
+                65548.0
+              ],
+              [
+                32768,
+                131084.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 12.0,
+            "points": [
+              [
+                8192,
+                65484.0
+              ],
+              [
+                16384,
+                130956.0
+              ],
+              [
+                32768,
+                261900.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943219866071429,
+            "intercept_ticks": 91.99999999994179,
+            "points": [
+              [
+                8192,
+                130692.0
+              ],
+              [
+                16384,
+                261316.0
+              ],
+              [
+                32768,
+                522516.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.9853166852678568,
+            "intercept_ticks": 842.0,
+            "points": [
+              [
+                16384,
+                66378.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                16384,
+                65536.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 0.0,
+            "points": [
+              [
+                16384,
+                65536.0
+              ],
+              [
+                32768,
+                131072.0
+              ],
+              [
+                65536,
+                262144.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.995744977678571,
+            "intercept_ticks": 16.0,
+            "points": [
+              [
+                16384,
+                131016.0
+              ],
+              [
+                32768,
+                262024.0
+              ],
+              [
+                65536,
+                524024.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.995588030133927,
+            "intercept_ticks": 150.0,
+            "points": [
+              [
+                16384,
+                262212.0
+              ],
+              [
+                32768,
+                524308.0
+              ],
+              [
+                65536,
+                1048432.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.094395228794642,
+            "intercept_ticks": 1686.0,
+            "points": [
+              [
+                32768,
+                136342.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -32.0,
+            "points": [
+              [
+                32768,
+                134624.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.109374999999999,
+            "intercept_ticks": -32.0,
+            "points": [
+              [
+                32768,
+                134624.0
+              ],
+              [
+                65536,
+                269280.0
+              ],
+              [
+                131072,
+                538592.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.18226841517857,
+            "intercept_ticks": 24.000000000116415,
+            "points": [
+              [
+                32768,
+                268136.0
+              ],
+              [
+                65536,
+                536264.0
+              ],
+              [
+                131072,
+                1072488.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.339146205357142,
+            "intercept_ticks": 47.99999999976717,
+            "points": [
+              [
+                32768,
+                535456.0
+              ],
+              [
+                65536,
+                1070840.0
+              ],
+              [
+                131072,
+                2141656.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_mul_f32.csv",
+        "raw_sha256": "7753476d963deb02ba29ee71fce0119c47b7a11b259baf821165e28d1abbfdfd",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_mul_f32.s",
+        "assembly_sha256": "d36f02717aea6dafa3f1e5679fd758bc62ca71277a014128b546244fbc42109f",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      },
+      "v_xor_b32": {
+        "latency_increment_normalized": 4.421316964285714,
+        "issue_interval": 3.984898158482143,
+        "resource": "VALU",
+        "operand_scene": "register",
+        "issue_per_wave_by_waves": {
+          "1": 3.984898158482143,
+          "2": 4.0,
+          "4": 4.0,
+          "8": 7.992187499999999,
+          "16": 15.943917410714286
+        },
+        "measured_effective_service_streams": {
+          "1": 1.0,
+          "2": 1.9924490792410714,
+          "4": 3.984898158482143,
+          "8": 3.9887934645999166,
+          "16": 3.998915002712493
+        },
+        "variants": {
+          "dependent_normalized:streams=1:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.421316964285714,
+            "intercept_ticks": 265.9999999999982,
+            "points": [
+              [
+                1024,
+                4874.0
+              ],
+              [
+                2048,
+                9200.0
+              ],
+              [
+                4096,
+                18416.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.987374441964285,
+            "intercept_ticks": 386.0,
+            "points": [
+              [
+                8192,
+                33154.0
+              ],
+              [
+                16384,
+                65560.0
+              ],
+              [
+                32768,
+                131096.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 24.0,
+            "points": [
+              [
+                8192,
+                32792.0
+              ],
+              [
+                16384,
+                65560.0
+              ],
+              [
+                32768,
+                131096.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": 24.0,
+            "points": [
+              [
+                8192,
+                32792.0
+              ],
+              [
+                16384,
+                65560.0
+              ],
+              [
+                32768,
+                131096.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.992187499999999,
+            "intercept_ticks": 24.0,
+            "points": [
+              [
+                8192,
+                65496.0
+              ],
+              [
+                16384,
+                130968.0
+              ],
+              [
+                32768,
+                261912.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=8:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.943917410714286,
+            "intercept_ticks": 104.0,
+            "points": [
+              [
+                8192,
+                130712.0
+              ],
+              [
+                16384,
+                261336.0
+              ],
+              [
+                32768,
+                522552.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 3.984898158482143,
+            "intercept_ticks": 858.0,
+            "points": [
+              [
+                16384,
+                66394.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.0,
+            "intercept_ticks": -8.0,
+            "points": [
+              [
+                16384,
+                65528.0
+              ],
+              [
+                32768,
+                131064.0
+              ],
+              [
+                65536,
+                262136.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 7.995744977678571,
+            "intercept_ticks": 8.0,
+            "points": [
+              [
+                16384,
+                131008.0
+              ],
+              [
+                32768,
+                262016.0
+              ],
+              [
+                65536,
+                524016.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=16:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 15.994960239955356,
+            "intercept_ticks": 178.0,
+            "points": [
+              [
+                16384,
+                262240.0
+              ],
+              [
+                32768,
+                524300.0
+              ],
+              [
+                65536,
+                1048424.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=1": {
+            "slope_per_wave_cycles_per_instruction": 4.109758649553571,
+            "intercept_ticks": 1708.0,
+            "points": [
+              [
+                32768,
+                136876.0
+              ],
+              [
+                65536,
+                270296.0
+              ],
+              [
+                131072,
+                540632.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=2": {
+            "slope_per_wave_cycles_per_instruction": 4.125,
+            "intercept_ticks": -40.0,
+            "points": [
+              [
+                32768,
+                135128.0
+              ],
+              [
+                65536,
+                270296.0
+              ],
+              [
+                131072,
+                540632.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=4": {
+            "slope_per_wave_cycles_per_instruction": 4.125,
+            "intercept_ticks": -40.0,
+            "points": [
+              [
+                32768,
+                135128.0
+              ],
+              [
+                65536,
+                270296.0
+              ],
+              [
+                131072,
+                540632.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=8": {
+            "slope_per_wave_cycles_per_instruction": 8.212864467075892,
+            "intercept_ticks": 18.0,
+            "points": [
+              [
+                32768,
+                269132.0
+              ],
+              [
+                65536,
+                538264.0
+              ],
+              [
+                131072,
+                1076492.0
+              ]
+            ],
+            "samples_per_point": 30
+          },
+          "independent_issue:streams=32:waves=16": {
+            "slope_per_wave_cycles_per_instruction": 16.401079450334823,
+            "intercept_ticks": 45.99999999976717,
+            "points": [
+              [
+                32768,
+                537484.0
+              ],
+              [
+                65536,
+                1074896.0
+              ],
+              [
+                131072,
+                2149772.0
+              ]
+            ],
+            "samples_per_point": 30
+          }
+        },
+        "assembly_delta_validation": [
+          {
+            "streams": 1,
+            "dependent": true,
+            "test_target_count": 8,
+            "control_target_count": 0,
+            "exact_target_delta": 8
+          },
+          {
+            "streams": 8,
+            "dependent": false,
+            "test_target_count": 64,
+            "control_target_count": 0,
+            "exact_target_delta": 64
+          },
+          {
+            "streams": 16,
+            "dependent": false,
+            "test_target_count": 128,
+            "control_target_count": 0,
+            "exact_target_delta": 128
+          },
+          {
+            "streams": 32,
+            "dependent": false,
+            "test_target_count": 256,
+            "control_target_count": 0,
+            "exact_target_delta": 256
+          }
+        ],
+        "source_raw": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/results/v_xor_b32.csv",
+        "raw_sha256": "1604003c8a0901c001803d3950905cf3acc03649a9bf7bd62be2c81057041db1",
+        "source_assembly": "/home/li/dcu/cost-model-isa/calibration/valu-register-885092/build/v_xor_b32.s",
+        "assembly_sha256": "6298064a8b1ba8676c70bdb8e760dc877ee14a3449796a875cad99c3a558a23b",
+        "independent_of_operator_timings": true,
+        "metric_contract": "Matched-control normalized dependent increment and independent issue count slopes. Full Wave64, one CTA; peak across independently varied stream counts, not operator-label selection."
+      }
+    }
+  },
+  "validated_static_test_control_deltas": 64,
+  "limitations": [
+    "Literal/inline and VGPR-source forms are different measured operand scenes; do not pool them.",
+    "Normalized incremental dependency metric is not a universal isolated hazard latency.",
+    "Multiwave curves are isolated ALU streams, not proof that any mixed-resource kernel receives a higher service capacity."
+  ]
+}

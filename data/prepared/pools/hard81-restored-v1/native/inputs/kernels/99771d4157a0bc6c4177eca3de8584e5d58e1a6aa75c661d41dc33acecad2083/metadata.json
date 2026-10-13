@@ -1,0 +1,26 @@
+{
+  "hash": "84e7b933cb2662789c29abb330b6e8630b9180bc7fcf695418768f56c052cf71",
+  "target": {
+    "backend": "hip",
+    "arch": "gfx936",
+    "warp_size": 64
+  },
+  "num_warps": 8,
+  "waves_per_eu": 1,
+  "num_stages": 2,
+  "num_ctas": 1,
+  "arch": "gfx936",
+  "enable_fp_fusion": true,
+  "matrix_instr_nonkdim": 0,
+  "kpack": 1,
+  "allow_flush_denorm": false,
+  "backend_name": "hip",
+  "optimize_epilogue": false,
+  "mmac_layout_force": -1,
+  "warp_size": 64,
+  "triton_version": "3.6.0",
+  "shared": 32,
+  "profile_scratch_size": 0,
+  "profile_scratch_align": 1,
+  "name": "mv_kernel_dbcdfd7e06"
+}

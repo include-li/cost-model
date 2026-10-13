@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cost-model-mix"
+version = "0.1.0"
+description = "Independent causal TTGIR/ISA Layout comparison and evaluation"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+cost-model-mix = "cost_model_mix.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,4690 @@
+{
+  "schema": "ttgir-independent-atomic-contracts.v2",
+  "target": "hip:gfx936",
+  "wave_size": 64,
+  "active_lanes_per_wave": 64,
+  "clock_domain": "native_s_memtime_ticks",
+  "operator_results_used": false,
+  "candidate_backend_artifacts_used": false,
+  "gates": {
+    "native_purity": true,
+    "launch_geometry": true,
+    "raw_correctness": true,
+    "all_N0_medians_zero": true,
+    "all_lengths_waves_scenes_repeats_retained": true
+  },
+  "aggregate": "median paired difference of slowest-wave durations; absolute inter-SIMD counter epochs not compared",
+  "service_rule": "Median of all pairwise completion slopes on N1/2/4/8/16; all W1/2/4/8 certify CU-shared-address scope by exact normalized equality separately within each address scene (the scenes are not pooled).",
+  "limits": [
+    "All 64 lanes active and modulo-uniform routing; not an arbitrary input tensor distribution or a partial-lane measurement.",
+    "Finite completion interpolates only within measured lengths1..16; no completion extrapolation.",
+    "Shared and disjoint addresses have different service rates: the two scenes must not be pooled; ordinary LDS/atomic mixed queues remain unmeasured.",
+    "A slowest-wave duration contract is not whole-kernel runtime."
+  ],
+  "curves": [
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 180.0,
+        "2": 308.0,
+        "4": 564.0,
+        "8": 1076.0,
+        "16": 2100.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 588.0
+      },
+      "completion_service_cycles_per_iteration": 128.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 180.0,
+        "2": 308.0,
+        "4": 564.0,
+        "8": 1076.0,
+        "16": 2100.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 588.0
+      },
+      "completion_service_cycles_per_iteration": 128.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 116.0,
+        "2": 180.0,
+        "4": 308.0,
+        "8": 564.0,
+        "16": 1076.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 316.0
+      },
+      "completion_service_cycles_per_iteration": 64.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 116.0,
+        "2": 180.0,
+        "4": 308.0,
+        "8": 564.0,
+        "16": 1076.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 316.0
+      },
+      "completion_service_cycles_per_iteration": 64.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 84.0,
+        "2": 116.0,
+        "4": 180.0,
+        "8": 308.0,
+        "16": 564.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 180.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 84.0,
+        "2": 116.0,
+        "4": 180.0,
+        "8": 308.0,
+        "16": 564.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 180.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 68.0,
+        "2": 84.0,
+        "4": 116.0,
+        "8": 180.0,
+        "16": 308.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 68.0,
+        "2": 84.0,
+        "4": 116.0,
+        "8": 180.0,
+        "16": 308.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 60.0,
+        "2": 68.0,
+        "4": 84.0,
+        "8": 116.0,
+        "16": 180.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 60.0,
+        "2": 68.0,
+        "4": 84.0,
+        "8": 116.0,
+        "16": 180.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 304.0,
+        "2": 560.0,
+        "4": 1072.0,
+        "8": 2096.0,
+        "16": 4144.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 1608.0
+      },
+      "completion_service_cycles_per_iteration": 256.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 304.0,
+        "2": 556.0,
+        "4": 1064.0,
+        "8": 2080.0,
+        "16": 4112.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 1596.0
+      },
+      "completion_service_cycles_per_iteration": 254.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 2.0,
+      "all_pairwise_positive_length_slopes": [
+        252.0,
+        253.33333333333334,
+        253.71428571428572,
+        253.86666666666667,
+        254.0,
+        254.0,
+        254.0,
+        254.0,
+        254.0,
+        254.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 176.0,
+        "2": 304.0,
+        "4": 560.0,
+        "8": 1072.0,
+        "16": 2096.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 824.0
+      },
+      "completion_service_cycles_per_iteration": 128.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 176.0,
+        "2": 300.0,
+        "4": 552.0,
+        "8": 1056.0,
+        "16": 2064.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 812.0
+      },
+      "completion_service_cycles_per_iteration": 126.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 2.0,
+      "all_pairwise_positive_length_slopes": [
+        124.0,
+        125.33333333333333,
+        125.71428571428571,
+        125.86666666666666,
+        126.0,
+        126.0,
+        126.0,
+        126.0,
+        126.0,
+        126.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 112.0,
+        "2": 176.0,
+        "4": 304.0,
+        "8": 560.0,
+        "16": 1072.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 432.0
+      },
+      "completion_service_cycles_per_iteration": 64.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 112.0,
+        "2": 172.0,
+        "4": 296.0,
+        "8": 544.0,
+        "16": 1040.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 424.0
+      },
+      "completion_service_cycles_per_iteration": 62.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 2.0,
+      "all_pairwise_positive_length_slopes": [
+        60.0,
+        61.333333333333336,
+        61.714285714285715,
+        61.86666666666667,
+        62.0,
+        62.0,
+        62.0,
+        62.0,
+        62.0,
+        62.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 80.0,
+        "2": 112.0,
+        "4": 176.0,
+        "8": 304.0,
+        "16": 560.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 236.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 80.0,
+        "2": 108.0,
+        "4": 168.0,
+        "8": 288.0,
+        "16": 528.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 228.0
+      },
+      "completion_service_cycles_per_iteration": 30.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 2.0,
+      "all_pairwise_positive_length_slopes": [
+        28.0,
+        29.333333333333332,
+        29.714285714285715,
+        29.866666666666667,
+        30.0,
+        30.0,
+        30.0,
+        30.0,
+        30.0,
+        30.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 80.0,
+        "4": 112.0,
+        "8": 176.0,
+        "16": 304.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 140.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 76.0,
+        "4": 104.0,
+        "8": 160.0,
+        "16": 272.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 132.0
+      },
+      "completion_service_cycles_per_iteration": 14.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 2.0,
+      "all_pairwise_positive_length_slopes": [
+        12.0,
+        13.333333333333334,
+        13.714285714285714,
+        13.866666666666667,
+        14.0,
+        14.0,
+        14.0,
+        14.0,
+        14.0,
+        14.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 560.0,
+        "2": 1072.0,
+        "4": 2096.0,
+        "8": 4144.0,
+        "16": 8240.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 1608.0,
+        "16": 5704.0
+      },
+      "completion_service_cycles_per_iteration": 512.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 556.0,
+        "2": 1064.0,
+        "4": 2080.0,
+        "8": 4112.0,
+        "16": 8176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 1596.0,
+        "16": 5660.0
+      },
+      "completion_service_cycles_per_iteration": 508.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 304.0,
+        "2": 560.0,
+        "4": 1072.0,
+        "8": 2096.0,
+        "16": 4144.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 824.0,
+        "16": 2872.0
+      },
+      "completion_service_cycles_per_iteration": 256.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 300.0,
+        "2": 552.0,
+        "4": 1056.0,
+        "8": 2064.0,
+        "16": 4080.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 812.0,
+        "16": 2828.0
+      },
+      "completion_service_cycles_per_iteration": 252.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 176.0,
+        "2": 304.0,
+        "4": 560.0,
+        "8": 1072.0,
+        "16": 2096.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 432.0,
+        "16": 1456.0
+      },
+      "completion_service_cycles_per_iteration": 128.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 172.0,
+        "2": 296.0,
+        "4": 544.0,
+        "8": 1040.0,
+        "16": 2032.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 422.0,
+        "16": 1414.0
+      },
+      "completion_service_cycles_per_iteration": 124.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 112.0,
+        "2": 176.0,
+        "4": 304.0,
+        "8": 560.0,
+        "16": 1072.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 236.0,
+        "16": 748.0
+      },
+      "completion_service_cycles_per_iteration": 64.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 108.0,
+        "2": 168.0,
+        "4": 288.0,
+        "8": 528.0,
+        "16": 1008.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 228.0,
+        "16": 708.0
+      },
+      "completion_service_cycles_per_iteration": 60.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 80.0,
+        "2": 112.0,
+        "4": 176.0,
+        "8": 304.0,
+        "16": 560.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 140.0,
+        "16": 396.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 76.0,
+        "2": 104.0,
+        "4": 160.0,
+        "8": 272.0,
+        "16": 496.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 128.0,
+        "16": 352.0
+      },
+      "completion_service_cycles_per_iteration": 28.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 80.0,
+        "4": 112.0,
+        "8": 176.0,
+        "16": 304.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 128.0,
+        "16": 256.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 80.0,
+        "4": 112.0,
+        "8": 176.0,
+        "16": 304.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 128.0,
+        "16": 256.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 80.0,
+        "4": 112.0,
+        "8": 176.0,
+        "16": 304.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 128.0,
+        "16": 256.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 80.0,
+        "4": 112.0,
+        "8": 176.0,
+        "16": 304.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 128.0,
+        "16": 256.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 1064.0,
+        "2": 2088.0,
+        "4": 4136.0,
+        "8": 8232.0,
+        "16": 16424.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 1600.0,
+        "8": 5696.0,
+        "16": 13888.0
+      },
+      "completion_service_cycles_per_iteration": 1024.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 1056.0,
+        "2": 2072.0,
+        "4": 4104.0,
+        "8": 8168.0,
+        "16": 16296.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 1588.0,
+        "8": 5652.0,
+        "16": 13780.0
+      },
+      "completion_service_cycles_per_iteration": 1016.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 552.0,
+        "2": 1064.0,
+        "4": 2088.0,
+        "8": 4136.0,
+        "16": 8232.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 816.0,
+        "8": 2864.0,
+        "16": 6960.0
+      },
+      "completion_service_cycles_per_iteration": 512.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 544.0,
+        "2": 1048.0,
+        "4": 2056.0,
+        "8": 4072.0,
+        "16": 8104.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 804.0,
+        "8": 2820.0,
+        "16": 6852.0
+      },
+      "completion_service_cycles_per_iteration": 504.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 296.0,
+        "2": 552.0,
+        "4": 1064.0,
+        "8": 2088.0,
+        "16": 4136.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 424.0,
+        "8": 1448.0,
+        "16": 3496.0
+      },
+      "completion_service_cycles_per_iteration": 256.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 288.0,
+        "2": 536.0,
+        "4": 1032.0,
+        "8": 2024.0,
+        "16": 4008.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 416.0,
+        "8": 1408.0,
+        "16": 3392.0
+      },
+      "completion_service_cycles_per_iteration": 248.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 172.0,
+        "2": 296.0,
+        "4": 552.0,
+        "8": 1064.0,
+        "16": 2088.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 228.0,
+        "8": 740.0,
+        "16": 1764.0
+      },
+      "completion_service_cycles_per_iteration": 128.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 4.0,
+      "all_pairwise_positive_length_slopes": [
+        124.0,
+        126.66666666666667,
+        127.42857142857143,
+        127.73333333333333,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 160.0,
+        "2": 280.0,
+        "4": 520.0,
+        "8": 1000.0,
+        "16": 1960.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 216.0,
+        "8": 696.0,
+        "16": 1656.0
+      },
+      "completion_service_cycles_per_iteration": 120.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 104.0,
+        "2": 168.0,
+        "4": 296.0,
+        "8": 552.0,
+        "16": 1064.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 132.0,
+        "8": 388.0,
+        "16": 900.0
+      },
+      "completion_service_cycles_per_iteration": 64.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 96.0,
+        "2": 152.0,
+        "4": 264.0,
+        "8": 488.0,
+        "16": 936.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 120.0,
+        "8": 344.0,
+        "16": 792.0
+      },
+      "completion_service_cycles_per_iteration": 56.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 72.0,
+        "2": 104.0,
+        "4": 168.0,
+        "8": 296.0,
+        "16": 552.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 120.0,
+        "8": 248.0,
+        "16": 504.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 72.0,
+        "2": 104.0,
+        "4": 168.0,
+        "8": 296.0,
+        "16": 552.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 120.0,
+        "8": 248.0,
+        "16": 504.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 72.0,
+        "2": 104.0,
+        "4": 168.0,
+        "8": 296.0,
+        "16": 552.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 120.0,
+        "8": 248.0,
+        "16": 504.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": false,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 72.0,
+        "2": 104.0,
+        "4": 168.0,
+        "8": 296.0,
+        "16": 552.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 120.0,
+        "8": 248.0,
+        "16": 504.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 180.0,
+        "2": 308.0,
+        "4": 564.0,
+        "8": 1076.0,
+        "16": 2100.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 588.0
+      },
+      "completion_service_cycles_per_iteration": 128.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 180.0,
+        "2": 308.0,
+        "4": 564.0,
+        "8": 1076.0,
+        "16": 2100.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 588.0
+      },
+      "completion_service_cycles_per_iteration": 128.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 116.0,
+        "2": 180.0,
+        "4": 308.0,
+        "8": 564.0,
+        "16": 1076.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 316.0
+      },
+      "completion_service_cycles_per_iteration": 64.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 116.0,
+        "2": 180.0,
+        "4": 308.0,
+        "8": 564.0,
+        "16": 1076.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 316.0
+      },
+      "completion_service_cycles_per_iteration": 64.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 84.0,
+        "2": 116.0,
+        "4": 180.0,
+        "8": 308.0,
+        "16": 564.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 180.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 84.0,
+        "2": 116.0,
+        "4": 180.0,
+        "8": 308.0,
+        "16": 564.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 180.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 68.0,
+        "2": 84.0,
+        "4": 116.0,
+        "8": 180.0,
+        "16": 308.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 68.0,
+        "2": 84.0,
+        "4": 116.0,
+        "8": 180.0,
+        "16": 308.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 60.0,
+        "2": 68.0,
+        "4": 84.0,
+        "8": 116.0,
+        "16": 180.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 60.0,
+        "2": 68.0,
+        "4": 84.0,
+        "8": 116.0,
+        "16": 180.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 52.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 1,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 304.0,
+        "2": 560.0,
+        "4": 1072.0,
+        "8": 2096.0,
+        "16": 4144.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 1608.0
+      },
+      "completion_service_cycles_per_iteration": 256.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 304.0,
+        "2": 556.0,
+        "4": 1064.0,
+        "8": 2080.0,
+        "16": 4112.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 1596.0
+      },
+      "completion_service_cycles_per_iteration": 254.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 2.0,
+      "all_pairwise_positive_length_slopes": [
+        252.0,
+        253.33333333333334,
+        253.71428571428572,
+        253.86666666666667,
+        254.0,
+        254.0,
+        254.0,
+        254.0,
+        254.0,
+        254.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 176.0,
+        "2": 304.0,
+        "4": 560.0,
+        "8": 1072.0,
+        "16": 2096.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 824.0
+      },
+      "completion_service_cycles_per_iteration": 128.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 176.0,
+        "2": 300.0,
+        "4": 552.0,
+        "8": 1056.0,
+        "16": 2064.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 812.0
+      },
+      "completion_service_cycles_per_iteration": 126.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 2.0,
+      "all_pairwise_positive_length_slopes": [
+        124.0,
+        125.33333333333333,
+        125.71428571428571,
+        125.86666666666666,
+        126.0,
+        126.0,
+        126.0,
+        126.0,
+        126.0,
+        126.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 112.0,
+        "2": 176.0,
+        "4": 304.0,
+        "8": 560.0,
+        "16": 1072.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 432.0
+      },
+      "completion_service_cycles_per_iteration": 64.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 112.0,
+        "2": 172.0,
+        "4": 296.0,
+        "8": 544.0,
+        "16": 1040.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 424.0
+      },
+      "completion_service_cycles_per_iteration": 62.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 2.0,
+      "all_pairwise_positive_length_slopes": [
+        60.0,
+        61.333333333333336,
+        61.714285714285715,
+        61.86666666666667,
+        62.0,
+        62.0,
+        62.0,
+        62.0,
+        62.0,
+        62.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 80.0,
+        "2": 112.0,
+        "4": 176.0,
+        "8": 304.0,
+        "16": 560.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 236.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 80.0,
+        "2": 108.0,
+        "4": 168.0,
+        "8": 288.0,
+        "16": 528.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 228.0
+      },
+      "completion_service_cycles_per_iteration": 30.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 2.0,
+      "all_pairwise_positive_length_slopes": [
+        28.0,
+        29.333333333333332,
+        29.714285714285715,
+        29.866666666666667,
+        30.0,
+        30.0,
+        30.0,
+        30.0,
+        30.0,
+        30.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 80.0,
+        "4": 112.0,
+        "8": 176.0,
+        "16": 304.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 140.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 76.0,
+        "4": 104.0,
+        "8": 160.0,
+        "16": 272.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 132.0
+      },
+      "completion_service_cycles_per_iteration": 14.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 2.0,
+      "all_pairwise_positive_length_slopes": [
+        12.0,
+        13.333333333333334,
+        13.714285714285714,
+        13.866666666666667,
+        14.0,
+        14.0,
+        14.0,
+        14.0,
+        14.0,
+        14.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 2,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 56.0,
+        "2": 64.0,
+        "4": 80.0,
+        "8": 112.0,
+        "16": 176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 8.0,
+        "2": 16.0,
+        "4": 32.0,
+        "8": 64.0,
+        "16": 128.0
+      },
+      "completion_service_cycles_per_iteration": 8.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 560.0,
+        "2": 1072.0,
+        "4": 2096.0,
+        "8": 4144.0,
+        "16": 8240.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 1608.0,
+        "16": 5704.0
+      },
+      "completion_service_cycles_per_iteration": 512.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 556.0,
+        "2": 1064.0,
+        "4": 2080.0,
+        "8": 4112.0,
+        "16": 8176.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 1596.0,
+        "16": 5660.0
+      },
+      "completion_service_cycles_per_iteration": 508.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0,
+        508.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 304.0,
+        "2": 560.0,
+        "4": 1072.0,
+        "8": 2096.0,
+        "16": 4144.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 824.0,
+        "16": 2872.0
+      },
+      "completion_service_cycles_per_iteration": 256.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 300.0,
+        "2": 552.0,
+        "4": 1056.0,
+        "8": 2064.0,
+        "16": 4080.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 812.0,
+        "16": 2828.0
+      },
+      "completion_service_cycles_per_iteration": 252.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0,
+        252.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 176.0,
+        "2": 304.0,
+        "4": 560.0,
+        "8": 1072.0,
+        "16": 2096.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 432.0,
+        "16": 1456.0
+      },
+      "completion_service_cycles_per_iteration": 128.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 172.0,
+        "2": 296.0,
+        "4": 544.0,
+        "8": 1040.0,
+        "16": 2032.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 422.0,
+        "16": 1414.0
+      },
+      "completion_service_cycles_per_iteration": 124.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0,
+        124.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 112.0,
+        "2": 176.0,
+        "4": 304.0,
+        "8": 560.0,
+        "16": 1072.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 236.0,
+        "16": 748.0
+      },
+      "completion_service_cycles_per_iteration": 64.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 108.0,
+        "2": 168.0,
+        "4": 288.0,
+        "8": 528.0,
+        "16": 1008.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 228.0,
+        "16": 708.0
+      },
+      "completion_service_cycles_per_iteration": 60.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0,
+        60.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 80.0,
+        "2": 112.0,
+        "4": 176.0,
+        "8": 304.0,
+        "16": 560.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 140.0,
+        "16": 396.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 76.0,
+        "2": 104.0,
+        "4": 160.0,
+        "8": 272.0,
+        "16": 496.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 128.0,
+        "16": 352.0
+      },
+      "completion_service_cycles_per_iteration": 28.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0,
+        28.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 80.0,
+        "4": 112.0,
+        "8": 176.0,
+        "16": 304.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 128.0,
+        "16": 256.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 80.0,
+        "4": 112.0,
+        "8": 176.0,
+        "16": 304.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 128.0,
+        "16": 256.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 80.0,
+        "4": 112.0,
+        "8": 176.0,
+        "16": 304.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 128.0,
+        "16": 256.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 4,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 64.0,
+        "2": 80.0,
+        "4": 112.0,
+        "8": 176.0,
+        "16": 304.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 16.0,
+        "2": 32.0,
+        "4": 64.0,
+        "8": 128.0,
+        "16": 256.0
+      },
+      "completion_service_cycles_per_iteration": 16.0,
+      "completion_intercept_diagnostic": 48.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 1064.0,
+        "2": 2088.0,
+        "4": 4136.0,
+        "8": 8232.0,
+        "16": 16424.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 1600.0,
+        "8": 5696.0,
+        "16": 13888.0
+      },
+      "completion_service_cycles_per_iteration": 1024.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0,
+        1024.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 1056.0,
+        "2": 2072.0,
+        "4": 4104.0,
+        "8": 8168.0,
+        "16": 16296.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 1588.0,
+        "8": 5652.0,
+        "16": 13780.0
+      },
+      "completion_service_cycles_per_iteration": 1016.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0,
+        1016.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 552.0,
+        "2": 1064.0,
+        "4": 2088.0,
+        "8": 4136.0,
+        "16": 8232.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 816.0,
+        "8": 2864.0,
+        "16": 6960.0
+      },
+      "completion_service_cycles_per_iteration": 512.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0,
+        512.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 544.0,
+        "2": 1048.0,
+        "4": 2056.0,
+        "8": 4072.0,
+        "16": 8104.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 804.0,
+        "8": 2820.0,
+        "16": 6852.0
+      },
+      "completion_service_cycles_per_iteration": 504.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0,
+        504.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 296.0,
+        "2": 552.0,
+        "4": 1064.0,
+        "8": 2088.0,
+        "16": 4136.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 424.0,
+        "8": 1448.0,
+        "16": 3496.0
+      },
+      "completion_service_cycles_per_iteration": 256.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 288.0,
+        "2": 536.0,
+        "4": 1032.0,
+        "8": 2024.0,
+        "16": 4008.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 416.0,
+        "8": 1408.0,
+        "16": 3392.0
+      },
+      "completion_service_cycles_per_iteration": 248.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0,
+        248.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 172.0,
+        "2": 296.0,
+        "4": 552.0,
+        "8": 1064.0,
+        "16": 2088.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 228.0,
+        "8": 740.0,
+        "16": 1764.0
+      },
+      "completion_service_cycles_per_iteration": 128.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 4.0,
+      "all_pairwise_positive_length_slopes": [
+        124.0,
+        126.66666666666667,
+        127.42857142857143,
+        127.73333333333333,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 160.0,
+        "2": 280.0,
+        "4": 520.0,
+        "8": 1000.0,
+        "16": 1960.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 216.0,
+        "8": 696.0,
+        "16": 1656.0
+      },
+      "completion_service_cycles_per_iteration": 120.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0,
+        120.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 104.0,
+        "2": 172.0,
+        "4": 296.0,
+        "8": 552.0,
+        "16": 1064.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 132.0,
+        "8": 388.0,
+        "16": 900.0
+      },
+      "completion_service_cycles_per_iteration": 64.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 4.0,
+      "all_pairwise_positive_length_slopes": [
+        68.0,
+        64.0,
+        64.0,
+        64.0,
+        62.0,
+        63.333333333333336,
+        63.714285714285715,
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 96.0,
+        "2": 152.0,
+        "4": 264.0,
+        "8": 488.0,
+        "16": 936.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 120.0,
+        "8": 344.0,
+        "16": 792.0
+      },
+      "completion_service_cycles_per_iteration": 56.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 0.0,
+      "all_pairwise_positive_length_slopes": [
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0,
+        56.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 72.0,
+        "2": 104.0,
+        "4": 172.0,
+        "8": 296.0,
+        "16": 552.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 120.0,
+        "8": 248.0,
+        "16": 504.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 4.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        33.333333333333336,
+        32.0,
+        32.0,
+        34.0,
+        32.0,
+        32.0,
+        31.0,
+        31.666666666666668,
+        32.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 72.0,
+        "2": 104.0,
+        "4": 172.0,
+        "8": 296.0,
+        "16": 552.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 120.0,
+        "8": 248.0,
+        "16": 504.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 4.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        33.333333333333336,
+        32.0,
+        32.0,
+        34.0,
+        32.0,
+        32.0,
+        31.0,
+        31.666666666666668,
+        32.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "shared_wave_addresses",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 72.0,
+        "2": 104.0,
+        "4": 172.0,
+        "8": 296.0,
+        "16": 552.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 120.0,
+        "8": 248.0,
+        "16": 504.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 4.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        33.333333333333336,
+        32.0,
+        32.0,
+        34.0,
+        32.0,
+        32.0,
+        31.0,
+        31.666666666666668,
+        32.0
+      ]
+    },
+    {
+      "returning": true,
+      "issued_waves": 8,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "active_lanes_per_wave": 64,
+      "completion_medians": {
+        "0": 0.0,
+        "1": 72.0,
+        "2": 104.0,
+        "4": 172.0,
+        "8": 296.0,
+        "16": 552.0
+      },
+      "issue_medians": {
+        "0": 0.0,
+        "1": 24.0,
+        "2": 56.0,
+        "4": 120.0,
+        "8": 248.0,
+        "16": 504.0
+      },
+      "completion_service_cycles_per_iteration": 32.0,
+      "completion_intercept_diagnostic": 40.0,
+      "completion_line_max_residual_ticks": 4.0,
+      "all_pairwise_positive_length_slopes": [
+        32.0,
+        33.333333333333336,
+        32.0,
+        32.0,
+        34.0,
+        32.0,
+        32.0,
+        31.0,
+        31.666666666666668,
+        32.0
+      ]
+    }
+  ],
+  "shared_services": [
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "shared_wave_addresses",
+      "scope": "CU_shared_address_set",
+      "cycles_per_native_request_per_issued_wave": 128.0,
+      "all_geometry_normalized_rates": [
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ],
+      "exact_wave_scaling_certificate": true
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 127.0,
+      "all_geometry_normalized_rates": [
+        128.0,
+        127.0,
+        127.0,
+        127.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "shared_wave_addresses",
+      "scope": "CU_shared_address_set",
+      "cycles_per_native_request_per_issued_wave": 64.0,
+      "all_geometry_normalized_rates": [
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ],
+      "exact_wave_scaling_certificate": true
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 63.0,
+      "all_geometry_normalized_rates": [
+        64.0,
+        63.0,
+        63.0,
+        63.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "shared_wave_addresses",
+      "scope": "CU_shared_address_set",
+      "cycles_per_native_request_per_issued_wave": 32.0,
+      "all_geometry_normalized_rates": [
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ],
+      "exact_wave_scaling_certificate": true
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 31.0,
+      "all_geometry_normalized_rates": [
+        32.0,
+        31.0,
+        31.0,
+        31.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "shared_wave_addresses",
+      "scope": "CU_shared_address_set",
+      "cycles_per_native_request_per_issued_wave": 16.0,
+      "all_geometry_normalized_rates": [
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ],
+      "exact_wave_scaling_certificate": true
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 15.0,
+      "all_geometry_normalized_rates": [
+        16.0,
+        15.0,
+        15.0,
+        15.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "shared_wave_addresses",
+      "scope": "CU_shared_address_set",
+      "cycles_per_native_request_per_issued_wave": 8.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ],
+      "exact_wave_scaling_certificate": true
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 7.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        7.0,
+        7.0,
+        7.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "shared_wave_addresses",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 4.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        4.0,
+        4.0,
+        4.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 4.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        4.0,
+        4.0,
+        4.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "shared_wave_addresses",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 4.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        4.0,
+        4.0,
+        4.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": false,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 4.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        4.0,
+        4.0,
+        4.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "shared_wave_addresses",
+      "scope": "CU_shared_address_set",
+      "cycles_per_native_request_per_issued_wave": 128.0,
+      "all_geometry_normalized_rates": [
+        128.0,
+        128.0,
+        128.0,
+        128.0
+      ],
+      "exact_wave_scaling_certificate": true
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 1,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 127.0,
+      "all_geometry_normalized_rates": [
+        128.0,
+        127.0,
+        127.0,
+        127.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "shared_wave_addresses",
+      "scope": "CU_shared_address_set",
+      "cycles_per_native_request_per_issued_wave": 64.0,
+      "all_geometry_normalized_rates": [
+        64.0,
+        64.0,
+        64.0,
+        64.0
+      ],
+      "exact_wave_scaling_certificate": true
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 2,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 63.0,
+      "all_geometry_normalized_rates": [
+        64.0,
+        63.0,
+        63.0,
+        63.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "shared_wave_addresses",
+      "scope": "CU_shared_address_set",
+      "cycles_per_native_request_per_issued_wave": 32.0,
+      "all_geometry_normalized_rates": [
+        32.0,
+        32.0,
+        32.0,
+        32.0
+      ],
+      "exact_wave_scaling_certificate": true
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 4,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 31.0,
+      "all_geometry_normalized_rates": [
+        32.0,
+        31.0,
+        31.0,
+        31.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "shared_wave_addresses",
+      "scope": "CU_shared_address_set",
+      "cycles_per_native_request_per_issued_wave": 16.0,
+      "all_geometry_normalized_rates": [
+        16.0,
+        16.0,
+        16.0,
+        16.0
+      ],
+      "exact_wave_scaling_certificate": true
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 8,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 15.0,
+      "all_geometry_normalized_rates": [
+        16.0,
+        15.0,
+        15.0,
+        15.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "shared_wave_addresses",
+      "scope": "CU_shared_address_set",
+      "cycles_per_native_request_per_issued_wave": 8.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        8.0,
+        8.0,
+        8.0
+      ],
+      "exact_wave_scaling_certificate": true
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 16,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 7.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        7.0,
+        7.0,
+        7.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "shared_wave_addresses",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 4.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        4.0,
+        4.0,
+        4.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 32,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 4.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        4.0,
+        4.0,
+        4.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "shared_wave_addresses",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 4.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        4.0,
+        4.0,
+        4.0
+      ],
+      "exact_wave_scaling_certificate": false
+    },
+    {
+      "returning": true,
+      "unique_addresses_per_wave": 64,
+      "address_scene": "disjoint_wave_regions_same_bank_map",
+      "scope": "unresolved",
+      "cycles_per_native_request_per_issued_wave": 4.0,
+      "all_geometry_normalized_rates": [
+        8.0,
+        4.0,
+        4.0,
+        4.0
+      ],
+      "exact_wave_scaling_certificate": false
+    }
+  ],
+  "counts": {
+    "raw_row_count": 241920,
+    "paired_launch_count": 64512,
+    "condition_count": 1344
+  },
+  "provenance": {
+    "job": 887246,
+    "raw_sha256": "d7a72a8c48b01dfbd107e2f81fd73e02573a8aef5915c009fdbe8b0dff02296e",
+    "assembly_sha256": "acb4b06cf42362e2267f8462d1eecbbbca16420d3cd0452b7b8c5fa1233a8290",
+    "native_purity_sha256": "df9d6a148a9f2508c67710740d834b6ba11ca1a0108296cba94bf9db95b06767",
+    "protocol_sha256": "18318e70941b54ed4882e21e78381d28a0b40597bcf6fbfcae379fe0a12edbc9",
+    "producer_sha256": "dc881eeaa2747318fb3004a8e1be88887df5a5e67b8a6cc679c142ee9c538c2e",
+    "original_job_exit": "0:0"
+  }
+}

@@ -1,0 +1,159 @@
+{
+  "job": "881217",
+  "target": "gfx936",
+  "wave_size": 64,
+  "raw_source": "/home/li/dcu/cost_model-op/calibration/iflag-881217",
+  "ops": {
+    "v_rcp_iflag_f32": {
+      "latency_increment_normalized": 15.500000000000002,
+      "issue_interval": 15.99428013392857,
+      "metric_contract": "matched-control incremental latency of normalized dependent native sequence; independent issue interval fitted over counts",
+      "variants": {
+        "dependent_normalized:1": {
+          "slope_cycles_per_instruction": 15.500000000000002,
+          "intercept_ticks": -7.275957614183426e-12,
+          "points": [
+            [
+              1024,
+              15872.0
+            ],
+            [
+              2048,
+              31744.0
+            ],
+            [
+              4096,
+              63488.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:8": {
+          "slope_cycles_per_instruction": 15.998046874999998,
+          "intercept_ticks": 68.0,
+          "points": [
+            [
+              8192,
+              131140.0
+            ],
+            [
+              16384,
+              262156.0
+            ],
+            [
+              32768,
+              524300.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:16": {
+          "slope_cycles_per_instruction": 15.99428013392857,
+          "intercept_ticks": 328.0,
+          "points": [
+            [
+              16384,
+              262472.0
+            ],
+            [
+              32768,
+              524288.0
+            ],
+            [
+              65536,
+              1048576.0
+            ]
+          ],
+          "samples_per_point": 30
+        },
+        "issue_constant_input:32": {
+          "slope_cycles_per_instruction": 16.060494559151785,
+          "intercept_ticks": 214.0,
+          "points": [
+            [
+              32768,
+              526550.0
+            ],
+            [
+              65536,
+              1052656.0
+            ],
+            [
+              131072,
+              2105328.0
+            ]
+          ],
+          "samples_per_point": 30
+        }
+      },
+      "assembly_validation": {
+        "_Z5probeILi1ELb1ELb1EEvPmPfi": {
+          "streams": 1,
+          "test": true,
+          "dependent": true,
+          "static_target_count": 8,
+          "expected_unrolled": 8
+        },
+        "_Z5probeILi1ELb0ELb1EEvPmPfi": {
+          "streams": 1,
+          "test": false,
+          "dependent": true,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi8ELb1ELb0EEvPmPfi": {
+          "streams": 8,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 64,
+          "expected_unrolled": 64
+        },
+        "_Z5probeILi8ELb0ELb0EEvPmPfi": {
+          "streams": 8,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi16ELb1ELb0EEvPmPfi": {
+          "streams": 16,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 128,
+          "expected_unrolled": 128
+        },
+        "_Z5probeILi16ELb0ELb0EEvPmPfi": {
+          "streams": 16,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        },
+        "_Z5probeILi32ELb1ELb0EEvPmPfi": {
+          "streams": 32,
+          "test": true,
+          "dependent": false,
+          "static_target_count": 256,
+          "expected_unrolled": 256
+        },
+        "_Z5probeILi32ELb0ELb0EEvPmPfi": {
+          "streams": 32,
+          "test": false,
+          "dependent": false,
+          "static_target_count": 0,
+          "expected_unrolled": 0
+        }
+      },
+      "source_raw": "/home/li/dcu/cost_model-op/calibration/iflag-881217/results/v_rcp_iflag_f32.csv",
+      "raw_sha256": "24b8de1673128e34f26be2ca3eb67afee1265b2e68c886223081a3a4d1316bef",
+      "source_assembly": "/home/li/dcu/cost_model-op/calibration/iflag-881217/build/v_rcp_iflag_f32.s",
+      "assembly_sha256": "0dea5361ea10d94bd8f862cf0bab33f2a5751ec03618346dde8756cd4d0ca04b",
+      "independent_of_operator_timings": true
+    }
+  },
+  "limitations": [
+    "Dependent metric is normalized recurrence incremental rather than proof of every possible operand hazard latency.",
+    "Independent issue values are native sequence costs with compiler-inserted hazard handling; per-op counts validated in device assembly.",
+    "No measured or assumed operator winner used for parameter selection."
+  ]
+}

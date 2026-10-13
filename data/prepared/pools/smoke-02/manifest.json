@@ -1,0 +1,1560 @@
+{
+  "configuration": {
+    "source_inventory": "/home/li/dcu/cost-model-isa/cases/hard81_all_scope_inventory.json",
+    "source_ledger": "/home/li/dcu/cost-model-isa/cases/hard81_expanded_all_ledger.json",
+    "source_linkage_audit": "/home/li/dcu/cost-model-isa/cases/validation_linkage_audit.json"
+  },
+  "groups": [
+    {
+      "candidate_ids": {
+        "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58": "c000",
+        "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f": "c001"
+      },
+      "comparisons": [
+        {
+          "errors": [],
+          "group_id": "1a03d7a56013e834b48fa4b30efdf4916d4eae9e1929d4aa5fdc2d6f41e3f845",
+          "input_sha256": "f6abe5480336040ea47473d97fd65e52f997bb32a2725386c49c979696c92222",
+          "linkage": {
+            "checks": [
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "baseline",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              },
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "candidate",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              }
+            ],
+            "errors": [],
+            "verified": true
+          },
+          "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "role": "primary",
+          "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "selection_ratio": 1.2774302251127767,
+          "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__6",
+          "source_ledger_status": "ready",
+          "status": "prepared",
+          "timing_source_hashes": {
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          "validation": {
+            "adapter": "balanced_batch_samples",
+            "baseline": "gluon_equivalent",
+            "batch_count": 3,
+            "batch_provenance": {
+              "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+              "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+              "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+            },
+            "candidate": "gluon_optimized",
+            "collection": "cases",
+            "index": 6,
+            "samples_per_batch": 60,
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+          },
+          "variant_ids": {
+            "baseline": "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f",
+            "candidate": "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58"
+          }
+        }
+      ],
+      "id": "1a03d7a56013e834b48fa4b30efdf4916d4eae9e1929d4aa5fdc2d6f41e3f845",
+      "instance": {
+        "sizes": {
+          "heads": 128,
+          "num_q_items": 524288,
+          "tokens": 4096,
+          "total_items": 528384
+        }
+      },
+      "observed_best_candidate": "c000",
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "original_candidate": "c001",
+      "performance_informed_selection": true,
+      "protocol": {
+        "adapter": "balanced_batch_samples",
+        "batch_count": 3,
+        "ci_encoding": null,
+        "ci_unit": null,
+        "collection": "cases",
+        "component": null,
+        "samples_per_batch": 60,
+        "sources": [
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py",
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+        ]
+      },
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/smoke-02/requests/1a03d7a56013e834b48fa4b30efdf4916d4eae9e1929d4aa5fdc2d6f41e3f845.json",
+      "request_sha256": "00da83bd2bcb2280c305bce31da53c209a3e901ce6aa89c6cf8e4bf881988083",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_costs": {
+        "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58": 0.7828216213623065,
+        "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f": 1.0
+      },
+      "status": "ready"
+    },
+    {
+      "candidate_ids": {
+        "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58": "c000",
+        "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f": "c001"
+      },
+      "comparisons": [
+        {
+          "errors": [],
+          "group_id": "5464a1bac0f38d44a2cbf5a82e97c1c0046be8748c7e4166b62e2578c704a094",
+          "input_sha256": "01f5c128edb18b38f221eef9bdecd60ff3cd82f1715d1480557f347480d05f04",
+          "linkage": {
+            "checks": [
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "baseline",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              },
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "candidate",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              }
+            ],
+            "errors": [],
+            "verified": true
+          },
+          "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "role": "primary",
+          "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "selection_ratio": 1.3482816843437997,
+          "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__4",
+          "source_ledger_status": "ready",
+          "status": "prepared",
+          "timing_source_hashes": {
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          "validation": {
+            "adapter": "balanced_batch_samples",
+            "baseline": "gluon_equivalent",
+            "batch_count": 3,
+            "batch_provenance": {
+              "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+              "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+              "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+            },
+            "candidate": "gluon_optimized",
+            "collection": "cases",
+            "index": 4,
+            "samples_per_batch": 60,
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+          },
+          "variant_ids": {
+            "baseline": "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f",
+            "candidate": "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58"
+          }
+        }
+      ],
+      "id": "5464a1bac0f38d44a2cbf5a82e97c1c0046be8748c7e4166b62e2578c704a094",
+      "instance": {
+        "sizes": {
+          "heads": 128,
+          "num_q_items": 131072,
+          "tokens": 1024,
+          "total_items": 132096
+        }
+      },
+      "observed_best_candidate": "c000",
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "original_candidate": "c001",
+      "performance_informed_selection": true,
+      "protocol": {
+        "adapter": "balanced_batch_samples",
+        "batch_count": 3,
+        "ci_encoding": null,
+        "ci_unit": null,
+        "collection": "cases",
+        "component": null,
+        "samples_per_batch": 60,
+        "sources": [
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py",
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+        ]
+      },
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/smoke-02/requests/5464a1bac0f38d44a2cbf5a82e97c1c0046be8748c7e4166b62e2578c704a094.json",
+      "request_sha256": "1e15fa366f7be9a127b9ec35e53e8b2298294b510d82c46becb48147bfdcf7bd",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_costs": {
+        "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58": 0.7416847767139207,
+        "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f": 1.0
+      },
+      "status": "ready"
+    },
+    {
+      "candidate_ids": {
+        "42523c85ee9ec99aef9380b9fa49001dd146494c54d5229b4dc4123a792dec25": "c000",
+        "ddf1aa2b30cf46c0496bc5fe8b1c1944dbca0b078b5981390df56dea4cddc2e9": "c001"
+      },
+      "comparisons": [
+        {
+          "errors": [],
+          "group_id": "5f5502f6133da91aef0988abb743b949a8806739ef8c9f9121aa03ff816d8761",
+          "input_sha256": "44cbcb884d9853e6e7ddc509c0983dbc4676578f2c5bf0224b56698d32771790",
+          "linkage": {
+            "checks": [
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "baseline",
+                "source": "/home/li/dcu/cost-model-isa/cases/reexports/quant_export_realshape_results/manifest.json",
+                "source_sha256": "c4f5be8af30a5fc26e3b4e83384db978163a5bb5dad08e7d738ef8939f838843"
+              },
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "candidate",
+                "source": "/home/li/dcu/cost-model-isa/cases/reexports/quant_export_realshape_results/manifest.json",
+                "source_sha256": "c4f5be8af30a5fc26e3b4e83384db978163a5bb5dad08e7d738ef8939f838843"
+              }
+            ],
+            "errors": [],
+            "verified": true
+          },
+          "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+          "role": "primary",
+          "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+          "selection_ratio": 1.29629629629629,
+          "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert__0",
+          "source_ledger_status": "ready",
+          "status": "prepared",
+          "timing_source_hashes": {
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert/final_benchmark.py": "7c1797846bb6b27073b27d4186bd98fae1400b877e91647d002918ff56f54165",
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert/results/final-benchmark.json": "2e6c78dace6c672ef149be4549ea38a596612f482c6949ee1818e87f00609253"
+          },
+          "validation": {
+            "adapter": "forward_reverse_pass_samples",
+            "baseline": "gluon_equivalent",
+            "candidate": "gluon_optimized",
+            "collection": "cases",
+            "index": 0,
+            "pass_provenance": {
+              "facts": "actual per-pass raw sample arrays and forward/reverse version orders",
+              "sha256": "7c1797846bb6b27073b27d4186bd98fae1400b877e91647d002918ff56f54165",
+              "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert/final_benchmark.py"
+            },
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert/results/final-benchmark.json"
+          },
+          "variant_ids": {
+            "baseline": "ddf1aa2b30cf46c0496bc5fe8b1c1944dbca0b078b5981390df56dea4cddc2e9",
+            "candidate": "42523c85ee9ec99aef9380b9fa49001dd146494c54d5229b4dc4123a792dec25"
+          }
+        }
+      ],
+      "id": "5f5502f6133da91aef0988abb743b949a8806739ef8c9f9121aa03ff816d8761",
+      "instance": {
+        "sizes": {
+          "heads": 64,
+          "num_q_items": 64,
+          "tokens": 1,
+          "total_items": 65
+        }
+      },
+      "observed_best_candidate": "c000",
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "original_candidate": "c001",
+      "performance_informed_selection": true,
+      "protocol": {
+        "adapter": "forward_reverse_pass_samples",
+        "batch_count": null,
+        "ci_encoding": null,
+        "ci_unit": null,
+        "collection": "cases",
+        "component": null,
+        "samples_per_batch": null,
+        "sources": [
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert/final_benchmark.py",
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert/results/final-benchmark.json"
+        ]
+      },
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/smoke-02/requests/5f5502f6133da91aef0988abb743b949a8806739ef8c9f9121aa03ff816d8761.json",
+      "request_sha256": "5fa88cd3d219ce962c8c924ada8a93becfd4ddd046e3a3345f28ad377aae803a",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "selection_costs": {
+        "42523c85ee9ec99aef9380b9fa49001dd146494c54d5229b4dc4123a792dec25": 0.7714285714285751,
+        "ddf1aa2b30cf46c0496bc5fe8b1c1944dbca0b078b5981390df56dea4cddc2e9": 1.0
+      },
+      "status": "ready"
+    },
+    {
+      "candidate_ids": {
+        "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788": "c000",
+        "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98": "c001"
+      },
+      "comparisons": [
+        {
+          "errors": [],
+          "group_id": "8cd6339995bb1b8a1adf6e86e52f597995faebb8ba765324faa8d2c9707fe3f7",
+          "input_sha256": "0056cb8d3ce3ec444f69999804f70562483c2bf3891fd24d5dbe31150b45e6b1",
+          "linkage": {
+            "checks": [
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "baseline",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              },
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "candidate",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              }
+            ],
+            "errors": [],
+            "verified": true
+          },
+          "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "role": "primary",
+          "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "selection_ratio": 1.1304347826086045,
+          "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__0",
+          "source_ledger_status": "ready",
+          "status": "prepared",
+          "timing_source_hashes": {
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          "validation": {
+            "adapter": "balanced_batch_samples",
+            "baseline": "gluon_equivalent",
+            "batch_count": 3,
+            "batch_provenance": {
+              "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+              "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+              "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+            },
+            "candidate": "gluon_optimized",
+            "collection": "cases",
+            "index": 0,
+            "samples_per_batch": 60,
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+          },
+          "variant_ids": {
+            "baseline": "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98",
+            "candidate": "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788"
+          }
+        }
+      ],
+      "id": "8cd6339995bb1b8a1adf6e86e52f597995faebb8ba765324faa8d2c9707fe3f7",
+      "instance": {
+        "sizes": {
+          "heads": 128,
+          "num_q_items": 128,
+          "tokens": 1,
+          "total_items": 129
+        }
+      },
+      "observed_best_candidate": "c000",
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "original_candidate": "c001",
+      "performance_informed_selection": true,
+      "protocol": {
+        "adapter": "balanced_batch_samples",
+        "batch_count": 3,
+        "ci_encoding": null,
+        "ci_unit": null,
+        "collection": "cases",
+        "component": null,
+        "samples_per_batch": 60,
+        "sources": [
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py",
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+        ]
+      },
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/smoke-02/requests/8cd6339995bb1b8a1adf6e86e52f597995faebb8ba765324faa8d2c9707fe3f7.json",
+      "request_sha256": "516c6c642770a0a88eda9436ea8487c134d94038e281cf8826efef735464bf3d",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_costs": {
+        "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788": 0.884615384615456,
+        "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98": 1.0
+      },
+      "status": "ready"
+    },
+    {
+      "candidate_ids": {
+        "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788": "c000",
+        "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98": "c001"
+      },
+      "comparisons": [
+        {
+          "errors": [],
+          "group_id": "98ad12302e02e3bb0c83c9385a437ebd81c330661dd24b2d380fae83a549122a",
+          "input_sha256": "1022c7ab7092f4ec62a074fad2b8de1ba3ce88714da62b56fa32b2045683bebb",
+          "linkage": {
+            "checks": [
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "baseline",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              },
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "candidate",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              }
+            ],
+            "errors": [],
+            "verified": true
+          },
+          "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "role": "primary",
+          "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "selection_ratio": 1.3409668140729265,
+          "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__2",
+          "source_ledger_status": "ready",
+          "status": "prepared",
+          "timing_source_hashes": {
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          "validation": {
+            "adapter": "balanced_batch_samples",
+            "baseline": "gluon_equivalent",
+            "batch_count": 3,
+            "batch_provenance": {
+              "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+              "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+              "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+            },
+            "candidate": "gluon_optimized",
+            "collection": "cases",
+            "index": 2,
+            "samples_per_batch": 60,
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+          },
+          "variant_ids": {
+            "baseline": "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98",
+            "candidate": "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788"
+          }
+        }
+      ],
+      "id": "98ad12302e02e3bb0c83c9385a437ebd81c330661dd24b2d380fae83a549122a",
+      "instance": {
+        "sizes": {
+          "heads": 128,
+          "num_q_items": 2176,
+          "tokens": 17,
+          "total_items": 2193
+        }
+      },
+      "observed_best_candidate": "c000",
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "original_candidate": "c001",
+      "performance_informed_selection": true,
+      "protocol": {
+        "adapter": "balanced_batch_samples",
+        "batch_count": 3,
+        "ci_encoding": null,
+        "ci_unit": null,
+        "collection": "cases",
+        "component": null,
+        "samples_per_batch": 60,
+        "sources": [
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py",
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+        ]
+      },
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/smoke-02/requests/98ad12302e02e3bb0c83c9385a437ebd81c330661dd24b2d380fae83a549122a.json",
+      "request_sha256": "b152e5980e22586d40982291f191a364d51d2ef69f6052eb6967581a26df0f77",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_costs": {
+        "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788": 0.7457306098147903,
+        "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98": 1.0
+      },
+      "status": "ready"
+    },
+    {
+      "candidate_ids": {
+        "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58": "c000",
+        "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f": "c001"
+      },
+      "comparisons": [
+        {
+          "errors": [],
+          "group_id": "a0cede777e973cb57996308e1a21688012a8da995dd2303a25216f745c0387dc",
+          "input_sha256": "4f8eef4407f4980287badc17e67400178399a793b07c5de91e2879e19f1dbbb8",
+          "linkage": {
+            "checks": [
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "baseline",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              },
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "candidate",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              }
+            ],
+            "errors": [],
+            "verified": true
+          },
+          "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "role": "primary",
+          "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "selection_ratio": 1.2919115533974228,
+          "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__5",
+          "source_ledger_status": "ready",
+          "status": "prepared",
+          "timing_source_hashes": {
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          "validation": {
+            "adapter": "balanced_batch_samples",
+            "baseline": "gluon_equivalent",
+            "batch_count": 3,
+            "batch_provenance": {
+              "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+              "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+              "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+            },
+            "candidate": "gluon_optimized",
+            "collection": "cases",
+            "index": 5,
+            "samples_per_batch": 60,
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+          },
+          "variant_ids": {
+            "baseline": "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f",
+            "candidate": "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58"
+          }
+        }
+      ],
+      "id": "a0cede777e973cb57996308e1a21688012a8da995dd2303a25216f745c0387dc",
+      "instance": {
+        "sizes": {
+          "heads": 128,
+          "num_q_items": 262144,
+          "tokens": 2048,
+          "total_items": 264192
+        }
+      },
+      "observed_best_candidate": "c000",
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "original_candidate": "c001",
+      "performance_informed_selection": true,
+      "protocol": {
+        "adapter": "balanced_batch_samples",
+        "batch_count": 3,
+        "ci_encoding": null,
+        "ci_unit": null,
+        "collection": "cases",
+        "component": null,
+        "samples_per_batch": 60,
+        "sources": [
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py",
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+        ]
+      },
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/smoke-02/requests/a0cede777e973cb57996308e1a21688012a8da995dd2303a25216f745c0387dc.json",
+      "request_sha256": "d9696d0ad7188a465b8be9979a15d1897ecb139bfdafe0c090234595f590a7a5",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_costs": {
+        "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58": 0.7740467970661271,
+        "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f": 1.0
+      },
+      "status": "ready"
+    },
+    {
+      "candidate_ids": {
+        "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58": "c000",
+        "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f": "c001"
+      },
+      "comparisons": [
+        {
+          "errors": [],
+          "group_id": "a8f33c639a605b7603c5f5d3c779fb5d0cc02e5dd32e8702c6518071d3e2cf4a",
+          "input_sha256": "21540a03d0fb9b6d10e9466e35e13d524eaa84c4695a4cf62b42d4dcbeca8e8a",
+          "linkage": {
+            "checks": [
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "baseline",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              },
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "candidate",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              }
+            ],
+            "errors": [],
+            "verified": true
+          },
+          "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "role": "primary",
+          "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "selection_ratio": 1.7693068177077844,
+          "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__3",
+          "source_ledger_status": "ready",
+          "status": "prepared",
+          "timing_source_hashes": {
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          "validation": {
+            "adapter": "balanced_batch_samples",
+            "baseline": "gluon_equivalent",
+            "batch_count": 3,
+            "batch_provenance": {
+              "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+              "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+              "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+            },
+            "candidate": "gluon_optimized",
+            "collection": "cases",
+            "index": 3,
+            "samples_per_batch": 60,
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+          },
+          "variant_ids": {
+            "baseline": "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f",
+            "candidate": "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58"
+          }
+        }
+      ],
+      "id": "a8f33c639a605b7603c5f5d3c779fb5d0cc02e5dd32e8702c6518071d3e2cf4a",
+      "instance": {
+        "sizes": {
+          "heads": 128,
+          "num_q_items": 8192,
+          "tokens": 64,
+          "total_items": 8256
+        }
+      },
+      "observed_best_candidate": "c000",
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "original_candidate": "c001",
+      "performance_informed_selection": true,
+      "protocol": {
+        "adapter": "balanced_batch_samples",
+        "batch_count": 3,
+        "ci_encoding": null,
+        "ci_unit": null,
+        "collection": "cases",
+        "component": null,
+        "samples_per_batch": 60,
+        "sources": [
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py",
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+        ]
+      },
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/smoke-02/requests/a8f33c639a605b7603c5f5d3c779fb5d0cc02e5dd32e8702c6518071d3e2cf4a.json",
+      "request_sha256": "f0e4b0debe1b7baf0be3509dbcb2439bc2f3b71795656a3a27599e92475eba77",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_costs": {
+        "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58": 0.5651930970884657,
+        "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f": 1.0
+      },
+      "status": "ready"
+    },
+    {
+      "candidate_ids": {
+        "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788": "c000",
+        "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98": "c001"
+      },
+      "comparisons": [
+        {
+          "errors": [],
+          "group_id": "fe56a27429ce2e1526f03db8b96ea9ae367547eb61f826d88e2062774e6c6914",
+          "input_sha256": "f2fcb1b2eb5b4b80aafd38002df810ca58d789a49088f376707e6a0b0dc4fda4",
+          "linkage": {
+            "checks": [
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "baseline",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              },
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "candidate",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              }
+            ],
+            "errors": [],
+            "verified": true
+          },
+          "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "role": "primary",
+          "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "selection_ratio": 1.1153846153846876,
+          "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__1",
+          "source_ledger_status": "ready",
+          "status": "prepared",
+          "timing_source_hashes": {
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          "validation": {
+            "adapter": "balanced_batch_samples",
+            "baseline": "gluon_equivalent",
+            "batch_count": 3,
+            "batch_provenance": {
+              "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+              "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+              "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+            },
+            "candidate": "gluon_optimized",
+            "collection": "cases",
+            "index": 1,
+            "samples_per_batch": 60,
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+          },
+          "variant_ids": {
+            "baseline": "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98",
+            "candidate": "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788"
+          }
+        }
+      ],
+      "id": "fe56a27429ce2e1526f03db8b96ea9ae367547eb61f826d88e2062774e6c6914",
+      "instance": {
+        "sizes": {
+          "heads": 128,
+          "num_q_items": 512,
+          "tokens": 4,
+          "total_items": 516
+        }
+      },
+      "observed_best_candidate": "c000",
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "original_candidate": "c001",
+      "performance_informed_selection": true,
+      "protocol": {
+        "adapter": "balanced_batch_samples",
+        "batch_count": 3,
+        "ci_encoding": null,
+        "ci_unit": null,
+        "collection": "cases",
+        "component": null,
+        "samples_per_batch": 60,
+        "sources": [
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py",
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+        ]
+      },
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/smoke-02/requests/fe56a27429ce2e1526f03db8b96ea9ae367547eb61f826d88e2062774e6c6914.json",
+      "request_sha256": "e18cb008ceaa4751f16218500fa727993b72ee4fddd72eb694fcd45c3d8e7f8b",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_costs": {
+        "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788": 0.896551724137873,
+        "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98": 1.0
+      },
+      "status": "ready"
+    }
+  ],
+  "records": [
+    {
+      "errors": [],
+      "group_id": "8cd6339995bb1b8a1adf6e86e52f597995faebb8ba765324faa8d2c9707fe3f7",
+      "input_sha256": "0056cb8d3ce3ec444f69999804f70562483c2bf3891fd24d5dbe31150b45e6b1",
+      "linkage": {
+        "checks": [
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "baseline",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "candidate",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          }
+        ],
+        "errors": [],
+        "verified": true
+      },
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "role": "primary",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_ratio": 1.1304347826086045,
+      "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__0",
+      "source_ledger_status": "ready",
+      "status": "prepared",
+      "timing_source_hashes": {
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+      },
+      "validation": {
+        "adapter": "balanced_batch_samples",
+        "baseline": "gluon_equivalent",
+        "batch_count": 3,
+        "batch_provenance": {
+          "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+          "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+          "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+        },
+        "candidate": "gluon_optimized",
+        "collection": "cases",
+        "index": 0,
+        "samples_per_batch": 60,
+        "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+      },
+      "variant_ids": {
+        "baseline": "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98",
+        "candidate": "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788"
+      }
+    },
+    {
+      "errors": [],
+      "group_id": "fe56a27429ce2e1526f03db8b96ea9ae367547eb61f826d88e2062774e6c6914",
+      "input_sha256": "f2fcb1b2eb5b4b80aafd38002df810ca58d789a49088f376707e6a0b0dc4fda4",
+      "linkage": {
+        "checks": [
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "baseline",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "candidate",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          }
+        ],
+        "errors": [],
+        "verified": true
+      },
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "role": "primary",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_ratio": 1.1153846153846876,
+      "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__1",
+      "source_ledger_status": "ready",
+      "status": "prepared",
+      "timing_source_hashes": {
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+      },
+      "validation": {
+        "adapter": "balanced_batch_samples",
+        "baseline": "gluon_equivalent",
+        "batch_count": 3,
+        "batch_provenance": {
+          "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+          "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+          "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+        },
+        "candidate": "gluon_optimized",
+        "collection": "cases",
+        "index": 1,
+        "samples_per_batch": 60,
+        "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+      },
+      "variant_ids": {
+        "baseline": "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98",
+        "candidate": "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788"
+      }
+    },
+    {
+      "errors": [],
+      "group_id": "98ad12302e02e3bb0c83c9385a437ebd81c330661dd24b2d380fae83a549122a",
+      "input_sha256": "1022c7ab7092f4ec62a074fad2b8de1ba3ce88714da62b56fa32b2045683bebb",
+      "linkage": {
+        "checks": [
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "baseline",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "candidate",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          }
+        ],
+        "errors": [],
+        "verified": true
+      },
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "role": "primary",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_ratio": 1.3409668140729265,
+      "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__2",
+      "source_ledger_status": "ready",
+      "status": "prepared",
+      "timing_source_hashes": {
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+      },
+      "validation": {
+        "adapter": "balanced_batch_samples",
+        "baseline": "gluon_equivalent",
+        "batch_count": 3,
+        "batch_provenance": {
+          "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+          "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+          "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+        },
+        "candidate": "gluon_optimized",
+        "collection": "cases",
+        "index": 2,
+        "samples_per_batch": 60,
+        "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+      },
+      "variant_ids": {
+        "baseline": "2a3e2a6b94649ec5c596adebd78ea6525ae9f0efa62c7e4ebda166e9000cad98",
+        "candidate": "09bda8e950c9acfbcd5f97bdf0ca96c3c7c870edc08de633c537bb199b0eb788"
+      }
+    },
+    {
+      "errors": [],
+      "group_id": "a8f33c639a605b7603c5f5d3c779fb5d0cc02e5dd32e8702c6518071d3e2cf4a",
+      "input_sha256": "21540a03d0fb9b6d10e9466e35e13d524eaa84c4695a4cf62b42d4dcbeca8e8a",
+      "linkage": {
+        "checks": [
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "baseline",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "candidate",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          }
+        ],
+        "errors": [],
+        "verified": true
+      },
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "role": "primary",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_ratio": 1.7693068177077844,
+      "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__3",
+      "source_ledger_status": "ready",
+      "status": "prepared",
+      "timing_source_hashes": {
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+      },
+      "validation": {
+        "adapter": "balanced_batch_samples",
+        "baseline": "gluon_equivalent",
+        "batch_count": 3,
+        "batch_provenance": {
+          "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+          "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+          "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+        },
+        "candidate": "gluon_optimized",
+        "collection": "cases",
+        "index": 3,
+        "samples_per_batch": 60,
+        "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+      },
+      "variant_ids": {
+        "baseline": "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f",
+        "candidate": "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58"
+      }
+    },
+    {
+      "errors": [],
+      "group_id": "5464a1bac0f38d44a2cbf5a82e97c1c0046be8748c7e4166b62e2578c704a094",
+      "input_sha256": "01f5c128edb18b38f221eef9bdecd60ff3cd82f1715d1480557f347480d05f04",
+      "linkage": {
+        "checks": [
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "baseline",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "candidate",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          }
+        ],
+        "errors": [],
+        "verified": true
+      },
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "role": "primary",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_ratio": 1.3482816843437997,
+      "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__4",
+      "source_ledger_status": "ready",
+      "status": "prepared",
+      "timing_source_hashes": {
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+      },
+      "validation": {
+        "adapter": "balanced_batch_samples",
+        "baseline": "gluon_equivalent",
+        "batch_count": 3,
+        "batch_provenance": {
+          "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+          "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+          "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+        },
+        "candidate": "gluon_optimized",
+        "collection": "cases",
+        "index": 4,
+        "samples_per_batch": 60,
+        "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+      },
+      "variant_ids": {
+        "baseline": "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f",
+        "candidate": "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58"
+      }
+    },
+    {
+      "errors": [],
+      "group_id": "a0cede777e973cb57996308e1a21688012a8da995dd2303a25216f745c0387dc",
+      "input_sha256": "4f8eef4407f4980287badc17e67400178399a793b07c5de91e2879e19f1dbbb8",
+      "linkage": {
+        "checks": [
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "baseline",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "candidate",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          }
+        ],
+        "errors": [],
+        "verified": true
+      },
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "role": "primary",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_ratio": 1.2919115533974228,
+      "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__5",
+      "source_ledger_status": "ready",
+      "status": "prepared",
+      "timing_source_hashes": {
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+      },
+      "validation": {
+        "adapter": "balanced_batch_samples",
+        "baseline": "gluon_equivalent",
+        "batch_count": 3,
+        "batch_provenance": {
+          "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+          "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+          "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+        },
+        "candidate": "gluon_optimized",
+        "collection": "cases",
+        "index": 5,
+        "samples_per_batch": 60,
+        "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+      },
+      "variant_ids": {
+        "baseline": "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f",
+        "candidate": "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58"
+      }
+    },
+    {
+      "errors": [],
+      "group_id": "1a03d7a56013e834b48fa4b30efdf4916d4eae9e1929d4aa5fdc2d6f41e3f845",
+      "input_sha256": "f6abe5480336040ea47473d97fd65e52f997bb32a2725386c49c979696c92222",
+      "linkage": {
+        "checks": [
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "baseline",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "candidate",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          }
+        ],
+        "errors": [],
+        "verified": true
+      },
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "role": "primary",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_ratio": 1.2774302251127767,
+      "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__6",
+      "source_ledger_status": "ready",
+      "status": "prepared",
+      "timing_source_hashes": {
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+      },
+      "validation": {
+        "adapter": "balanced_batch_samples",
+        "baseline": "gluon_equivalent",
+        "batch_count": 3,
+        "batch_provenance": {
+          "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+          "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+          "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+        },
+        "candidate": "gluon_optimized",
+        "collection": "cases",
+        "index": 6,
+        "samples_per_batch": 60,
+        "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+      },
+      "variant_ids": {
+        "baseline": "5dad2c58411ddd485609a2ec6a188b698a8fa94ca6373ecc779548b37791416f",
+        "candidate": "107b368ba826b37dd93db9d95212233ac876734833d416dc88297e80a47b5c58"
+      }
+    },
+    {
+      "errors": [],
+      "group_id": "5f5502f6133da91aef0988abb743b949a8806739ef8c9f9121aa03ff816d8761",
+      "input_sha256": "44cbcb884d9853e6e7ddc509c0983dbc4676578f2c5bf0224b56698d32771790",
+      "linkage": {
+        "checks": [
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "baseline",
+            "source": "/home/li/dcu/cost-model-isa/cases/reexports/quant_export_realshape_results/manifest.json",
+            "source_sha256": "c4f5be8af30a5fc26e3b4e83384db978163a5bb5dad08e7d738ef8939f838843"
+          },
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "candidate",
+            "source": "/home/li/dcu/cost-model-isa/cases/reexports/quant_export_realshape_results/manifest.json",
+            "source_sha256": "c4f5be8af30a5fc26e3b4e83384db978163a5bb5dad08e7d738ef8939f838843"
+          }
+        ],
+        "errors": [],
+        "verified": true
+      },
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "role": "primary",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "selection_ratio": 1.29629629629629,
+      "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert__0",
+      "source_ledger_status": "ready",
+      "status": "prepared",
+      "timing_source_hashes": {
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert/final_benchmark.py": "7c1797846bb6b27073b27d4186bd98fae1400b877e91647d002918ff56f54165",
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert/results/final-benchmark.json": "2e6c78dace6c672ef149be4549ea38a596612f482c6949ee1818e87f00609253"
+      },
+      "validation": {
+        "adapter": "forward_reverse_pass_samples",
+        "baseline": "gluon_equivalent",
+        "candidate": "gluon_optimized",
+        "collection": "cases",
+        "index": 0,
+        "pass_provenance": {
+          "facts": "actual per-pass raw sample arrays and forward/reverse version orders",
+          "sha256": "7c1797846bb6b27073b27d4186bd98fae1400b877e91647d002918ff56f54165",
+          "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert/final_benchmark.py"
+        },
+        "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert/results/final-benchmark.json"
+      },
+      "variant_ids": {
+        "baseline": "ddf1aa2b30cf46c0496bc5fe8b1c1944dbca0b078b5981390df56dea4cddc2e9",
+        "candidate": "42523c85ee9ec99aef9380b9fa49001dd146494c54d5229b4dc4123a792dec25"
+      }
+    }
+  ],
+  "roots": [
+    {
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "ready_groups": 7,
+      "root": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "status": "available"
+    },
+    {
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "ready_groups": 1,
+      "root": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "status": "available"
+    },
+    {
+      "operator": "fused_inv_rope_fp8_quant",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group1/fused_inv_rope_fp8_quant",
+      "scope_key": "group1/fused_inv_rope_fp8_quant",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_q_kv_rmsnorm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group1/fused_q_kv_rmsnorm",
+      "scope_key": "group1/fused_q_kv_rmsnorm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_experts_impl",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/fused_experts_impl",
+      "scope_key": "group2/fused_experts_impl",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_marlin_moe_w8a16_int8",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/fused_marlin_moe_w8a16_int8",
+      "scope_key": "group2/fused_marlin_moe_w8a16_int8",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "group_mm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/group_mm",
+      "scope_key": "group2/group_mm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "grouped_topk",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/grouped_topk",
+      "scope_key": "group2/grouped_topk",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "megamoe",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/megamoe",
+      "scope_key": "group2/megamoe",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "moe_align_block_size",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/moe_align_block_size",
+      "scope_key": "group2/moe_align_block_size",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "moe_sum",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/moe_sum",
+      "scope_key": "group2/moe_sum",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "router_gemm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/router_gemm",
+      "scope_key": "group2/router_gemm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "conv2d",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group3/conv2d",
+      "scope_key": "group3/conv2d",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "top_k_per_row_decode",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group4/top_k_per_row_decode",
+      "scope_key": "group4/top_k_per_row_decode",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "top_k_per_row_prefill",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group4/top_k_per_row_prefill",
+      "scope_key": "group4/top_k_per_row_prefill",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "topk",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group4/topk",
+      "scope_key": "group4/topk",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "topk_selector",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group4/topk_selector",
+      "scope_key": "group4/topk_selector",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "topk_softplus_sqrt",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group4/topk_softplus_sqrt",
+      "scope_key": "group4/topk_softplus_sqrt",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "combine_topk_swa_indices",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/combine_topk_swa_indices",
+      "scope_key": "group5/combine_topk_swa_indices",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "compute_global_topk_indices_and_lens",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/compute_global_topk_indices_and_lens",
+      "scope_key": "group5/compute_global_topk_indices_and_lens",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "cp_gather_indexer_k_quant_cache",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/cp_gather_indexer_k_quant_cache",
+      "scope_key": "group5/cp_gather_indexer_k_quant_cache",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "dequantize_and_gather_k_cache",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/dequantize_and_gather_k_cache",
+      "scope_key": "group5/dequantize_and_gather_k_cache",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "flash_mla_sparse_fwd",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/flash_mla_sparse_fwd",
+      "scope_key": "group5/flash_mla_sparse_fwd",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fp8_fp4_paged_mqa_logits",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/fp8_fp4_paged_mqa_logits",
+      "scope_key": "group5/fp8_fp4_paged_mqa_logits",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "lightning_indexer",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/lightning_indexer",
+      "scope_key": "group5/lightning_indexer",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "add_rms_norm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/add_rms_norm",
+      "scope_key": "group6/add_rms_norm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "apply_rotary_pos_emb",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/apply_rotary_pos_emb",
+      "scope_key": "group6/apply_rotary_pos_emb",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_add_rms_norm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/fused_add_rms_norm",
+      "scope_key": "group6/fused_add_rms_norm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "gemma_rms_norm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/gemma_rms_norm",
+      "scope_key": "group6/gemma_rms_norm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "glu",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/glu",
+      "scope_key": "group6/glu",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mul",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/mul",
+      "scope_key": "group6/mul",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mv",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/mv",
+      "scope_key": "group6/mv",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "per_token_group_quant_fp8",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/per_token_group_quant_fp8",
+      "scope_key": "group6/per_token_group_quant_fp8",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "rms_norm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/rms_norm",
+      "scope_key": "group6/rms_norm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "rms_norm_w8a16_fp8",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/rms_norm_w8a16_fp8",
+      "scope_key": "group6/rms_norm_w8a16_fp8",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "silu_and_mul_with_clamp",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/silu_and_mul_with_clamp",
+      "scope_key": "group6/silu_and_mul_with_clamp",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "swiglu",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/swiglu",
+      "scope_key": "group6/swiglu",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mhc_post",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group7/mhc_post",
+      "scope_key": "group7/mhc_post",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mhc_pre",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group7/mhc_pre",
+      "scope_key": "group7/mhc_pre",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "hc_head_fused_kernel",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group8/hc_head_fused_kernel",
+      "scope_key": "group8/hc_head_fused_kernel",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "hc_split_sinkhorn_forward",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group8/hc_split_sinkhorn_forward",
+      "scope_key": "group8/hc_split_sinkhorn_forward",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mhc_bwd",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group8/mhc_bwd",
+      "scope_key": "group8/mhc_bwd",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mhc_post",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group8/mhc_post",
+      "scope_key": "group8/mhc_post",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mhc_pre",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group8/mhc_pre",
+      "scope_key": "group8/mhc_pre",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_recurrent_gated_delta_rule_fwd",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group9/fused_recurrent_gated_delta_rule_fwd",
+      "scope_key": "group9/fused_recurrent_gated_delta_rule_fwd",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "rwkv_ka_fusion",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group9/rwkv_ka_fusion",
+      "scope_key": "group9/rwkv_ka_fusion",
+      "status": "insufficient_evidence"
+    }
+  ],
+  "schema": "mix-evaluation-pool.v1",
+  "scope": {
+    "canonical_roots": 46,
+    "catalog_expansion_separate": true,
+    "logical_operators": 44,
+    "processed_comparisons": 8,
+    "source_comparisons": 551
+  },
+  "source_inventory_sha256": "9566d1adbb7a1da336e80fa645752ad1c138bae101f25181534f3bc19bbcced2",
+  "source_ledger_sha256": "a1e400de498263a70c7e7ab819d18016accc4aaf347aea945d052b0a2f88c1fa",
+  "status_counts": {
+    "prepared": 8
+  }
+}

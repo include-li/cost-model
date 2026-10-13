@@ -1,0 +1,754 @@
+{
+  "job": "881286",
+  "target": "gfx936",
+  "wave_size": 64,
+  "validation_errors": 0,
+  "raw_sha256": "f3d2682d2355b4d94cb4c996d3bcd1852471c2b51fa6c077c577d3b627547619",
+  "asm_sha256": "07ba1ae9b53db38f72b12b7d97cb87545860e7c1ea10e40307d891c7f6e7af62",
+  "assembly_validation": [
+    {
+      "symbol": "_Z5probeILb1ELb0ELb1EEvPjPmS0_ii",
+      "space": "LDS",
+      "semantics": "no_return",
+      "test": true,
+      "native_opcode": "ds_add_u32",
+      "target_count": 8
+    },
+    {
+      "symbol": "_Z5probeILb1ELb0ELb0EEvPjPmS0_ii",
+      "space": "LDS",
+      "semantics": "no_return",
+      "test": false,
+      "native_opcode": "ds_add_u32",
+      "target_count": 0
+    },
+    {
+      "symbol": "_Z5probeILb1ELb1ELb1EEvPjPmS0_ii",
+      "space": "LDS",
+      "semantics": "return",
+      "test": true,
+      "native_opcode": "ds_add_rtn_u32",
+      "target_count": 8
+    },
+    {
+      "symbol": "_Z5probeILb1ELb1ELb0EEvPjPmS0_ii",
+      "space": "LDS",
+      "semantics": "return",
+      "test": false,
+      "native_opcode": "ds_add_rtn_u32",
+      "target_count": 0
+    },
+    {
+      "symbol": "_Z5probeILb0ELb0ELb1EEvPjPmS0_ii",
+      "space": "GLOBAL",
+      "semantics": "no_return",
+      "test": true,
+      "native_opcode": "global_atomic_add",
+      "target_count": 8
+    },
+    {
+      "symbol": "_Z5probeILb0ELb0ELb0EEvPjPmS0_ii",
+      "space": "GLOBAL",
+      "semantics": "no_return",
+      "test": false,
+      "native_opcode": "global_atomic_add",
+      "target_count": 0
+    },
+    {
+      "symbol": "_Z5probeILb0ELb1ELb1EEvPjPmS0_ii",
+      "space": "GLOBAL",
+      "semantics": "return",
+      "test": true,
+      "native_opcode": "global_atomic_add",
+      "target_count": 8
+    },
+    {
+      "symbol": "_Z5probeILb0ELb1ELb0EEvPjPmS0_ii",
+      "space": "GLOBAL",
+      "semantics": "return",
+      "test": false,
+      "native_opcode": "global_atomic_add",
+      "target_count": 0
+    }
+  ],
+  "measurements": [
+    {
+      "space": "GLOBAL",
+      "semantics": "no_return",
+      "unique_addresses": 1,
+      "sequence_cycles_per_instruction": 249.97642299107142,
+      "intercept_ticks": 583.0,
+      "curve_points": [
+        [
+          1024,
+          256574.0
+        ],
+        [
+          2048,
+          512512.0
+        ],
+        [
+          4096,
+          1024494.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "no_return",
+      "unique_addresses": 2,
+      "sequence_cycles_per_instruction": 122.0053013392857,
+      "intercept_ticks": 464.0,
+      "curve_points": [
+        [
+          1024,
+          125398.0
+        ],
+        [
+          2048,
+          250330.0
+        ],
+        [
+          4096,
+          500198.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "no_return",
+      "unique_addresses": 4,
+      "sequence_cycles_per_instruction": 57.99762834821428,
+      "intercept_ticks": 449.0,
+      "curve_points": [
+        [
+          1024,
+          59840.0
+        ],
+        [
+          2048,
+          119226.0
+        ],
+        [
+          4096,
+          238008.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "no_return",
+      "unique_addresses": 8,
+      "sequence_cycles_per_instruction": 46.009765625,
+      "intercept_ticks": 422.0,
+      "curve_points": [
+        [
+          1024,
+          47532.0
+        ],
+        [
+          2048,
+          94656.0
+        ],
+        [
+          4096,
+          188876.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "no_return",
+      "unique_addresses": 16,
+      "sequence_cycles_per_instruction": 45.993861607142854,
+      "intercept_ticks": 476.0,
+      "curve_points": [
+        [
+          1024,
+          47568.0
+        ],
+        [
+          2048,
+          94680.0
+        ],
+        [
+          4096,
+          188864.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "no_return",
+      "unique_addresses": 32,
+      "sequence_cycles_per_instruction": 33.9951171875,
+      "intercept_ticks": 449.0,
+      "curve_points": [
+        [
+          1024,
+          35258.0
+        ],
+        [
+          2048,
+          70074.0
+        ],
+        [
+          4096,
+          139692.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "no_return",
+      "unique_addresses": 64,
+      "sequence_cycles_per_instruction": 10.00223214285714,
+      "intercept_ticks": 450.00000000000364,
+      "curve_points": [
+        [
+          1024,
+          10690.0
+        ],
+        [
+          2048,
+          20938.0
+        ],
+        [
+          4096,
+          41418.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "return",
+      "unique_addresses": 1,
+      "sequence_cycles_per_instruction": 589.6428571428571,
+      "intercept_ticks": 27772.0,
+      "curve_points": [
+        [
+          1024,
+          636540.0
+        ],
+        [
+          2048,
+          1227900.0
+        ],
+        [
+          4096,
+          2445436.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "return",
+      "unique_addresses": 2,
+      "sequence_cycles_per_instruction": 449.42857142857133,
+      "intercept_ticks": -21379.999999999767,
+      "curve_points": [
+        [
+          1024,
+          449660.0
+        ],
+        [
+          2048,
+          882812.0
+        ],
+        [
+          4096,
+          1824892.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "return",
+      "unique_addresses": 4,
+      "sequence_cycles_per_instruction": 397.7857142857142,
+      "intercept_ticks": -28548.0,
+      "curve_points": [
+        [
+          1024,
+          384636.0
+        ],
+        [
+          2048,
+          777340.0
+        ],
+        [
+          4096,
+          1603708.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "return",
+      "unique_addresses": 8,
+      "sequence_cycles_per_instruction": 340.85714285714283,
+      "intercept_ticks": 19580.0,
+      "curve_points": [
+        [
+          1024,
+          367740.0
+        ],
+        [
+          2048,
+          718972.0
+        ],
+        [
+          4096,
+          1415292.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "return",
+      "unique_addresses": 16,
+      "sequence_cycles_per_instruction": 373.57142857142856,
+      "intercept_ticks": -32132.0,
+      "curve_points": [
+        [
+          1024,
+          348796.0
+        ],
+        [
+          2048,
+          735356.0
+        ],
+        [
+          4096,
+          1497212.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "return",
+      "unique_addresses": 32,
+      "sequence_cycles_per_instruction": 337.3571428571429,
+      "intercept_ticks": 30331.999999999884,
+      "curve_points": [
+        [
+          1024,
+          365692.0
+        ],
+        [
+          2048,
+          736380.0
+        ],
+        [
+          4096,
+          1407100.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "GLOBAL",
+      "semantics": "return",
+      "unique_addresses": 64,
+      "sequence_cycles_per_instruction": 304.42857142857144,
+      "intercept_ticks": 30844.0,
+      "curve_points": [
+        [
+          1024,
+          334972.0
+        ],
+        [
+          2048,
+          665724.0
+        ],
+        [
+          4096,
+          1273980.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "no_return",
+      "unique_addresses": 1,
+      "sequence_cycles_per_instruction": 121.99999999999997,
+      "intercept_ticks": 176.0000000000582,
+      "curve_points": [
+        [
+          1024,
+          125104.0
+        ],
+        [
+          2048,
+          250032.0
+        ],
+        [
+          4096,
+          499888.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "no_return",
+      "unique_addresses": 2,
+      "sequence_cycles_per_instruction": 58.0,
+      "intercept_ticks": 176.0,
+      "curve_points": [
+        [
+          1024,
+          59568.0
+        ],
+        [
+          2048,
+          118960.0
+        ],
+        [
+          4096,
+          237744.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "no_return",
+      "unique_addresses": 4,
+      "sequence_cycles_per_instruction": 25.999999999999996,
+      "intercept_ticks": 176.0,
+      "curve_points": [
+        [
+          1024,
+          26800.0
+        ],
+        [
+          2048,
+          53424.0
+        ],
+        [
+          4096,
+          106672.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "no_return",
+      "unique_addresses": 8,
+      "sequence_cycles_per_instruction": 10.0,
+      "intercept_ticks": 175.99999999999636,
+      "curve_points": [
+        [
+          1024,
+          10416.0
+        ],
+        [
+          2048,
+          20656.0
+        ],
+        [
+          4096,
+          41136.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "no_return",
+      "unique_addresses": 16,
+      "sequence_cycles_per_instruction": 8.0,
+      "intercept_ticks": 128.0,
+      "curve_points": [
+        [
+          1024,
+          8320.0
+        ],
+        [
+          2048,
+          16512.0
+        ],
+        [
+          4096,
+          32896.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "no_return",
+      "unique_addresses": 32,
+      "sequence_cycles_per_instruction": 8.0,
+      "intercept_ticks": 124.0,
+      "curve_points": [
+        [
+          1024,
+          8316.0
+        ],
+        [
+          2048,
+          16508.0
+        ],
+        [
+          4096,
+          32892.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "no_return",
+      "unique_addresses": 64,
+      "sequence_cycles_per_instruction": 8.0,
+      "intercept_ticks": 124.0,
+      "curve_points": [
+        [
+          1024,
+          8316.0
+        ],
+        [
+          2048,
+          16508.0
+        ],
+        [
+          4096,
+          32892.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "drained independent no-return batch slope",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "return",
+      "unique_addresses": 1,
+      "sequence_cycles_per_instruction": 179.49999999999997,
+      "intercept_ticks": 92.0,
+      "curve_points": [
+        [
+          1024,
+          183900.0
+        ],
+        [
+          2048,
+          367708.0
+        ],
+        [
+          4096,
+          735324.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "return",
+      "unique_addresses": 2,
+      "sequence_cycles_per_instruction": 115.49999999999999,
+      "intercept_ticks": 92.0,
+      "curve_points": [
+        [
+          1024,
+          118364.0
+        ],
+        [
+          2048,
+          236636.0
+        ],
+        [
+          4096,
+          473180.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "return",
+      "unique_addresses": 4,
+      "sequence_cycles_per_instruction": 83.5,
+      "intercept_ticks": 92.0,
+      "curve_points": [
+        [
+          1024,
+          85596.0
+        ],
+        [
+          2048,
+          171100.0
+        ],
+        [
+          4096,
+          342108.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "return",
+      "unique_addresses": 8,
+      "sequence_cycles_per_instruction": 67.5,
+      "intercept_ticks": 92.0,
+      "curve_points": [
+        [
+          1024,
+          69212.0
+        ],
+        [
+          2048,
+          138332.0
+        ],
+        [
+          4096,
+          276572.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "return",
+      "unique_addresses": 16,
+      "sequence_cycles_per_instruction": 59.5,
+      "intercept_ticks": 92.0,
+      "curve_points": [
+        [
+          1024,
+          61020.0
+        ],
+        [
+          2048,
+          121948.0
+        ],
+        [
+          4096,
+          243804.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "return",
+      "unique_addresses": 32,
+      "sequence_cycles_per_instruction": 55.5,
+      "intercept_ticks": 92.0,
+      "curve_points": [
+        [
+          1024,
+          56924.0
+        ],
+        [
+          2048,
+          113756.0
+        ],
+        [
+          4096,
+          227420.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    },
+    {
+      "space": "LDS",
+      "semantics": "return",
+      "unique_addresses": 64,
+      "sequence_cycles_per_instruction": 55.5,
+      "intercept_ticks": 92.0,
+      "curve_points": [
+        [
+          1024,
+          56924.0
+        ],
+        [
+          2048,
+          113756.0
+        ],
+        [
+          4096,
+          227420.0
+        ]
+      ],
+      "samples_per_point": 30,
+      "metric": "incremental consumed-result sequence slope (checksum control subtracted)",
+      "source": "/home/li/dcu/cost_model-op/calibration/atomic-881286/results/raw.csv"
+    }
+  ],
+  "limitations": [
+    "Return-path sequence includes actual returned-value waits and matched checksum arithmetic; not a claim of isolated strict-latency measurement.",
+    "Global instruction prices are native global_atomic_add; buffer addressing variants need explicit family extrapolation.",
+    "Only add-u32 semantics measured; min/max/other atomics must not silently share exact rows.",
+    "Within-wave uniform groups with unique addresses1..64 are scenarios, not observed operator input distributions."
+  ]
+}

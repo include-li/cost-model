@@ -1,0 +1,32 @@
+{
+  "analysis_seconds": 2.6195962139754556,
+  "comparisons_checked": 1,
+  "configuration_hash": "4a6618d9480d01c4f0c225b774fd893046ec579bb6b0b9e356e203d5dbb2e83c",
+  "errors": [],
+  "full_evidence_matches": 1,
+  "requests_total": 1,
+  "rows": [
+    {
+      "full_evidence_equal_after_asset_relocation": true,
+      "isa_execution_status": "completed",
+      "isa_only_result": "baseline_better",
+      "isa_relation": "left_better",
+      "left": "c000",
+      "mix_decided_by": "isa",
+      "mix_isa_evidence_equal": true,
+      "mix_relation": "left_better",
+      "original_delta_cost": 327.68475666292346,
+      "original_evidence_hash": "b71c8d765c61fa11861beedd14e12aba12fb7c8b3e1c5dbd99eb8f92ebde16c5",
+      "original_result": "baseline_better",
+      "reference_relation_equal": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/recovery-smoke-1/requests/2f8d7faa39d7980ff91f1b895f551876e3a4fd2f3ef8194b86f0779d6438deba.json",
+      "request_hash": "ada9177a9a02aa87c74b798068c7c92b7042b5441cae00275682e8d1de1970b8",
+      "right": "c001",
+      "snapshot_evidence_hash": "b71c8d765c61fa11861beedd14e12aba12fb7c8b3e1c5dbd99eb8f92ebde16c5"
+    }
+  ],
+  "sample_only_not_full_quality_acceptance": true,
+  "schema": "mix-isa-equivalence-audit.v1",
+  "snapshot_manifest_sha256": "1626e2305129efdb344e8b3e20eeb824b8e8c8a5bc01e9e4adfff21132da6a02",
+  "status": "passed"
+}

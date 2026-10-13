@@ -1,0 +1,499 @@
+{
+  "configuration": {
+    "source_inventory": "/home/li/dcu/cost-model-isa/cases/hard81_all_scope_inventory.json",
+    "source_ledger": "/home/li/dcu/cost-model-isa/cases/hard81_expanded_all_ledger.json",
+    "source_linkage_audit": "/home/li/dcu/cost-model-isa/cases/validation_linkage_audit.json"
+  },
+  "groups": [
+    {
+      "candidate_ids": {
+        "efd0c241d41dec4801fc49c691d22022002a1e2e8272b6dec44e20a70c5e861c": "c000",
+        "fe62b6f37bdc7f56ea77687befcdb7eef1698eb40da8e2b6a960bd7360b430e8": "c001"
+      },
+      "comparisons": [
+        {
+          "errors": [],
+          "group_id": "2f8d7faa39d7980ff91f1b895f551876e3a4fd2f3ef8194b86f0779d6438deba",
+          "input_sha256": "0056cb8d3ce3ec444f69999804f70562483c2bf3891fd24d5dbe31150b45e6b1",
+          "linkage": {
+            "checks": [
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "baseline",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              },
+              {
+                "kind": "frozen_initial_linkage_attestation",
+                "matched": true,
+                "side": "candidate",
+                "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+                "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+              }
+            ],
+            "errors": [],
+            "verified": true
+          },
+          "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "role": "primary",
+          "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+          "selection_ratio": 1.1304347826086045,
+          "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__0",
+          "source_ledger_status": "ready",
+          "status": "prepared",
+          "timing_source_hashes": {
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+            "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          "validation": {
+            "adapter": "balanced_batch_samples",
+            "baseline": "gluon_equivalent",
+            "batch_count": 3,
+            "batch_provenance": {
+              "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+              "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+              "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+            },
+            "candidate": "gluon_optimized",
+            "collection": "cases",
+            "index": 0,
+            "samples_per_batch": 60,
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+          },
+          "variant_ids": {
+            "baseline": "fe62b6f37bdc7f56ea77687befcdb7eef1698eb40da8e2b6a960bd7360b430e8",
+            "candidate": "efd0c241d41dec4801fc49c691d22022002a1e2e8272b6dec44e20a70c5e861c"
+          }
+        }
+      ],
+      "id": "2f8d7faa39d7980ff91f1b895f551876e3a4fd2f3ef8194b86f0779d6438deba",
+      "instance": {
+        "sizes": {
+          "heads": 128,
+          "num_q_items": 128,
+          "tokens": 1,
+          "total_items": 129
+        }
+      },
+      "observed_best_candidate": "c000",
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "original_candidate": "c001",
+      "performance_informed_selection": true,
+      "protocol": {
+        "adapter": "balanced_batch_samples",
+        "batch_count": 3,
+        "ci_unit": null,
+        "collection": "cases",
+        "component": null,
+        "samples_per_batch": 60,
+        "sources": [
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py",
+          "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+        ]
+      },
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/recovery-smoke-1/requests/2f8d7faa39d7980ff91f1b895f551876e3a4fd2f3ef8194b86f0779d6438deba.json",
+      "request_sha256": "65de0dbce8bc834cc78b62d7fc61b7ff5dbbc6e71aa5a6701857b7c0c4b73f5d",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_costs": {
+        "efd0c241d41dec4801fc49c691d22022002a1e2e8272b6dec44e20a70c5e861c": 0.884615384615456,
+        "fe62b6f37bdc7f56ea77687befcdb7eef1698eb40da8e2b6a960bd7360b430e8": 1.0
+      },
+      "status": "ready"
+    }
+  ],
+  "records": [
+    {
+      "errors": [],
+      "group_id": "2f8d7faa39d7980ff91f1b895f551876e3a4fd2f3ef8194b86f0779d6438deba",
+      "input_sha256": "0056cb8d3ce3ec444f69999804f70562483c2bf3891fd24d5dbe31150b45e6b1",
+      "linkage": {
+        "checks": [
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "baseline",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          },
+          {
+            "kind": "frozen_initial_linkage_attestation",
+            "matched": true,
+            "side": "candidate",
+            "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json",
+            "source_sha256": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+          }
+        ],
+        "errors": [],
+        "verified": true
+      },
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "role": "primary",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "selection_ratio": 1.1304347826086045,
+      "source_id": "fused_deepseek_v4_qnorm_rope_kv_rope_insert__0",
+      "source_ledger_status": "ready",
+      "status": "prepared",
+      "timing_source_hashes": {
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+        "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json": "88f19c2b3081bb65665dad85a27911b930d1c195b97477c58f8a1456da2ba65c"
+      },
+      "validation": {
+        "adapter": "balanced_batch_samples",
+        "baseline": "gluon_equivalent",
+        "batch_count": 3,
+        "batch_provenance": {
+          "facts": "3 source-defined orders, repeats=60, concatenated in that loop order; no synthetic index pairing",
+          "sha256": "ac0bbb7125ded25e51e55872301e6672487a9fcabc7a209144151aaabb59f232",
+          "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/final_benchmark.py"
+        },
+        "candidate": "gluon_optimized",
+        "collection": "cases",
+        "index": 0,
+        "samples_per_batch": 60,
+        "source": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert/results/final-benchmark.json"
+      },
+      "variant_ids": {
+        "baseline": "fe62b6f37bdc7f56ea77687befcdb7eef1698eb40da8e2b6a960bd7360b430e8",
+        "candidate": "efd0c241d41dec4801fc49c691d22022002a1e2e8272b6dec44e20a70c5e861c"
+      }
+    }
+  ],
+  "roots": [
+    {
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "ready_groups": 1,
+      "root": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "status": "available"
+    },
+    {
+      "operator": "fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "scope_key": "group1/fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_inv_rope_fp8_quant",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group1/fused_inv_rope_fp8_quant",
+      "scope_key": "group1/fused_inv_rope_fp8_quant",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_q_kv_rmsnorm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group1/fused_q_kv_rmsnorm",
+      "scope_key": "group1/fused_q_kv_rmsnorm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_experts_impl",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/fused_experts_impl",
+      "scope_key": "group2/fused_experts_impl",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_marlin_moe_w8a16_int8",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/fused_marlin_moe_w8a16_int8",
+      "scope_key": "group2/fused_marlin_moe_w8a16_int8",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "group_mm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/group_mm",
+      "scope_key": "group2/group_mm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "grouped_topk",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/grouped_topk",
+      "scope_key": "group2/grouped_topk",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "megamoe",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/megamoe",
+      "scope_key": "group2/megamoe",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "moe_align_block_size",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/moe_align_block_size",
+      "scope_key": "group2/moe_align_block_size",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "moe_sum",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/moe_sum",
+      "scope_key": "group2/moe_sum",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "router_gemm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group2/router_gemm",
+      "scope_key": "group2/router_gemm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "conv2d",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group3/conv2d",
+      "scope_key": "group3/conv2d",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "top_k_per_row_decode",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group4/top_k_per_row_decode",
+      "scope_key": "group4/top_k_per_row_decode",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "top_k_per_row_prefill",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group4/top_k_per_row_prefill",
+      "scope_key": "group4/top_k_per_row_prefill",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "topk",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group4/topk",
+      "scope_key": "group4/topk",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "topk_selector",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group4/topk_selector",
+      "scope_key": "group4/topk_selector",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "topk_softplus_sqrt",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group4/topk_softplus_sqrt",
+      "scope_key": "group4/topk_softplus_sqrt",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "combine_topk_swa_indices",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/combine_topk_swa_indices",
+      "scope_key": "group5/combine_topk_swa_indices",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "compute_global_topk_indices_and_lens",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/compute_global_topk_indices_and_lens",
+      "scope_key": "group5/compute_global_topk_indices_and_lens",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "cp_gather_indexer_k_quant_cache",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/cp_gather_indexer_k_quant_cache",
+      "scope_key": "group5/cp_gather_indexer_k_quant_cache",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "dequantize_and_gather_k_cache",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/dequantize_and_gather_k_cache",
+      "scope_key": "group5/dequantize_and_gather_k_cache",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "flash_mla_sparse_fwd",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/flash_mla_sparse_fwd",
+      "scope_key": "group5/flash_mla_sparse_fwd",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fp8_fp4_paged_mqa_logits",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/fp8_fp4_paged_mqa_logits",
+      "scope_key": "group5/fp8_fp4_paged_mqa_logits",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "lightning_indexer",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group5/lightning_indexer",
+      "scope_key": "group5/lightning_indexer",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "add_rms_norm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/add_rms_norm",
+      "scope_key": "group6/add_rms_norm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "apply_rotary_pos_emb",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/apply_rotary_pos_emb",
+      "scope_key": "group6/apply_rotary_pos_emb",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_add_rms_norm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/fused_add_rms_norm",
+      "scope_key": "group6/fused_add_rms_norm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "gemma_rms_norm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/gemma_rms_norm",
+      "scope_key": "group6/gemma_rms_norm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "glu",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/glu",
+      "scope_key": "group6/glu",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mul",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/mul",
+      "scope_key": "group6/mul",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mv",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/mv",
+      "scope_key": "group6/mv",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "per_token_group_quant_fp8",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/per_token_group_quant_fp8",
+      "scope_key": "group6/per_token_group_quant_fp8",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "rms_norm",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/rms_norm",
+      "scope_key": "group6/rms_norm",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "rms_norm_w8a16_fp8",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/rms_norm_w8a16_fp8",
+      "scope_key": "group6/rms_norm_w8a16_fp8",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "silu_and_mul_with_clamp",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/silu_and_mul_with_clamp",
+      "scope_key": "group6/silu_and_mul_with_clamp",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "swiglu",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group6/swiglu",
+      "scope_key": "group6/swiglu",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mhc_post",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group7/mhc_post",
+      "scope_key": "group7/mhc_post",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mhc_pre",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group7/mhc_pre",
+      "scope_key": "group7/mhc_pre",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "hc_head_fused_kernel",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group8/hc_head_fused_kernel",
+      "scope_key": "group8/hc_head_fused_kernel",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "hc_split_sinkhorn_forward",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group8/hc_split_sinkhorn_forward",
+      "scope_key": "group8/hc_split_sinkhorn_forward",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mhc_bwd",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group8/mhc_bwd",
+      "scope_key": "group8/mhc_bwd",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mhc_post",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group8/mhc_post",
+      "scope_key": "group8/mhc_post",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "mhc_pre",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group8/mhc_pre",
+      "scope_key": "group8/mhc_pre",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "fused_recurrent_gated_delta_rule_fwd",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group9/fused_recurrent_gated_delta_rule_fwd",
+      "scope_key": "group9/fused_recurrent_gated_delta_rule_fwd",
+      "status": "insufficient_evidence"
+    },
+    {
+      "operator": "rwkv_ka_fusion",
+      "ready_groups": 0,
+      "root": "/home/li/dcu/hard81/group9/rwkv_ka_fusion",
+      "scope_key": "group9/rwkv_ka_fusion",
+      "status": "insufficient_evidence"
+    }
+  ],
+  "schema": "mix-evaluation-pool.v1",
+  "scope": {
+    "canonical_roots": 46,
+    "catalog_expansion_separate": true,
+    "logical_operators": 44,
+    "processed_comparisons": 1,
+    "source_comparisons": 551
+  },
+  "source_inventory_sha256": "9566d1adbb7a1da336e80fa645752ad1c138bae101f25181534f3bc19bbcced2",
+  "source_ledger_sha256": "a1e400de498263a70c7e7ab819d18016accc4aaf347aea945d052b0a2f88c1fa",
+  "status_counts": {
+    "prepared": 1
+  }
+}
