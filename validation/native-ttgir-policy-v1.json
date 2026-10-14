@@ -1,0 +1,15 @@
+{
+  "comparisons_checked": 399,
+  "completed_native_traces": 708,
+  "errors": [],
+  "evidence_comparison": "complete canonical JSON; zero numerical tolerance",
+  "groups_checked": 377,
+  "mix_cycle_review_comparisons": 0,
+  "mix_direct_comparisons": 219,
+  "mix_isa_comparisons": 180,
+  "native_traces_checked": 798,
+  "operator_measurements_read": false,
+  "run_manifest_sha256": "0a3a32ab5138305816b5a17348c65bfa002baa3c483dd98fc2736221cc126704",
+  "schema": "mix-native-ttgir-policy-audit.v1",
+  "status": "passed"
+}

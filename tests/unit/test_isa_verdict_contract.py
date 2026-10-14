@@ -100,13 +100,15 @@ class ISAVerdictContractTests(unittest.TestCase):
                          reference['pairwise_relations'][0]['relation'])
 
     def test_mix_fallback_uses_original_isa(self):
-        row = Harness().predict(request(), 'mix')['pairwise_relations'][0]
+        p = Harness()
+        p.models['ttgir'].result = 'insufficient_evidence'
+        row = p.predict(request(), 'mix')['pairwise_relations'][0]
         self.assertEqual(row['traces'][0]['relation'], 'insufficient_evidence')
         self.assertEqual(row['relation'], 'right_better')
         self.assertEqual(row['traces'][-1]['verdict_policy'], 'original-isa')
 
-    def test_ttgir_still_requires_range_evidence(self):
-        r = Harness().predict(request(), 'ttgir-only')
+    def test_explicit_interval_ttgir_requires_range_evidence(self):
+        r = Harness(config={'ttgir_verdict_policy': 'interval'}).predict(request(), 'ttgir-only')
         self.assertEqual(r['pairwise_relations'][0]['relation'], 'insufficient_evidence')
         self.assertEqual(r['calls']['isa'], 0)
 

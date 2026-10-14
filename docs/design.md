@@ -21,7 +21,7 @@
 
 评估manifest与预测请求分开保存。前者可有选择原因和性能来源；后者不得包含timing/winner/gap/observed-best标记，只保存模型允许的实例、产物和来源字段。候选使用中性ID。3%评估容差不传入预测策略。
 
-## 4. 因果差分与区间门控
+## 4. 因果差分与 TTGIR 终局策略
 
 排名对象是完整执行方案，但只详细计价Layout直接和间接影响到的因果范围。公共部分只有行为和相关执行上下文完全未受影响时才可消去；不按IR文本差异粗截，不用全局参考成本，也不先估两个整算子时间再相减。
 
@@ -30,7 +30,11 @@
 差分区间：
 `[candidate_low − baseline_high, candidate_high − baseline_low]`。
 
-TTGIR直接给方向须满足：因果范围完整、关键成本有价/已实例化、后端见证不冲突、局部区间方向稳定且超过可支持分辨率。否则转ISA；ISA 使用原模型判断契约，不叠加新增区间终局门槛。原模型也缺必要信息时未决。区间缺口可作为辅助诊断，不得把原模型已给出的明确方向降为未决，亦不得把未认证区间包装为已认证保证。运行tensor值、caller关系或缺失价格不能由汇编凭空补齐。不得用hard81胜负调整价格、路由或算子特例。
+TTGIR 原生模型先依据自身的因果范围、caller/实例化检查、依赖/资源分析和后端见证判断是否能给出方向。默认 `ttgir_verdict_policy=native`：原生模型返回 `baseline_better` 或 `candidate_better` 时直接采信并结束 Mix，不再要求 `BoundRegistry` 的二次区间认证；区间缺口只保留在原生 evidence 的诊断信息中。该策略不读取 hard81 timing、不调整原语价格，也不添加算子特例。
+
+原生模型仍无法判断、返回 `indistinguishable`、发现后端见证冲突、caller/实例不合法、分析失败或显式超时时，Mix 按原路由进入 ISA；多候选关系图出现循环时仍强制 ISA 复核。显式 `ttgir_verdict_policy=interval` 保留旧的区间门控，作为对照和诊断策略，不是默认生产策略。`reference-ttgir` 仍表示不带生产终局门控的原生点判断。
+
+TTGIR 原生方向不是经过统计置信区间认证的保证；评估侧必须单独报告直接判断子集的准确率、Mix 相对 ISA-only 的变化、TTGIR direct rate 和 ISA trigger rate。运行 tensor 值、非法 caller 关系或缺失的必要语义不能由该策略绕过，也不能由汇编凭空补齐。
 
 ## 5. 多候选输出
 

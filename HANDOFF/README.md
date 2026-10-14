@@ -26,11 +26,11 @@
 
 ### TTGIR 与路由
 
-- TTGIR 只有在影响范围完整、关键成本有价、后端见证无冲突、区间方向稳定且超过分辨率时才允许直接结束。
-- TTGIR `indistinguishable` 不自动成为 Mix 终局；不能直接判断时进入原 ISA。
+- 默认配置新增 `prediction.ttgir_verdict_policy=native`。TTGIR 原生模型返回明确的 `baseline_better`/`candidate_better` 时直接结束 Mix，不再调用 `BoundRegistry` 的二次区间终局门控；trace 标记 `verdict_policy=original-ttgir`、`bounds=null`、`reference_point_only=true`。
+- TTGIR 原生返回 `indistinguishable`、`insufficient_evidence`、`requires_isa`，或发生 caller/实例拒绝、后端见证冲突、失败、显式超时时，Mix 进入原 ISA；多候选循环仍强制 ISA 复核。显式 `ttgir_verdict_policy=interval` 保留旧区间策略用于对照。
 - 预测入口支持按层显式预算；质量运行使用 TTGIR 60 秒预算、ISA 无预算。预算限制属于执行状态，不属于模型证据。
 - 已接入可追溯的独立原语 raw range 资产：139 个复制资产、25 个 CSV、876 个保留 metric/stream/wave/count 域。不同 count 不合并为噪声；范围不冒充整算子置信区间。
-- raw range policy 的独立 replay 已完成，但没有产生 TTGIR 直接采信，说明当前瓶颈仍是 caller dialect、适用性和机制证据缺口，而不是缺少一个可任意放宽的全局阈值。
+- native 策略的独立全量运行已完成，直接判断率恢复；区间缺口继续保留为 evidence 诊断，不再作为明确 TTGIR 原生方向的二次否决条件。
 
 ### 输入、缓存和评估隔离
 
@@ -57,14 +57,14 @@ data/prepared/pools/hard81-restored-v2/manifest.json
 
 ### 完整五路径运行
 
-最新完整运行：
+旧的区间门控完整运行：
 
 ```text
 predictions/hard81-restored-suite-v2/
 validation/hard81-restored-suite-v2/metrics.json
 ```
 
-使用显式 TTGIR 预算、ISA 无预算和 ISA evidence cache。377/377 组完成，所有 worker exit code 为 0，无输入漂移、无进程级 timeout，运行 manifest 为 `finished`。
+该运行使用显式 TTGIR 预算、ISA 无预算和 ISA evidence cache。377/377 组完成，所有 worker exit code 为 0，无输入漂移、无进程级 timeout，运行 manifest 为 `finished`。它保留为旧策略基线，不代表当前默认策略。
 
 在相同冻结主范围和评估协议下：
 
@@ -86,6 +86,28 @@ best-set 补充指标（当前主范围，仍需按文档语义单独解释）�
 - strict recall：72.3529%
 
 这些补充指标不能替代主 accuracy/coverage，也不能掩盖 87.8956% 的 accuracy 未达 90%。
+
+### TTGIR native 完整五路径运行
+
+最新运行：
+
+```text
+predictions/hard81-native-ttgir-v1/
+validation/hard81-native-ttgir-v1/metrics.json
+validation/full-isa-branch-consistency-native-ttgir-v1.json
+validation/native-ttgir-policy-v1.json
+```
+
+使用 `configs/quality-native-ttgir-v1.json`，377/377 组完成，所有 worker exit code 为 0，无输入漂移或进程级 timeout。主范围的 116 个 TTGIR 原生方向中 114 个正确，方向准确率 98.2759%。
+
+| 模式 | macro accuracy | macro coverage | TTGIR direct rate | ISA trigger rate |
+|---|---:|---:|---:|---:|
+| ISA-only | 87.8956% | 98.9899% | 0% | 100% |
+| Mix/native | 88.9779% | 98.9899% | 55.1546% | 44.8454% |
+| reference-ttgir | 43.5065% | 41.3901% | 0% | 0% |
+| ttgir-only | 43.5065% | 41.3901% | 0% | 0% |
+
+Mix 相对 ISA-only 的 macro accuracy 提升 1.0823 个百分点，coverage 不变；`quality_targets_met=false`，因此 90%/90% 目标仍未达成。由于评估器排除了 11 个 truth-incomplete pair，metrics 中 Mix direct rate 为 214/388；全量审计覆盖 399 个 pair，其中 Mix 直接 TTGIR 219 个、ISA fallback 180 个。`full-isa-branch-consistency-native-ttgir-v1.json` 和 `native-ttgir-policy-v1.json` 均为 `passed`，无 timing 读取，证据为完整 canonical JSON 比较。
 
 ### 独立 replay
 
@@ -152,22 +174,22 @@ predictions/hard81-restored-suite-v1/
 ## 6. 当前主要剩余缺口
 
 1. 主 accuracy 为 87.8956%，低于 90% 目标；不能通过删难例、改真值、调价或算子特例补齐。
-2. TTGIR direct rate 为 0；大量 caller 是 `source_launch_geometry.v1`，而生产 TTGIR 模型只接受已证明的 `symbolic_python_caller.v1`/`host_ast_ssa.v1`。不能把不兼容 dialect 手工改名冒充合法 caller graph。
+2. TTGIR native direct rate 已恢复到主范围 116/252、全评估 pair 214/388；剩余大量 caller 是 `source_launch_geometry.v1`，而生产 TTGIR 模型只接受已证明的 `symbolic_python_caller.v1`/`host_ast_ssa.v1`。不能把不兼容 dialect 手工改名冒充合法 caller graph。
 3. 46 个主根仅覆盖 36 个；13 个 ready group 未映射主根，63 条身份链路不足；这些完整性缺口必须继续单列。
 4. `group_mm`、`top_k_per_row_prefill` 等大 geometry 仍可能达到显式 TTGIR budget；取消默认预算不等于解决分析效率，显式超时仍必须分类记录。
-5. raw primitive ranges 已经完成独立复制和域保持，但多数 TTGIR 证据仍含 `mechanism_derived`/`scenario_assumed`/未实例化缺口，不能用 blanket scale factor 强行放开。
-6. 原 ISA 全量历史基线在不同语料上的 89.5612%/97.8724% 不能直接替代本次冻结协议；本次最新可比结论是 Mix 与 ISA-only 在同一冻结协议下逐例一致、绝对 accuracy 仍未达 90%。
+5. raw primitive ranges 已经完成独立复制和域保持；多数 TTGIR evidence 仍含 `mechanism_derived`/`scenario_assumed`/未实例化缺口，这些现在不再否决 TTGIR 原生方向，但仍需在诊断中保留，不能用 blanket scale factor 把它们包装成整算子保证。
+6. 原 ISA 全量历史基线在不同语料上的 89.5612%/97.8724% 不能直接替代本次冻结协议；当前 native Mix 已高于同批 ISA-only，但绝对 accuracy 仍未达 90%，且 direct 子集在扩展/未映射范围上准确率较低，必须继续单列。
 
 ## 7. 运行入口和纪律
 
 ```bash
 cd /home/li/dcu/cost-model-mix
 bash tools/run_verification.sh verification-final-v3
-bash tools/run_quality.sh hard81-restored-suite-v2 data/prepared/pools/hard81-restored-v2/manifest.json configs/quality-ttgir-budget-v1.json
+bash tools/run_quality.sh hard81-native-ttgir-v1 data/prepared/pools/hard81-restored-v2/manifest.json configs/quality-native-ttgir-v1.json
 PYTHONPATH=src python3 tools/replay_bound_policy.py --source predictions/hard81-restored-suite-v2 --config configs/quality-raw-ranges-v3.json --output predictions/hard81-raw-ranges-v3
 PYTHONPATH=src python3 tools/audit_run_consistency.py --run predictions/hard81-raw-ranges-v3 --output validation/full-isa-branch-consistency-v3.json
 ```
 
 每次重跑使用新目录；不得覆盖冻结池、预测或评估产物。预测器不读取 hard81 timing。远程设备本轮未使用；若以后需要补测，只能在超算集群 `/public/home/scnethpc2653/lhd/cost-model-mix/` 下工作，并保留原始样本、机器码审计、真实 Slurm 状态和完整日志。
 
-本交接明确：ISA 分支一致性已经在抽样和 377 组冻结运行中验证通过；Mix 整体质量目标尚未完成，后续不能以“ISA 等价”冒称“90%/90% 已达标”。
+本交接明确：native TTGIR 路由已在 377 组冻结运行中恢复直接判断，ISA 分支一致性和 native TTGIR policy audit 均通过；Mix 相对 ISA-only 有提升但绝对 90%/90% 目标尚未完成，后续不能以“direct rate 恢复”或“ISA 等价”冒称质量目标达标。

@@ -17,7 +17,8 @@
     "isa_evidence_cache": {
       "manifest": "/home/li/dcu/cost-model-mix/data/prepared/isa-evidence-cache/v1/manifest.json",
       "sha256": "cef23c92c155e79519eb8b3123b8b6ab84907999eb99fb2ccea658a382154a63"
-    }
+    },
+    "ttgir_verdict_policy": "interval"
   },
   "data": {
     "source_ledger": "/home/li/dcu/cost-model-isa/cases/hard81_expanded_all_ledger.json",

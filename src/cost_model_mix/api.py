@@ -24,8 +24,11 @@ ROOT=Path(__file__).resolve().parents[2]
 
 class Predictor:
     def __init__(self,config,model_factories=None):
-        if set(config)-{'calibration_root','bound_contracts','candidate_limit','mode','numeric_resolution','analysis_timeout_seconds','analysis_timeouts_by_layer','isa_evidence_cache'}:
+        if set(config)-{'calibration_root','bound_contracts','candidate_limit','mode','numeric_resolution','analysis_timeout_seconds','analysis_timeouts_by_layer','isa_evidence_cache','ttgir_verdict_policy'}:
             raise ValueError('Unknown prediction configuration (evaluation policy must remain separate)')
+        policy=config.get('ttgir_verdict_policy','native')
+        if policy not in ('native','interval'):
+            raise ValueError('ttgir_verdict_policy must be native or interval')
         # Import trusted copied model modules before the artifact firewall. This
         # also works in a fresh -B process with no existing bytecode cache and
         # prevents denied import I/O from being swallowed by numeric parsing.
@@ -34,6 +37,7 @@ class Predictor:
                 if module.stem.startswith('__'):continue
                 importlib.import_module('cost_model_mix.models.'+directory+'.'+module.stem)
         self.config=dict(config);self.cache={};self.evidence_cache={};self.analysis_failures={};self.models={};self.bounds={};self.calibration_files={};self.initialization_reads={}
+        self.config['ttgir_verdict_policy']=policy
         contracts=read_json(ROOT/config['bound_contracts']) if not Path(config['bound_contracts']).is_absolute() else read_json(config['bound_contracts'])
         for layer,cal_class,model_class in [('ttgir',TTCalibration,TTGIRDifferentialModel),('isa',ISACalibration,ISADifferentialModel)]:
             assets=ROOT/'data/prepared/reference'/layer
@@ -66,17 +70,22 @@ class Predictor:
             paths += [Path(row['source_file']) for row in read_json(raw['path'])['records']]
             self.bound_files['ttgir']={str(path.resolve()):digest(path) for path in paths}
         self.code_hash=identity({str(p.relative_to(ROOT)):digest(p) for p in (ROOT/'src/cost_model_mix').rglob('*.py')})
-        self.config_hash=identity(config);self.bound_policy_hash=identity(contracts)
+        self.config_hash=identity(self.config);self.bound_policy_hash=identity(contracts)
     def _layer(self,request,a,b,layer,reference=False):
         # Reference-point and production calls share raw evidence, so ISA-only,
         # reference-isa and Mix fallback cannot diverge through cache identity.
         raw_key=identity([identity(request),a['id'],b['id'],layer,
                           self.code_hash,self.config_hash,self.bound_policy_hash])
-        key=identity([raw_key,reference])
+        policy=self.config.get('ttgir_verdict_policy','native')
+        key=identity([raw_key,reference,policy])
         if key in self.cache:
             return dict(self.cache[key],cache_hit=True)
         start=time.monotonic();opened=set();budget=self.config.get('analysis_timeouts_by_layer',{}).get(layer,self.config.get('analysis_timeout_seconds'))
         analysis_source='live-model'
+        verdict_policy=('original-isa' if layer == 'isa' else
+                        'reference-ttgir-point' if reference else
+                        'original-ttgir' if policy == 'native' else 'interval-gated-ttgir')
+        point_only=layer == 'isa' or reference or policy == 'native'
         try:
             validate_request(request, layers={layer})
             case=case_for(request,a,b,layer)
@@ -122,12 +131,13 @@ class Predictor:
                     bounds=None
                     verdict_policy='original-isa'
                     point_only=True
-                elif reference:
+                elif reference or policy == 'native':
+                    # Trust the native model's own eligibility and backend
+                    # witness checks. Missing auxiliary primitive ranges do
+                    # not veto a native directional verdict.
                     relation={'baseline_better':'left_better','candidate_better':'right_better'}.get(
                         evidence['result'], evidence['result'])
                     bounds=None
-                    verdict_policy='reference-ttgir-point'
-                    point_only=True
                 else:
                     bounds=self.bounds[layer].analyze(evidence)
                     relation=decide(evidence,bounds,self.config.get('numeric_resolution',1e-9))
@@ -144,14 +154,14 @@ class Predictor:
             if not hasattr(self,'analysis_failures'):self.analysis_failures={}
             self.analysis_failures[raw_key]=str(exc)
             self.models[layer]=type(self.models[layer])(self.bounds[layer].calibration)
-            result={'layer':layer,'relation':'insufficient_evidence','reference_point_only':reference or layer == 'isa',
-                    'verdict_policy':'original-isa' if layer == 'isa' else ('reference-ttgir-point' if reference else 'interval-gated-ttgir'),
+            result={'layer':layer,'relation':'insufficient_evidence','reference_point_only':point_only,
+                    'verdict_policy':verdict_policy,
                     'execution_status':'timed_out','explicit_budget_seconds':budget,'reason':str(exc),'error_type':'TimeoutError',
                     'opened_files':sorted(opened),'bounds':None,'analysis_seconds':time.monotonic()-start,
                     'cache_hit':False}
         except Exception as exc:
-            result={'layer':layer,'relation':'insufficient_evidence','reference_point_only':reference or layer == 'isa',
-                    'verdict_policy':'original-isa' if layer == 'isa' else ('reference-ttgir-point' if reference else 'interval-gated-ttgir'),
+            result={'layer':layer,'relation':'insufficient_evidence','reference_point_only':point_only,
+                    'verdict_policy':verdict_policy,
                     'execution_status':'failed','reason':str(exc),'error_type':type(exc).__name__,
                     'traceback':traceback.format_exc(),'opened_files':sorted(opened),'bounds':None,
                     'analysis_seconds':time.monotonic()-start,'cache_hit':False}
@@ -171,8 +181,8 @@ class Predictor:
                 stage=self._layer(request,a,b,'ttgir',mode.startswith('reference'));calls['ttgir']+=1;traces.append(stage)
                 if mode=='mix' and stage['relation'] not in ('left_better','right_better'):
                     stage=self._layer(request,a,b,'isa');calls['isa']+=1;traces.append(stage)
-                # Exact common cancellation may end directly. For any nonzero
-                # direction, all range/applicability requirements were checked.
+                # Only directional TTGIR verdicts end Mix early. A native
+                # indistinguishable result is not proof of backend equality.
             relation=stage['relation']
             if relation=='requires_isa':relation='insufficient_evidence'
             relations.append({'left':a['id'],'right':b['id'],'relation':relation,'decided_by':stage['layer'],'traces':traces})

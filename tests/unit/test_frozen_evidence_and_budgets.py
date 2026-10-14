@@ -43,6 +43,7 @@ class FrozenEvidenceAndBudgetsTests(unittest.TestCase):
     def test_ttgir_budget_does_not_cap_isa_fallback(self):
         from cost_model_mix.budget import analysis_budget
         p=Harness(config={'analysis_timeouts_by_layer':{'ttgir':.1,'isa':None}})
+        p.models['ttgir'].result='insufficient_evidence'
         with patch('cost_model_mix.api.analysis_budget',wraps=analysis_budget) as budget:
             result=p.predict(request(),'mix')
         self.assertEqual([call.args[0] for call in budget.call_args_list],[.1,None])
