@@ -16,7 +16,7 @@ run_stage() {
 }
 cd "$root"
 run_stage snapshot python3 tools/freeze_isa_reference.py --check
-run_stage regression bash tools/run_tests.sh
+run_stage regression bash tools/run_tests.sh "$root/logs/$prefix-tests"
 mapfile -t requests < <(python3 - <<'PY'
 import json
 from pathlib import Path
