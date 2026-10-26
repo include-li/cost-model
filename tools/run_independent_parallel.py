@@ -27,7 +27,11 @@ def _initialize(prediction):
     global PREDICTOR
     def observe(event):
         print('score_event='+json.dumps(dict(event, wall_clock=time.strftime('%Y-%m-%dT%H:%M:%S%z')), sort_keys=True), flush=True)
-    PREDICTOR = Predictor(prediction, score_observer=observe)
+    if prediction.get('independent_score_policy'):
+        from cost_model_mix.ranking_api import RankingPredictor
+        PREDICTOR = RankingPredictor(prediction, score_observer=observe)
+    else:
+        PREDICTOR = Predictor(prediction, score_observer=observe)
 
 
 def _group(group, modes, output):

@@ -1,5 +1,22 @@
 # cost-model-mix
 
+## 已保存基线：native-ranking.v1（2026-10-26）
+
+同冻结池的完整验证已完成377/377组。新 Mix 的 **macro 全池3%近优成功率89.0243%，返回率100%**，高于旧 Mix 的88.2073%及原 ISA-only 的87.8922%，但**尚未达到90%，quality_targets_met=false**。
+
+保存标识 `native-ranking-v1-20261026-89p0243`；归档/校验清单在 `predictions/checkpoints/native-ranking-v1-20261026-89p0243/`，小型索引在 `validation/checkpoints/native-ranking-v1-20261026-89p0243.json`。完整主结果仍在 `predictions/hard81-native-ranking-v1/`。归档是否完成以 checkpoint 的 `manifest.json` 为准。后续实验必须使用新目录，不能覆盖本版。
+
+本基线使用 Q18 的原生相对排序分，明确披露循环/CFG近似，不宣称完整耗时；原 ISA 快照、价格和 pairwise 默认不改。新入口为：
+
+```bash
+PYTHONPATH=src python3 -m cost_model_mix.ranking_api \
+  --config configs/native-ranking-v1.json --request "$REQUEST" \
+  --output "$NEW_OUTPUT" --mode mix
+```
+
+Python 接口是 `cost_model_mix.ranking_api.RankingPredictor`，配置显式写入 `independent_score_policy=native-ranking`；`strict-complete` 保留严格完整成本诊断。**下方旧 CLI/Predictor 的 independent-score 仍为严格诊断，不等同于本基线的 native 排序分。** 未合入的 `/tmp` 循环候选不属于本版。
+
+
 独立 Python 混合 Layout 代价模型，结合 TTGIR 与必要时的 ISA 分析。提供两种**显式可切换**的候选选择机制：
 
 | `--selection-strategy` | 行为 |

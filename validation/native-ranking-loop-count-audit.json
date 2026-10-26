@@ -1,0 +1,11 @@
+{
+  "conflicts": [],
+  "counts": {
+    "backedges": 2931,
+    "both_known": 61,
+    "kernels": 770,
+    "known_physical": 67,
+    "known_source": 237
+  },
+  "timing_or_pairwise_labels_read": false
+}

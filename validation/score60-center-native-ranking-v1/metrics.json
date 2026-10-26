@@ -1,0 +1,79 @@
+{
+  "groups": [
+    {
+      "calls": {
+        "isa": 60,
+        "ttgir": 0
+      },
+      "candidate_count": 60,
+      "cold_analysis_counts": {
+        "isa": {
+          "cache_hits": 0,
+          "failed": 0,
+          "live_analyses": 60,
+          "score_requests": 60,
+          "timed_out": 0
+        },
+        "ttgir": {
+          "cache_hits": 0,
+          "failed": 0,
+          "live_analyses": 0,
+          "score_requests": 0,
+          "timed_out": 0
+        }
+      },
+      "cold_seconds": 475.52105803999984,
+      "group": "5cfbeb83febabfccd8419b57bc93af9fb92dbfc739eac813aab74cdb10731c8a",
+      "hot_analysis_counts": {
+        "isa": {
+          "cache_hits": 60,
+          "failed": 0,
+          "live_analyses": 0,
+          "score_requests": 60,
+          "timed_out": 0
+        },
+        "ttgir": {
+          "cache_hits": 0,
+          "failed": 0,
+          "live_analyses": 0,
+          "score_requests": 0,
+          "timed_out": 0
+        }
+      },
+      "hot_seconds": 6.599847843001044,
+      "selected_candidate": "c041"
+    }
+  ],
+  "models": {
+    "isa-only": {
+      "analysis_seconds_total": 475.52105803999984,
+      "calls": {
+        "isa": 60,
+        "ttgir": 0
+      },
+      "candidate_judged_rate": 1.0,
+      "groups": 1,
+      "macro_return_rate": 1,
+      "macro_strict_hit_rate": 1,
+      "macro_success_rate": 1,
+      "micro_success_rate": 1,
+      "per_operator": {
+        "gluon_rowwise_center": {
+          "groups": 1,
+          "return_rate": 1,
+          "strict_hit_rate": 1,
+          "success_rate": 1
+        }
+      },
+      "regret": {
+        "mean": 0.0,
+        "no_selection_is_not_zero_regret": true,
+        "p95": 0.0,
+        "returned_groups": 1,
+        "worst": 0.0
+      }
+    }
+  },
+  "quality_targets_met": false,
+  "required_baselines_complete": false
+}
