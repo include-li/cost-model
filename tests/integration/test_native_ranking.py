@@ -47,8 +47,8 @@ class NativeRankingIntegration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             req = self.make_request(directory)
             p = self.predictor
-            with patch.object(p.models['isa'], 'compare', side_effect=AssertionError('pairwise forbidden')):
-                result = p.predict(req, 'isa-only', 'independent-score')
+            with patch.object(p.models['isa'], 'compare', create=True, side_effect=AssertionError('pairwise forbidden')):
+                result = p.predict(req, 'isa-only')
             self.assertEqual(result['selected_candidate'], '0')
             self.assertEqual(result['calls']['isa'], 60)
             self.assertEqual(result['analysis_counts']['isa']['live_analyses'], 60)
@@ -60,39 +60,48 @@ class NativeRankingIntegration(unittest.TestCase):
             smaller = copy.deepcopy(req)
             smaller['candidates'] = [req['candidates'][17]]
             smaller['id'] = 'singleton'
-            again = p.predict(smaller, 'isa-only', 'independent-score')
+            again = p.predict(smaller, 'isa-only')
             before = result['candidate_scores']['isa']['17']
             after = again['candidate_scores']['isa']['17']
             self.assertEqual(before['score'], after['score'])
             self.assertTrue(after['cache_hit'])
             # Verify with a live, empty-cache analysis as well, not only reuse.
             p.candidate_score_cache.clear()
-            live = p.predict(smaller, 'isa-only', 'independent-score')
+            live = p.predict(smaller, 'isa-only')
             self.assertEqual(before['score'], live['candidate_scores']['isa']['17']['score'])
             self.assertFalse(live['candidate_scores']['isa']['17']['cache_hit'])
 
     def test_q18_native_loop_is_not_mislabelled_strict_full_cost(self):
         with tempfile.TemporaryDirectory() as directory:
             req = self.make_request(directory, count=2, loop=True)
-            result = self.predictor.predict(req, 'isa-only', 'independent-score')
+            result = self.predictor.predict(req, 'isa-only')
             self.assertEqual(result['selected_candidate'], '0')
             for row in result['candidate_scores']['isa'].values():
                 self.assertTrue(row['stages'][0]['native_ranking']['approximations'])
-            strict = RankingPredictor(dict(self.config, independent_score_policy='strict-complete'))
-            diagnostic = strict.predict(req, 'isa-only', 'independent-score')
-            self.assertIsNone(diagnostic['selected_candidate'])
-            self.assertTrue(all(x['reason_code'] == 'unbound_native_recurrence'
-                                for x in diagnostic['candidate_scores']['isa'].values()))
+            with self.assertRaises(ValueError):
+                RankingPredictor(dict(self.config, independent_score_policy='strict-complete'))
 
     def test_timeout_is_execution_status_not_missing_model_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             req = self.make_request(directory, count=1)
-            with patch('cost_model_mix.ranking_scoring.score_plan', side_effect=AnalysisTimeout('unit budget')):
-                result = self.predictor.predict(req, 'isa-only', 'independent-score')
+            with patch('cost_model_mix.scoring.score_plan', side_effect=AnalysisTimeout('unit budget')):
+                result = self.predictor.predict(req, 'isa-only')
             row = result['candidate_scores']['isa']['0']
             self.assertEqual(row['execution_status'], 'timed_out')
             self.assertEqual(row['reason_code'], 'execution_timeout')
             self.assertIsNone(result['selected_candidate'])
+
+    def test_public_default_is_native_without_strategy_or_policy_settings(self):
+        config = {key:value for key,value in self.config.items()
+                  if key not in ('selection_strategy','independent_score_policy')}
+        default = Predictor(config)
+        self.assertIs(RankingPredictor, Predictor)
+        with tempfile.TemporaryDirectory() as directory:
+            request = self.make_request(directory, count=2, loop=True)
+            result = default.predict(request, 'isa-only')
+        self.assertEqual(result['selected_candidate'], '0')
+        self.assertEqual(result['comparison_count'], 0)
+        self.assertEqual(result['effective_prediction_config']['independent_score_policy'], 'native-ranking')
 
     def test_unknown_policy_rejected(self):
         with self.assertRaises(ValueError):
@@ -104,17 +113,8 @@ class NativeRankingIntegration(unittest.TestCase):
             req = self.make_request(directory, count=1)
             req['instance']['winner'] = '0'
             with self.assertRaises(InputError):
-                self.predictor.predict(req, 'isa-only', 'independent-score')
+                self.predictor.predict(req, 'isa-only')
 
-    def test_old_public_predictor_remains_strict_and_pairwise_default(self):
-        self.assertNotIn('native-ranking', Predictor.__module__)
-        legacy_config = dict(self.config)
-        legacy_config.pop('independent_score_policy')
-        legacy = Predictor(legacy_config)
-        with tempfile.TemporaryDirectory() as directory:
-            req = self.make_request(directory, count=1, loop=True)
-            result = legacy.predict(req, 'isa-only', 'independent-score')
-            self.assertIsNone(result['selected_candidate'])
 
 
 if __name__ == '__main__':

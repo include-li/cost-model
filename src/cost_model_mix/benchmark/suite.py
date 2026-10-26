@@ -2,19 +2,18 @@
 from pathlib import Path
 import os, shutil, subprocess, sys, time
 from ..storage import read_json, write_json, digest, identity
-from ..configuration import resolve_strategy, validate_modes
+from ..configuration import validate_modes, validate_prediction_config
 ROOT=Path(__file__).resolve().parents[3]
 
-def run(pool_path,config_path,output,modes=None,selection_strategy=None):
+def run(pool_path,config_path,output,modes=None):
     output=Path(output).resolve()
     if output.exists():raise ValueError('Immutable suite output exists')
     config=read_json(config_path)
-    if selection_strategy:config['prediction']['selection_strategy']=selection_strategy
-    strategy=resolve_strategy(config['prediction'])
-    modes=validate_modes(config['suite']['modes'] if modes is None else modes,strategy)
+    validate_prediction_config(config['prediction'])
+    modes=validate_modes(config['suite']['modes'] if modes is None else modes)
     pool=read_json(pool_path)
     baseline_proof=None
-    if strategy=='independent-score' and config.get('evaluation',{}).get('pairwise_baselines'):
+    if config.get('evaluation',{}).get('pairwise_baselines'):
         from .selection_evaluate import baseline_preflight
         baseline_proof=baseline_preflight(pool,config['evaluation'])
     output.mkdir(parents=True)
@@ -28,24 +27,6 @@ def run(pool_path,config_path,output,modes=None,selection_strategy=None):
     freeze[str(Path(pool_path).resolve())]=digest(pool_path)
     freeze[str(Path(config_path).resolve())]=digest(config_path)
     freeze.update({str(p):digest(p) for p in Path(config['prediction']['calibration_root']).rglob('*.csv')})
-    bound_path=Path(config['prediction']['bound_contracts'])
-    if not bound_path.is_absolute():bound_path=ROOT/bound_path
-    freeze[str(bound_path)]=digest(bound_path)
-    for contract in read_json(bound_path).get('contracts',{}).values():
-        freeze[contract['evidence_file']]=digest(contract['evidence_file'])
-    raw=read_json(bound_path).get('raw_domain_manifest')
-    if raw:
-        freeze[raw['path']]=digest(raw['path']);freeze[raw['source_map']]=digest(raw['source_map'])
-        for row in read_json(raw['path'])['records']:freeze[row['source_file']]=row['source_sha256']
-    cached=config['prediction'].get('isa_evidence_cache')
-    if cached:
-        if digest(cached['manifest'])!=cached['sha256']:raise ValueError('ISA cache manifest changed')
-        freeze[cached['manifest']]=cached['sha256']
-        cache_root=Path(cached['manifest']).resolve().parent
-        for entry in read_json(cached['manifest'])['entries'].values():
-            path=(cache_root/entry['file']).resolve()
-            if not path.is_relative_to(cache_root):raise ValueError('ISA cache path escapes manifest directory')
-            freeze[str(path)]=entry['sha256']
     for group in pool['groups']:
         if group['status']!='ready':continue
         freeze[group['request']]=digest(group['request'])
@@ -60,7 +41,7 @@ def run(pool_path,config_path,output,modes=None,selection_strategy=None):
     if baseline_proof:freeze.update(baseline_proof['hashes'])
     statuses=[]
     write_json(output/'run_manifest.json',{'schema':'mix-run.v1','pool':str(Path(pool_path).resolve()),'pool_sha256':digest(pool_path),
-                                          'configuration':config,'selection_strategy':config['prediction'].get('selection_strategy','pairwise'),'code_and_asset_hashes':freeze,'modes':modes,'status':'running'})
+                                          'configuration':config,'selection_strategy':'independent-score','code_and_asset_hashes':freeze,'modes':modes,'status':'running'})
     for index,g in enumerate(pool['groups']):
         if g['status']!='ready':continue
         log=output/'logs'/(g['id']+'.log');log.parent.mkdir(parents=True,exist_ok=True)

@@ -37,6 +37,10 @@ class ResumeContracts(unittest.TestCase):
 
     def test_same_run_contract_is_restorable(self):
         self.assertIs(self.validate(self.prediction), self.prediction)
+        # Omitted fixed identity metadata still denotes the sole native model.
+        self.config.pop('independent_score_policy')
+        self.config.pop('selection_strategy')
+        self.assertIs(self.validate(self.prediction), self.prediction)
 
     def test_changed_request_code_strategy_and_policy_are_rejected(self):
         for key, value in [('request_hash', 'other'), ('code_hash', 'other'), ('selection_strategy', 'pairwise'),
@@ -61,13 +65,12 @@ class ResumeContracts(unittest.TestCase):
     def test_group_cache_release_clears_evidence_and_reconstructs_both_models(self):
         from types import SimpleNamespace
         calls = []
-        p = SimpleNamespace(candidate_score_cache={'large': object()}, cache={'x': 1},
-                            evidence_cache={'x': 1}, analysis_failures={'x': 1}, models={'ttgir': object(), 'isa': object()},
+        p = SimpleNamespace(candidate_score_cache={'large': object()},  models={'ttgir': object(), 'isa': object()},
                             _reset_score_model=lambda layer, diagnostic: calls.append(layer))
         receipt = self.tool.release_group_cache(p)
         self.assertEqual(receipt['cached_scores_evicted'], 1)
         self.assertEqual(calls, ['ttgir', 'isa'])
-        for name in ('candidate_score_cache','cache','evidence_cache','analysis_failures'):
+        for name in ('candidate_score_cache',):
             self.assertEqual(getattr(p,name), {})
 
     def test_cache_release_occurs_after_group_locals_are_destroyed(self):

@@ -4,15 +4,15 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.models.isa_reference.calibration import Price
-from cost_model_mix.models.isa_reference.cfg import build_cfg, schedule_paths
-from cost_model_mix.models.isa_reference.extract import Kernel, parse_assembly
-from cost_model_mix.models.isa_reference.model import Context, Region
+from cost_model_mix.models.native.calibration import Price
+from cost_model_mix.models.native.cfg import build_cfg, schedule_paths
+from cost_model_mix.models.native.extract import Kernel, parse_assembly
+from cost_model_mix.models.native.model import Context, Region
 from cost_model_mix.native_recurrence import prove_native_recurrences
 from cost_model_mix.native_ranking import (forward_paths, schedule_path, path_sensitive_latency,
                                          native_regions, instruction_services, RefinementLimit)
-from cost_model_mix.ranking_scoring import score_plan
-from cost_model_mix.scoring import score_plan as strict_plan, Unscorable
+from cost_model_mix.scoring import score_plan
+from cost_model_mix.scoring import Unscorable
 
 
 def kernel(assembly):
@@ -225,7 +225,7 @@ class RankingSemanticsTests(unittest.TestCase):
         self.spec = {'kernels': [{'amdgcn': 'synthetic'}]}
 
     def score(self):
-        with patch('cost_model_mix.ranking_scoring.extract_kernel', return_value=self.k):
+        with patch('cost_model_mix.scoring.extract_kernel', return_value=self.k):
             return score_plan(self.model, self.spec, {}, 'isa')
 
     def test_q18_unknown_loop_is_disclosed_relative_ranking_not_full_cost(self):
@@ -237,11 +237,6 @@ class RankingSemanticsTests(unittest.TestCase):
         self.assertEqual(trace['approximations'][0]['kind'], 'original_native_recurrence')
         self.assertEqual({i.loop_weight for i in self.k.instructions}, {1.})
 
-    def test_same_unknown_loop_still_refused_by_strict_diagnostic_policy(self):
-        with patch('cost_model_mix.scoring.extract_kernel', return_value=self.k):
-            with self.assertRaises(Unscorable) as cm:
-                strict_plan(self.model, self.spec, {}, 'isa')
-        self.assertEqual(cm.exception.code, 'unbound_native_recurrence')
 
     def test_missing_price_never_becomes_a_valid_native_ranking(self):
         self.r.unknown = {'unpriced_opcode': 1}
@@ -263,7 +258,7 @@ class RankingSemanticsTests(unittest.TestCase):
 
     def test_zero_grid_needs_no_native_body(self):
         self.k.instructions = []
-        with patch('cost_model_mix.ranking_scoring._caller', return_value=[[(self.spec['kernels'][0], {}, [0])], [], []]):
+        with patch('cost_model_mix.scoring._caller', return_value=[[(self.spec['kernels'][0], {}, [0])], [], []]):
             result = self.score()
         self.assertEqual(result['score'], 0)
         self.assertEqual(result['common_terms'], [])
@@ -275,17 +270,17 @@ class RankingSemanticsTests(unittest.TestCase):
         self.assertEqual(cm.exception.code, 'invalid_cost_domain')
 
     def test_partial_multistage_result_is_diagnostic_only(self):
-        with patch('cost_model_mix.ranking_scoring._caller', return_value=[[(self.spec['kernels'][0], {}, None)]*2, [], []]):
-            from cost_model_mix.ranking_scoring import _native_stage
+        with patch('cost_model_mix.scoring._caller', return_value=[[(self.spec['kernels'][0], {}, None)]*2, [], []]):
+            from cost_model_mix.scoring import _native_stage
             first = dict(score=5.)
-            with patch('cost_model_mix.ranking_scoring._native_stage', side_effect=[first, Unscorable('missing')]):
+            with patch('cost_model_mix.scoring._native_stage', side_effect=[first, Unscorable('missing')]):
                 with self.assertRaises(Unscorable) as cm:
                     self.score()
         self.assertEqual(cm.exception.details['diagnostic_priced_stage_total'], 5.)
         self.assertTrue(cm.exception.details['diagnostic_is_not_selection_score'])
 
     def test_ttgir_gaps_keep_the_strict_upper_layer_contract(self):
-        with patch('cost_model_mix.ranking_scoring.strict_score_plan', side_effect=Unscorable('unqualified loop')):
+        with patch('cost_model_mix.scoring._ttgir_plan', side_effect=Unscorable('unqualified loop')):
             with self.assertRaises(Unscorable):
                 score_plan(self.model, self.spec, {}, 'ttgir')
 

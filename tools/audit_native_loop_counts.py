@@ -10,8 +10,8 @@ from pathlib import Path
 from collections import Counter
 
 from cost_model_mix.storage import read_json, identity, digest, write_json
-from cost_model_mix.models.isa_reference.extract import extract_kernel
-from cost_model_mix.models.isa_reference.cfg import build_cfg
+from cost_model_mix.models.native.extract import extract_kernel
+from cost_model_mix.models.native.cfg import build_cfg
 from cost_model_mix.native_recurrence import _source_count, _native_count
 from cost_model_mix.native_expansion import physical_multiblock_count
 

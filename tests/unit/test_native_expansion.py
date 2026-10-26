@@ -4,10 +4,10 @@ import unittest
 
 from cost_model_mix.native_expansion import prepare_expansion, expanded_schedule
 from cost_model_mix.native_recurrence import RecurrenceNotProven
-from cost_model_mix.models.isa_reference.extract import Kernel, parse_assembly
-from cost_model_mix.models.isa_reference.cfg import build_cfg, schedule_paths
-from cost_model_mix.models.isa_reference.calibration import Price
-from cost_model_mix.models.isa_reference.model import Region
+from cost_model_mix.models.native.extract import Kernel, parse_assembly
+from cost_model_mix.models.native.cfg import build_cfg, schedule_paths
+from cost_model_mix.models.native.calibration import Price
+from cost_model_mix.models.native.model import Region
 
 
 def kernel(text):
@@ -145,7 +145,7 @@ class ScoringExpansionIntegrationTests(unittest.TestCase):
         from unittest.mock import patch
         from types import SimpleNamespace
         from cost_model_mix.scoring import score_plan
-        from cost_model_mix.models.isa_reference.model import Context
+        from cost_model_mix.models.native.model import Context
         original=kernel(source())
         seen=[]
         def regions(k,instance,context):
@@ -159,8 +159,8 @@ class ScoringExpansionIntegrationTests(unittest.TestCase):
         self.assertEqual(len(seen),1)
         self.assertGreater(result['score'],30)
         row=result['stages'][0]
-        self.assertEqual(row['native_recurrence_proofs'][0]['repetitions'],3)
-        self.assertTrue(row['native_exact_expansion']['virtual_control_edges_are_unpriced_and_not_resource_work'])
+        self.assertEqual(row['native_ranking']['recurrence_proofs'][0]['repetitions'],3)
+        self.assertTrue(row['native_ranking']['scheduling']['virtual_control_edges_are_unpriced_and_not_resource_work'])
         self.assertEqual(len(row['regions'][0]['lookups']),len(original.instructions))
         self.assertTrue(all(r['price']['source']=='fixture-only' for r in row['regions'][0]['lookups']))
         self.assertEqual({i.loop_weight for i in original.instructions},{1.})

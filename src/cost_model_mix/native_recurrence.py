@@ -1,6 +1,6 @@
 """Conservative per-backedge completeness proofs for independent ISA scoring.
 
-Prices and scheduling remain in isa_reference, unchanged. Unrelated eliminated
+Prices and scheduling remain in models.native, unchanged. Unrelated eliminated
 source loops and non-CFG backward branches do not invalidate a proven physical
 self-loop. Runtime-data and multi-block recurrences remain explicitly unknown.
 """

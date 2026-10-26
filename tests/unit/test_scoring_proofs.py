@@ -7,8 +7,8 @@ import unittest
 
 from cost_model_mix.launch_projection import validate_ttgir_launch_projection
 from cost_model_mix.native_recurrence import prove_native_recurrences, RecurrenceNotProven
-from cost_model_mix.models.isa_reference.extract import Kernel, parse_assembly
-from cost_model_mix.models.isa_reference.cfg import build_cfg
+from cost_model_mix.models.native.extract import Kernel, parse_assembly
+from cost_model_mix.models.native.cfg import build_cfg
 
 
 class SourceLaunchProofTests(unittest.TestCase):
@@ -158,7 +158,7 @@ class CompleteNativeBodyTests(unittest.TestCase):
         from unittest.mock import patch
         from types import SimpleNamespace
         from cost_model_mix.scoring import score_plan, Unscorable
-        from cost_model_mix.models.isa_reference.model import Context
+        from cost_model_mix.models.native.model import Context
         empty = Kernel({}, {}, {}, [], [], [], {}, {}, {}, [])
         model = SimpleNamespace(context=lambda *args: Context(4,4,1,4,1,[]))
         with patch('cost_model_mix.scoring.extract_kernel', return_value=empty):

@@ -32,7 +32,8 @@ def code_hash(frozen):
 
 
 def validate_prediction(prediction, request, mode, prediction_config, expected_code):
-    effective = dict(prediction_config, selection_strategy='independent-score', mode=mode)
+    effective = dict(prediction_config, selection_strategy='independent-score',
+                     independent_score_policy='native-ranking', mode=mode)
     checks = (prediction.get('schema') == 'mix-selection.v1',
               prediction.get('request_hash') == identity(request),
               prediction.get('code_hash') == expected_code,
@@ -96,7 +97,7 @@ def _resume_group_work(group, modes, output, attempt, expected_code, prediction_
                     if mode in restored:
                         prediction = restored[mode]
                     else:
-                        prediction = predictor.predict(request, mode, 'independent-score')
+                        prediction = predictor.predict(request, mode)
                         path = output/'predictions'/mode/(group['id']+'.json')
                         if path.exists():
                             raise ValueError('Refusing to overwrite an existing prediction')
@@ -114,40 +115,7 @@ def _resume_group_work(group, modes, output, attempt, expected_code, prediction_
     return status
 
 
-def release_group_cache(predictor):
-    """Bound evidence/program lifetimes without changing a group's scoring.
-
-    All modes of this group already completed, so within-group at-most-once
-    analysis and cache reuse remain intact. Cross-group reuse is deliberately
-    disabled; cold/warm timings must not be compared as algorithmic speedups.
-    """
-    import gc
-    import ctypes
-    def rss():
-        return int(Path('/proc/self/statm').read_text().split()[1])*os.sysconf('SC_PAGE_SIZE')
-    before = rss()
-    evicted = len(getattr(predictor, 'candidate_score_cache', {}))
-    for field in ('candidate_score_cache', 'cache', 'evidence_cache', 'analysis_failures'):
-        cache = getattr(predictor, field, None)
-        if isinstance(cache, dict):
-            cache.clear()
-    for layer, model in list(predictor.models.items()):
-        if model is None:
-            continue
-        diagnostic = {}
-        predictor._reset_score_model(layer, diagnostic)
-        if diagnostic.get('model_reset_error'):
-            raise RuntimeError('Group cache release cannot reconstruct model: '+diagnostic['model_reset_error'])
-    gc.collect()
-    library = ctypes.CDLL(None)
-    trim = getattr(library, 'malloc_trim', None)
-    if trim is not None:
-        trim.argtypes = [ctypes.c_size_t]
-        trim.restype = ctypes.c_int
-        trim(0)
-    return {'scope': 'group-local caches; no cross-group evidence/program retention',
-            'cached_scores_evicted': evicted, 'rss_before_bytes': before,
-            'rss_after_bytes': rss(), 'malloc_trim_available': trim is not None}
+release_group_cache = worker.release_group_cache
 
 
 def resume_group(*args):

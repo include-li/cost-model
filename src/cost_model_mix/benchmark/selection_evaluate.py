@@ -10,7 +10,7 @@ import math
 import statistics
 import hashlib
 import json
-from .evaluate import truth_for
+from .truth import truth_for
 from ..storage import read_json, write_json, digest, identity
 
 

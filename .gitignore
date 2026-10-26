@@ -54,3 +54,12 @@ dist/
 !/data/prepared/isa-evidence-cache/**/manifest.json
 !/data/prepared/isa-evidence-cache/**/closure_manifest.json
 !/data/prepared/isa-evidence-cache/**/metadata.json
+
+# Native-only refactor verification: retain reports, not generated evidence copies
+/validation/native-only-selection-replay-v1/decisions/
+/validation/native-only-driver-smoke-input/
+/validation/native-only-driver-smoke-v1/code/
+/validation/native-only-driver-smoke-v1/predictions/
+/validation/score60-center-native-only-v1/code/
+/validation/score60-center-native-only-v1/predictions/
+/validation/score60-center-native-only-v1/hot-predictions/

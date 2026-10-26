@@ -1,29 +1,38 @@
-"""TTGIR-only causal layout comparison.
+"""Single-candidate TTGIR inference; no layout-pair comparator."""
 
-The legacy native comparator remains available as an offline diagnostic, but
-is never called or used as a fallback by this predictor.  Shared envelope and
-occupancy arithmetic are reused; all hardware effects originate in TTGIR.
-"""
 from collections import defaultdict
+
 from dataclasses import dataclass, field, asdict
+
 from pathlib import Path
+
 from types import SimpleNamespace
+
 import hashlib
+
 import json
+
 import math
+
 import re
 
-from .model import DifferentialModel, Region as CostRegion, align_source_stages
-from .safety import provenance_sha256, check_case, allowed_path, load_json, sha256, InputError
-from .ttgir_ir import read_program, known, SSAValueBinding
-from .ttgir_hardware import HardwareInference, Plan, ALIASES, CONTROL
-from .conditional import stream_conditions
-from .ttgir_packets import RegisterPacketScheduler
-from .ttgir_atomic_contracts import ttgir_calibration,resource_capacity
-from .ttgir_dependency_paths import merge_paths, delay_paths, path_depth
-from .ttgir_issue_scope import ensure_scope, merge_work, issue_capacity, service_bounds, work_rows
-from .ttgir_value_paths import load_contract
+from .model import TTGIRBaseModel, Region as CostRegion
 
+from .safety import provenance_sha256, allowed_path, load_json, sha256, InputError
+
+from .ttgir_ir import read_program, known, SSAValueBinding
+
+from .ttgir_hardware import HardwareInference, Plan, ALIASES, CONTROL
+
+from .ttgir_packets import RegisterPacketScheduler
+
+from .ttgir_atomic_contracts import ttgir_calibration,resource_capacity
+
+from .ttgir_dependency_paths import merge_paths, delay_paths, path_depth
+
+from .ttgir_issue_scope import ensure_scope, merge_work, issue_capacity, service_bounds, work_rows
+
+from .ttgir_value_paths import load_contract
 
 @dataclass
 class Schedule:
@@ -55,7 +64,6 @@ class Schedule:
         for lookup in other.lookups:
             lookup = dict(lookup); lookup['executions'] = lookup.get('executions',1)*multiplier; self.lookups.append(lookup)
         self.geometry += other.geometry; self.loops += other.loops
-
 
 class IRDependencyScheduler:
     def __init__(self,inference,component_scheduling=True):
@@ -489,9 +497,8 @@ class IRDependencyScheduler:
                                 'proof':'TTGIR conditional branches and bound instance/caller expressions; unknown successors use a path maximum'})
         return joined
 
+class TTGIRModel(TTGIRBaseModel):
 
-class TTGIRDifferentialModel(DifferentialModel):
-    """Independent IR inference path. Backend inputs are intentionally ignored."""
     VERSION = 'ttgir-finite-SSA-transfer-development-v28'
 
     def __init__(self,calibration,backend_scenario='separate_dpp',assess_backend=True):
@@ -515,56 +522,70 @@ class TTGIRDifferentialModel(DifferentialModel):
         resources=json.loads(json.dumps(self.resource_cache[key]))
         return program,SimpleNamespace(resources=resources,metadata={},hashes=program.hashes,paths={})
 
-    def check_upper(self,case,baseline_count,candidate_count):
-        spec = case.get('upper_ir')
-        if not isinstance(spec,dict) or not all(spec.get(side) for side in ('baseline','candidate')):
-            return 'Multi-stage comparisons require genuine automatic caller IR.'
-        for side,count in (('baseline',baseline_count),('candidate',candidate_count)):
-            try:
-                ir = load_json(spec[side]); dialect = ir.get('dialect')
-                if dialect not in ('symbolic_python_caller.v1','host_ast_ssa.v1'): return 'Unsupported caller IR dialect.'
-                if ir.get('handwritten_callgraph') is not False: return 'Caller graph must be automatically produced.'
-                if dialect == 'symbolic_python_caller.v1' and (ir.get('gpu_body_execution') is not False or ir.get('tensor_values_available') is not False):
-                    return 'Caller must be shape-only compilation, not runtime tensor observation.'
-                if provenance_sha256(ir['source'],ir.get('source_sha256')) != ir.get('source_sha256'): return 'Caller source hash changed.'
-                if provenance_sha256(ir['producer'],ir.get('frontend_sha256',ir.get('producer_sha256'))) != ir.get('frontend_sha256',ir.get('producer_sha256')): return 'Caller producer hash changed.'
-                for dep in ir.get('dependency_sources',[])+ir.get('automatic_module_bindings',[]):
-                    if provenance_sha256(dep['source'],dep.get('source_sha256')) != dep.get('source_sha256'): return 'Caller dependency changed.'
-                if ir.get('source_projection_proof'):
-                    for key,value in ir.get('bindings',{}).items():
-                        if case.get('instance',{}).get('sizes',{}).get(key)!=value:return 'Source caller specialization differs from case dimensions.'
-                    if ir.get('runtime_grid_supplied') is not False:return 'Runtime grid injection is not a source projection.'
-                ops = ir['operations']
-                launches = [ops[i] for i in ir['launches']] if dialect == 'symbolic_python_caller.v1' else [{op['result']:op for op in ops}[i] for i in ir['launches']]
-                if len(launches) != count: return 'Caller/kernel stage coverage differs.'
-                if any(launch.get('control_conditions') for launch in launches): return 'Caller control requires source specialization.'
-                mapping = {}; alias = ir.get('native_callable_aliases')
-                if alias:
-                    if provenance_sha256(alias['source'],alias.get('source_sha256')) != alias.get('source_sha256') or provenance_sha256(alias['resolver'],alias.get('resolver_sha256')) != alias.get('resolver_sha256'): return 'Source callable alias proof changed.'
-                    mapping = alias['aliases']
-                for record,launch in zip(case[side]['kernels'],launches):
-                    name = self.program(record).symbol; symbol = launch['kernel_symbol']
-                    linked = name == symbol or name.startswith(symbol+'_') or any((name == fn or name.startswith(fn+'_')) and symbol in originals for fn,originals in mapping.items())
-                    if not linked: return 'Caller/TTGIR symbol identity is not established.'
-                    proof = launch.get('argument_formals_provenance')
-                    if proof and provenance_sha256(proof['source'],proof.get('source_sha256')) != proof.get('source_sha256'): return 'Frontend argument signature source changed.'
-                projection = ir.get('automatic_scope_projection',{})
-                other = load_json(spec['candidate' if side == 'baseline' else 'baseline'])
-                effects = [op for op in ops if op.get('op') == 'host.opaque_gpu_effect']
-                other_effects = [op for op in other['operations'] if op.get('op') == 'host.opaque_gpu_effect']
-                if effects != other_effects: return 'Source-opaque GPU effect changed.'
-                for effect in effects:
-                    if provenance_sha256(effect['source'],effect.get('source_sha256')) != effect.get('source_sha256'): return 'Source-opaque effect source changed.'
-                if effects and not projection.get('serial_default_stream_required'): return 'Common opaque cancellation needs serial source ordering.'
-                omitted = projection.get('omitted_ttgir_stages',[])
-                other_omitted = other.get('automatic_scope_projection',{}).get('omitted_ttgir_stages',[])
-                if projection.get('omitted_native_stages') and not omitted: return 'Common stage proof must be projected to TTGIR, not native metadata.'
-                if len(omitted) != len(other_omitted): return 'Unpaired omitted TTGIR stages.'
-                for proof,other_proof in zip(omitted,other_omitted):
-                    if sha256(proof['ttgir']) != proof['ttgir_sha256']: return 'Common TTGIR stage changed.'
-                    if proof['ttgir_sha256'] != other_proof['ttgir_sha256']: return 'Omitted stages are not identical at TTGIR.'
-                    if proof.get('launch') != other_proof.get('launch'): return 'Omitted TTGIR stage launch context changed.'
-            except (KeyError,ValueError,OSError,TypeError) as exc: return 'Invalid caller IR: '+str(exc)
+    def check_caller(self, spec, instance):
+        caller_path = spec.get('upper_ir')
+        records = spec.get('kernels', [])
+        count = len(records)
+        if not caller_path:
+            return 'Missing genuine caller IR.'
+        try:
+            ir = load_json(caller_path)
+            dialect = ir.get('dialect')
+            if dialect not in ('symbolic_python_caller.v1', 'host_ast_ssa.v1'):
+                return 'Unsupported caller IR dialect.'
+            if ir.get('handwritten_callgraph') is not False:
+                return 'Caller graph must be automatically produced.'
+            if dialect == 'symbolic_python_caller.v1' and (ir.get('gpu_body_execution') is not False or ir.get('tensor_values_available') is not False):
+                return 'Caller must be shape-only compilation, not runtime tensor observation.'
+            if provenance_sha256(ir['source'], ir.get('source_sha256')) != ir.get('source_sha256'):
+                return 'Caller source hash changed.'
+            if provenance_sha256(ir['producer'], ir.get('frontend_sha256', ir.get('producer_sha256'))) != ir.get('frontend_sha256', ir.get('producer_sha256')):
+                return 'Caller producer hash changed.'
+            for dep in ir.get('dependency_sources', []) + ir.get('automatic_module_bindings', []):
+                if provenance_sha256(dep['source'], dep.get('source_sha256')) != dep.get('source_sha256'):
+                    return 'Caller dependency changed.'
+            if ir.get('source_projection_proof'):
+                for key, value in ir.get('bindings', {}).items():
+                    if instance.get('sizes', {}).get(key) != value:
+                        return 'Source caller specialization differs from case dimensions.'
+                if ir.get('runtime_grid_supplied') is not False:
+                    return 'Runtime grid injection is not a source projection.'
+            ops = ir['operations']
+            launches = [ops[i] for i in ir['launches']] if dialect == 'symbolic_python_caller.v1' else [{op['result']: op for op in ops}[i] for i in ir['launches']]
+            if len(launches) != count:
+                return 'Caller/kernel stage coverage differs.'
+            if any((launch.get('control_conditions') for launch in launches)):
+                return 'Caller control requires source specialization.'
+            mapping = {}
+            alias = ir.get('native_callable_aliases')
+            if alias:
+                if provenance_sha256(alias['source'], alias.get('source_sha256')) != alias.get('source_sha256') or provenance_sha256(alias['resolver'], alias.get('resolver_sha256')) != alias.get('resolver_sha256'):
+                    return 'Source callable alias proof changed.'
+                mapping = alias['aliases']
+            for record, launch in zip(records, launches):
+                name = self.program(record).symbol
+                symbol = launch['kernel_symbol']
+                linked = name == symbol or name.startswith(symbol + '_') or any(((name == fn or name.startswith(fn + '_')) and symbol in originals for fn, originals in mapping.items()))
+                if not linked:
+                    return 'Caller/TTGIR symbol identity is not established.'
+                proof = launch.get('argument_formals_provenance')
+                if proof and provenance_sha256(proof['source'], proof.get('source_sha256')) != proof.get('source_sha256'):
+                    return 'Frontend argument signature source changed.'
+            projection = ir.get('automatic_scope_projection', {})
+            effects = [op for op in ops if op.get('op') == 'host.opaque_gpu_effect']
+            for effect in effects:
+                if provenance_sha256(effect['source'], effect.get('source_sha256')) != effect.get('source_sha256'):
+                    return 'Source-opaque effect source changed.'
+            if effects and (not projection.get('serial_default_stream_required')):
+                return 'Common opaque cancellation needs serial source ordering.'
+            omitted = projection.get('omitted_ttgir_stages', [])
+            if projection.get('omitted_native_stages') and (not omitted):
+                return 'Common stage proof must be projected to TTGIR, not native metadata.'
+            for proof in omitted:
+                if sha256(proof['ttgir']) != proof['ttgir_sha256']:
+                    return 'Common TTGIR stage changed.'
+        except (KeyError, ValueError, OSError, TypeError) as exc:
+            return 'Invalid caller IR: ' + str(exc)
         return None
 
     def caller_instance(self,record,instance,launch):
@@ -624,150 +645,3 @@ class TTGIRDifferentialModel(DifferentialModel):
                    **({'symbolic_loop_profile': profile.as_dict()} if profile is not None else {})}
                   for (s,weight,point),profile in zip(schedules,symbolic_profiles)]
         return region,traces
-
-    def compare_kernels(self,baseline,candidate,instance,baseline_grid=None,candidate_grid=None,candidate_instance=None):
-        ci = instance if candidate_instance is None else candidate_instance
-        b,bk = self.kernel(baseline,instance); c,ck = self.kernel(candidate,ci)
-        cb = self.context(bk,instance,baseline_grid); cc = self.context(ck,ci,candidate_grid)
-        common = b.semantic_key() == c.semantic_key() and bk.resources == ck.resources and instance == ci and asdict(cb) == asdict(cc)
-        if common:
-            return {'delta':0.,'cancelled':'identical TTGIR behavior and estimated hardware/caller context','baseline_resources':bk.resources,'candidate_resources':ck.resources,'unknown_delta':{},'regions':[],
-                    'artifact_hashes':{'baseline':b.hashes,'candidate':c.hashes}}
-        rb,tb = self.regions(b,instance,cb); rc,tc = self.regions(c,ci,cc)
-        delta,explanation = self.stream_delta(rb,rc,cb,cc)
-        unknown = {key:(rc.unknown.get(key,0.) if rc else 0.)-(rb.unknown.get(key,0.) if rb else 0.) for key in set(rb.unknown if rb else {})|set(rc.unknown if rc else {})}
-        certificate = None; common_interval = None; discharged = {}
-        if rb and rc and (rb.symbolic_profiles or rc.symbolic_profiles):
-            from .ttgir_symbolic_loops import compare_profiles
-            if instance != ci or cb.grid_shape != cc.grid_shape:
-                certificate = {'status':'unsupported','prediction_usable':False,
-                               'reason':'symbolic_bound_caller_values_or_program_domains_not_corresponding'}
-            else:
-                certificate = compare_profiles(self, rb.symbolic_profiles, rc.symbolic_profiles, cb, cc)
-            if certificate['prediction_usable']:
-                diagnostic = certificate['one_iteration_diagnostic_delta']['value']
-                certificate['original_one_iteration_diagnostic_delta'] = delta
-                if not math.isclose(delta, diagnostic, rel_tol=1e-12, abs_tol=1e-9):
-                    certificate.update(status='symbolic_lift_disagrees_with_original_trace',prediction_usable=False)
-            if certificate['prediction_usable']:
-                # Keep the original one-iteration diagnostic delta, explicitly
-                # labelled below. Only an all-count proof can discharge gaps.
-                discharged = {key:value for key,value in unknown.items() if key.startswith('uninstantiated_loop:')}
-                unknown = {key:value for key,value in unknown.items() if key not in discharged}
-            else:
-                if instance == ci and cb.grid_shape == cc.grid_shape:
-                    from .ttgir_common_loop_interval import compare_common_loop_intervals
-                    common_interval = compare_common_loop_intervals(self,rb.symbolic_schedulers,rc.symbolic_schedulers,cb,cc)
-                    if common_interval['interval_certified']:
-                        lo,hi = common_interval['minimum']['value'],common_interval['maximum']['value']
-                        common_interval['original_one_iteration_diagnostic_delta'] = delta
-                        if delta < lo and not math.isclose(delta,lo,rel_tol=1e-12,abs_tol=1e-9) or delta > hi and not math.isclose(delta,hi,rel_tol=1e-12,abs_tol=1e-9):
-                            common_interval.update(status='common_interval_disagrees_with_original_trace',interval_certified=False)
-                    if common_interval['interval_certified']:
-                        discharged = {key:value for key,value in unknown.items() if key.startswith('uninstantiated_loop:')}
-                        unknown = {key:value for key,value in unknown.items() if key not in discharged}
-                # Equal body/cost keys alone do not cancel the *contextual*
-                # uncertainty: startup/exit issue clocks or a common resource
-                # bottleneck can change the total difference with trip count.
-                # Exact whole-program A/A was already cancelled above. Every
-                # other symbolic comparison must obtain an all-count proof.
-                identities = sorted([repr((b.semantic_key(),asdict(cb))),repr((c.semantic_key(),asdict(cc)))])
-                gap = 'symbolic_loop_ordering_not_certified:'+hashlib.sha256(repr(identities).encode()).hexdigest()
-                if not discharged: unknown[gap] = 1.
-        _,be = self._envelope(rb,cb) if rb else (0.,{}); _,ce = self._envelope(rc,cc) if rc else (0.,{})
-        row = {'index':0,'cancelled':False,'delta':delta,'stream_differential':explanation,
-               'changed_demand':{key:(rc.resource_demand.get(key,0.) if rc else 0.)-(rb.resource_demand.get(key,0.) if rb else 0.) for key in set(rb.resource_demand if rb else {})|set(rc.resource_demand if rc else {})},
-               'baseline_context_envelope':be,'candidate_context_envelope':ce,'baseline_lookups':rb.lookups if rb else [],'candidate_lookups':rc.lookups if rc else [],
-               'baseline_geometry':rb.geometry if rb else [],'candidate_geometry':rc.geometry if rc else [],'warnings':b.warnings+c.warnings}
-        return {'delta':delta,'baseline_resources':bk.resources,'candidate_resources':ck.resources,'baseline_context':asdict(cb),'candidate_context':asdict(cc),'unknown_delta':unknown,'regions':[row],
-                'ttgir_schedule':{'baseline':tb,'candidate':tc},'artifact_hashes':{'baseline':b.hashes,'candidate':c.hashes},
-                'symbolic_loop_comparison':certificate,'common_loop_contextual_interval':common_interval,'discharged_symbolic_loop_gaps':discharged,
-                'delta_interpretation':'one-iteration diagnostic, not an instantiated runtime-count estimate' if discharged else 'instantiated or unresolved diagnostic envelope',
-                'common_prefix_cancellation':{'cancelled_prefix':False,'reason':'Common TTGIR SSA and asynchronous/context constraints retained; only the resulting causal envelope difference is returned.'}}
-
-    def changed_stage(self,record,instance,grid,side):
-        program,kernel = self.kernel(record,instance); context = self.context(kernel,instance,grid)
-        region,trace = self.regions(program,instance,context); sign = 1 if side == 'candidate' else -1
-        if region is None: return {'delta':0.,'unknown_delta':{},'regions':[],'artifact_hashes':program.hashes}
-        delta,explanation = self.stream_delta(region if side == 'baseline' else None,region if side == 'candidate' else None,context,context)
-        return {'delta':delta,'change':'added_ttgir_stage' if side == 'candidate' else 'removed_ttgir_stage','resources':kernel.resources,'context':asdict(context),
-                'unknown_delta':{k:sign*v for k,v in region.unknown.items()},'regions':[{'delta':delta,'entire_stage_changed':True,'stream_differential':explanation,'lookups':region.lookups,'geometry':region.geometry}],
-                'ttgir_schedule':trace,'artifact_hashes':program.hashes,'uncalibrated_launch_term':{'sign':sign,'magnitude':'nonnegative','source':'serial source caller extra/removed launch; no operator-timing calibration'}}
-
-    def compare_witness(self,case):
-        # Existing corpus schemas are readable for migration, but metadata and
-        # backend paths are never opened. New frozen inputs omit them entirely.
-        case = check_case(case); bs = case['baseline'].get('kernels',[]); cs = case['candidate'].get('kernels',[])
-        base = {'id':case.get('id'),'model_version':self.VERSION,'inference_layer':'TTGIR','backend_artifacts_read':False,'backend_resources_read':False,
-                'cost_unit':'normalized primitive cycles','calibration_tables':self.cal.hashes}
-        if not bs or not cs: return dict(base,result='insufficient_evidence',reason='missing TTGIR comparison bundle',delta_cost=None)
-        if len(bs) != len(cs) and not case.get('upper_ir'): return dict(base,result='insufficient_evidence',reason='changed stage graph requires genuine caller IR',delta_cost=None)
-        if len(bs)>1 or len(cs)>1 or case.get('upper_ir'):
-            invalid = self.check_upper(case,len(bs),len(cs))
-            if invalid: return dict(base,result='insufficient_evidence',reason=invalid,delta_cost=None)
-        calls = {'baseline':[],'candidate':[]}; grids = {'baseline':[],'candidate':[]}
-        if case.get('upper_ir'):
-            for side in calls:
-                ir = load_json(case['upper_ir'][side])
-                if ir.get('dialect') == 'symbolic_python_caller.v1':
-                    calls[side] = [ir['operations'][i] for i in ir['launches']]; grids[side] = [x.get('grid') for x in calls[side]]
-        alignment = list(zip(range(len(bs)),range(len(cs)))) if len(bs) == len(cs) else align_source_stages(calls['baseline'],calls['candidate'])
-        diffs = []; unknown = defaultdict(float); delta = 0.; launch_signs = []
-        for bi,ci in alignment:
-            b = bs[bi] if bi is not None else None; c = cs[ci] if ci is not None else None
-            bg = grids['baseline'][bi] if bi is not None and bi<len(grids['baseline']) else None
-            cg = grids['candidate'][ci] if ci is not None and ci<len(grids['candidate']) else None
-            ib = case.get('instance',{}); ic = case.get('instance',{})
-            if bi is not None and bi < len(calls['baseline']): ib = self.caller_instance(b,ib,calls['baseline'][bi])
-            if ci is not None and ci < len(calls['candidate']): ic = self.caller_instance(c,ic,calls['candidate'][ci])
-            difference = self.changed_stage(c,ic,cg,'candidate') if b is None else self.changed_stage(b,ib,bg,'baseline') if c is None else self.compare_kernels(b,c,ib,bg,cg,ic)
-            difference['source_stage_pair'] = {'baseline':bi,'candidate':ci}; diffs.append(difference); delta += difference['delta']
-            for key,value in difference['unknown_delta'].items(): unknown[key] += value
-            if difference.get('uncalibrated_launch_term'): launch_signs.append(difference['uncalibrated_launch_term']['sign'])
-        symbolic_case = None
-        if any(diff.get('discharged_symbolic_loop_gaps') for diff in diffs):
-            from .ttgir_symbolic_loops import aggregate_comparisons
-            symbolic_case = aggregate_comparisons(diffs)
-            if not symbolic_case['prediction_usable']:
-                for diff in diffs:
-                    for key,value in diff.get('discharged_symbolic_loop_gaps',{}).items():
-                        unknown[key] += value
-            elif symbolic_case['status'] == 'identical_all_stage_counts':
-                delta = 0.
-        nonzero = {k:v for k,v in unknown.items() if abs(v)>1e-9}
-        if nonzero: result,reason = 'insufficient_evidence','critical TTGIR-inferred differential mechanism remains unpriced or uninstantiated'
-        elif symbolic_case and not symbolic_case['prediction_usable']:
-            result,reason = 'insufficient_evidence','stage-local symbolic proofs do not prove a stable complete caller ordering'
-        elif launch_signs and not (delta<0 and all(v<0 for v in launch_signs) or delta>0 and all(v>0 for v in launch_signs)):
-            result,reason = 'insufficient_evidence','uncalibrated changed launch can oppose the inferred hardware difference'
-        elif abs(delta)<1e-9: result,reason = 'indistinguishable','no distinguishable TTGIR-inferred hardware difference'
-        else: result,reason = ('candidate_better' if delta<0 else 'baseline_better'),'TTGIR ownership/dependency/resource differential envelope'
-        sizes = case.get('instance',{}).get('sizes',{}); shapes = case.get('instance',{}).get('tensor_shapes',{})
-        has_extent = any(isinstance(v,(int,float)) and not isinstance(v,bool) for v in sizes.values()) or bool(shapes)
-        conditional = None
-        if not (grids['baseline'] or grids['candidate']) and (not has_extent or any(v is None or isinstance(v,str) for v in sizes.values())):
-            partitions = []
-            for diff in diffs:
-                for row in diff.get('regions',[]):
-                    eq = row.get('stream_differential',{})
-                    if 'changed_service_interval' in eq: partitions.append(stream_conditions(eq['changed_latency_tail'],eq['changed_service_interval'],1.))
-            conditional = {'partitions':partitions,'complete_global_parameter_partition':False,'reason':'TTGIR problem extent remains symbolic; fixed-context stream conditions are not an invented shape threshold.'}
-            result,reason,delta = 'insufficient_evidence','problem scale is not instantiated; conditional TTGIR comparison retained',None
-        return dict(base,result=result,reason=reason,delta_cost=delta,unpriced_differential=nonzero,kernel_differences=diffs,source_stage_alignment=alignment,
-                    uncalibrated_launch_signs=launch_signs,conditional_comparison=conditional,
-                    symbolic_loop_case_certificate=symbolic_case,
-                    delta_cost_interpretation='one-iteration diagnostic point; runtime loop count remains unbound' if symbolic_case else 'TTGIR differential envelope',
-                    assumptions=['Hardware primitives and issue/dependent metric contracts come from the unchanged independent BW1000 microbenchmark calibration.',
-                                 'All instruction-family, register-liveness, scratch and ownership effects are estimates inferred before backend lowering, never observed backend facts.',
-                                 'Dynamic loaded indices retain symbolic equality; shared fixed cache/bank scenarios are disclosed, not operator-fitted distributions.'])
-
-    def compare(self,case):
-        prediction=self.compare_witness(case)
-        if not self.assess_backend:return prediction
-        from .ttgir_backend import assess_dpp_witnesses,eligible_dpp_choices
-        choices=eligible_dpp_choices(prediction)
-        if not choices:return prediction
-        alternate_model=TTGIRDifferentialModel(self.cal,backend_scenario='fused_dpp',assess_backend=False)
-        alternate_model.program_cache=self.program_cache;alternate_model.resource_cache=self.resource_cache
-        alternate=alternate_model.compare_witness(case)
-        return assess_dpp_witnesses(prediction,alternate,choices)

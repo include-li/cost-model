@@ -84,9 +84,8 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(p['selected_candidate'],'58');self.assertEqual(p['calls'],{'ttgir':60,'isa':60})
         self.assertTrue(all(c==1 for c in self.counts.values()))
 
-    def test_request_large_is_opt_in(self):
-        with self.assertRaises(InputError):validate_request(request(60),False)
-        validate_request(request(60),False,min_candidates=1,max_candidates=None)
+    def test_request_large_is_native_default(self):
+        validate_request(request(60))
 
     def test_witness_conflicting_winners_promoted(self):
         table={('ttgir','0'):good(1,witness_scores={'separate_dpp':1,'fused_dpp':5}),
@@ -97,21 +96,20 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(p['selected_candidate'],'1');self.assertEqual(p['calls']['isa'],2)
 
     def test_stream_cost_reuses_existing_formula(self):
-        from cost_model_mix.models.isa_reference.model import DifferentialModel
-        model=object.__new__(DifferentialModel)
+        from cost_model_mix.models.native.model import NativeModel
+        model=object.__new__(NativeModel)
         context=SimpleNamespace(incoming_blocks=5,effective_waves=4)
         region=SimpleNamespace(critical_latency=9,barrier_cycles=2,
                                resource_demand={'VALU':100},active_service_demand={'VALU':3})
         value,parts=region_cost(model,region,context)
-        delta,_=model.stream_delta(None,region,context,context)
-        self.assertEqual(value,23);self.assertEqual(delta,value)
+        self.assertEqual(value,23)
         self.assertEqual(parts['service'],3)  # not divided by occupancy twice
 
 class NativeLoopApplicabilityTests(unittest.TestCase):
     def test_unknown_upper_loop_does_not_reject_complete_native_dag(self):
         from unittest.mock import patch
         from cost_model_mix.scoring import score_plan
-        from cost_model_mix.models.isa_reference.extract import parse_assembly
+        from cost_model_mix.models.native.extract import parse_assembly
         instructions,blocks,_=parse_assembly('v_add_f32 v0,v0,v1\ns_endpgm\n',[])
         kernel=SimpleNamespace(loops=[{'trip_count':None}],warnings=['Symbolic loop bounds retained'],
             instructions=instructions,hashes={'amdgcn':'example'})
@@ -119,9 +117,9 @@ class NativeLoopApplicabilityTests(unittest.TestCase):
         region=SimpleNamespace(unknown={},critical_latency=4,barrier_cycles=0,resource_demand={'VALU':4},geometry=[],lookups=[],warning=[])
         model=SimpleNamespace(context=lambda *a:context,_regions=lambda *a:[region],_service_capacity=lambda *a:4)
         # asdict expects the existing context dataclass, not an invented model.
-        from cost_model_mix.models.isa_reference.model import Context
+        from cost_model_mix.models.native.model import Context
         context=Context(4,4,1,4,1,[])
         with patch('cost_model_mix.scoring.extract_kernel',return_value=kernel):
             result=score_plan(model,{'kernels':[{'amdgcn':'synthetic'}]},{},'isa')
         self.assertEqual(result['score'],4)
-        self.assertFalse(result['stages'][0]['native_recurrence'])
+        self.assertFalse(result['stages'][0]['native_ranking']['recurrence_proofs'])

@@ -1,21 +1,16 @@
 import unittest
 from cost_model_mix.api import Predictor
-from cost_model_mix.inputs import InputError,validate_independent_request
-from cost_model_mix.configuration import resolve_strategy,validate_modes
+from cost_model_mix.inputs import InputError,validate_request
+from cost_model_mix.configuration import validate_modes
 from test_independent_selection import request,good
 from cost_model_mix.selection import select
 
 
 class IndependentContracts(unittest.TestCase):
-    def test_strategy_is_explicit_not_an_implicit_model_mode(self):
-        self.assertEqual(resolve_strategy({}),'pairwise')
-        self.assertEqual(resolve_strategy({'selection_strategy':'independent-score'}),'independent-score')
-        self.assertEqual(resolve_strategy({'selection_strategy':'independent-score'},'pairwise'),'pairwise')
-        with self.assertRaises(ValueError):resolve_strategy({'selection_strategy':'auto'})
     def test_bad_and_duplicate_modes_rejected_before_workers(self):
-        self.assertEqual(validate_modes('mix, isa-only','independent-score'),['mix','isa-only'])
+        self.assertEqual(validate_modes('mix, isa-only'),['mix','isa-only'])
         for modes in (['mix','mix'],['reference-isa'],[]):
-            with self.assertRaises(ValueError):validate_modes(modes,'independent-score')
+            with self.assertRaises(ValueError):validate_modes(modes)
     def test_public_candidate_api_cannot_bypass_label_firewall(self):
         p=object.__new__(Predictor);r=request();r['instance']['winner']='0'
         with self.assertRaises(InputError):p.score_candidate(r,r['candidates'][0],'isa')
@@ -24,7 +19,7 @@ class IndependentContracts(unittest.TestCase):
         with self.assertRaises(InputError):p.score_candidate(r,{'id':'foreign','layout_identity':'foreign','layers':{}},'isa')
     def test_new_candidate_ids_are_unambiguous_strings(self):
         r=request();r['candidates'][0]['id']=0
-        with self.assertRaises(InputError):validate_independent_request(r)
+        with self.assertRaises(InputError):validate_request(r)
     def test_boolean_is_not_a_valid_cost(self):
         r=request(1);p=select(r,lambda c,l:good(True),mode='isa-only')
         self.assertIsNone(p['selected_candidate'])
@@ -49,7 +44,7 @@ class IndependentContracts(unittest.TestCase):
 
     def test_malformed_request_is_an_input_error_not_a_model_verdict(self):
         r=request();r['candidates'][0]['layers']=None
-        with self.assertRaises(InputError):validate_independent_request(r)
+        with self.assertRaises(InputError):validate_request(r)
 
     def test_observer_failure_cannot_change_model_state_or_escape(self):
         p=object.__new__(Predictor)

@@ -1,28 +1,24 @@
-"""Explicit strategy/mode contracts shared by CLI and serial drivers.
+"""The only executable model is native-ranking.v1."""
+MODES=('mix','isa-only','ttgir-only')
 
-No data, models, evaluation labels, or implicit strategy fallback are loaded.
-"""
-STRATEGIES = ('pairwise', 'independent-score')
-PAIRWISE_MODES = ('mix', 'ttgir-only', 'isa-only', 'reference-ttgir', 'reference-isa')
-SCORE_MODES = ('mix', 'isa-only', 'ttgir-only')
-
-
-def resolve_strategy(prediction, override=None):
-    strategy = override if override is not None else prediction.get('selection_strategy', 'pairwise')
-    if strategy not in STRATEGIES:
-        raise ValueError('selection_strategy must be pairwise or independent-score')
-    return strategy
-
-
-def validate_modes(modes, strategy):
-    resolve_strategy({'selection_strategy': strategy})
-    if isinstance(modes, str):
-        modes = [x.strip() for x in modes.split(',')]
-    else:
-        modes = list(modes)
-    allowed = SCORE_MODES if strategy == 'independent-score' else PAIRWISE_MODES
-    if not modes or any(m not in allowed for m in modes):
-        raise ValueError('Modes for '+strategy+' must be selected explicitly from '+', '.join(allowed))
-    if len(set(modes)) != len(modes):
-        raise ValueError('Duplicate modes would overwrite predictions inside an immutable run')
+def validate_modes(modes):
+    modes=[x.strip() for x in modes.split(',')] if isinstance(modes,str) else list(modes)
+    if not modes or any(m not in MODES for m in modes):
+        raise ValueError('Modes must be selected from '+', '.join(MODES))
+    if len(set(modes))!=len(modes):
+        raise ValueError('Duplicate modes would overwrite immutable predictions')
     return modes
+
+
+def validate_prediction_config(config):
+    """Reject retired runtime settings rather than silently ignoring them."""
+    allowed={'calibration_root','mode','numeric_resolution','analysis_timeout_seconds','analysis_timeouts_by_layer','selection_strategy','independent_score_policy'}
+    if set(config)-allowed:
+        raise ValueError('Unknown native prediction configuration: '+', '.join(sorted(set(config)-allowed)))
+    if config.get('selection_strategy','independent-score')!='independent-score':
+        raise ValueError('Only native independent candidate ranking is supported')
+    if config.get('independent_score_policy','native-ranking')!='native-ranking':
+        raise ValueError('Only native-ranking.v1 is supported')
+    if config.get('mode','mix') not in MODES:
+        raise ValueError('Unsupported native inference mode')
+    return config

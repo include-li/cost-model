@@ -35,13 +35,13 @@ class SelectionEvaluationCLITests(unittest.TestCase):
                 'pairwise_baselines':baselines}
         return pool,predictions,config
 
-    def test_cli_explicit_strategy_and_selection_metrics(self):
+    def test_native_cli_selection_metrics(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);pool,predictions,evaluation=self.fixture(root)
-            cp=root/'config.json';write_json(cp,{'prediction':{'selection_strategy':'pairwise'},'evaluation':evaluation})
+            cp=root/'config.json';write_json(cp,{'prediction':{'selection_strategy':'independent-score'},'evaluation':evaluation})
             log=root/'cli.log'
             with log.open('w') as f:
-                result=subprocess.run([sys.executable,'-m','cost_model_mix','evaluate','--selection-strategy','independent-score',
+                result=subprocess.run([sys.executable,'-m','cost_model_mix','evaluate',
                     '--config',str(cp),'--pool',str(pool),'--predictions',str(predictions),'--output',str(root/'evaluated')],stdout=f,stderr=subprocess.STDOUT)
             self.assertEqual(result.returncode,0,log.read_text()[-4000:])
             metrics=json.loads((root/'evaluated'/'metrics.json').read_text())
