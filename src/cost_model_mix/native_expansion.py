@@ -10,9 +10,9 @@ from dataclasses import replace
 import re
 from types import SimpleNamespace
 
-from .models.isa_reference.calibration import Price
-from .models.isa_reference.cfg import build_cfg, schedule_paths
-from .models.isa_reference.extract import Instruction
+from .models.native.calibration import Price
+from .models.native.cfg import build_cfg, schedule_paths
+from .models.native.extract import Instruction
 from .native_recurrence import RecurrenceNotProven, _native_count, _source_count
 
 

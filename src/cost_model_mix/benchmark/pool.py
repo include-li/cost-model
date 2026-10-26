@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 import copy, json, math, re, statistics
 from ..storage import digest, identity, read_json, write_json
-from ..models.ttgir.ttgir_inputs import TTGIRFreezer
+from ..benchmark.ttgir_freezer import TTGIRFreezer
 from .native_freezer import Freezer
 from . import truth_adapters as truth
 
@@ -144,8 +144,7 @@ def _source_hashes(spec):
             for x in v:walk(x)
     walk(spec);return out
 
-def build(config,dest,limit=None,selection_strategy="pairwise"):
-    if selection_strategy not in ('pairwise','independent-score'):raise ValueError('Unknown selection_strategy')
+def build(config,dest,limit=None):
     dest=Path(dest).resolve()
     if dest.exists():raise ValueError('Immutable pool destination already exists: '+str(dest))
     rows=read_json(config['source_ledger']);inventory=read_json(config['source_inventory'])
@@ -223,8 +222,6 @@ def build(config,dest,limit=None,selection_strategy="pairwise"):
             group.pop('variants');prepared.append(group);continue
         original=next(iter(originals));best=min(costs,key=lambda v:(costs[v],v))
         chosen=list(dict.fromkeys([original,best]+sorted(variants,key=lambda v:(costs[v],v))))
-        if selection_strategy=='pairwise':chosen=chosen[:5]
-        elif selection_strategy!='independent-score':raise ValueError('Unknown selection_strategy')
         neutral={v:f'c{i:03d}' for i,v in enumerate(sorted(chosen))}
         candidates=[{'id':neutral[v],'layout_identity':v,'layers':variants[v]['layers']} for v in sorted(chosen)]
         request={'schema':'mix-request.v1','id':key,'instance':group['instance'],'candidates':candidates,
@@ -256,7 +253,7 @@ def build(config,dest,limit=None,selection_strategy="pairwise"):
         prepared.append(group)
     root_counts=Counter(g['scope_key'] for g in prepared if g['status']=='ready')
     for r in canonical:r['ready_groups']=root_counts[r['scope_key']];r['status']='available' if r['ready_groups'] else 'insufficient_evidence'
-    manifest={'schema':'mix-evaluation-pool.v1','selection_strategy':selection_strategy,'configuration':config,'source_ledger_sha256':digest(config['source_ledger']),
+    manifest={'schema':'mix-evaluation-pool.v1','selection_strategy':'independent-score','configuration':config,'source_ledger_sha256':digest(config['source_ledger']),
               'source_inventory_sha256':digest(config['source_inventory']),'roots':canonical,'groups':prepared,'records':records,
               'status_counts':dict(Counter(r['status'] for r in records)),
               'scope':{'canonical_roots':len(canonical),'logical_operators':len({r['operator'] for r in canonical}),

@@ -1,0 +1,16 @@
+score_event={"candidate_id": "c000", "event": "score_requested", "layer": "isa", "wall_clock": "2026-10-26T22:03:38+0800"}
+score_event={"candidate_id": "c000", "event": "analysis_started", "layer": "isa", "wall_clock": "2026-10-26T22:03:38+0800"}
+score_event={"candidate_id": "c000", "event": "score_completed", "execution_status": "completed", "layer": "isa", "reason_code": null, "status": "scored", "wall_clock": "2026-10-26T22:03:38+0800"}
+score_event={"candidate_id": "c001", "event": "score_requested", "layer": "isa", "wall_clock": "2026-10-26T22:03:38+0800"}
+score_event={"candidate_id": "c001", "event": "analysis_started", "layer": "isa", "wall_clock": "2026-10-26T22:03:38+0800"}
+score_event={"candidate_id": "c001", "event": "score_completed", "execution_status": "completed", "layer": "isa", "reason_code": null, "status": "scored", "wall_clock": "2026-10-26T22:03:35+0800"}
+score_event={"candidate_id": "c000", "event": "score_requested", "layer": "ttgir", "wall_clock": "2026-10-26T22:03:35+0800"}
+score_event={"candidate_id": "c000", "event": "analysis_started", "layer": "ttgir", "wall_clock": "2026-10-26T22:03:35+0800"}
+score_event={"candidate_id": "c000", "event": "score_completed", "execution_status": "completed", "layer": "ttgir", "reason_code": null, "status": "scored", "wall_clock": "2026-10-26T22:03:35+0800"}
+score_event={"candidate_id": "c001", "event": "score_requested", "layer": "ttgir", "wall_clock": "2026-10-26T22:03:35+0800"}
+score_event={"candidate_id": "c001", "event": "analysis_started", "layer": "ttgir", "wall_clock": "2026-10-26T22:03:35+0800"}
+score_event={"candidate_id": "c001", "event": "score_completed", "execution_status": "completed", "layer": "ttgir", "reason_code": null, "status": "scored", "wall_clock": "2026-10-26T22:03:36+0800"}
+score_event={"candidate_id": "c000", "event": "score_requested", "layer": "ttgir", "wall_clock": "2026-10-26T22:03:36+0800"}
+score_event={"candidate_id": "c000", "event": "score_cache_hit", "layer": "ttgir", "wall_clock": "2026-10-26T22:03:36+0800"}
+score_event={"candidate_id": "c001", "event": "score_requested", "layer": "ttgir", "wall_clock": "2026-10-26T22:03:36+0800"}
+score_event={"candidate_id": "c001", "event": "score_cache_hit", "layer": "ttgir", "wall_clock": "2026-10-26T22:03:36+0800"}

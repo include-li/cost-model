@@ -1,0 +1,277 @@
+{
+  "absolute_target_met": true,
+  "baseline_prediction_hashes": {
+    "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/isa-only/00cc34a440590e9a02e42ec9bd886958f4edcf838283149af336339ba476271b.json": "e63d4ff8c7050ea01bafd16c619d9de1f852c1144e4a7a4c2d87ed67af85a845",
+    "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/isa-only/08e68c8d5dd7c56dc7bcc53166a1ec2540b4bbd7ec845e0c7a7fb731e6db044b.json": "3e9788fae2c3e92fcb92463c3930fc96633edaa96c4c64693c13226cc023b392",
+    "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/mix/00cc34a440590e9a02e42ec9bd886958f4edcf838283149af336339ba476271b.json": "1dc650bcf01072103b4760e2a9ded0e7af2907df98dbbd77461a9f3b8618fcf7",
+    "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/mix/08e68c8d5dd7c56dc7bcc53166a1ec2540b4bbd7ec845e0c7a7fb731e6db044b.json": "1a7c19cbec0ac7390c6aaea58305c6fcfa9c26362de2a2296ed9f7714d07aad7"
+  },
+  "configuration": {
+    "best_set_thresholds_confirmed": false,
+    "bootstrap_repetitions": 4000,
+    "macro_accuracy_target": 0.9,
+    "macro_coverage_target": 0.9,
+    "macro_selection_success_target": 0.9,
+    "pairwise_baselines": {
+      "pairwise-isa-only": "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/isa-only",
+      "pairwise-mix": "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/mix"
+    },
+    "relative_tolerance": 0.03
+  },
+  "data_preparation": {
+    "ready_groups": 2,
+    "ready_roots": 36,
+    "roots": 46,
+    "truth_complete_groups": 2
+  },
+  "definitions": {
+    "baselines": "old best set + frozen neutral layout-identity representative; original uncertainty retained",
+    "macro": "equal-weight logical operators, then groups within each operator",
+    "no_selection": "counts as unsuccessful for every truth-complete group",
+    "success": "selected measured source point cost <= 1.03 * full-pool best",
+    "timing": "sequential suite may share caches; not independent compiler-time savings",
+    "truth_points": "same-protocol measured point ratios; normalized anchor, not invented absolute us"
+  },
+  "execution_incomplete_analyses": {
+    "isa-only": 0,
+    "mix": 0,
+    "pairwise-isa-only": 0,
+    "pairwise-mix": 0,
+    "ttgir-only": 0
+  },
+  "extensions": {
+    "isa-only": {
+      "candidate_judged_rate": null,
+      "groups": 0,
+      "macro_return_rate": null,
+      "macro_strict_hit_rate": null,
+      "macro_success_rate": null,
+      "micro_success_rate": null,
+      "per_operator": {},
+      "regret": {}
+    },
+    "mix": {
+      "candidate_judged_rate": null,
+      "groups": 0,
+      "macro_return_rate": null,
+      "macro_strict_hit_rate": null,
+      "macro_success_rate": null,
+      "micro_success_rate": null,
+      "per_operator": {},
+      "regret": {}
+    },
+    "pairwise-isa-only": {
+      "candidate_judged_rate": null,
+      "groups": 0,
+      "macro_return_rate": null,
+      "macro_strict_hit_rate": null,
+      "macro_success_rate": null,
+      "micro_success_rate": null,
+      "per_operator": {},
+      "regret": {}
+    },
+    "pairwise-mix": {
+      "candidate_judged_rate": null,
+      "groups": 0,
+      "macro_return_rate": null,
+      "macro_strict_hit_rate": null,
+      "macro_success_rate": null,
+      "micro_success_rate": null,
+      "per_operator": {},
+      "regret": {}
+    },
+    "ttgir-only": {
+      "candidate_judged_rate": null,
+      "groups": 0,
+      "macro_return_rate": null,
+      "macro_strict_hit_rate": null,
+      "macro_success_rate": null,
+      "micro_success_rate": null,
+      "per_operator": {},
+      "regret": {}
+    }
+  },
+  "missing_baseline_roles": [],
+  "missing_predictions": {
+    "mix": 0,
+    "pairwise-isa-only": 0,
+    "pairwise-mix": 0
+  },
+  "models": {
+    "isa-only": {
+      "analysis_seconds_total": 0.533688990999508,
+      "calls": {
+        "isa": 4,
+        "ttgir": 0
+      },
+      "candidate_judged_rate": 1.0,
+      "groups": 2,
+      "macro_return_rate": 1,
+      "macro_strict_hit_rate": 1,
+      "macro_success_rate": 1,
+      "micro_success_rate": 1,
+      "per_operator": {
+        "moe_sum": {
+          "groups": 2,
+          "return_rate": 1,
+          "strict_hit_rate": 1,
+          "success_rate": 1
+        }
+      },
+      "regret": {
+        "mean": 0.0,
+        "no_selection_is_not_zero_regret": true,
+        "p95": 0.0,
+        "returned_groups": 2,
+        "worst": 0.0
+      }
+    },
+    "mix": {
+      "analysis_seconds_total": 0.979673300000286,
+      "calls": {
+        "isa": 0,
+        "ttgir": 4
+      },
+      "candidate_judged_rate": 1.0,
+      "groups": 2,
+      "macro_return_rate": 1,
+      "macro_strict_hit_rate": 1,
+      "macro_success_rate": 1,
+      "micro_success_rate": 1,
+      "per_operator": {
+        "moe_sum": {
+          "groups": 2,
+          "return_rate": 1,
+          "strict_hit_rate": 1,
+          "success_rate": 1
+        }
+      },
+      "regret": {
+        "mean": 0.0,
+        "no_selection_is_not_zero_regret": true,
+        "p95": 0.0,
+        "returned_groups": 2,
+        "worst": 0.0
+      }
+    },
+    "pairwise-isa-only": {
+      "analysis_seconds_total": 0.05534625897416845,
+      "calls": {
+        "isa": 2,
+        "ttgir": 0
+      },
+      "candidate_judged_rate": 1.0,
+      "groups": 2,
+      "macro_return_rate": 1,
+      "macro_strict_hit_rate": 1,
+      "macro_success_rate": 1,
+      "micro_success_rate": 1,
+      "per_operator": {
+        "moe_sum": {
+          "groups": 2,
+          "return_rate": 1,
+          "strict_hit_rate": 1,
+          "success_rate": 1
+        }
+      },
+      "regret": {
+        "mean": 0.0,
+        "no_selection_is_not_zero_regret": true,
+        "p95": 0.0,
+        "returned_groups": 2,
+        "worst": 0.0
+      }
+    },
+    "pairwise-mix": {
+      "analysis_seconds_total": 0.00027065700851380825,
+      "calls": {
+        "isa": 0,
+        "ttgir": 2
+      },
+      "candidate_judged_rate": 1.0,
+      "groups": 2,
+      "macro_return_rate": 1,
+      "macro_strict_hit_rate": 1,
+      "macro_success_rate": 1,
+      "micro_success_rate": 1,
+      "per_operator": {
+        "moe_sum": {
+          "groups": 2,
+          "return_rate": 1,
+          "strict_hit_rate": 1,
+          "success_rate": 1
+        }
+      },
+      "regret": {
+        "mean": 0.0,
+        "no_selection_is_not_zero_regret": true,
+        "p95": 0.0,
+        "returned_groups": 2,
+        "worst": 0.0
+      }
+    },
+    "ttgir-only": {
+      "analysis_seconds_total": 0.019503970001096604,
+      "calls": {
+        "isa": 0,
+        "ttgir": 4
+      },
+      "candidate_judged_rate": 1.0,
+      "groups": 2,
+      "macro_return_rate": 1,
+      "macro_strict_hit_rate": 1,
+      "macro_success_rate": 1,
+      "micro_success_rate": 1,
+      "per_operator": {
+        "moe_sum": {
+          "groups": 2,
+          "return_rate": 1,
+          "strict_hit_rate": 1,
+          "success_rate": 1
+        }
+      },
+      "regret": {
+        "mean": 0.0,
+        "no_selection_is_not_zero_regret": true,
+        "p95": 0.0,
+        "returned_groups": 2,
+        "worst": 0.0
+      }
+    }
+  },
+  "pool_sha256": "57a961f2d3d2a45923ff1169b1421e71913683239a03a21f6d51c680c7738646",
+  "prediction_hashes": {
+    "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/isa-only/00cc34a440590e9a02e42ec9bd886958f4edcf838283149af336339ba476271b.json": "e63d4ff8c7050ea01bafd16c619d9de1f852c1144e4a7a4c2d87ed67af85a845",
+    "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/isa-only/08e68c8d5dd7c56dc7bcc53166a1ec2540b4bbd7ec845e0c7a7fb731e6db044b.json": "3e9788fae2c3e92fcb92463c3930fc96633edaa96c4c64693c13226cc023b392",
+    "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/mix/00cc34a440590e9a02e42ec9bd886958f4edcf838283149af336339ba476271b.json": "1dc650bcf01072103b4760e2a9ded0e7af2907df98dbbd77461a9f3b8618fcf7",
+    "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/mix/08e68c8d5dd7c56dc7bcc53166a1ec2540b4bbd7ec845e0c7a7fb731e6db044b.json": "1a7c19cbec0ac7390c6aaea58305c6fcfa9c26362de2a2296ed9f7714d07aad7",
+    "/home/li/dcu/cost-model-mix/validation/native-only-driver-smoke-v1/predictions/isa-only/00cc34a440590e9a02e42ec9bd886958f4edcf838283149af336339ba476271b.json": "47aaabeb8bf8c670d5fee2a8906e5efb13cfd0d6af316597ae39b9bc9ad9913d",
+    "/home/li/dcu/cost-model-mix/validation/native-only-driver-smoke-v1/predictions/isa-only/08e68c8d5dd7c56dc7bcc53166a1ec2540b4bbd7ec845e0c7a7fb731e6db044b.json": "326b3e89522fa5fbdcffc274aebe66ce47fc9fd5b1dd5258dddc492ab88d1448",
+    "/home/li/dcu/cost-model-mix/validation/native-only-driver-smoke-v1/predictions/mix/00cc34a440590e9a02e42ec9bd886958f4edcf838283149af336339ba476271b.json": "3d62b08a505d258d318471930e1b8614e111dd26d38376240aa1d7598545caf0",
+    "/home/li/dcu/cost-model-mix/validation/native-only-driver-smoke-v1/predictions/mix/08e68c8d5dd7c56dc7bcc53166a1ec2540b4bbd7ec845e0c7a7fb731e6db044b.json": "a763ac517e9c09ba90a7165fa0e8075183ed678348dad366f45e284aee64e2fb",
+    "/home/li/dcu/cost-model-mix/validation/native-only-driver-smoke-v1/predictions/ttgir-only/00cc34a440590e9a02e42ec9bd886958f4edcf838283149af336339ba476271b.json": "16973c0356e39d0198b5ca5f0409aad09d36a9b31cad451dd034da99129fdfb0",
+    "/home/li/dcu/cost-model-mix/validation/native-only-driver-smoke-v1/predictions/ttgir-only/08e68c8d5dd7c56dc7bcc53166a1ec2540b4bbd7ec845e0c7a7fb731e6db044b.json": "f9291c71e44e054937a5c035cc0f8b95f437bf2d652dbbdb65480c49e6b09760"
+  },
+  "quality_targets_met": true,
+  "relative_to_pairwise": {
+    "pairwise-isa-only": {
+      "baseline": 1,
+      "delta": 0,
+      "not_degraded": true
+    },
+    "pairwise-mix": {
+      "baseline": 1,
+      "delta": 0,
+      "not_degraded": true
+    }
+  },
+  "required_baselines_complete": true,
+  "schema": "mix-selection-evaluation.v1",
+  "selection_strategy": "independent-score",
+  "timing_source_hashes": {
+    "/home/li/dcu/hard81/group2/moe_sum/remote/analyze_final.py": "639478936788213196f45a96389c9d53e73bfa4e95318c7784511f3d8cffea29",
+    "/home/li/dcu/hard81/group2/moe_sum/results/final-performance-summary.json": "e456deb559e4c19cb3a1216bae38908d6ae9fb2ef1991a13a9aca304d573ec58"
+  },
+  "truth_complete_for_ready_scope": true,
+  "truth_incomplete_groups": []
+}

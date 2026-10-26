@@ -10,34 +10,22 @@ from fractions import Fraction
 from types import SimpleNamespace
 import hashlib
 import math
-
 from .ttgir_atomic_contracts import resource_capacity
 from .ttgir_ir import known, Pointer
 from .ttgir_issue_scope import issue_capacity, service_bounds
 from .ttgir_value_paths import load_contract
-
-# A structural proof-complexity limit, not a performance coefficient. Exceeding
-# it refuses a certificate; it never drops a term or samples a count instead.
 MAX_TERMS = 128
-
-
 class ProofGap(Exception):
     pass
-
-
 def rational(value):
     if isinstance(value, Fraction):
         return value
     if not math.isfinite(value):
         raise ProofGap('nonfinite_inferred_quantity')
     return Fraction(value)
-
-
 def encoded(value):
     value = rational(value)
     return {'value': float(value), 'exact': str(value)}
-
-
 class MaxAffine:
     """max(a*x+b), x = trip_count-1 >= 0, with exact rational coefficients."""
     def __init__(self, terms=((0, 0),)):
@@ -97,16 +85,10 @@ class MaxAffine:
     def as_dict(self):
         return {'variable': 'trip_count-1', 'domain': 'integers >= 0',
                 'max_terms': [{'slope': encoded(a), 'intercept': encoded(b)} for a, b in self.terms]}
-
-
 def affine(value):
     return value if isinstance(value, MaxAffine) else MaxAffine.constant(value)
-
-
 def maximum(*values):
     return MaxAffine(term for value in values for term in affine(value).terms)
-
-
 def integer_difference_range(baseline, candidate):
     """Exact extrema of candidate-baseline on the entire integer half-line.
 
@@ -129,18 +111,12 @@ def integer_difference_range(baseline, candidate):
             'maximum_trip_count': None if high is None else high_at+1,
             'asymptotic_slope': slope, 'integer_endpoint_count': len(endpoints),
             'proof': 'Exact upper-hull breakpoints, integer interval endpoints and final affine slope; no sampled-count extrapolation.'}
-
-
 def range_dict(result):
     return {key: encoded(value) if key in ('minimum', 'maximum', 'asymptotic_slope') and value is not None else value
             for key, value in result.items()}
-
-
 def type_identity(typ):
     # Ownership is deliberately separate from value/bound correspondence.
     return typ.shape, typ.element, typ.storage, typ.pointer
-
-
 def bound_contract(program, loop):
     formals = {v.uid: i for i, v in enumerate(program.arguments)}
     active, memo, loads = set(), {}, set()
@@ -207,8 +183,6 @@ def bound_contract(program, loop):
             'body_and_layout_excluded_from_bound_identity': True,
             'uniform_across_program_ids': uniform, 'bound_load_operations': sorted(loads),
             'legal_trip_domain': 'all nonnegative integers (conservative superset of legal runtime counts)'}
-
-
 @dataclass
 class SymbolicProfile:
     status: str = 'unsupported'
@@ -230,8 +204,6 @@ class SymbolicProfile:
                              'memory_completion': {key: time.as_dict() for key, (time, _) in sorted(state.store.items())},
                              'memory_publication': {key: value.as_dict() for key, value in sorted(state.fence.items())}}
         return out
-
-
 @dataclass
 class SymbolicState:
     critical: MaxAffine = field(default_factory=MaxAffine)
@@ -243,8 +215,6 @@ class SymbolicState:
     visible: dict = field(default_factory=dict)
     fence: dict = field(default_factory=dict)
     atomic: dict = field(default_factory=dict)
-
-
 def _validate_stationarity(scheduler, loop):
     hw = scheduler.hw; body = loop.regions[0]
     if len(body.blocks) != 1:
@@ -307,8 +277,6 @@ def _validate_stationarity(scheduler, loop):
             sites.append({'op': op.opcode, 'ttgir_line': op.source_line,
                           'geometry': 'iteration invariant, fully known offsets/masks; no tensor values supplied'})
     return sites
-
-
 def _interpret(scheduler, loop, positive, obligations):
     hw = scheduler.hw; state = SymbolicState()
     for arg in hw.p.arguments:
@@ -406,8 +374,6 @@ def _interpret(scheduler, loop, positive, obligations):
             state.store[plan.memory_base] = (finish, op.uid); state.atomic[plan.memory_base] = 'atomic' in op.opcode
         state.critical = maximum(state.critical, result_finish)
     return state
-
-
 def build_profile(scheduler):
     profile = SymbolicProfile()
     try:
@@ -436,8 +402,6 @@ def build_profile(scheduler):
         profile.reasons.append(str(exc))
         profile.zero = profile.positive = None
     return profile
-
-
 def _aggregate(profiles, name):
     critical = affine(0); demand = {}
     for profile, weight in profiles:
@@ -446,97 +410,8 @@ def _aggregate(profiles, name):
         for key, value in state.demand.items():
             demand[key] = demand.get(key, affine(0))+value.scale(weight)
     return critical, demand
-
-
 def stream_expression(model, profiles, context, name):
     critical, demand = _aggregate(profiles, name)
     service = maximum(0, *(value.scale(1/rational(model._service_capacity(key, context))) for key, value in demand.items()))
     tail = maximum(critical, service)
     return tail+service.scale(max(context.incoming_blocks, 1.)-1)
-
-
-def compare_profiles(model, baseline, candidate, baseline_context, candidate_context):
-    """Discharge loop gaps only for strict sign (or equality) on both domains."""
-    out = {'status': 'unsupported', 'prediction_usable': False,
-           'scope': 'TTGIR stationary-loop inferred stream envelope; no runtime trip count supplied'}
-    try:
-        all_profiles = [p for p, _ in baseline+candidate]
-        if not baseline or not candidate or any(p.status != 'stationary_envelope_certified' for p in all_profiles):
-            raise ProofGap('stationary_profile_obligations_not_discharged')
-        keys = {p.bounds['ssa_bound_sha256'] for p in all_profiles}
-        if len(keys) != 1:
-            raise ProofGap('ssa_bounds_do_not_correspond')
-        if any(not p.bounds['uniform_across_program_ids'] for p in all_profiles) and max(len(baseline), len(candidate)) > 1:
-            raise ProofGap('nonuniform_symbolic_counts_across_program_domain_not_certified')
-        bp = stream_expression(model, baseline, baseline_context, 'positive')
-        cp = stream_expression(model, candidate, candidate_context, 'positive')
-        bz = stream_expression(model, baseline, baseline_context, 'zero')
-        cz = stream_expression(model, candidate, candidate_context, 'zero')
-        zero = cz.value(0)-bz.value(0)
-        bounds = integer_difference_range(bp, cp)
-        eps = rational(1e-9)  # existing model distinguishability, not a new gate
-        low, high = bounds['minimum'], bounds['maximum']
-        if zero < -eps and high is not None and high < -eps:
-            status, usable = 'candidate_better_all_legal_counts', True
-        elif zero > eps and low is not None and low > eps:
-            status, usable = 'baseline_better_all_legal_counts', True
-        elif zero == 0 and low == high == 0:
-            status, usable = 'identical_all_legal_counts', True
-        elif zero <= 0 and high is not None and high <= 0:
-            status, usable = 'candidate_non_worsening_with_possible_ties', False
-        elif zero >= 0 and low is not None and low >= 0:
-            status, usable = 'baseline_non_worsening_with_possible_ties', False
-        else:
-            status, usable = 'not_strictly_ordered_over_legal_counts', False
-        out.update(status=status, prediction_usable=usable, ssa_bound_sha256=next(iter(keys)),
-                   zero_trip_delta=encoded(zero), positive_trip_delta_range=range_dict(bounds),
-                   one_iteration_diagnostic_delta=encoded(cp.value(0)-bp.value(0)),
-                   baseline_positive_envelope=bp.as_dict(), candidate_positive_envelope=cp.as_dict(),
-                   zero_trip_required=True, body_layout_equality_required=False,
-                   proof='Bound-corresponding stationary transition, full startup/issue/completion/diagonal RAW obligations, exact integer-envelope extrema including infinity.')
-    except ProofGap as exc:
-        out['reason'] = str(exc)
-    return out
-
-
-def aggregate_comparisons(differences):
-    """Conservative all-count interval for a serial caller's changed stages.
-
-    Stage-local direction proofs cannot simply be added at count=1: a fixed
-    epilogue or an opposing symbolic stage may reverse the whole comparison.
-    Treating distinct counts as independent is conservative even when they are
-    correlated; no undocumented cross-stage count equality is assumed.
-    """
-    low = high = Fraction(0)
-    symbolic_stages = 0
-    for diff in differences:
-        proof = diff.get('symbolic_loop_comparison')
-        interval = diff.get('common_loop_contextual_interval')
-        if diff.get('discharged_symbolic_loop_gaps') and interval and interval['interval_certified']:
-            symbolic_stages += 1
-            a, b = Fraction(interval['minimum']['exact']), Fraction(interval['maximum']['exact'])
-        elif diff.get('discharged_symbolic_loop_gaps') and proof and proof['prediction_usable']:
-            symbolic_stages += 1
-            positive = proof['positive_trip_delta_range']
-            zero = Fraction(proof['zero_trip_delta']['exact'])
-            a = None if positive['minimum'] is None else min(zero, Fraction(positive['minimum']['exact']))
-            b = None if positive['maximum'] is None else max(zero, Fraction(positive['maximum']['exact']))
-        else:
-            a = b = rational(diff['delta'])
-        low = None if low is None or a is None else low+a
-        high = None if high is None or b is None else high+b
-    eps = rational(1e-9)
-    if high is not None and high < -eps:
-        status, usable = 'candidate_better_all_stage_counts', True
-    elif low is not None and low > eps:
-        status, usable = 'baseline_better_all_stage_counts', True
-    elif low == high == 0:
-        status, usable = 'identical_all_stage_counts', True
-    else:
-        status, usable = 'serial_stage_sum_not_strictly_ordered', False
-    return {'status': status, 'prediction_usable': usable,
-            'minimum': None if low is None else encoded(low),
-            'maximum': None if high is None else encoded(high),
-            'symbolic_stage_count': symbolic_stages,
-            'count_correlation_assumed': False,
-            'proof': 'Sum of conservative zero/positive all-count stage intervals; fixed changed stages retained; not a sum of guessed count=1 rankings.'}

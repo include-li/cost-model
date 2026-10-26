@@ -1,0 +1,19 @@
+{
+  "archive_sha256_verified": "795847f5578690e6279b08f70d3f5c25ab857988c08d8dff7aa03366b2901271",
+  "checkpoint_id": "native-ranking-v1-20261026-89p0243",
+  "checkpoint_manifest_sha256_verified": "6cbce1aad6ec556ff233e5d8551ad9462768055d381c59c01f5fe043faa23f84",
+  "frozen_predictions_verified_by_replay": 1131,
+  "gpu_work_performed": false,
+  "macro_full_pool_3pct_success_rate": 0.8902427637721755,
+  "macro_return_rate": 1,
+  "only_removed_prediction_config_fields": [
+    "bound_contracts",
+    "candidate_limit",
+    "ttgir_verdict_policy"
+  ],
+  "saved_metrics_sha256_verified": "2c66811c333c4fb50c58b59d5216558f69c4da3fb983bb2662ca3975fa98957b",
+  "saved_run_finished": true,
+  "schema": "native-only-preservation.v1",
+  "source_archive_sha256_verified": "1da7e02c735ea01dff9dfaa4c31395a375974ad4cc54ed0f16c0528dc01c60f7",
+  "status": "passed"
+}

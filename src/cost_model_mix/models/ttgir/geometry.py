@@ -6,7 +6,6 @@ from dataclasses import dataclass,field
 from collections import defaultdict
 from fractions import Fraction
 import re,math,hashlib
-
 @dataclass(frozen=True)
 class Expr:
     const:int=0
@@ -26,9 +25,7 @@ class Expr:
     def times(self,n):return Expr(self.const*n,tuple((k,v*n) for k,v in self.terms if v*n))
     def known(self):return self.const if not self.terms else None
     def key(self):return repr((self.const,self.terms))
-
 def expression(value):return value if isinstance(value,Expr) else Expr(int(value))
-
 def size_of(typ):
     typ=typ.strip()
     compact=re.fullmatch(r'v(\d+)(i\d+|f\d+|bf16)',typ)
@@ -46,7 +43,6 @@ def size_of(typ):
     if typ=='double':return 8
     m=re.match(r'i(\d+)',typ)
     return max(1,int(m.group(1))//8) if m else 1
-
 @dataclass
 class Access:
     kind:str
@@ -88,7 +84,6 @@ class Access:
         if self.kind.startswith('lds'):
             result['lds_lane_offsets']=[{'constant':expression(x).const,'symbol_group':hashlib.sha256(repr(expression(x).terms).encode()).hexdigest()[:20],'symbolic':bool(expression(x).terms),'bank_terms':[(hashlib.sha256(k.encode()).hexdigest()[:20],v%128) for k,v in expression(x).terms if v%128], 'active':bool(en)} if x is not None else {'unknown':True,'active':bool(en)} for x,en in zip(self.offsets,self.active)]
         return result
-
 SSA=r'%[-\w.$]+'
 class LaneAnalyzer:
     def __init__(self,text,num_waves=1,sizes=None,program_ids=None):
@@ -272,8 +267,3 @@ class LaneAnalyzer:
             # lane-wise operations, but nonuniform inputs stay nonuniform.
             self.values[dst]=[Expr.symbol('opaque:'+rhs.split(' ',1)[0]+':'+repr(tuple(expression(v[i]).key() for v in dependencies))) if dependencies else Expr.symbol('opaque:'+dst+':lane='+str(i)) for i in range(self.n)]
         return self.accesses
-
-
-def analyze_memory(llir,num_waves,sizes=None,program_ids=None):
-    a=LaneAnalyzer(llir,num_waves,sizes,program_ids);rows=a.run()
-    return [x.geometry() for x in rows]

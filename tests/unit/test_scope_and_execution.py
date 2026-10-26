@@ -40,8 +40,3 @@ class ScopeAndExecutionTests(unittest.TestCase):
             from cost_model_mix.inputs import read_guard
             with read_guard([frontend]):
                 validate_request(request,layers={'ttgir'})
-
-    def test_returned_model_unresolved_is_not_an_execution_timeout(self):
-        from test_isa_verdict_contract import Harness, request
-        result=Harness('insufficient_evidence').predict(request(),'isa-only')
-        self.assertEqual(result['pairwise_relations'][0]['traces'][0]['execution_status'],'completed')

@@ -1,114 +1,74 @@
 # cost-model-mix
 
-## 已保存基线：native-ranking.v1（2026-10-26）
+## 唯一运行版本
 
-同冻结池的完整验证已完成377/377组。新 Mix 的 **macro 全池3%近优成功率89.0243%，返回率100%**，高于旧 Mix 的88.2073%及原 ISA-only 的87.8922%，但**尚未达到90%，quality_targets_met=false**。
+当前仅保留 **`native-ranking-v1-20261026-89p0243`** 的原生多 Layout 独立评分与选优机制。旧两两比较器、strict-complete 诊断模型、reference 模式和切换开关已从活动代码删除；不是把旧版本隐藏在非默认分支中。
 
-保存标识 `native-ranking-v1-20261026-89p0243`；归档/校验清单在 `predictions/checkpoints/native-ranking-v1-20261026-89p0243/`，小型索引在 `validation/checkpoints/native-ranking-v1-20261026-89p0243.json`。完整主结果仍在 `predictions/hard81-native-ranking-v1/`。归档是否完成以 checkpoint 的 `manifest.json` 为准。后续实验必须使用新目录，不能覆盖本版。
+冻结完整结果中，新 Mix 的 **macro 全池 3% 近优成功率为 89.0243%，返回率为 100%**。这是 `predictions/hard81-native-ranking-v1/` 的 377 组完整运行结果（主评估 364 组），**尚未达到 90%，`quality_targets_met=false`**。本次删除兼容代码没有重新跑完整 live hard81，不能把选择重放当作新质量运行。
 
-本基线使用 Q18 的原生相对排序分，明确披露循环/CFG近似，不宣称完整耗时；原 ISA 快照、价格和 pairwise 默认不改。新入口为：
+保存版与归档：`predictions/checkpoints/native-ranking-v1-20261026-89p0243/`；索引：`validation/checkpoints/native-ranking-v1-20261026-89p0243.json`。原始源码、结果和 SHA256 均保持不变；当前源码因接口删除与命名空间迁移而具有新的代码身份，不冒用归档源码 hash。
 
-```bash
-PYTHONPATH=src python3 -m cost_model_mix.ranking_api \
-  --config configs/native-ranking-v1.json --request "$REQUEST" \
-  --output "$NEW_OUTPUT" --mode mix
-```
+## 使用
 
-Python 接口是 `cost_model_mix.ranking_api.RankingPredictor`，配置显式写入 `independent_score_policy=native-ranking`；`strict-complete` 保留严格完整成本诊断。**下方旧 CLI/Predictor 的 independent-score 仍为严格诊断，不等同于本基线的 native 排序分。** 未合入的 `/tmp` 循环候选不属于本版。
-
-
-独立 Python 混合 Layout 代价模型，结合 TTGIR 与必要时的 ISA 分析。提供两种**显式可切换**的候选选择机制：
-
-| `--selection-strategy` | 行为 |
-|---|---|
-| `pairwise` | **原默认**：穷尽两两比较，输出关系图、部分排名及最佳候选集合；原 ISA 快照契约不变 |
-| `independent-score` | 新机制：复用原成本计算，为候选独立评分，采用 TTGIR 最佳/未决集合选择性晋级 ISA；支持实际 k 个候选，至少60个，不强造全池全序 |
-
-新机制**不新增经验混合权重**，不使用 hard81 或新增算子实测拟合原语价格、权重、门控或算子特例。成本单位为 `normalized primitive cycles`，不是已验证的 ns/us。TTGIR/ISA 分数分别保存，不直接跨层混排。
-
-**当前实现、完整验证、质量目标与资源阻塞统一见 [HANDOFF/README.md](HANDOFF/README.md)。** 工程支持60候选、原 ISA 回归通过、真实60候选硬件实测、选优质量达标是不同结论，不能互相替代。
-
-## 显式切换：可直接运行的示例
-
-在本项目根目录执行，使用已冻结的无性能标签请求，并给每次运行新输出位置：
+在项目根目录执行，工件和校准路径见 `configs/native-ranking-v1.json`：
 
 ```bash
 REQUEST=data/prepared/pools/hard81-restored-v2/requests/00cc34a440590e9a02e42ec9bd886958f4edcf838283149af336339ba476271b.json
-OUT=$(mktemp -d /tmp/cost-model-mix-example.XXXXXX)
-
-# 原有两两比较机制（默认）
+OUT=$(mktemp -d /tmp/cost-model-mix-native.XXXXXX)
 PYTHONPATH=src python3 -m cost_model_mix predict \
-  --config configs/local.json --request "$REQUEST" --output "$OUT/pairwise.json" \
-  --selection-strategy pairwise --mode mix
-
-# 独立评分与选择性晋级
-PYTHONPATH=src python3 -m cost_model_mix predict \
-  --config configs/local.json --request "$REQUEST" --output "$OUT/independent.json" \
-  --selection-strategy independent-score --mode mix
+  --config configs/native-ranking-v1.json --request "$REQUEST" \
+  --output "$OUT/prediction.json" --mode mix
 ```
-
-`--mode` 仍然选择分析层，**不与新旧机制开关混用**：新模式支持 `mix`、`ttgir-only`、`isa-only`；`reference-ttgir`/`reference-isa` 保留为旧 pairwise 对照。
-
-也可显式配置 `prediction.selection_strategy`；CLI 参数覆盖配置，未配置/未指定时仍使用 `pairwise`。`configs/independent-score-v1.json` 明确启用新策略，文件名/配置/输出都会标记，不是自动回退切换。旧的 `ttgir_verdict_policy=interval` 属于 pairwise 对照，不作为新模式的额外全域区间门槛。
-
-Python API：
 
 ```python
 from cost_model_mix.api import Predictor
 from cost_model_mix.storage import read_json
 
-predictor = Predictor(read_json("configs/local.json")["prediction"])
-request = read_json("path/to/frozen-request.json")
-result = predictor.predict(request, mode="mix", selection_strategy="independent-score")
-print(result["selected_candidate"], result["unjudged_layouts"])
+predictor = Predictor(read_json("configs/native-ranking-v1.json")["prediction"])
+result = predictor.predict(read_json(request_path), mode="mix")
 ```
 
-## 新选择流程与输出语义
+- 模式仅有 `mix`、`isa-only`、`ttgir-only`。
+- 请求支持一个、两个以及任意 k 个不同候选；没有五候选上限。60 候选能力已有真实工件与合成工件验证。
+- `cost_model_mix.ranking_api.RankingPredictor` 是同一个 `Predictor` 的别名，不是另一套实现；保存版 `python3 -m cost_model_mix.ranking_api` 命令仍可用。
+- 不再有 `--selection-strategy`、`--policy` 或 `predict(..., strategy)`；旧配置直接报错，不静默迁移或回退。
+- `selection_strategy=independent-score` 与 `independent_score_policy=native-ranking` 只是固定的身份元数据，可在 Python 预测配置中省略，不是可切换的模型策略。唯一正式配置为 `configs/native-ranking-v1.json`。
 
-1. 对全部 k 个候选分别进行 TTGIR 成本分析。
-2. 可以明确选出唯一最佳且没有未决候选时直接结束；否则并列最佳集合 W 与未判断集合 U 共同进入 ISA。
-3. 若 W 的代表在 ISA 全部无法判断，则按 TTGIR 已知顺序逐层补入后继，直到得到可判断代表或耗尽该组。
-4. 从最终可比且证据充足的 ISA 候选中选优，无法判断者明确列出；全无有效候选时返回 `selected_candidate=null`。
-5. 最终并列保留 `best_candidate_set`，用稳定中性身份规则选择执行代表，不声称已证唯一赢家。
+## 模型边界
 
-每个候选每层至多独立分析一次，结果可复用缓存。未进入 ISA 的 TTGIR 候选不会被误写成 ISA 已判较差或 ISA 无法判断。
+每个候选独立计算同实例可比的原生相对排序分。沿用独立原语价格、依赖、资源、occupancy 与 `F=T+(L-1)*S`，不新增经验混合权重，不根据算子实测胜负调价或设置算子特例。排序分不是完整或准确的执行耗时。
 
-主要输出：`selected_candidate`、`best_candidate_set`、`selection_layer`、`candidate_scores`、`layer_rankings`、`partial_order`、`unjudged_layouts`、`promotions`、`calls`、`selection_strategy`。存在无法判断候选时，仅声称**可判断子集最优**，不声称全池已证最优。
+Mix 保留 TTGIR 优先、必要时晋级 ISA 的分层策略；TTGIR 并列最佳与未判断候选共同晋级，必要时逐层补晋级。两层分数不直接混排，每候选每层至多分析一次。缺工件、缺价格、非法成本、无法展开的调用图等仍明确拒绝；超时与执行失败不冒充模型证据不足。
 
-## 候选准备、预测、独立评估
+预测只读声明且 hash 绑定的工件闭包，拒绝 timing/winner/gap 等性能标签。原始测量记录中的 baseline/candidate 字段和冻结历史比较结果只由准备/评估子系统读取，不包含可运行的旧预测器。
 
-候选池准备与评估组成基准子系统，预测独立且不导入基准模块。池构建可读取 timing；预测请求及工件证明必须无 timing/winner/gap；预测冻结后再独立评估。
+## 代码与验证
+
+| 路径 | 职责 |
+|---|---|
+| `api.py` / `scoring.py` | 唯一预测器与单候选评分 |
+| `native_ranking.py` | 保存版原生 CFG、循环与路径调度精化 |
+| `models/native/` | 必需的 ISA 解析、校准、几何与资源机制，不含布局比较 API |
+| `models/ttgir/` | 单候选 TTGIR 语义、布局与调度机制 |
+| `selection.py` | 逐层选优与部分排名 |
+| `benchmark/` | 工件冻结、测量真值、独立评估及历史基线读取 |
 
 ```bash
-# 新模式保留全部已记录、正确、身份可追溯且可比的候选，不再截取五个
-PYTHONPATH=src python3 -m cost_model_mix build-candidate-pool \
-  --config configs/independent-score-v1.json --selection-strategy independent-score \
-  --output data/prepared/pools/NEW-UNUSED-POOL
+# 使用未存在的验证前缀；各阶段完整保存日志和真实退出码。
+bash tools/run_verification.sh NEW_NATIVE_VERIFICATION_PREFIX
 
-# 串行全量预测，保存真实阶段状态及完整日志，复用候选/解析缓存
-PYTHONPATH=src python3 tools/run_independent_serial.py \
-  --config configs/independent-score-v1.json \
+# 只在确需新 CPU 全量运行时执行；不能指向已冻结或已完成目录。
+PYTHONPATH=src python3 tools/run_independent_parallel.py \
+  --config configs/native-ranking-v1.json \
   --pool data/prepared/pools/hard81-restored-v2/manifest.json \
-  --output predictions/NEW-UNUSED-RUN
+  --output predictions/NEW_NATIVE_RUN --workers 2
 ```
 
-该配置的旧 Mix/ISA-only 对照指向同一 `hard81-restored-v2` 冻结请求；**另建池后必须在新请求上重新生成匹配基线**，不能挪用旧请求 hash 不同的预测。所有池、运行和评估使用新目录，不覆盖历史冻结结果。
+本次清理后的汇总报告：`validation/native-only-cleanup-verification-v1.json`。验证结果：
+- **523 项测试通过**：unit 137、integration 8、native 81、TTGIR 297。
+- 保存版 **393 个函数、298 项常量** 的数值内核审计通过；TTGIR 的提取分支按原单侧代码做静态特化核对。
+- **377 组 × 3 模式 = 1131 份**冻结选择重放，选择、排名、晋级与部分序均无变化。这不是完整 live 重跑。
+- 两组新 live 驱动 smoke，六份预测、12 个候选层评分及完整阶段证据与冻结版精确匹配。
+- 真实 60 候选池重新执行 ISA CPU 评分，60 次 cold live 分析、60 次 hot cache 命中，仍选择 **c041**；全部 60 份评分及完整阶段证据与保存版精确匹配。未新增 GPU 工作；冷/热耗时不能冒充算法加速或全池质量验收。
 
-新主指标：逻辑算子等权的全池3%近优成功率，目标≥90%且不低于同池旧 Mix/ISA-only 的执行选择对照；严格命中、相对损失、可判断率和返回率另报。有完整真值而没有选择时计失败，无法判断候选的真值不从分母删除。旧成对 accuracy/coverage 与集合指标单列，不能改名。
-
-## 验证与文档
-
-```bash
-bash tools/run_verification.sh NEW-UNUSED-VERIFICATION
-
-# 60个不同合成native工件的真实CPU评分器规模测试，不是GPU性能证据
-PYTHONPATH=src python3 tools/benchmark_independent_cpu.py \
-  --count 60 --legacy-pairwise --output validation/NEW-UNUSED-CPU60
-```
-
-- [已确认的独立评分方案](docs/independent-scoring-design.md)
-- [需求与约束](docs/requirements.md)
-- [源码核查及访谈决策](docs/layout-scoring-discussion.md)
-- [术语](GLOSSARY.md)、[架构决策](docs/adr/)、[参考源码迁移映射](docs/source-map.md)
-
-必要模型代码直接复制在本项目，不运行时 import 相邻参考项目或使用 symlink。原 `isa_reference`、参考项目、hard81 与校准价格不因新增选择机制而被改写。
+最新状态、证据路径、已知覆盖缺口与资源限制见 [HANDOFF/README.md](HANDOFF/README.md)。历史源码快照只作为不可变归档保留，不能重新作为运行入口使用。

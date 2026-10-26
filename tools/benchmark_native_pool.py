@@ -13,7 +13,7 @@ import time
 from cost_model_mix.benchmark.selection_evaluate import evaluate, read_bound_json
 from cost_model_mix.ranking_api import RankingPredictor
 from cost_model_mix.storage import digest, write_json
-from run_independent_parallel import snapshot, ROOT
+from run_independent_parallel import snapshot, ROOT, release_group_cache
 
 
 def run(config_path, pool_path, output, mode='isa-only'):
@@ -46,9 +46,9 @@ def run(config_path, pool_path, output, mode='isa-only'):
             if group['status'] != 'ready':
                 continue
             request, _ = read_bound_json(group['request'], group['request_sha256'])
-            cold = predictor.predict(request, mode, 'independent-score')
+            cold = predictor.predict(request, mode)
             write_json(output/'predictions'/mode/(group['id']+'.json'), cold)
-            hot = predictor.predict(request, mode, 'independent-score')
+            hot = predictor.predict(request, mode)
             write_json(output/'hot-predictions'/mode/(group['id']+'.json'), hot)
             for layer, scores in cold['candidate_scores'].items():
                 for cid, score in scores.items():
@@ -59,6 +59,7 @@ def run(config_path, pool_path, output, mode='isa-only'):
                 'selected_candidate': cold['selected_candidate'], 'calls': cold['calls'],
                 'cold_seconds': cold['analysis_seconds'], 'hot_seconds': hot['analysis_seconds'],
                 'cold_analysis_counts': cold['analysis_counts'], 'hot_analysis_counts': hot['analysis_counts']})
+            release_group_cache(predictor)
             print('scored_candidates='+str(cold['candidate_count'])+' selected='+str(cold['selected_candidate']), flush=True)
         changed = [p for p, expected in frozen.items() if not Path(p).is_file() or digest(p) != expected]
         manifest['mutated_files'] = changed

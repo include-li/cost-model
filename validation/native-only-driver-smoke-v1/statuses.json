@@ -1,0 +1,78 @@
+[
+  {
+    "elapsed_seconds": 0.7266048339988629,
+    "exit_code": 0,
+    "group_cache_release": {
+      "cached_scores_evicted": 4,
+      "malloc_trim_available": true,
+      "rss_after_bytes": 38109184,
+      "rss_before_bytes": 40316928,
+      "scope": "group-local caches; no cross-group evidence/program retention"
+    },
+    "group_id": "00cc34a440590e9a02e42ec9bd886958f4edcf838283149af336339ba476271b",
+    "modes": {
+      "isa-only": {
+        "calls": {
+          "isa": 2,
+          "ttgir": 0
+        },
+        "exit_code": 0,
+        "selected": "c001"
+      },
+      "mix": {
+        "calls": {
+          "isa": 0,
+          "ttgir": 2
+        },
+        "exit_code": 0,
+        "selected": "c001"
+      },
+      "ttgir-only": {
+        "calls": {
+          "isa": 0,
+          "ttgir": 2
+        },
+        "exit_code": 0,
+        "selected": "c001"
+      }
+    }
+  },
+  {
+    "elapsed_seconds": 0.8692823470009898,
+    "exit_code": 0,
+    "group_cache_release": {
+      "cached_scores_evicted": 4,
+      "malloc_trim_available": true,
+      "rss_after_bytes": 39419904,
+      "rss_before_bytes": 40730624,
+      "scope": "group-local caches; no cross-group evidence/program retention"
+    },
+    "group_id": "08e68c8d5dd7c56dc7bcc53166a1ec2540b4bbd7ec845e0c7a7fb731e6db044b",
+    "modes": {
+      "isa-only": {
+        "calls": {
+          "isa": 2,
+          "ttgir": 0
+        },
+        "exit_code": 0,
+        "selected": "c001"
+      },
+      "mix": {
+        "calls": {
+          "isa": 0,
+          "ttgir": 2
+        },
+        "exit_code": 0,
+        "selected": "c001"
+      },
+      "ttgir-only": {
+        "calls": {
+          "isa": 0,
+          "ttgir": 2
+        },
+        "exit_code": 0,
+        "selected": "c001"
+      }
+    }
+  }
+]

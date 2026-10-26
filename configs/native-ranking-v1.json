@@ -22,16 +22,10 @@
       "isa": null,
       "ttgir": 60
     },
-    "bound_contracts": "configs/primitive-bound-contracts-v3.json",
     "calibration_root": "/home/li/dcu/microbench-v2/results/gfx936",
-    "candidate_limit": [
-      1,
-      null
-    ],
     "mode": "mix",
     "numeric_resolution": 1e-09,
     "selection_strategy": "independent-score",
-    "ttgir_verdict_policy": "native",
     "independent_score_policy": "native-ranking"
   },
   "schema": "mix-config.v2",

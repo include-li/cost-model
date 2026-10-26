@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cost-model-mix"
 version = "0.1.0"
-description = "Independent causal TTGIR/ISA Layout comparison and evaluation"
+description = "Native multi-layout TTGIR/ISA ranking and independent evaluation"
 requires-python = ">=3.10"
 dependencies = []
 

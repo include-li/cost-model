@@ -14,8 +14,8 @@ approximation; missing prices are never excused by that approximation policy.
 from dataclasses import replace
 import re
 
-from .models.isa_reference.calibration import Price
-from .models.isa_reference.cfg import build_cfg
+from .models.native.calibration import Price
+from .models.native.cfg import build_cfg
 from .native_recurrence import prove_native_recurrences, RecurrenceNotProven
 from .native_expansion import prepare_expansion, expanded_schedule
 
@@ -171,7 +171,7 @@ def instruction_services(model, kernel, instance, context, regions):
     lookups. The cached original geometry matcher reproduces only its topology
     multiplier; nothing is inferred from pairwise labels or observed timing.
     """
-    from .models.isa_reference.memory_alignment import MemoryGeometryIndex
+    from .models.native.memory_alignment import MemoryGeometryIndex
     if not hasattr(model, 'memory_geometry'):
         raise RefinementLimit('original geometry/service instrumentation unavailable')
     lookup_maps(kernel, regions)  # enforce complete correspondence first

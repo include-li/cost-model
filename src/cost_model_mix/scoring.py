@@ -1,20 +1,11 @@
-"""Single-sided costs from the unchanged model mechanisms. No operator labels.
-
-A finite diagnostic is not necessarily a usable score. Unpriced primitives and
-unbound loops stay unresolved. Only additive, explicitly disclosed common
-terms (launches / source-proven omitted work) get a comparability domain.
-"""
+"""Only native-ranking.v1 single-candidate scoring; no pair/strict-ISA branch."""
 from dataclasses import asdict
 from pathlib import Path
 import math
-
 from .storage import read_json, identity
-from .models.isa_reference.extract import extract_kernel
-from .models.isa_reference.cfg import build_cfg
+from .models.native.extract import extract_kernel
 from .launch_projection import validate_ttgir_launch_projection
-from .native_recurrence import prove_native_recurrences, RecurrenceNotProven
-from .native_expansion import prepare_expansion, expanded_schedule
-
+from .native_ranking import native_regions, VERSION
 
 class Unscorable(ValueError):
     """Missing model evidence, distinct from an execution failure."""
@@ -22,7 +13,6 @@ class Unscorable(ValueError):
         super().__init__(message)
         self.code = code
         self.details = details or {}
-
 
 def region_cost(model, region, context):
     """Exactly the single-sided components of the existing stream_delta."""
@@ -40,7 +30,6 @@ def region_cost(model, region, context):
     return value, {'tail': tail, 'service': service, 'stream_length_per_cu': length,
                    'resource_service': services, 'formula': 'tail+(L-1)*service'}
 
-
 def _caller(model, spec, instance):
     records = spec.get('kernels', [])
     if not records:
@@ -52,15 +41,11 @@ def _caller(model, spec, instance):
         return [(records[0], instance, None)], [], [
             'complete supplied single-stage task; task-boundary completeness is an input-preparation obligation',
             'shape-derived grid if no explicit caller grid']
-    # Reuse only the existing proof validator, NOT compare/compare_kernels. The
-    # two aliases validate this one caller; no other layout enters the score.
-    case = {'instance': instance, 'baseline': {'kernels': records},
-            'candidate': {'kernels': records}, 'upper_ir': {'baseline': upper, 'candidate': upper}}
     ir = read_json(upper)
     if ir.get('dialect') == 'source_launch_geometry.v1' and hasattr(model, 'program'):
         reason = validate_ttgir_launch_projection(ir, records, instance, model.program(records[0]).symbol)
     else:
-        reason = model.check_upper(case, len(records), len(records))
+        reason = model.check_caller(spec, instance)
     if reason:
         raise Unscorable(reason, 'caller_rejected')
     ir = read_json(upper)
@@ -99,80 +84,6 @@ def _caller(model, spec, instance):
         assumptions.append('caller proof scope: '+str(ir['scope'])+'; a launch-extent proof alone is not a full-callgraph certificate')
     return stages, terms, assumptions
 
-
-def _score_stage(model, record, instance, grid, layer):
-    if layer == 'ttgir':
-        program, kernel = model.kernel(record, instance)
-    else:
-        kernel = extract_kernel(record, instance)
-    context = model.context(kernel, instance, grid)
-    if grid is not None and math.prod(grid) == 0:
-        return {'score': 0., 'zero_grid': True, 'context': asdict(context)}, False
-    expansion_trace = None
-    if layer == 'isa':
-        cfg = build_cfg(kernel.instructions)
-        if not record.get('amdgcn') or not kernel.instructions:
-            raise Unscorable('missing emitted native instructions for a nonzero launch', 'missing_native_body')
-        if any('function' in warning.lower() or 'entry descriptor' in warning.lower() for warning in kernel.warnings):
-            raise Unscorable('native callgraph/entry scope is not complete', 'unsupported_native_callgraph',
-                             {'warnings': kernel.warnings})
-        if any(inst.opcode in ('s_swappc_b64', 's_call_b64') for inst in kernel.instructions):
-            raise Unscorable('native call requires callgraph-aware expansion', 'unsupported_native_callgraph')
-        needs_expansion = any(loop['header'] != loop['latch'] or len(loop['blocks']) != 1 for loop in cfg.loop_carried)
-        try:
-            if needs_expansion:
-                kernel, repetitions, recurrence_proofs = prepare_expansion(kernel, cfg)
-            else:
-                kernel, recurrence_proofs = prove_native_recurrences(kernel, cfg)
-        except RecurrenceNotProven as exc:
-            raise Unscorable(str(exc), 'unbound_native_recurrence',
-                             {'native_backedges': cfg.backedges, 'warnings': kernel.warnings}) from exc
-        regions = model._regions(kernel, instance, context)
-        if needs_expansion:
-            for region in regions:
-                if any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) for v in region.unknown.values()):
-                    raise Unscorable('invalid unknown-work multiplicity', 'invalid_cost_domain')
-                unknown = {k: v for k, v in region.unknown.items() if abs(v) > 1e-9}
-                if unknown:
-                    raise Unscorable('unpriced or uninstantiated single-candidate work: ' + repr(unknown),
-                                     'unpriced_or_unbound_work', {'unknown_work': unknown,
-                                     'diagnostic_is_not_selection_score': True})
-            try:
-                expanded_region, expansion_trace = expanded_schedule(kernel, cfg, repetitions, regions)
-                regions = [expanded_region]
-            except RecurrenceNotProven as exc:
-                raise Unscorable(str(exc), 'unsupported_native_recurrence',
-                                 {'proved_repetitions': recurrence_proofs}) from exc
-    else:
-        region, trace = model.regions(program, instance, context)
-        regions = [region] if region is not None else []
-    cost = 0.
-    region_rows = []
-    dpp = False
-    for region in regions:
-        if any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) for v in region.unknown.values()):
-            raise Unscorable('invalid unknown-work multiplicity', 'invalid_cost_domain')
-        unknown = {k: v for k, v in region.unknown.items() if abs(v) > 1e-9}
-        if unknown:
-            raise Unscorable('unpriced or uninstantiated single-candidate work: ' + repr(unknown),
-                             'unpriced_or_unbound_work', {'unknown_work': unknown,
-                             'diagnostic_priced_regions': region_rows, 'diagnostic_score': cost,
-                             'diagnostic_is_not_selection_score': True})
-        value, components = region_cost(model, region, context)
-        cost += value
-        dpp |= any(g.get('backend_choice', {}).get('kind') == 'dpp_combiner_fusion' and
-                   g['backend_choice'].get('eligible_steps', 0) > 0 for g in region.geometry)
-        region_rows.append(dict(components, score=value, lookups=region.lookups,
-                                geometry=region.geometry, warnings=region.warning))
-    return {'score': cost, 'context': asdict(context), 'regions': region_rows,
-            'artifact_hashes': kernel.hashes, 'scope': 'complete uncut supplied stage',
-            'source_warnings': getattr(kernel, 'warnings', []),
-            'native_recurrence': bool(cfg.backedges) if layer == 'isa' else None,
-            'native_recurrence_proofs': recurrence_proofs if layer == 'isa' else None,
-            'native_exact_expansion': expansion_trace}, dpp
-
-
-
 def comparison_domain(common_terms):
     """Bind full cost contracts, not filenames/order of hash-checked evidence.
 
@@ -203,15 +114,35 @@ def comparison_domain(common_terms):
         terms.append(normalized)
     return identity(terms)
 
+def _ttgir_stage(model, record, instance, grid):
+    program, kernel = model.kernel(record, instance)
+    context = model.context(kernel, instance, grid)
+    if grid is not None and math.prod(grid) == 0:
+        return ({'score': 0.0, 'zero_grid': True, 'context': asdict(context)}, False)
+    expansion_trace = None
+    region, trace = model.regions(program, instance, context)
+    regions = [region] if region is not None else []
+    cost = 0.0
+    region_rows = []
+    dpp = False
+    for region in regions:
+        if any((not isinstance(v, (int, float)) or isinstance(v, bool) or (not math.isfinite(v)) for v in region.unknown.values())):
+            raise Unscorable('invalid unknown-work multiplicity', 'invalid_cost_domain')
+        unknown = {k: v for k, v in region.unknown.items() if abs(v) > 1e-09}
+        if unknown:
+            raise Unscorable('unpriced or uninstantiated single-candidate work: ' + repr(unknown), 'unpriced_or_unbound_work', {'unknown_work': unknown, 'diagnostic_priced_regions': region_rows, 'diagnostic_score': cost, 'diagnostic_is_not_selection_score': True})
+        value, components = region_cost(model, region, context)
+        cost += value
+        dpp |= any((g.get('backend_choice', {}).get('kind') == 'dpp_combiner_fusion' and g['backend_choice'].get('eligible_steps', 0) > 0 for g in region.geometry))
+        region_rows.append(dict(components, score=value, lookups=region.lookups, geometry=region.geometry, warnings=region.warning))
+    return ({'score': cost, 'context': asdict(context), 'regions': region_rows, 'artifact_hashes': kernel.hashes, 'scope': 'complete uncut supplied stage', 'source_warnings': getattr(kernel, 'warnings', []), 'native_recurrence': None, 'native_recurrence_proofs': None, 'native_exact_expansion': expansion_trace}, dpp)
 
-def score_plan(model, spec, instance, layer):
+def _ttgir_plan(model, spec, instance):
     """Original single-sided arithmetic; never a weighted proxy or pair delta.
 
     Already-priced stages are retained as diagnostics if a later stage lacks
     evidence. Such partial numbers NEVER become a valid selection score.
     """
-    if layer not in ('ttgir', 'isa'):
-        raise ValueError('Unknown score layer')
     if spec.get('error'):
         raise Unscorable(spec['error'], 'missing_artifacts')
     stages, common_terms, assumptions = _caller(model, spec, instance)
@@ -220,7 +151,7 @@ def score_plan(model, spec, instance, layer):
     dpp = False
     for index, (record, stage_instance, grid) in enumerate(stages):
         try:
-            row, eligible = _score_stage(model, record, stage_instance, grid, layer)
+            row, eligible = _ttgir_stage(model, record, stage_instance, grid)
         except Unscorable as exc:
             exc.details.update(failed_stage_index=index, completed_stages=rows,
                                diagnostic_priced_stage_total=total,
@@ -239,3 +170,74 @@ def score_plan(model, spec, instance, layer):
             'score_kind': 'known hardware cost with explicit common-offset contract',
             'mechanism': 'unchanged single-sided dependency/resource stream cost',
             'empirical_weights': None}
+
+def _native_stage(model, record, instance, grid):
+    kernel = extract_kernel(record, instance)
+    context = model.context(kernel, instance, grid)
+    if grid is not None and math.prod(grid) == 0:
+        return {'score': 0., 'zero_grid': True, 'context': asdict(context)}
+    if not record.get('amdgcn') or not kernel.instructions:
+        raise Unscorable('missing emitted native instructions for a nonzero launch', 'missing_native_body')
+    if (any('function' in warning.lower() or 'entry descriptor' in warning.lower() for warning in kernel.warnings)
+            or any(inst.opcode in ('s_swappc_b64', 's_call_b64') for inst in kernel.instructions)):
+        raise Unscorable('native call requires callgraph-aware expansion', 'unsupported_native_callgraph',
+                         {'warnings': kernel.warnings})
+    kernel, regions, trace = native_regions(model, kernel, instance, context)
+    rows = []
+    cost = 0.
+    for region in regions:
+        if any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v)
+               or v < 0 for v in region.unknown.values()):
+            raise Unscorable('invalid unknown-work multiplicity', 'invalid_cost_domain')
+        unknown = {k: v for k, v in region.unknown.items() if abs(v) > 1e-9}
+        if unknown:
+            raise Unscorable('unpriced native work: ' + repr(unknown), 'unpriced_or_unbound_work',
+                {'unknown_work': unknown, 'native_ranking': trace,
+                 'diagnostic_priced_regions': rows, 'diagnostic_score': cost,
+                 'diagnostic_is_not_selection_score': True})
+        value, components = region_cost(model, region, context)
+        cost += value
+        rows.append(dict(components, score=value, lookups=region.lookups,
+                         geometry=region.geometry, warnings=region.warning))
+    return {'score': cost, 'context': asdict(context), 'regions': rows,
+            'artifact_hashes': kernel.hashes, 'source_warnings': kernel.warnings,
+            'scope': 'uncut supplied stage, original ISA ranking applicability', 'native_ranking': trace}
+
+def score_plan(model, spec, instance, layer):
+    if layer == 'ttgir':
+        # Q18 authorizes native ISA approximations, not removal of TTGIR's
+        # semantic/geometry gaps. Preserve the original upper-layer contract.
+        result = _ttgir_plan(model, spec, instance)
+        result['scoring_policy'] = 'native-ranking'
+        return result
+    if layer != 'isa':
+        raise ValueError('Unknown score layer')
+    if spec.get('error'):
+        raise Unscorable(spec['error'], 'missing_artifacts')
+    stages, common_terms, assumptions = _caller(model, spec, instance)
+    total = 0.
+    rows = []
+    for index, (record, stage_instance, grid) in enumerate(stages):
+        try:
+            row = _native_stage(model, record, stage_instance, grid)
+        except Unscorable as exc:
+            exc.details.update(failed_stage_index=index, completed_stages=rows,
+                               diagnostic_priced_stage_total=total, diagnostic_is_not_selection_score=True)
+            raise
+        total += row['score']
+        if not math.isfinite(total):
+            raise Unscorable('nonfinite plan ranking score', 'invalid_cost_domain')
+        rows.append(row)
+    executed = sum(not row.get('zero_grid') for row in rows)
+    if executed:
+        common_terms.append({'kind': 'uncalibrated_serial_launch', 'count': executed,
+                             'interpretation': 'shared offset only for equal launch contracts'})
+    assumptions += ['original ISA cache/topology/occupancy and per-resource service envelopes',
+                    'native CFG/recurrence approximations are explicit per stage; relative ranking, not predicted elapsed time']
+    return {'score': total, 'unit': 'relative primitive-cycle ranking units (not elapsed time)',
+            'stages': rows, 'common_terms': common_terms,
+            'comparability_key': comparison_domain(common_terms), 'assumptions': assumptions,
+            'dpp_eligible': False, 'scope': 'supplied execution plan under original ISA applicability assumptions',
+            'score_kind': 'native relative ranking score', 'scoring_policy': 'native-ranking',
+            'ranking_version': VERSION, 'mechanism': 'original single-sided F=T+(L-1)*S; path/counter refinements',
+            'empirical_weights': None, 'not_a_complete_elapsed_time_prediction': True}

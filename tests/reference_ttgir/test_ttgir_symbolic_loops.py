@@ -7,10 +7,10 @@ from unittest import mock
 from cost_model_mix.models.ttgir.model import Context
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
 from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference, Plan
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler, TTGIRDifferentialModel
+from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler, TTGIRModel
 from cost_model_mix.models.ttgir.ttgir_symbolic_loops import (
-    MaxAffine, ProofGap, bound_contract, build_profile, compare_profiles,
-    integer_difference_range, maximum, MAX_TERMS, aggregate_comparisons,
+    MaxAffine, ProofGap, bound_contract, build_profile,
+    integer_difference_range, maximum, MAX_TERMS,
 )
 from test_ttgir_hardware import PrimitiveFixture, ir, blocked, TMP
 
@@ -138,11 +138,8 @@ class MaxAffineProofTests(unittest.TestCase):
 
 class SymbolicLoopProfileTests(unittest.TestCase):
     def setUp(self):
-        self.model = TTGIRDifferentialModel(PrimitiveFixture(), assess_backend=False)
+        self.model = TTGIRModel(PrimitiveFixture(), assess_backend=False)
 
-    def certify(self, p, q, length=1):
-        bp = build_profile(scheduler(p)); cp = build_profile(scheduler(q))
-        return compare_profiles(self.model, [(bp, 1)], [(cp, 1)], context(length), context(length)), bp, cp
 
     def test_bound_identity_is_separate_from_body_layout_and_alpha_names(self):
         p, q = program(), program(body='arith.mulf', rename=True, layout=blocked(2))
@@ -153,44 +150,11 @@ class SymbolicLoopProfileTests(unittest.TestCase):
         other = program(bound='%m'); lo = next(o for o in other.operations if o.opcode == 'scf.for')
         self.assertNotEqual(bound_contract(p, lp)['ssa_bound_sha256'], bound_contract(other, lo)['ssa_bound_sha256'])
 
-    def test_a_a_is_equal_over_all_counts(self):
-        proof, _, _ = self.certify(program(), program(rename=True))
-        self.assertTrue(proof['prediction_usable'])
-        self.assertEqual(proof['status'], 'identical_all_legal_counts')
 
-    def test_strict_startup_and_steady_improvement_certifies_all_counts(self):
-        proof, baseline, candidate = self.certify(program(prefix='arith.addf'), program(prefix='arith.mulf', body='arith.mulf'), length=32)
-        self.assertEqual(baseline.status, 'stationary_envelope_certified')
-        self.assertEqual(candidate.status, 'stationary_envelope_certified')
-        self.assertEqual(proof['status'], 'candidate_better_all_legal_counts')
-        self.assertTrue(proof['prediction_usable'])
-        self.assertLess(proof['zero_trip_delta']['value'], 0)
-        self.assertLess(proof['positive_trip_delta_range']['maximum']['value'], 0)
-        self.assertEqual(candidate.obligations['true_raw_recurrence'], 2)
-        self.assertEqual(candidate.obligations['steady_interval'], 2)
 
-    def test_swap_inverts_certificate(self):
-        p, q = program(prefix='arith.addf'), program(prefix='arith.mulf', body='arith.mulf')
-        ab, _, _ = self.certify(p, q, 32); ba, _, _ = self.certify(q, p, 32)
-        self.assertEqual(ba['status'], 'baseline_better_all_legal_counts')
-        self.assertEqual(ab['zero_trip_delta']['value'], -ba['zero_trip_delta']['value'])
-        self.assertEqual(ab['positive_trip_delta_range']['maximum']['value'], -ba['positive_trip_delta_range']['minimum']['value'])
 
-    def test_zero_tie_cannot_be_called_strict_direction(self):
-        proof, _, _ = self.certify(program(), program(body='arith.mulf'))
-        self.assertFalse(proof['prediction_usable'])
-        self.assertEqual(proof['status'], 'candidate_non_worsening_with_possible_ties')
-        self.assertEqual(proof['zero_trip_delta']['value'], 0)
 
-    def test_zero_and_positive_opposing_signs_reject(self):
-        proof, _, _ = self.certify(program(prefix='arith.addf'), program(prefix='arith.divf', body='arith.mulf'))
-        self.assertFalse(proof['prediction_usable'])
-        self.assertEqual(proof['status'], 'not_strictly_ordered_over_legal_counts')
 
-    def test_formal_none_values_never_prove_bound_correspondence(self):
-        proof, _, _ = self.certify(program(), program(bound='%m'))
-        self.assertFalse(proof['prediction_usable'])
-        self.assertEqual(proof['reason'], 'ssa_bounds_do_not_correspond')
 
     def test_symbolic_lift_matches_instantiated_scheduler_not_guessed_counts(self):
         p = program(); symbolic = build_profile(scheduler(p))
@@ -342,123 +306,11 @@ MASK      %x = hcug.buffer_load %p[OFFSET]SUFFIX : tensor<64xbf16, #b>
         self.assertEqual(key(p), key(q))
         self.assertNotEqual(key(p), key(r))
 
-    def test_stream_service_switch_can_defeat_better_single_iteration(self):
-        proof, _, _ = self.certify(program(), program(prefix='arith.mulf', body='arith.mulf'), length=32)
-        self.assertFalse(proof['prediction_usable'])
-        self.assertEqual(proof['status'], 'not_strictly_ordered_over_legal_counts')
-        self.assertLess(proof['zero_trip_delta']['value'], 0)
-        self.assertGreater(proof['positive_trip_delta_range']['maximum']['value'], 0)
-
-    def test_multiple_pid_counts_are_not_assumed_equal(self):
-        p = Reader(program().text.replace('%zero = arith.constant 0 : i32', '%zero = tt.get_program_id x : i32')).read()
-        profile = build_profile(scheduler(p))
-        self.assertEqual(profile.status, 'stationary_envelope_certified', profile.reasons)
-        proof = compare_profiles(self.model, [(profile, .5), (profile, .5)], [(profile, .5), (profile, .5)], context(), context())
-        self.assertEqual(proof['reason'], 'nonuniform_symbolic_counts_across_program_domain_not_certified')
 
 
-class SerialStageCertificateTests(unittest.TestCase):
-    def stage(self):
-        model = TTGIRDifferentialModel(PrimitiveFixture(), assess_backend=False)
-        bp = build_profile(scheduler(program(prefix='arith.addf')))
-        cp = build_profile(scheduler(program(prefix='arith.mulf', body='arith.mulf')))
-        proof = compare_profiles(model, [(bp, 1)], [(cp, 1)], context(), context())
-        return {'delta': proof['one_iteration_diagnostic_delta']['value'],
-                'discharged_symbolic_loop_gaps': {'synthetic_symbolic_gap': 1},
-                'symbolic_loop_comparison': proof}
-
-    def test_fixed_opposing_stage_can_reverse_certified_stage(self):
-        stage = self.stage()
-        proof = aggregate_comparisons([stage, {'delta': 10}])
-        self.assertFalse(proof['prediction_usable'])
-        self.assertEqual(proof['status'], 'serial_stage_sum_not_strictly_ordered')
-        self.assertIsNone(proof['minimum'])
-        self.assertGreater(proof['maximum']['value'], 0)
-
-    def test_reinforcing_fixed_stage_preserves_full_count_proof(self):
-        proof = aggregate_comparisons([self.stage(), {'delta': -10}])
-        self.assertTrue(proof['prediction_usable'])
-        self.assertEqual(proof['status'], 'candidate_better_all_stage_counts')
-        self.assertLess(proof['maximum']['value'], -10)
-        self.assertFalse(proof['count_correlation_assumed'])
-
-    def test_two_reinforcing_symbolic_stages_are_not_ranked_at_one_count(self):
-        proof = aggregate_comparisons([self.stage(), self.stage()])
-        self.assertTrue(proof['prediction_usable'])
-        self.assertEqual(proof['symbolic_stage_count'], 2)
-        self.assertIsNone(proof['minimum'])
 
 
-class SymbolicLoopIntegrationTests(unittest.TestCase):
-    def compare(self, baseline, candidate):
-        TMP.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=TMP) as tmp:
-            a, b = Path(tmp)/'a.ttgir', Path(tmp)/'b.ttgir'
-            a.write_text(baseline.text); b.write_text(candidate.text)
-            case = {'baseline': {'kernels': [{'ttgir': str(a)}]},
-                    'candidate': {'kernels': [{'ttgir': str(b)}]}, 'instance': {'sizes': {'declared': 1}}}
-            with mock.patch('cost_model_mix.models.ttgir.ttgir_model.HardwareInference', SyntheticHardware):
-                return TTGIRDifferentialModel(PrimitiveFixture(), assess_backend=False).compare(case)
 
-    def test_strict_certificate_discharges_only_matching_loop_gaps(self):
-        result = self.compare(program(), program(prefix='arith.mulf', body='arith.mulf'))
-        self.assertEqual(result['result'], 'candidate_better')
-        diff = result['kernel_differences'][0]
-        self.assertTrue(diff['symbolic_loop_comparison']['prediction_usable'])
-        self.assertTrue(diff['discharged_symbolic_loop_gaps'])
-        self.assertFalse(result['unpriced_differential'])
-        self.assertIn('one-iteration diagnostic', diff['delta_interpretation'])
-
-    def test_equal_unknown_keys_do_not_bypass_count_dependent_bottleneck_proof(self):
-        p, q = bottleneck_program('arith.addf'), bottleneck_program('arith.mulf')
-        bp = IRDependencyScheduler(BottleneckHardware(p, PrimitiveFixture())).schedule(p.root)
-        cp = IRDependencyScheduler(BottleneckHardware(q, PrimitiveFixture())).schedule(q.root)
-        self.assertEqual(bp.unknown, cp.unknown)
-        self.assertEqual(bp.critical, cp.critical)
-        TMP.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=TMP) as tmp:
-            a, b = Path(tmp)/'a.ttgir', Path(tmp)/'b.ttgir'
-            a.write_text(p.text); b.write_text(q.text)
-            case = {'baseline': {'kernels': [{'ttgir': str(a)}]},
-                    'candidate': {'kernels': [{'ttgir': str(b)}]}, 'instance': {'sizes': {'declared': 1}}}
-            with mock.patch('cost_model_mix.models.ttgir.ttgir_model.HardwareInference', BottleneckHardware), mock.patch.object(TTGIRDifferentialModel, 'context', return_value=context(32)):
-                result = TTGIRDifferentialModel(PrimitiveFixture(), assess_backend=False).compare(case)
-        self.assertEqual(result['result'], 'insufficient_evidence')
-        diff = result['kernel_differences'][0]
-        self.assertLess(diff['delta'], 0)  # n=1 diagnostic is NOT the ranking
-        self.assertEqual(diff['symbolic_loop_comparison']['status'], 'not_strictly_ordered_over_legal_counts')
-        self.assertTrue(any(key.startswith('symbolic_loop_ordering_not_certified:') for key in result['unpriced_differential']))
-
-    def test_unsupported_identical_loop_cannot_cancel_contextual_uncertainty(self):
-        p = program()
-        q = program(suffix='    %extra = arith.divf %a, %b0 : f32\n')
-        # A non-diagonal body is outside the certified subset. Even if its
-        # exact unknown-loop keys align, a changed surrounding program is not
-        # a whole-program A/A proof.
-        loop_p = next(o for o in p.operations if o.opcode == 'scf.for')
-        loop_q = next(o for o in q.operations if o.opcode == 'scf.for')
-        self.assertEqual(p.loop_semantic_key(loop_p), q.loop_semantic_key(loop_q))
-        with mock.patch('cost_model_mix.models.ttgir.ttgir_symbolic_loops.build_profile') as build:
-            from cost_model_mix.models.ttgir.ttgir_symbolic_loops import SymbolicProfile
-            build.return_value = SymbolicProfile(reasons=['synthetic_unsupported_obligation'])
-            result = self.compare(p, q)
-        self.assertEqual(result['result'], 'insufficient_evidence')
-        self.assertTrue(any(key.startswith('symbolic_loop_ordering_not_certified:') for key in result['unpriced_differential']))
-
-    def test_tie_possible_retains_gap_and_original_directional_abstention(self):
-        result = self.compare(program(), program(body='arith.mulf'))
-        self.assertEqual(result['result'], 'insufficient_evidence')
-        self.assertTrue(result['unpriced_differential'])
-        self.assertFalse(result['kernel_differences'][0]['discharged_symbolic_loop_gaps'])
-
-    def test_swap_and_alpha_do_not_depend_on_filenames_or_winners(self):
-        ab = self.compare(program(), program(prefix='arith.mulf', body='arith.mulf', rename=True))
-        ba = self.compare(program(prefix='arith.mulf', body='arith.mulf', rename=True), program())
-        self.assertEqual(ab['result'], 'candidate_better')
-        self.assertEqual(ba['result'], 'baseline_better')
-        self.assertAlmostEqual(ab['delta_cost'], -ba['delta_cost'])
-        aa = self.compare(program(), program(rename=True))
-        self.assertEqual(aa['result'], 'indistinguishable')
 
 
 if __name__ == '__main__':

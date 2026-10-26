@@ -1,0 +1,35 @@
+{
+  "constants_checked": 298,
+  "current_code_hash": "4561e4fe9816a070bdd4054f1a356a8a8ef9504643f79ddeea57ffb401a4fe1f",
+  "evidence": [
+    "validation/native-only-final-v3-native-only.json",
+    "validation/native-only-selection-replay-v1/audit.json",
+    "validation/native-only-preservation-v1.json",
+    "validation/native-only-driver-live-parity-v1.json",
+    "validation/native-only-real60-live-parity-v1.json",
+    "validation/score60-center-native-only-v1/run_manifest.json"
+  ],
+  "fresh_smoke_prediction_parity": 6,
+  "frozen_mix_macro_3pct_success_rate": 0.8902427637721755,
+  "frozen_mix_macro_return_rate": 1,
+  "full_live_hard81_rerun": false,
+  "gpu_work_performed": false,
+  "numeric_functions_checked": 393,
+  "quality_targets_met": false,
+  "real60_live_candidate_score_parity": 60,
+  "real60_selected_candidate": "c041",
+  "replay_predictions": 1131,
+  "replay_selection_changes": [],
+  "saved_version": "native-ranking-v1-20261026-89p0243",
+  "schema": "native-only-cleanup-verification.v1",
+  "status": "passed",
+  "tests": {
+    "integration": 8,
+    "native": 81,
+    "reference_ttgir": 297,
+    "unit": 137
+  },
+  "total_tests": 523,
+  "verification_controller": "logs/native-only-refactor/final-v3-controller.log",
+  "verification_exit_code": 0
+}

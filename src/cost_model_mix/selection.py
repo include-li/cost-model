@@ -50,7 +50,7 @@ def _frontier(ids, scores, resolution):
 def select(request, score, mode='mix', resolution=1e-9):
     """score(candidate, layer) is called at most once per candidate/layer."""
     if mode not in ('mix', 'ttgir-only', 'isa-only'):
-        raise ValueError('independent-score supports mix, ttgir-only, isa-only; references remain pairwise')
+        raise ValueError('native ranking supports only mix, ttgir-only, isa-only')
     if not math.isfinite(resolution) or resolution < 0:
         raise ValueError('numeric resolution must be finite and nonnegative')
     candidates = {c['id']: c for c in request['candidates']}

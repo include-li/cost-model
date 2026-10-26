@@ -14,7 +14,7 @@ ROOT=Path(__file__).resolve().parents[2]
 class IndependentScoringIntegration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.predictor=Predictor(read_json(ROOT/'configs/independent-score-v1.json')['prediction'])
+        cls.predictor=Predictor(read_json(ROOT/'configs/native-ranking-v1.json')['prediction'])
 
     def test_sixty_real_native_analyses_and_pool_invariance(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -32,19 +32,19 @@ class IndependentScoringIntegration(unittest.TestCase):
             req={'schema':'mix-request.v1','id':'synthetic-60','instance':{'sizes':{'N':64}},
                  'candidates':candidates,'read_contract':{'isa':contract}}
             p=self.predictor
-            with patch.object(p.models['isa'],'compare',side_effect=AssertionError('No pairwise compare allowed')):
-                result=p.predict(req,'isa-only','independent-score')
+            with patch.object(p.models['isa'],'compare',create=True,side_effect=AssertionError('No pairwise compare allowed')):
+                result=p.predict(req,'isa-only')
                 self.assertEqual(result['calls'],{'ttgir':0,'isa':60})
                 self.assertEqual(len(result['candidate_scores']['isa']),60)
                 self.assertTrue(all(v['status']=='scored' for v in result['candidate_scores']['isa'].values()),str(result['unjudged_layouts']))
                 alone=copy.deepcopy(req);alone['candidates']=[candidates[17]];alone['id']='singleton'
-                again=p.predict(alone,'isa-only','independent-score')
+                again=p.predict(alone,'isa-only')
                 before=result['candidate_scores']['isa']['17']
                 after=again['candidate_scores']['isa']['17']
                 self.assertEqual(before['score'],after['score']);self.assertTrue(after['cache_hit'])
                 # Mutation must be rejected even after a successful cached score.
                 Path(candidates[17]['layers']['isa']['kernels'][0]['amdgcn']).write_text('s_endpgm\n')
-                changed=p.predict(alone,'isa-only','independent-score')
+                changed=p.predict(alone,'isa-only')
                 self.assertIsNone(changed['selected_candidate'])
                 self.assertIn('changed',changed['unjudged_layouts']['17']['reason'])
 
@@ -52,8 +52,8 @@ class IndependentScoringIntegration(unittest.TestCase):
         pool=read_json(ROOT/'data/prepared/pools/hard81-restored-v2/manifest.json')
         group=next(g for g in pool['groups'] if g['status']=='ready' and g['operator']=='moe_sum')
         req=read_json(group['request']);p=self.predictor
-        with patch.object(p.models['ttgir'],'compare',side_effect=AssertionError('No pairwise compare allowed')):
-            result=p.predict(req,'ttgir-only','independent-score')
+        with patch.object(p.models['ttgir'],'compare',create=True,side_effect=AssertionError('No pairwise compare allowed')):
+            result=p.predict(req,'ttgir-only')
         self.assertIsNotNone(result['selected_candidate'])
         for row in result['candidate_scores']['ttgir'].values():
             self.assertEqual(row['status'],'scored',row.get('reason'))

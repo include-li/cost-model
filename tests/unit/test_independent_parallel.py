@@ -23,7 +23,7 @@ class ParallelRunnerTests(unittest.TestCase):
         from unittest.mock import patch
         module = load_tool()
         config = {'independent_score_policy': 'native-ranking'}
-        with patch('cost_model_mix.ranking_api.RankingPredictor') as factory:
+        with patch.object(module, 'Predictor') as factory:
             module._initialize(config)
         factory.assert_called_once()
         self.assertIs(module.PREDICTOR, factory.return_value)
@@ -34,10 +34,11 @@ class ParallelRunnerTests(unittest.TestCase):
             root=Path(directory); (root/'logs').mkdir()
             request=root/'request.json'; write_json(request,{'id':'group','candidates':[]})
             class Fake:
-                def predict(self, request, mode, strategy):
+                def predict(self, request, mode):
                     if mode=='mix': raise RuntimeError('intentional analysis failure')
                     return {'calls':{'isa':2,'ttgir':0},'selected_candidate':'b'}
             module.PREDICTOR=Fake()
+            module.release_group_cache=lambda predictor: {'test_stub': True}
             group={'id':'group','request':str(request),'request_sha256':digest(request)}
             result=module._group(group,['mix','isa-only','ttgir-only'],root)
             self.assertEqual(result['exit_code'],1)
@@ -55,6 +56,7 @@ class ParallelRunnerTests(unittest.TestCase):
             class Never:
                 def predict(self,*args): raise AssertionError('must not be invoked')
             module.PREDICTOR=Never()
+            module.release_group_cache=lambda predictor: {'test_stub': True}
             with self.assertRaises(ValueError):
                 module._group({'id':'group','request':str(request),'request_sha256':expected},['mix'],root)
 

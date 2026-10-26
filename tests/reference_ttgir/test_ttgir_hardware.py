@@ -8,7 +8,7 @@ from unittest import mock
 from cost_model_mix.models.ttgir.calibration import Price
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
 from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_model import TTGIRDifferentialModel, IRDependencyScheduler
+from cost_model_mix.models.ttgir.ttgir_model import TTGIRModel, IRDependencyScheduler
 
 ROOT = Path(__file__).resolve().parents[2]
 TMP = ROOT/'logs/ttgir-only/tmp'
@@ -130,31 +130,7 @@ class TTGIRHardwareTests(unittest.TestCase):
         self.assertEqual(p.lookups[0]['kind'],'lds_load')
         self.assertTrue(p.memory_base.startswith('shared:'))
 
-    def test_a_a_zero_and_swap_antisymmetry_without_backend_io(self):
-        TMP.mkdir(parents=True,exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=TMP) as tmp:
-            a,b = Path(tmp)/'a.ttgir',Path(tmp)/'b.ttgir'; a.write_text(copy_ir(1)); b.write_text(copy_ir(4))
-            case = {'id':'opaque','baseline':{'kernels':[{'ttgir':str(a),'llir':str(Path(tmp)/'never.llir'),'amdgcn':str(Path(tmp)/'never.amdgcn'),'metadata':str(Path(tmp)/'privileged_metadata.json')}]},
-                    'candidate':{'kernels':[{'ttgir':str(b),'llir':str(Path(tmp)/'never.llir'),'amdgcn':str(Path(tmp)/'never.amdgcn'),'metadata':str(Path(tmp)/'privileged_metadata.json')}]},'instance':{'sizes':{'n':256}}}
-            model = TTGIRDifferentialModel(PrimitiveFixture()); original = Path.open
-            def guard(path,*args,**kwargs):
-                if path.suffix in ('.llir','.amdgcn','.hsaco') or path.name == 'privileged_metadata.json': raise AssertionError('Backend I/O attempted')
-                return original(path,*args,**kwargs)
-            with mock.patch.object(Path,'open',guard),mock.patch('cost_model_mix.models.ttgir.model.extract_kernel',side_effect=AssertionError('native fallback attempted')):
-                ab = model.compare(case)
-                aa = copy.deepcopy(case); aa['candidate'] = copy.deepcopy(aa['baseline']); self.assertEqual(model.compare(aa)['delta_cost'],0.)
-                ba = copy.deepcopy(case); ba['baseline'],ba['candidate'] = ba['candidate'],ba['baseline']; inverse = model.compare(ba)
-                self.assertAlmostEqual(ab['delta_cost'],-inverse['delta_cost'])
-                self.assertLess(ab['delta_cost'],0)
-                self.assertFalse(ab['backend_artifacts_read'])
 
-    def test_file_and_winner_name_are_not_features(self):
-        TMP.mkdir(parents=True,exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=TMP) as tmp:
-            a,b = Path(tmp)/'optimized.ttgir',Path(tmp)/'rejected.ttgir'; a.write_text(copy_ir(1)); b.write_text(copy_ir(1).replace('@fixture','@slow').replace('%r','%index'))
-            case = {'baseline':{'kernels':[{'ttgir':str(a)}]},'candidate':{'kernels':[{'ttgir':str(b)}]},'instance':{'sizes':{'n':256}}}
-            result = TTGIRDifferentialModel(PrimitiveFixture()).compare(case)
-            self.assertEqual(result['delta_cost'],0.)
 
 
 if __name__ == '__main__': unittest.main()
