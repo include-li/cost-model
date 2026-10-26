@@ -19,6 +19,15 @@ class ParallelRunnerTests(unittest.TestCase):
         for workers in (0,3,True):
             with self.assertRaises(ValueError): module.run('missing','missing','missing',workers)
 
+    def test_native_policy_selects_explicit_predictor_factory(self):
+        from unittest.mock import patch
+        module = load_tool()
+        config = {'independent_score_policy': 'native-ranking'}
+        with patch('cost_model_mix.ranking_api.RankingPredictor') as factory:
+            module._initialize(config)
+        factory.assert_called_once()
+        self.assertIs(module.PREDICTOR, factory.return_value)
+
     def test_group_failure_does_not_hide_other_modes(self):
         module = load_tool()
         with tempfile.TemporaryDirectory() as directory:
