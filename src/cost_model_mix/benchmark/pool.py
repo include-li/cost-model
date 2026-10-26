@@ -144,13 +144,14 @@ def _source_hashes(spec):
             for x in v:walk(x)
     walk(spec);return out
 
-def build(config,dest,limit=None):
+def build(config,dest,limit=None,selection_strategy="pairwise"):
+    if selection_strategy not in ('pairwise','independent-score'):raise ValueError('Unknown selection_strategy')
     dest=Path(dest).resolve()
     if dest.exists():raise ValueError('Immutable pool destination already exists: '+str(dest))
-    dest.mkdir(parents=True)
     rows=read_json(config['source_ledger']);inventory=read_json(config['source_inventory'])
     canonical=[{k:r[k] for k in ('operator','root','scope_key')} for r in inventory['canonical_operators']]
     initial={r['id']:r for r in read_json(config['source_linkage_audit'])}
+    dest.mkdir(parents=True)
     native_dest=dest/'native';native_dest.mkdir();native=Freezer(native_dest)
     tt_dest=dest/'ttgir';tt_dest.mkdir();tt=TTGIRFreezer(tt_dest)
     groups={};records=[];selected_rows=rows if limit is None else rows[:limit]
@@ -221,7 +222,9 @@ def build(config,dest,limit=None):
             group['status']='insufficient_candidate_pool_evidence';group['reason']='Need one traceable original and >=2 distinct candidates connected by same-protocol measurements'
             group.pop('variants');prepared.append(group);continue
         original=next(iter(originals));best=min(costs,key=lambda v:(costs[v],v))
-        chosen=list(dict.fromkeys([original,best]+sorted(variants,key=lambda v:(costs[v],v))))[:5]
+        chosen=list(dict.fromkeys([original,best]+sorted(variants,key=lambda v:(costs[v],v))))
+        if selection_strategy=='pairwise':chosen=chosen[:5]
+        elif selection_strategy!='independent-score':raise ValueError('Unknown selection_strategy')
         neutral={v:f'c{i:03d}' for i,v in enumerate(sorted(chosen))}
         candidates=[{'id':neutral[v],'layout_identity':v,'layers':variants[v]['layers']} for v in sorted(chosen)]
         request={'schema':'mix-request.v1','id':key,'instance':group['instance'],'candidates':candidates,
@@ -253,7 +256,7 @@ def build(config,dest,limit=None):
         prepared.append(group)
     root_counts=Counter(g['scope_key'] for g in prepared if g['status']=='ready')
     for r in canonical:r['ready_groups']=root_counts[r['scope_key']];r['status']='available' if r['ready_groups'] else 'insufficient_evidence'
-    manifest={'schema':'mix-evaluation-pool.v1','configuration':config,'source_ledger_sha256':digest(config['source_ledger']),
+    manifest={'schema':'mix-evaluation-pool.v1','selection_strategy':selection_strategy,'configuration':config,'source_ledger_sha256':digest(config['source_ledger']),
               'source_inventory_sha256':digest(config['source_inventory']),'roots':canonical,'groups':prepared,'records':records,
               'status_counts':dict(Counter(r['status'] for r in records)),
               'scope':{'canonical_roots':len(canonical),'logical_operators':len({r['operator'] for r in canonical}),

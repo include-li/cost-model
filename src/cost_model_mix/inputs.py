@@ -43,13 +43,14 @@ def _walk(value):
         for child in value: _walk(child)
     elif isinstance(value, float) and not math.isfinite(value): raise InputError('Non-finite input number')
 
-def validate_request(data, verify_hashes=True, layers=None):
+def validate_request(data, verify_hashes=True, layers=None, min_candidates=2, max_candidates=5):
     if set(data) - {'schema', 'id', 'instance', 'candidates', 'read_contract', 'comparison_kind'}:
         raise InputError('Unknown request fields')
     if data.get('schema') != 'mix-request.v1': raise InputError('Unsupported request schema')
     _walk(data)
     candidates = data.get('candidates', [])
-    if not 2 <= len(candidates) <= 5: raise InputError('A request requires 2–5 distinct candidates')
+    if len(candidates) < min_candidates or (max_candidates is not None and len(candidates) > max_candidates):
+        raise InputError('A request requires %s–%s distinct candidates' % (min_candidates, max_candidates if max_candidates is not None else 'unbounded'))
     if len({c.get('id') for c in candidates}) != len(candidates): raise InputError('Duplicate candidate IDs')
     if len({c.get('layout_identity') for c in candidates}) != len(candidates): raise InputError('Duplicate candidate artifacts')
     for candidate in candidates:
@@ -69,6 +70,25 @@ def validate_request(data, verify_hashes=True, layers=None):
                 if digest(p) != expected:raise InputError('Frozen input hash changed: ' + str(p))
                 if p.suffix=='.json':_walk(json.loads(p.read_text()))
     return data
+
+def validate_independent_request(data):
+    """New strategy schema; do not alter the old 2..5 request contract."""
+    try:
+        validate_request(data,verify_hashes=False,min_candidates=1,max_candidates=None)
+    except InputError:
+        raise
+    except (KeyError,TypeError,AttributeError,ValueError) as exc:
+        raise InputError('Malformed independent request: '+str(exc)) from exc
+    for candidate in data['candidates']:
+        if not isinstance(candidate.get('id'),str) or not candidate['id']:
+            raise InputError('Independent candidate IDs must be nonempty strings')
+        if not isinstance(candidate.get('layout_identity'),str) or not candidate['layout_identity']:
+            raise InputError('Independent layout identities must be nonempty strings')
+        for spec in candidate['layers'].values():
+            if 'kernels' in spec and (not isinstance(spec['kernels'],list) or any(not isinstance(k,dict) for k in spec['kernels'])):
+                raise InputError('Prepared kernels must be a list of artifact records')
+    return data
+
 
 def case_for(request, left, right, layer):
     a, b = left['layers'].get(layer), right['layers'].get(layer)
