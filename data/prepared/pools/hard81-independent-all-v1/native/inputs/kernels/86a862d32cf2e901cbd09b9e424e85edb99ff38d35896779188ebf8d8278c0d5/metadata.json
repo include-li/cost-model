@@ -1,0 +1,27 @@
+{
+  "allow_flush_denorm": false,
+  "arch": "gfx936",
+  "backend_name": "hip",
+  "cluster_dims": [
+    1,
+    1,
+    1
+  ],
+  "enable_fp_fusion": true,
+  "hash": "1ac571c1ab1982f130b7e2b2613ca91192e5efad0f01b444257c97e45fc9e388",
+  "kpack": 1,
+  "matrix_instr_nonkdim": 0,
+  "mmac_layout_force": -1,
+  "name": "fused_moe_kernel_gptq_awq_74fb92fe92",
+  "num_ctas": 1,
+  "num_stages": 3,
+  "num_warps": 4,
+  "optimize_epilogue": false,
+  "profile_scratch_align": 1,
+  "profile_scratch_size": 0,
+  "shared": 16384,
+  "target": "GPUTarget(backend='hip', arch='gfx936', warp_size=64)",
+  "triton_version": "3.6.0",
+  "warp_size": 64,
+  "waves_per_eu": 1
+}

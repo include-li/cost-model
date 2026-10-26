@@ -1,0 +1,23 @@
+{
+  "candidate_count": 60,
+  "cold_seconds": 2.945854371006135,
+  "distinct_artifact_hashes": 60,
+  "independent_calls": {
+    "isa": 60,
+    "ttgir": 0
+  },
+  "initialization_excluded": true,
+  "pairwise_baseline": {
+    "best_candidate_set": [
+      "0"
+    ],
+    "calls": 1770,
+    "full_original_pairwise_comparisons": true,
+    "same_calibration": true,
+    "seconds": 62.261987834004685
+  },
+  "schema": "cpu-synthetic-layout-capacity.v1",
+  "scope": "synthetic instruction streams, NOT actual GPU layout performance",
+  "selected_candidate": "0",
+  "warm_seconds": 1.1513613749993965
+}

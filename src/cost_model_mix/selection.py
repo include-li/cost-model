@@ -1,0 +1,169 @@
+"""Timing-blind shortlist selection over independent layer scores."""
+import math
+from .storage import identity
+
+
+def _valid(row):
+    return row.get('status') == 'scored' and isinstance(row.get('score'), (int, float)) and not isinstance(row['score'], bool) and math.isfinite(row['score'])
+
+
+def _tiers(ids, scores, resolution):
+    ordered = sorted(ids, key=lambda x: (scores[x]['score'], x))
+    tiers = []
+    for cid in ordered:
+        if not tiers or abs(scores[cid]['score'] - scores[tiers[-1][0]]['score']) > resolution:
+            tiers.append([cid])
+        else:
+            tiers[-1].append(cid)
+    return tiers
+
+
+def _frontier(ids, scores, resolution):
+    """Source-supported witnesses are alternatives, NOT an error scale factor.
+
+    Pruning must hold against every retained representative in every witness.
+    Ambiguous nonwinners are promoted as unresolved, never silently discarded.
+    """
+    policies = sorted({p for cid in ids for p in scores[cid].get('witness_scores', {})})
+    if not policies:
+        return _tiers(ids, scores, resolution), []
+    def value(cid, policy):
+        return scores[cid].get('witness_scores', {}).get(policy, scores[cid]['score'])
+    winners = set()
+    for policy in policies:
+        best = min(value(cid, policy) for cid in ids)
+        winners.update(cid for cid in ids if value(cid, policy) <= best + resolution)
+    worst_retained = {p:max(value(w,p) for w in winners) for p in policies}
+    ambiguous = []
+    retained = []
+    for cid in ids:
+        if cid in winners:
+            retained.append(cid)
+        elif all(value(cid, p) > worst_retained[p] + resolution for p in policies):
+            retained.append(cid)
+        else:
+            ambiguous.append(cid)
+    tiers = _tiers([c for c in retained if c not in winners], scores, resolution)
+    return [sorted(winners)] + tiers, ambiguous
+
+
+def select(request, score, mode='mix', resolution=1e-9):
+    """score(candidate, layer) is called at most once per candidate/layer."""
+    if mode not in ('mix', 'ttgir-only', 'isa-only'):
+        raise ValueError('independent-score supports mix, ttgir-only, isa-only; references remain pairwise')
+    if not math.isfinite(resolution) or resolution < 0:
+        raise ValueError('numeric resolution must be finite and nonnegative')
+    candidates = {c['id']: c for c in request['candidates']}
+    ids = list(candidates)
+    stable = lambda cid: (candidates[cid]['layout_identity'], cid)
+    scores = {'ttgir': {}, 'isa': {}}
+    calls = {'ttgir': 0, 'isa': 0}
+    promotions = []
+    edges = []
+    ranking = {}
+    unresolved = set()
+    eligibility_reasons = {'ttgir':{},'isa':{}}
+    def run(cid, layer):
+        if cid not in scores[layer]:
+            scores[layer][cid] = score(candidates[cid], layer)
+            calls[layer] += 1
+        return scores[layer][cid]
+    def classify(layer, subset):
+        valid = [cid for cid in subset if _valid(scores[layer][cid])]
+        invalid = [cid for cid in subset if cid not in valid]
+        for cid in invalid:
+            row=scores[layer][cid]
+            eligibility_reasons[layer][cid]={'reason_code':row.get('reason_code','insufficient_evidence'),
+                'reason':row.get('reason','no valid finite single-candidate cost')}
+        domains = {scores[layer][cid].get('comparability_key') for cid in valid}
+        if len(domains) > 1:
+            # Missing additive terms do not get zero prices or arbitrary class
+            # preferences. All incomparable candidates need further evidence.
+            for cid in valid:
+                eligibility_reasons[layer][cid]={'reason_code':'incomparable_domains',
+                    'reason':'Unpriced additive contracts differ; their finite hardware costs cannot be mixed'}
+            return [], sorted(set(invalid + valid)), []
+        if not valid:
+            return [], invalid, []
+        tiers, ambiguous = _frontier(valid, scores[layer], resolution)
+        for cid in ambiguous:
+            eligibility_reasons[layer][cid]={'reason_code':'backend_witness_ambiguity',
+                'reason':'Source-supported backend witnesses do not prove elimination by every retained representative'}
+        # Layer-local nominal score ordering is diagnostic, not a cross-layer
+        # total order. Export only witness-stable adjacent relations.
+        proof_edges = []
+        for a, b in zip(tiers, tiers[1:]):
+            for x in a:
+                for y in b:
+                    px = scores[layer][x].get('witness_scores', {})
+                    py = scores[layer][y].get('witness_scores', {})
+                    policies = set(px) | set(py)
+                    if all(px.get(p, scores[layer][x]['score']) < py.get(p, scores[layer][y]['score']) - resolution for p in policies):
+                        proof_edges.append([x, y])
+        return tiers, invalid + ambiguous, proof_edges
+    if mode != 'isa-only':
+        for cid in ids:
+            run(cid, 'ttgir')
+        tiers, unknown, local_edges = classify('ttgir', ids)
+        ranking['ttgir'] = tiers
+        edges += local_edges
+        if mode == 'ttgir-only' or (not unknown and tiers and len(tiers[0]) == 1):
+            best = tiers[0] if tiers else []
+            unresolved.update(unknown)
+            layer = 'ttgir'
+        else:
+            remaining = list(tiers)
+            initial = (remaining.pop(0) if remaining else [])
+            for cid in sorted(set(initial + unknown)):
+                run(cid, 'isa')
+            promotions.append({'reason': 'ttgir_best_and_unresolved', 'candidates': sorted(set(initial + unknown))})
+            representatives = initial
+            while remaining and representatives and not any(_valid(scores['isa'][c]) for c in representatives):
+                representatives = remaining.pop(0)
+                for cid in representatives:
+                    run(cid, 'isa')
+                promotions.append({'reason': 'ttgir_representatives_unscorable_in_isa', 'candidates': representatives})
+            itiers, iunknown, iedges = classify('isa', list(scores['isa']))
+            ranking['isa'] = itiers
+            edges += iedges
+            unresolved.update(iunknown)
+            best = itiers[0] if itiers else []
+            layer = 'isa'
+    else:
+        for cid in ids:
+            run(cid, 'isa')
+        tiers, unknown, local_edges = classify('isa', ids)
+        ranking['isa'] = tiers
+        edges += local_edges
+        unresolved.update(unknown)
+        best = tiers[0] if tiers else []
+        layer = 'isa'
+    selected = min(best, key=stable) if best else None
+    reasons = {cid: dict(eligibility_reasons[layer].get(cid,{}),layer=layer)
+               for cid in sorted(unresolved)}
+    dispositions={}
+    for cid in ids:
+        if cid in unresolved:state='unjudged'
+        elif cid==selected:state='selected_execution_representative'
+        elif cid in best:state='tied_best'
+        elif cid in scores['isa']:state='isa_ranked_nonbest'
+        elif cid in scores['ttgir']:state='ttgir_ranked_nonbest'
+        else:state='not_analyzed'
+        dispositions[cid]={'state':state,'ttgir':scores['ttgir'].get(cid,{}).get('status','not_requested'),
+                           'isa':scores['isa'].get(cid,{}).get('status','not_requested')}
+    analysis_counts={l:{'score_requests':calls[l],
+        'live_analyses':sum(bool(r.get('analysis_invoked',not r.get('cache_hit',False))) for r in scores[l].values()),
+        'cache_hits':sum(bool(r.get('cache_hit',False)) for r in scores[l].values()),
+        'timed_out':sum(r.get('execution_status')=='timed_out' for r in scores[l].values()),
+        'failed':sum(r.get('execution_status')=='failed' for r in scores[l].values())} for l in scores}
+    return {'schema': 'mix-selection.v1', 'request_id': request['id'], 'request_hash': identity(request),
+            'selection_strategy': 'independent-score', 'mode': mode, 'selected_candidate': selected,
+            'best_candidate_set': sorted(best, key=stable), 'selection_layer': layer,
+            'not_proven_unique_winner': len(best) != 1 or bool(unresolved),
+            'winner_scope': 'judged_subset' if unresolved else 'full_pool_model_evidence',
+            'full_pool_optimality_supported': bool(best) and not unresolved,
+            'unjudged_layouts': reasons, 'candidate_scores': scores, 'layer_rankings': ranking,
+            'candidate_dispositions':dispositions,'analysis_counts':analysis_counts,
+            'partial_order': {'edges': edges, 'same_level_does_not_mean_tied': True, 'complete_total_order_claimed': False},
+            'promotions': promotions, 'ttgir_pruned_candidates': [cid for cid in ids if cid not in scores['isa'] and layer == 'isa'],
+            'candidate_count': len(ids), 'comparison_count': 0, 'calls': calls}

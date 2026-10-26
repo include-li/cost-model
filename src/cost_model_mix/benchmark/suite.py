@@ -2,13 +2,23 @@
 from pathlib import Path
 import os, shutil, subprocess, sys, time
 from ..storage import read_json, write_json, digest, identity
+from ..configuration import resolve_strategy, validate_modes
 ROOT=Path(__file__).resolve().parents[3]
 
-def run(pool_path,config_path,output,modes=None):
+def run(pool_path,config_path,output,modes=None,selection_strategy=None):
     output=Path(output).resolve()
     if output.exists():raise ValueError('Immutable suite output exists')
+    config=read_json(config_path)
+    if selection_strategy:config['prediction']['selection_strategy']=selection_strategy
+    strategy=resolve_strategy(config['prediction'])
+    modes=validate_modes(config['suite']['modes'] if modes is None else modes,strategy)
+    pool=read_json(pool_path)
+    baseline_proof=None
+    if strategy=='independent-score' and config.get('evaluation',{}).get('pairwise_baselines'):
+        from .selection_evaluate import baseline_preflight
+        baseline_proof=baseline_preflight(pool,config['evaluation'])
     output.mkdir(parents=True)
-    config=read_json(config_path);pool=read_json(pool_path);snapshot=output/'config.json';write_json(snapshot,config)
+    snapshot=output/'config.json';write_json(snapshot,config)
     code=output/'code';shutil.copytree(ROOT/'src',code,ignore=shutil.ignore_patterns('__pycache__'))
     # Module-local copied asset paths still point into this project; their hashes
     # are frozen below and checked again at the end of the run.
@@ -47,9 +57,10 @@ def run(pool_path,config_path,output,modes=None):
                 freeze[path]=expected
     changed_before=[p for p,h in freeze.items() if not Path(p).is_file() or digest(p)!=h]
     if changed_before:raise ValueError('Inputs changed before suite: '+repr(changed_before[:5]))
-    modes=modes or config['suite']['modes'];statuses=[]
+    if baseline_proof:freeze.update(baseline_proof['hashes'])
+    statuses=[]
     write_json(output/'run_manifest.json',{'schema':'mix-run.v1','pool':str(Path(pool_path).resolve()),'pool_sha256':digest(pool_path),
-                                          'configuration':config,'code_and_asset_hashes':freeze,'modes':modes,'status':'running'})
+                                          'configuration':config,'selection_strategy':config['prediction'].get('selection_strategy','pairwise'),'code_and_asset_hashes':freeze,'modes':modes,'status':'running'})
     for index,g in enumerate(pool['groups']):
         if g['status']!='ready':continue
         log=output/'logs'/(g['id']+'.log');log.parent.mkdir(parents=True,exist_ok=True)

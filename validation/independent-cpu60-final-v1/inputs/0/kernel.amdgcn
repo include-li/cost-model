@@ -1,0 +1,2 @@
+v_add_f32 v0, v0, v1
+s_endpgm

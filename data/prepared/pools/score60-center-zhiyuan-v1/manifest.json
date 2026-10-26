@@ -1,0 +1,1692 @@
+{
+  "groups": [
+    {
+      "candidate_ids": {
+        "042fcef374c62e11ea2accf03af306d83a0e0590fc577fef6d1ff7b30bf1f3b4": "c038",
+        "0d4966a7e8c3718750096adb61ce4275a45d988cb72ee15dffdc75c6a6a7fa7a": "c010",
+        "0ec5893d60e6822ed8081436bcd74a2d2d0d10b27956450c203a922faacfe111": "c042",
+        "1364956f3bfbc371be4eab92647987525d972de6d9c7e77c446980d295753088": "c057",
+        "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495": "c000",
+        "1e7f6b91fdfe01cab09144ce6db5413ecb2d17c4abf16d694da65e8a2f2fa124": "c019",
+        "216fca422ced5890e53f915488b4de57bd0f0f54a1605a3841303d2e6cfea544": "c007",
+        "2abc74f4569d6bff0a4ee090e72c5f882a91c8e87d37eff05e4e111d599955d8": "c032",
+        "351e0970d49e146f7884a949cb1f703a786c07450b8ddb006470346430b10388": "c033",
+        "3ae4541d8bcfffee48a8b3e02d6038ee17b703cfea14be2240fcf764b553d17f": "c013",
+        "3afb80dfa78f259ac2f8e9b6b07f400a6265a1cf3a5daee0ebcf2b6c087f1c25": "c029",
+        "3f8e18f7311788aa73bf1ab641dd92e8129e503840defaaedb78ae36aa22d3e4": "c039",
+        "42156503fd815d1c8b5f94024e3936f9b97df722918e053eecbd961f8336d8a6": "c054",
+        "4551d6f5524e2d581b3d8d4b59c818c4165844650af0301596274f15d8a79a35": "c028",
+        "45d0d4d8c32db29b793cde4aeb88337f10f1acff8f155f8fde98b8b38c14527c": "c059",
+        "4676964863a010a50d58afcdedef6f26f94829bd42b0e34a2a56f88f1db1c71e": "c035",
+        "4ccad25c5709f98ec692a8c1c99061c1e45e3b61b6e2486f259162b215107ead": "c045",
+        "4d20f4cb46d724c913aace3e9cbbef8cc6e582d7ff34a25e74390cc257aab372": "c026",
+        "4db16eb044d7f2bffdd4a7eee957c9b927ed7820bf9af81052c9afa14796bd69": "c004",
+        "54b5298c2a0c3ff0482839cb91589754161eac0969fb9d723262bfc8e5ba33f5": "c018",
+        "557b224cd491409a0539c45d6adfbe3bc6c9c5f115c329a72560a335f9ef8ecd": "c048",
+        "57a499f0ee6eec093a1d38cfc20fd5d74966f0d96bf169e19c7d58a0fcdb665f": "c043",
+        "5b00d941dba5c3b0acc53a13134f3bdc3b7a409bf79bf070a1e507cac0dccf51": "c040",
+        "5bacc8ace3948444268b93bf4beadf6ffc0887100ca530ff133e6a41fc7a77dc": "c030",
+        "60312dab888a5f694a2bb9f500e104a8443f363562f875126f539d33fadcd983": "c041",
+        "62155c58049a94ac34c5c016a016783a2ce8704715c164386df75d0ea55c6a01": "c058",
+        "651b6b9ac28653c1bbb10a01e63758ea86770516fce1f228d5f39a51ff84870a": "c046",
+        "665a0b049a6db7aff5dae0992bc33668c6066e8d95f25758e7548ee2883a5f56": "c001",
+        "68b780ae3c2e40f0bad14e31c940a1a4f42058196d86089d62a6f7bace9a07bb": "c056",
+        "6b98ec68a46fdc3af330f82ecdcf660303fc6fb658bbb0151b47e492e99c3590": "c015",
+        "6cd0678885391b6750ddd806a7eb7cf1619f2243ff78f29072d8386dc8b64f2b": "c021",
+        "70d5b8df217bd291deecbb55c3b71504272ff60828b3619900906d03fa73a138": "c036",
+        "70f724b25d5dcfb657894f5b69c9b0b31311f1199619e4db07deba5edd1c19f2": "c053",
+        "77d49de5d0948934d259f729efb120f9307d43cbe06ff71636d9290a4c68a129": "c006",
+        "7e014683c4eaf26322c4e4ae6ddcee6d3ca6f8b2d1d4849586af18664d45701c": "c024",
+        "8335bb5bcfcf831fe4b7fa61dce78ca988094c6fa10e668323ff6926e2281d13": "c017",
+        "8594a31433a8c828044b0fada0818db474141b6e8ebdbbf5819bd119c19da1fd": "c027",
+        "85badb63c7077d2e46b4e4b0ee12acab63cc10f576148c3d3d98fbcb497e95ed": "c002",
+        "916e4c538f1d0b5f165065b38f120464cecefa25b98b168584a2767350dd6336": "c037",
+        "a31efa6db38c3c391a728bcd79d2ab74203240402283659235bcaa1739569bad": "c050",
+        "a5773590a427f3267f89d2e75cc991bf0240dec47a611df4fa51334f416eee7a": "c014",
+        "acfab3be998ac967933e7cf42b82a46ec5b4c6d0a69847561ebf5643936fce52": "c051",
+        "ad8b40a5ab112920dae145b17c1ae22715a67e5b7671a733409b134c286825c2": "c023",
+        "ada52b09ac144443735fee503414f3b26b4f9f77ec358c0586a68e82ddad964b": "c016",
+        "af73bfa36a2423a0387abd8865dcd61dded9356d30f6d112f5acc02230374be5": "c009",
+        "af947b3cca9fd78515dd6e2c0a7d5a6bc8565fe2a3576a6c6b7835053e244651": "c022",
+        "b50df9f2f671f528ad89060f2a7e121a13d40f8a161ecff8f92cfe8411067a1e": "c011",
+        "b53723163fc3721c699bfa9994e980952fd90a3eb2c8ece0c7aa8e97d50024f7": "c008",
+        "bab2cfb43dd8912b4269a70e144fc4b0780e5ac488b70a762396a48f3628bd78": "c025",
+        "be86231a7e6f0974c4b864205284cc86d1a5121116ff5be6cd537240ac72df77": "c052",
+        "c6727ea97d86bd9d45ad16477208ab9ba44d1ad47e68a6cb53b02089b0c1d304": "c012",
+        "c822ad77ea94777bdbd4666c5903c4322e03f1bb6d8a255911ae954236002a98": "c031",
+        "cb0803096153135bef349e6746de8c5ede2945e285270f6abc669d33a86d2c0c": "c049",
+        "cdc3c379889e954a25d9095f0bfd3ad283ffdb1f81941101ebbfe4ba4232b16a": "c044",
+        "da2c5abc4ee6b2c1a17afbb0559a503c54c08ab89aaf454a74385bc87baeaca9": "c034",
+        "e163ecf5f6db28549e1031aa6fe7e03fa0fb9837cb94a68a9c243b7a40a1b4ca": "c055",
+        "e1c43e684c0841daf71ab7b6a0555a9416457852af7260406a1f5e836135f34b": "c020",
+        "e2142048d91d3ca71d09c2237e699e1eb6a888cd818d9f5f2c6c565025fdfdca": "c003",
+        "f3d4ffd3089cfc3db25f888d52efb8064900fd093711acd96b487bd58309b45a": "c047",
+        "fc43cd83899ed5fcd1e4aa4ea0e2244ff4164f2b23738169312824080700cd69": "c005"
+      },
+      "comparisons": [
+        {
+          "source_id": "affine60-c001",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c001",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "665a0b049a6db7aff5dae0992bc33668c6066e8d95f25758e7548ee2883a5f56"
+          }
+        },
+        {
+          "source_id": "affine60-c002",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c002",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "85badb63c7077d2e46b4e4b0ee12acab63cc10f576148c3d3d98fbcb497e95ed"
+          }
+        },
+        {
+          "source_id": "affine60-c003",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c003",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "e2142048d91d3ca71d09c2237e699e1eb6a888cd818d9f5f2c6c565025fdfdca"
+          }
+        },
+        {
+          "source_id": "affine60-c004",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c004",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "4db16eb044d7f2bffdd4a7eee957c9b927ed7820bf9af81052c9afa14796bd69"
+          }
+        },
+        {
+          "source_id": "affine60-c005",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c005",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "fc43cd83899ed5fcd1e4aa4ea0e2244ff4164f2b23738169312824080700cd69"
+          }
+        },
+        {
+          "source_id": "affine60-c006",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c006",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "77d49de5d0948934d259f729efb120f9307d43cbe06ff71636d9290a4c68a129"
+          }
+        },
+        {
+          "source_id": "affine60-c007",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c007",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "216fca422ced5890e53f915488b4de57bd0f0f54a1605a3841303d2e6cfea544"
+          }
+        },
+        {
+          "source_id": "affine60-c008",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c008",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "b53723163fc3721c699bfa9994e980952fd90a3eb2c8ece0c7aa8e97d50024f7"
+          }
+        },
+        {
+          "source_id": "affine60-c009",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c009",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "af73bfa36a2423a0387abd8865dcd61dded9356d30f6d112f5acc02230374be5"
+          }
+        },
+        {
+          "source_id": "affine60-c010",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c010",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "0d4966a7e8c3718750096adb61ce4275a45d988cb72ee15dffdc75c6a6a7fa7a"
+          }
+        },
+        {
+          "source_id": "affine60-c011",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c011",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "b50df9f2f671f528ad89060f2a7e121a13d40f8a161ecff8f92cfe8411067a1e"
+          }
+        },
+        {
+          "source_id": "affine60-c012",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c012",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "c6727ea97d86bd9d45ad16477208ab9ba44d1ad47e68a6cb53b02089b0c1d304"
+          }
+        },
+        {
+          "source_id": "affine60-c013",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c013",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "3ae4541d8bcfffee48a8b3e02d6038ee17b703cfea14be2240fcf764b553d17f"
+          }
+        },
+        {
+          "source_id": "affine60-c014",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c014",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "a5773590a427f3267f89d2e75cc991bf0240dec47a611df4fa51334f416eee7a"
+          }
+        },
+        {
+          "source_id": "affine60-c015",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c015",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "6b98ec68a46fdc3af330f82ecdcf660303fc6fb658bbb0151b47e492e99c3590"
+          }
+        },
+        {
+          "source_id": "affine60-c016",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c016",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "ada52b09ac144443735fee503414f3b26b4f9f77ec358c0586a68e82ddad964b"
+          }
+        },
+        {
+          "source_id": "affine60-c017",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c017",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "8335bb5bcfcf831fe4b7fa61dce78ca988094c6fa10e668323ff6926e2281d13"
+          }
+        },
+        {
+          "source_id": "affine60-c018",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c018",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "54b5298c2a0c3ff0482839cb91589754161eac0969fb9d723262bfc8e5ba33f5"
+          }
+        },
+        {
+          "source_id": "affine60-c019",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c019",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "1e7f6b91fdfe01cab09144ce6db5413ecb2d17c4abf16d694da65e8a2f2fa124"
+          }
+        },
+        {
+          "source_id": "affine60-c020",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c020",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "e1c43e684c0841daf71ab7b6a0555a9416457852af7260406a1f5e836135f34b"
+          }
+        },
+        {
+          "source_id": "affine60-c021",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c021",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "6cd0678885391b6750ddd806a7eb7cf1619f2243ff78f29072d8386dc8b64f2b"
+          }
+        },
+        {
+          "source_id": "affine60-c022",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c022",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "af947b3cca9fd78515dd6e2c0a7d5a6bc8565fe2a3576a6c6b7835053e244651"
+          }
+        },
+        {
+          "source_id": "affine60-c023",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c023",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "ad8b40a5ab112920dae145b17c1ae22715a67e5b7671a733409b134c286825c2"
+          }
+        },
+        {
+          "source_id": "affine60-c024",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c024",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "7e014683c4eaf26322c4e4ae6ddcee6d3ca6f8b2d1d4849586af18664d45701c"
+          }
+        },
+        {
+          "source_id": "affine60-c025",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c025",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "bab2cfb43dd8912b4269a70e144fc4b0780e5ac488b70a762396a48f3628bd78"
+          }
+        },
+        {
+          "source_id": "affine60-c026",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c026",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "4d20f4cb46d724c913aace3e9cbbef8cc6e582d7ff34a25e74390cc257aab372"
+          }
+        },
+        {
+          "source_id": "affine60-c027",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c027",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "8594a31433a8c828044b0fada0818db474141b6e8ebdbbf5819bd119c19da1fd"
+          }
+        },
+        {
+          "source_id": "affine60-c028",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c028",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "4551d6f5524e2d581b3d8d4b59c818c4165844650af0301596274f15d8a79a35"
+          }
+        },
+        {
+          "source_id": "affine60-c029",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c029",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "3afb80dfa78f259ac2f8e9b6b07f400a6265a1cf3a5daee0ebcf2b6c087f1c25"
+          }
+        },
+        {
+          "source_id": "affine60-c030",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c030",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "5bacc8ace3948444268b93bf4beadf6ffc0887100ca530ff133e6a41fc7a77dc"
+          }
+        },
+        {
+          "source_id": "affine60-c031",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c031",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "c822ad77ea94777bdbd4666c5903c4322e03f1bb6d8a255911ae954236002a98"
+          }
+        },
+        {
+          "source_id": "affine60-c032",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c032",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "2abc74f4569d6bff0a4ee090e72c5f882a91c8e87d37eff05e4e111d599955d8"
+          }
+        },
+        {
+          "source_id": "affine60-c033",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c033",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "351e0970d49e146f7884a949cb1f703a786c07450b8ddb006470346430b10388"
+          }
+        },
+        {
+          "source_id": "affine60-c034",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c034",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "da2c5abc4ee6b2c1a17afbb0559a503c54c08ab89aaf454a74385bc87baeaca9"
+          }
+        },
+        {
+          "source_id": "affine60-c035",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c035",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "4676964863a010a50d58afcdedef6f26f94829bd42b0e34a2a56f88f1db1c71e"
+          }
+        },
+        {
+          "source_id": "affine60-c036",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c036",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "70d5b8df217bd291deecbb55c3b71504272ff60828b3619900906d03fa73a138"
+          }
+        },
+        {
+          "source_id": "affine60-c037",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c037",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "916e4c538f1d0b5f165065b38f120464cecefa25b98b168584a2767350dd6336"
+          }
+        },
+        {
+          "source_id": "affine60-c038",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c038",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "042fcef374c62e11ea2accf03af306d83a0e0590fc577fef6d1ff7b30bf1f3b4"
+          }
+        },
+        {
+          "source_id": "affine60-c039",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c039",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "3f8e18f7311788aa73bf1ab641dd92e8129e503840defaaedb78ae36aa22d3e4"
+          }
+        },
+        {
+          "source_id": "affine60-c040",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c040",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "5b00d941dba5c3b0acc53a13134f3bdc3b7a409bf79bf070a1e507cac0dccf51"
+          }
+        },
+        {
+          "source_id": "affine60-c041",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c041",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "60312dab888a5f694a2bb9f500e104a8443f363562f875126f539d33fadcd983"
+          }
+        },
+        {
+          "source_id": "affine60-c042",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c042",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "0ec5893d60e6822ed8081436bcd74a2d2d0d10b27956450c203a922faacfe111"
+          }
+        },
+        {
+          "source_id": "affine60-c043",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c043",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "57a499f0ee6eec093a1d38cfc20fd5d74966f0d96bf169e19c7d58a0fcdb665f"
+          }
+        },
+        {
+          "source_id": "affine60-c044",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c044",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "cdc3c379889e954a25d9095f0bfd3ad283ffdb1f81941101ebbfe4ba4232b16a"
+          }
+        },
+        {
+          "source_id": "affine60-c045",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c045",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "4ccad25c5709f98ec692a8c1c99061c1e45e3b61b6e2486f259162b215107ead"
+          }
+        },
+        {
+          "source_id": "affine60-c046",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c046",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "651b6b9ac28653c1bbb10a01e63758ea86770516fce1f228d5f39a51ff84870a"
+          }
+        },
+        {
+          "source_id": "affine60-c047",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c047",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "f3d4ffd3089cfc3db25f888d52efb8064900fd093711acd96b487bd58309b45a"
+          }
+        },
+        {
+          "source_id": "affine60-c048",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c048",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "557b224cd491409a0539c45d6adfbe3bc6c9c5f115c329a72560a335f9ef8ecd"
+          }
+        },
+        {
+          "source_id": "affine60-c049",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c049",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "cb0803096153135bef349e6746de8c5ede2945e285270f6abc669d33a86d2c0c"
+          }
+        },
+        {
+          "source_id": "affine60-c050",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c050",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "a31efa6db38c3c391a728bcd79d2ab74203240402283659235bcaa1739569bad"
+          }
+        },
+        {
+          "source_id": "affine60-c051",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c051",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "acfab3be998ac967933e7cf42b82a46ec5b4c6d0a69847561ebf5643936fce52"
+          }
+        },
+        {
+          "source_id": "affine60-c052",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c052",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "be86231a7e6f0974c4b864205284cc86d1a5121116ff5be6cd537240ac72df77"
+          }
+        },
+        {
+          "source_id": "affine60-c053",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c053",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "70f724b25d5dcfb657894f5b69c9b0b31311f1199619e4db07deba5edd1c19f2"
+          }
+        },
+        {
+          "source_id": "affine60-c054",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c054",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "42156503fd815d1c8b5f94024e3936f9b97df722918e053eecbd961f8336d8a6"
+          }
+        },
+        {
+          "source_id": "affine60-c055",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c055",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "e163ecf5f6db28549e1031aa6fe7e03fa0fb9837cb94a68a9c243b7a40a1b4ca"
+          }
+        },
+        {
+          "source_id": "affine60-c056",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c056",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "68b780ae3c2e40f0bad14e31c940a1a4f42058196d86089d62a6f7bace9a07bb"
+          }
+        },
+        {
+          "source_id": "affine60-c057",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c057",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "1364956f3bfbc371be4eab92647987525d972de6d9c7e77c446980d295753088"
+          }
+        },
+        {
+          "source_id": "affine60-c058",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c058",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "62155c58049a94ac34c5c016a016783a2ce8704715c164386df75d0ea55c6a01"
+          }
+        },
+        {
+          "source_id": "affine60-c059",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json": "cf9842d1b72c19663b322dc4ef41083b563228f03cae263df535816948e47c68",
+            "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c059",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+            "candidate": "45d0d4d8c32db29b793cde4aeb88337f10f1acff8f155f8fde98b8b38c14527c"
+          }
+        }
+      ],
+      "id": "5cfbeb83febabfccd8419b57bc93af9fb92dbfc739eac813aab74cdb10731c8a",
+      "operator": "gluon_rowwise_center",
+      "original_candidate": "c000",
+      "performance_informed_selection": false,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/request.json",
+      "request_sha256": "798b7f300e4440fcf1af27a5d71b1525e09a558c8b08666e6975a04a58041894",
+      "scope_key": "supplement/gluon_rowwise_center",
+      "status": "ready"
+    }
+  ],
+  "records": [
+    {
+      "candidate_id": "c000",
+      "correctness": true,
+      "layout_identity": "1510bf1e8aef86307c57c8c21791bc3dc7e2ac8c3576d3e52a00cf759e6c2495",
+      "source_variant": "layout-000",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c001",
+      "correctness": true,
+      "layout_identity": "665a0b049a6db7aff5dae0992bc33668c6066e8d95f25758e7548ee2883a5f56",
+      "source_variant": "layout-001",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c002",
+      "correctness": true,
+      "layout_identity": "85badb63c7077d2e46b4e4b0ee12acab63cc10f576148c3d3d98fbcb497e95ed",
+      "source_variant": "layout-002",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c003",
+      "correctness": true,
+      "layout_identity": "e2142048d91d3ca71d09c2237e699e1eb6a888cd818d9f5f2c6c565025fdfdca",
+      "source_variant": "layout-003",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c004",
+      "correctness": true,
+      "layout_identity": "4db16eb044d7f2bffdd4a7eee957c9b927ed7820bf9af81052c9afa14796bd69",
+      "source_variant": "layout-004",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c005",
+      "correctness": true,
+      "layout_identity": "fc43cd83899ed5fcd1e4aa4ea0e2244ff4164f2b23738169312824080700cd69",
+      "source_variant": "layout-005",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c006",
+      "correctness": true,
+      "layout_identity": "77d49de5d0948934d259f729efb120f9307d43cbe06ff71636d9290a4c68a129",
+      "source_variant": "layout-006",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c007",
+      "correctness": true,
+      "layout_identity": "216fca422ced5890e53f915488b4de57bd0f0f54a1605a3841303d2e6cfea544",
+      "source_variant": "layout-007",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c008",
+      "correctness": true,
+      "layout_identity": "b53723163fc3721c699bfa9994e980952fd90a3eb2c8ece0c7aa8e97d50024f7",
+      "source_variant": "layout-008",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c009",
+      "correctness": true,
+      "layout_identity": "af73bfa36a2423a0387abd8865dcd61dded9356d30f6d112f5acc02230374be5",
+      "source_variant": "layout-009",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c010",
+      "correctness": true,
+      "layout_identity": "0d4966a7e8c3718750096adb61ce4275a45d988cb72ee15dffdc75c6a6a7fa7a",
+      "source_variant": "layout-010",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c011",
+      "correctness": true,
+      "layout_identity": "b50df9f2f671f528ad89060f2a7e121a13d40f8a161ecff8f92cfe8411067a1e",
+      "source_variant": "layout-011",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c012",
+      "correctness": true,
+      "layout_identity": "c6727ea97d86bd9d45ad16477208ab9ba44d1ad47e68a6cb53b02089b0c1d304",
+      "source_variant": "layout-012",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c013",
+      "correctness": true,
+      "layout_identity": "3ae4541d8bcfffee48a8b3e02d6038ee17b703cfea14be2240fcf764b553d17f",
+      "source_variant": "layout-013",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c014",
+      "correctness": true,
+      "layout_identity": "a5773590a427f3267f89d2e75cc991bf0240dec47a611df4fa51334f416eee7a",
+      "source_variant": "layout-014",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c015",
+      "correctness": true,
+      "layout_identity": "6b98ec68a46fdc3af330f82ecdcf660303fc6fb658bbb0151b47e492e99c3590",
+      "source_variant": "layout-015",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c016",
+      "correctness": true,
+      "layout_identity": "ada52b09ac144443735fee503414f3b26b4f9f77ec358c0586a68e82ddad964b",
+      "source_variant": "layout-016",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c017",
+      "correctness": true,
+      "layout_identity": "8335bb5bcfcf831fe4b7fa61dce78ca988094c6fa10e668323ff6926e2281d13",
+      "source_variant": "layout-017",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c018",
+      "correctness": true,
+      "layout_identity": "54b5298c2a0c3ff0482839cb91589754161eac0969fb9d723262bfc8e5ba33f5",
+      "source_variant": "layout-018",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c019",
+      "correctness": true,
+      "layout_identity": "1e7f6b91fdfe01cab09144ce6db5413ecb2d17c4abf16d694da65e8a2f2fa124",
+      "source_variant": "layout-019",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c020",
+      "correctness": true,
+      "layout_identity": "e1c43e684c0841daf71ab7b6a0555a9416457852af7260406a1f5e836135f34b",
+      "source_variant": "layout-020",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c021",
+      "correctness": true,
+      "layout_identity": "6cd0678885391b6750ddd806a7eb7cf1619f2243ff78f29072d8386dc8b64f2b",
+      "source_variant": "layout-021",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c022",
+      "correctness": true,
+      "layout_identity": "af947b3cca9fd78515dd6e2c0a7d5a6bc8565fe2a3576a6c6b7835053e244651",
+      "source_variant": "layout-022",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c023",
+      "correctness": true,
+      "layout_identity": "ad8b40a5ab112920dae145b17c1ae22715a67e5b7671a733409b134c286825c2",
+      "source_variant": "layout-023",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c024",
+      "correctness": true,
+      "layout_identity": "7e014683c4eaf26322c4e4ae6ddcee6d3ca6f8b2d1d4849586af18664d45701c",
+      "source_variant": "layout-024",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c025",
+      "correctness": true,
+      "layout_identity": "bab2cfb43dd8912b4269a70e144fc4b0780e5ac488b70a762396a48f3628bd78",
+      "source_variant": "layout-025",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c026",
+      "correctness": true,
+      "layout_identity": "4d20f4cb46d724c913aace3e9cbbef8cc6e582d7ff34a25e74390cc257aab372",
+      "source_variant": "layout-026",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c027",
+      "correctness": true,
+      "layout_identity": "8594a31433a8c828044b0fada0818db474141b6e8ebdbbf5819bd119c19da1fd",
+      "source_variant": "layout-027",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c028",
+      "correctness": true,
+      "layout_identity": "4551d6f5524e2d581b3d8d4b59c818c4165844650af0301596274f15d8a79a35",
+      "source_variant": "layout-028",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c029",
+      "correctness": true,
+      "layout_identity": "3afb80dfa78f259ac2f8e9b6b07f400a6265a1cf3a5daee0ebcf2b6c087f1c25",
+      "source_variant": "layout-029",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c030",
+      "correctness": true,
+      "layout_identity": "5bacc8ace3948444268b93bf4beadf6ffc0887100ca530ff133e6a41fc7a77dc",
+      "source_variant": "layout-030",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c031",
+      "correctness": true,
+      "layout_identity": "c822ad77ea94777bdbd4666c5903c4322e03f1bb6d8a255911ae954236002a98",
+      "source_variant": "layout-031",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c032",
+      "correctness": true,
+      "layout_identity": "2abc74f4569d6bff0a4ee090e72c5f882a91c8e87d37eff05e4e111d599955d8",
+      "source_variant": "layout-032",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c033",
+      "correctness": true,
+      "layout_identity": "351e0970d49e146f7884a949cb1f703a786c07450b8ddb006470346430b10388",
+      "source_variant": "layout-033",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c034",
+      "correctness": true,
+      "layout_identity": "da2c5abc4ee6b2c1a17afbb0559a503c54c08ab89aaf454a74385bc87baeaca9",
+      "source_variant": "layout-034",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c035",
+      "correctness": true,
+      "layout_identity": "4676964863a010a50d58afcdedef6f26f94829bd42b0e34a2a56f88f1db1c71e",
+      "source_variant": "layout-035",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c036",
+      "correctness": true,
+      "layout_identity": "70d5b8df217bd291deecbb55c3b71504272ff60828b3619900906d03fa73a138",
+      "source_variant": "layout-036",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c037",
+      "correctness": true,
+      "layout_identity": "916e4c538f1d0b5f165065b38f120464cecefa25b98b168584a2767350dd6336",
+      "source_variant": "layout-037",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c038",
+      "correctness": true,
+      "layout_identity": "042fcef374c62e11ea2accf03af306d83a0e0590fc577fef6d1ff7b30bf1f3b4",
+      "source_variant": "layout-038",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c039",
+      "correctness": true,
+      "layout_identity": "3f8e18f7311788aa73bf1ab641dd92e8129e503840defaaedb78ae36aa22d3e4",
+      "source_variant": "layout-039",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c040",
+      "correctness": true,
+      "layout_identity": "5b00d941dba5c3b0acc53a13134f3bdc3b7a409bf79bf070a1e507cac0dccf51",
+      "source_variant": "layout-040",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c041",
+      "correctness": true,
+      "layout_identity": "60312dab888a5f694a2bb9f500e104a8443f363562f875126f539d33fadcd983",
+      "source_variant": "layout-041",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c042",
+      "correctness": true,
+      "layout_identity": "0ec5893d60e6822ed8081436bcd74a2d2d0d10b27956450c203a922faacfe111",
+      "source_variant": "layout-042",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c043",
+      "correctness": true,
+      "layout_identity": "57a499f0ee6eec093a1d38cfc20fd5d74966f0d96bf169e19c7d58a0fcdb665f",
+      "source_variant": "layout-043",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c044",
+      "correctness": true,
+      "layout_identity": "cdc3c379889e954a25d9095f0bfd3ad283ffdb1f81941101ebbfe4ba4232b16a",
+      "source_variant": "layout-044",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c045",
+      "correctness": true,
+      "layout_identity": "4ccad25c5709f98ec692a8c1c99061c1e45e3b61b6e2486f259162b215107ead",
+      "source_variant": "layout-045",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c046",
+      "correctness": true,
+      "layout_identity": "651b6b9ac28653c1bbb10a01e63758ea86770516fce1f228d5f39a51ff84870a",
+      "source_variant": "layout-046",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c047",
+      "correctness": true,
+      "layout_identity": "f3d4ffd3089cfc3db25f888d52efb8064900fd093711acd96b487bd58309b45a",
+      "source_variant": "layout-047",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c048",
+      "correctness": true,
+      "layout_identity": "557b224cd491409a0539c45d6adfbe3bc6c9c5f115c329a72560a335f9ef8ecd",
+      "source_variant": "layout-048",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c049",
+      "correctness": true,
+      "layout_identity": "cb0803096153135bef349e6746de8c5ede2945e285270f6abc669d33a86d2c0c",
+      "source_variant": "layout-049",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c050",
+      "correctness": true,
+      "layout_identity": "a31efa6db38c3c391a728bcd79d2ab74203240402283659235bcaa1739569bad",
+      "source_variant": "layout-050",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c051",
+      "correctness": true,
+      "layout_identity": "acfab3be998ac967933e7cf42b82a46ec5b4c6d0a69847561ebf5643936fce52",
+      "source_variant": "layout-051",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c052",
+      "correctness": true,
+      "layout_identity": "be86231a7e6f0974c4b864205284cc86d1a5121116ff5be6cd537240ac72df77",
+      "source_variant": "layout-052",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c053",
+      "correctness": true,
+      "layout_identity": "70f724b25d5dcfb657894f5b69c9b0b31311f1199619e4db07deba5edd1c19f2",
+      "source_variant": "layout-053",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c054",
+      "correctness": true,
+      "layout_identity": "42156503fd815d1c8b5f94024e3936f9b97df722918e053eecbd961f8336d8a6",
+      "source_variant": "layout-054",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c055",
+      "correctness": true,
+      "layout_identity": "e163ecf5f6db28549e1031aa6fe7e03fa0fb9837cb94a68a9c243b7a40a1b4ca",
+      "source_variant": "layout-055",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c056",
+      "correctness": true,
+      "layout_identity": "68b780ae3c2e40f0bad14e31c940a1a4f42058196d86089d62a6f7bace9a07bb",
+      "source_variant": "layout-056",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c057",
+      "correctness": true,
+      "layout_identity": "1364956f3bfbc371be4eab92647987525d972de6d9c7e77c446980d295753088",
+      "source_variant": "layout-057",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c058",
+      "correctness": true,
+      "layout_identity": "62155c58049a94ac34c5c016a016783a2ce8704715c164386df75d0ea55c6a01",
+      "source_variant": "layout-058",
+      "status": "prepared"
+    },
+    {
+      "candidate_id": "c059",
+      "correctness": true,
+      "layout_identity": "45d0d4d8c32db29b793cde4aeb88337f10f1acff8f155f8fde98b8b38c14527c",
+      "source_variant": "layout-059",
+      "status": "prepared"
+    }
+  ],
+  "roots": [
+    {
+      "operator": "gluon_rowwise_center",
+      "scope_key": "supplement/gluon_rowwise_center",
+      "status": "available"
+    }
+  ],
+  "schema": "mix-evaluation-pool.v1",
+  "scope": "small genuine Gluon supplement; not hard81 main scope",
+  "selection_strategy": "independent-score",
+  "source": "/home/li/dcu/cost-model-mix/predictions/score60-center-zhiyuan-raw-v1/results-v1/results.json",
+  "source_sha256": "b0c6dca275b64587e2ebca3b8f3033213d4602e8857d1d7c0af7519a9006f5da"
+}
