@@ -14,12 +14,3 @@ cost-model-mix = "cost_model_mix.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["cost_model_mix", "cost_model_mix.*"]
-exclude = ["cost_model_mix._assets", "cost_model_mix._assets.*"]
-namespaces = false
-
-[tool.setuptools.package-data]
-cost_model_mix = ["_assets/**/*"]
-
-[tool.setuptools.exclude-package-data]
-"*" = ["**/__pycache__/*", "**/*.pyc"]

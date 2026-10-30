@@ -1,5 +1,5 @@
-# The runtime manifest hashes exact bytes, including Python source.
+# Content identities and primitive proofs require exact Git checkout bytes.
 src/cost_model_mix/** -text
-# Primitive proofs and frozen inputs are evidence, not formatter input.
-src/cost_model_mix/_assets/** -whitespace
+data/prepared/reference/** -text -whitespace
+data/microbench/** -text -whitespace
 tests/fixtures/** -text -whitespace

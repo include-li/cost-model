@@ -11,14 +11,12 @@ from .models.ttgir.ttgir_model import TTGIRModel
 from .models.native.calibration import Calibration as ISACalibration
 from .models.native.model import NativeModel
 from .configuration import MODES, validate_prediction_config
-from ._resources import PACKAGE_ROOT, reference_root, prediction_config, code_files, verify_bundle
-ROOT=PACKAGE_ROOT.parent.parent
+from ._resources import PACKAGE_ROOT, reference_root, prediction_config, code_files
 
 class Predictor:
     def __init__(self, config, model_factories=None, score_observer=None):
         config = prediction_config(config)
         validate_prediction_config(config)
-        verify_bundle()
         for directory in ('ttgir','native'):
             for module in sorted((PACKAGE_ROOT/'models'/directory).glob('*.py')):
                 if not module.stem.startswith('__'):
@@ -123,7 +121,7 @@ class Predictor:
                 return dict(copy.deepcopy(self.candidate_score_cache[key]),cache_hit=True,analysis_invoked=False,
                             analysis_source='candidate-score-cache',analysis_seconds=time.monotonic()-start,opened_files=sorted(opened))
             files=set(closure)|set(self.calibration_files[layer])
-            files|={str(p) for p in (ROOT/'src/cost_model_mix').rglob('*') if p.is_file() and p.suffix in ('.py','.pyc')}
+            files|={str(p) for p in code_files(include_bytecode=True)}
             model=self.models[layer]
             self._notify_score_event('analysis_started',candidate['id'],layer)
             with read_guard(files) as analysis_opened:

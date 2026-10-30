@@ -1,25 +1,20 @@
-"""Content-verified, relocatable primitive resources shared by CLI and compiler.
-
-Historical paths are provenance identifiers, never fallback locations. Runtime
-assets are installed with this package; no compiler, device or Git is imported.
-"""
+"""Local resources of the source Git checkout; no installer or Git subprocess."""
 from functools import lru_cache
 import hashlib
 import json
+import os
 from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
-ASSET_ROOT = PACKAGE_ROOT / '_assets'
-MANIFEST = ASSET_ROOT / 'MANIFEST.json'
-TARGET = {'arch': 'gfx936', 'wave_size': 64}
+ROOT = PACKAGE_ROOT.parent.parent
 _ALIASES = (
-    (Path('/home/li/dcu/microbench-v2/results/gfx936'), ASSET_ROOT/'data/microbench/gfx936'),
-    (Path('/home/li/dcu/cost-model-mix'), ASSET_ROOT),
+    (Path('/home/li/dcu/microbench-v2/results/gfx936'), ROOT/'data/microbench/gfx936'),
+    (Path('/home/li/dcu/cost-model-mix'), ROOT),
 )
 
 
 def reference_root(layer=None):
-    root = ASSET_ROOT/'data/prepared/reference'
+    root = ROOT/'data/prepared/reference'
     if layer is not None:
         if layer not in ('isa', 'ttgir'):
             raise ValueError('Unknown reference resource layer')
@@ -49,57 +44,42 @@ def relocate_data(value):
 
 
 def code_files(*, include_bytecode=False):
-    for path in sorted(PACKAGE_ROOT.rglob('*')):
-        relative = path.relative_to(PACKAGE_ROOT)
-        if '_assets' in relative.parts:
-            continue
-        if path.is_file() and (path.suffix == '.py' or (include_bytecode and path.suffix == '.pyc')):
-            yield path
-
-
-def _digest(path):
-    h = hashlib.sha256()
-    with path.open('rb') as stream:
-        for chunk in iter(lambda: stream.read(1 << 20), b''):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-@lru_cache(maxsize=1)
-def verify_bundle():
-    """Verify once per immutable deployment/process, before the read firewall."""
-    if MANIFEST.is_symlink():
-        raise ValueError('Symlinked model manifest')
-    manifest = json.loads(MANIFEST.read_text())
-    if manifest.get('schema') != 'cost-model-resources.v1' or manifest.get('target') != TARGET:
-        raise ValueError('Unsupported model resource manifest/target')
-    seen = set()
-    for row in manifest['files']:
-        relative = Path(row['path'])
-        if relative.is_absolute() or '..' in relative.parts or row['path'] in seen:
-            raise ValueError('Unsafe or duplicate model resource path')
-        seen.add(row['path'])
-        asset = PACKAGE_ROOT/relative
-        if any(p.is_symlink() for p in (asset, *asset.parents) if p != PACKAGE_ROOT.parent):
-            raise ValueError('Symlinked model resource')
-        if not asset.resolve().is_relative_to(PACKAGE_ROOT):
-            raise ValueError('External model resource')
-        if _digest(asset) != row['sha256']:
-            raise ValueError('Model resource changed: '+row['path'])
-    actual = {p.relative_to(PACKAGE_ROOT).as_posix() for p in code_files()}
-    declared = {p for p in seen if p.endswith('.py') and not p.startswith('_assets/')}
-    if actual != declared:
-        raise ValueError('Model code inventory differs from manifest')
-    return {'file_count': len(seen), 'target': TARGET,
-            'upstream_commit': manifest['upstream_commit'],
-            'manifest_sha256': _digest(MANIFEST)}
+    for directory, names, files in os.walk(PACKAGE_ROOT):
+        names[:] = sorted(n for n in names if include_bytecode or n != '__pycache__')
+        for name in sorted(files):
+            path = Path(directory)/name
+            if path.suffix == '.py' or (include_bytecode and path.suffix == '.pyc'):
+                yield path
 
 
 def prediction_config(config=None):
-    """Resolve the bundled marker and exact historical primitive-root URI."""
     if config is None:
-        config = json.loads((ASSET_ROOT/'configs/native-ranking-v1.json').read_text())['prediction']
+        config = json.loads((ROOT/'configs/native-ranking-v1.json').read_text())['prediction']
     config = dict(config)
-    value = config.get('calibration_root', '@bundled')
-    config['calibration_root'] = str(ASSET_ROOT/'data/microbench/gfx936') if value == '@bundled' else str(resource_path(value).expanduser().resolve())
+    path = resource_path(config.get('calibration_root', 'data/microbench/gfx936')).expanduser()
+    config['calibration_root'] = str((path if path.is_absolute() else ROOT/path).resolve())
     return config
+
+
+@lru_cache(maxsize=1)
+def model_identity():
+    """Automatic content identity for selection caches, once per process.
+
+    Editing source/calibration needs no generated manifest. Restart the compiler
+    after edits: each process deliberately owns an immutable model snapshot.
+    """
+    files = list(code_files()) + [ROOT/'configs/native-ranking-v1.json']
+    for directory in (reference_root(), Path(prediction_config()['calibration_root'])):
+        if not directory.is_dir():
+            raise ValueError('Missing cost-model source resources: '+str(directory))
+        files += [p for p in directory.rglob('*') if p.is_file() and '__pycache__' not in p.parts and p.suffix != '.pyc']
+    identity = hashlib.sha256()
+    for path in sorted(set(files)):
+        if path.is_symlink() or not path.resolve().is_relative_to(ROOT):
+            raise ValueError('External cost-model resource: '+str(path))
+        digest = hashlib.sha256()
+        with path.open('rb') as stream:
+            for block in iter(lambda: stream.read(1 << 20), b''):
+                digest.update(block)
+        identity.update(path.relative_to(ROOT).as_posix().encode()+b'\0'+digest.digest())
+    return identity.hexdigest()
