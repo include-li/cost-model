@@ -71,6 +71,6 @@ dist/
 /*.md
 !/README.md
 
-# Immutable primitive proof inputs, not generated build outputs.
-!src/cost_model_mix/_assets/**/build/
-!src/cost_model_mix/_assets/**/build/*.s
+# Immutable native assembly proofs required by the calibration hash chain.
+!data/prepared/reference/**/build/
+!data/prepared/reference/**/build/*.s

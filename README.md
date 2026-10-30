@@ -1,15 +1,14 @@
 # cost-model-mix
 
-## FlagTree 子模块集成
+## FlagTree 源码子模块
 
-本分支 `flagtree-integration` 以最新源提交 `2821c1fc2c9e52bdb26ed53c51fcd9ad5d9b832a` 为基准。独立 CLI/API 与 HCU 编译器使用同一 `cost_model_mix` 包；增加真实 compiler graph 输入与包内原语资源，不恢复旧评分器或修改硬件价格。原模型目录无需移动或删除，也不是预测依赖。
+本分支以最新源提交 `2821c1fc2c9e52bdb26ed53c51fcd9ad5d9b832a` 为基准。父编译器通过 Git submodule 使用同一份源码，不新增模型安装包或打包流程。
 
-- `pip install -e .` 只安装模型，不编译 Triton/LLVM；编译器环境由主项目打包同一源码，不重复安装另一份活动包。
-- 默认配置 `calibration_root="@bundled"` 解析到 `_assets/data/microbench/gfx936`，必要 reference 数据和 native 汇编证明也随包交付。旧路径只作为来源 URI 映射，不缺失回退。
-- 有意修改模型/配置/校准后运行 `python tools/update_resource_manifest.py`；在父编译器执行 `python scripts/update_cost_model_identity.py` 后再验证及提交 gitlink。运行时不自动刷新身份，不热替换活动 worker。
-- 本次不自动推送远端。只有专用分支适配提交发布后，其他机器才能按父仓库固定 gitlink 初始化。保留来源与许可，不把原语资产擅自改标为 MIT。
-- `tests/fixtures/moe_sum` 是无性能标签的真实冻结输入闭包，仅用于测试，不进入运行资源；测试可独立搬迁，不依赖原工作区的冻结池。
-
+- 独立使用：在本目录运行原有 `PYTHONPATH=src python3 -m cost_model_mix ...`，支持 mix/ttgir-only/isa-only。
+- 编译器从子模块源码加载同一 Predictor，只增加真实 compiler graph 输入适配，不改价格、选择规则或最新分析优化。
+- 校准及原始证明保留在 `data/`，默认配置用相对路径 `data/microbench/gfx936`；无需原模型目录或原 microbench 目录。
+- 修改后测试、在本仓库提交，再在父仓库更新 gitlink。内容身份自动计算，不生成清单、不刷新父绑定；活动进程使用固定快照，修改后重启。
+- 未授权不推送远端。保留原始来源与许可；冻结测试输入不是在线模型资源。
 
 海光 gfx936 上的原生多 Layout 独立评分与分层选优。当前只有 **native-ranking.v1**：TTGIR 优先、必要时 ISA；没有旧双 Layout 比较器、reference 模式或模型策略切换。
 
