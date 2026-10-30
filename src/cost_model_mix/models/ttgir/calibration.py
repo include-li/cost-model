@@ -1,6 +1,7 @@
 """Primitive measurements, typed metrics and immutable provenance.
 Only microbenchmark data is loaded here; operator results are forbidden.
 """
+from ..calibration_lookup import rows as _calibration_rows
 from pathlib import Path
 from dataclasses import dataclass,asdict
 from statistics import median
@@ -58,7 +59,7 @@ class Calibration:
         except (ValueError,TypeError,KeyError):return default
 
     def rows(self,name,**conditions):
-        return [r for r in self.tables.get(name,[]) if all(str(r.get(k))==str(v) for k,v in conditions.items())]
+        return _calibration_rows(self,name,conditions)
 
     def _cache_knees(self):
         rows=self.tables.get('global_cache_lds/current/cache_capacity_curve.csv',[])

@@ -433,6 +433,12 @@ class Evaluator:
         if not hasattr(program,'compile_integer_facts'):
             program.compile_integer_facts=CompilerIntegerFacts(program)
         self.compile_facts = program.compile_integer_facts
+        self.expression_facts = getattr(program, 'expression_facts', None)
+        self.family_cache = None
+        if self.expression_facts is not None and not self.bindings and not self.evaluation_epoch:
+            self.compile_facts.cache = self.expression_facts.integer
+            self.family_cache = self.expression_facts.context(
+                self.symbolic_runtime, self.sizes, self.pid, self.grid)
 
     def opaque(self,kind,fields):
         # Compact content-addressed symbolic DAG nodes. Raw recursively nested
@@ -486,11 +492,21 @@ class Evaluator:
             coordinate = (0,)*len(value.typ.shape)
         key = value.uid,coordinate
         if key in self.cache: return self.cache[key]
+        # Loop binding updates clear the local cache; they MUST also bypass
+        # the unbound family context, even when made after construction.
+        shared = self.family_cache if not self.bindings and not self.evaluation_epoch else None
+        if shared is not None and key in shared:
+            self.expression_facts.hits += 1
+            return shared[key]
         if key in self.visiting: return Expr.symbol('recurrence:'+str(value.uid))
         self.visiting.add(key)
         try: out = self._value(value,coordinate)
         finally: self.visiting.remove(key)
-        self.cache[key] = out; return out
+        self.cache[key] = out
+        if shared is not None and len(shared) < self.expression_facts.MAX_VALUES:
+            shared[key] = out
+            self.expression_facts.misses += 1
+        return out
 
     def _value(self,v,c):
         if v.uid in self.bindings:

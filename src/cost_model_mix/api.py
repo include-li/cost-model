@@ -1,4 +1,5 @@
 """Native-ranking.v1 API. No two-layout comparator or strategy fallback."""
+from contextlib import nullcontext
 from pathlib import Path
 import time, importlib
 import difflib, posixpath, struct
@@ -32,14 +33,16 @@ class Predictor:
                 model=(model_factories or {}).get(layer,model_class)(cal)
             self.models[layer]=model; self.calibrations[layer]=cal
             self.initialization_reads[layer]=sorted(opened)
-            self.calibration_files[layer]={str(p):digest(p) for p in files if str(p) in opened}
+            self.calibration_files[layer]={str(Path(p).resolve()):digest(p) for p in files if str(Path(p).resolve()) in opened}
         self.code_hash=identity({str(p.relative_to(ROOT)):digest(p) for p in (ROOT/'src/cost_model_mix').rglob('*.py')})
         self.config_hash=identity(self.config)
 
-    def predict(self, request, mode=None):
+    def predict(self, request, mode=None, *, diagnostics="full"):
         from .selection import select
-        validate_request(request, verify_hashes=False)
         start=time.monotonic()
+        if diagnostics not in ('full', 'minimal'):
+            raise ValueError('diagnostics must be full or minimal')
+        validate_request(request, verify_hashes=False)
         mode=self.config.get('mode','mix') if mode is None else mode
         result=select(request,lambda candidate,layer:self._score_candidate(request,candidate,layer),
                       mode,self.config.get('numeric_resolution',1e-9))
@@ -47,6 +50,10 @@ class Predictor:
         result.update(code_hash=self.code_hash,config_hash=self.config_hash,
                       effective_prediction_config=effective,effective_config_hash=identity(effective),
                       calibration_hashes=self.calibration_files,analysis_seconds=time.monotonic()-start)
+        if diagnostics == 'minimal':
+            from .evidence import compact_prediction
+            result = compact_prediction(result)
+            result['analysis_seconds'] = time.monotonic()-start
         return result
 
     def score_candidate(self, request, candidate, layer):
@@ -118,7 +125,8 @@ class Predictor:
             self._notify_score_event('analysis_started',candidate['id'],layer)
             with read_guard(files) as analysis_opened:
                 base.update(analysis_invoked=True,analysis_source='single-candidate-model')
-                with analysis_budget(budget):
+                scope = getattr(model, 'analysis_scope', nullcontext)
+                with analysis_budget(budget), scope():
                     nominal=score_plan(model,spec,request['instance'],layer)
                     policy=getattr(model,'backend_scenario','separate_dpp')
                     witnesses={policy:nominal['score']} if layer=='ttgir' else {}
@@ -185,5 +193,5 @@ class Predictor:
             self.models[layer]=None
             diagnostic['model_reset_error']=str(exc)
 
-def predict(request,config,mode=None):
-    return Predictor(config).predict(request,mode)
+def predict(request,config,mode=None,*,diagnostics="full"):
+    return Predictor(config).predict(request,mode,diagnostics=diagnostics)

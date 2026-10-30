@@ -90,14 +90,33 @@ class HardwareInference:
         if backend_scenario not in ('separate_dpp','fused_dpp'):raise ValueError('Unknown backend witness')
         self.backend_scenario=backend_scenario
         self.eval = Evaluator(program,self.instance.get('sizes',{}),pid,grid)
-        self.symbolic = Evaluator(program,symbolic_runtime=True)
-        self.demand = ElementDemand(program,self.symbolic)
-        self.uniform_cache = {}; self.component_group_cache = {}
-        self.uses = Counter(v.uid for op in program.operations for v in op.operands)
-        self.arguments = {v.name.lstrip('%'):v for v in program.arguments}
+        # These facts depend ONLY on this parsed, immutable TTGIR program.
+        # Do not rebuild them for resources, grid representatives, finite-loop
+        # contexts or the alternative backend witness. No runtime evaluator,
+        # prices, memory epochs or scheduling result belongs in this cache.
+        from .expression_reuse import acyclic_fact_graph
+        share_compile = acyclic_fact_graph(program)
+        facts = getattr(program, 'compile_analysis', None) if share_compile else None
+        if facts is None:
+            symbolic = Evaluator(program, symbolic_runtime=True)
+            facts = SimpleNamespace(symbolic=symbolic,
+                demand=ElementDemand(program, symbolic), uniform={}, groups={},
+                uses=Counter(v.uid for op in program.operations for v in op.operands),
+                arguments={v.name.lstrip('%'):v for v in program.arguments},
+                masks={}, load_paths={})
+            family = getattr(program, 'expression_facts', None)
+            if family is not None:
+                facts.demand.cache = family.demand
+            if share_compile: program.compile_analysis = facts
+        self.symbolic = facts.symbolic
+        self.demand = facts.demand
+        self.uniform_cache = facts.uniform; self.component_group_cache = facts.groups
+        self.uses = facts.uses; self.arguments = facts.arguments
+        self.compile_load_value_paths = facts.load_paths
         self.warnings = []; self.issue_arithmetic_groups = {}
         from .ttgir_masks import MaskConstancy
         self.mask_constancy=MaskConstancy(self)
+        self.mask_constancy.cache = facts.masks
 
     def runtime_context(self,bindings,evaluation_epoch):
         """Retain compile policies/facts, fork only legal runtime SSA context."""
@@ -771,6 +790,29 @@ class HardwareInference:
         out.unknown['unmodeled_ttgir_operation:'+code] = count*waves; return out
 
     def plan(self,op):
+        # Separate compile-visible mechanism summaries from context-sensitive
+        # address/mask facts. Even on a hit the dependency/issue/memory schedule
+        # is rerun with the current state; no elapsed-time result is reused.
+        from .geometry_reuse import clone_summary
+        cache = getattr(self, 'analysis_facts', None)
+        key = None; translation = None
+        if cache is not None and not self.eval.bindings and not self.eval.evaluation_epoch:
+            dynamic = op.opcode in ('tt.load','tt.store','tt.atomic_rmw',
+                'hcug.buffer_load','hcug.buffer_store','hcug.buffer_atomic_rmw',
+                'ttg.local_load','ttg.local_store','ttg.local_alloc')
+            context = (repr(self.instance), self.eval.pid, self.eval.grid) if dynamic else None
+            if dynamic:
+                from .geometry_reuse import translation_key
+                translation = translation_key(self, op)
+                if translation is not None:
+                    context = ('aligned-vmem-translation', repr(self.instance), self.eval.grid, translation[0])
+            witness = self.backend_scenario if op.opcode == 'tt.reduce' else None
+            key = (id(self.p), op.uid, witness, context)
+            if key in cache:
+                summary, warnings, origin = cache[key]
+                self.warnings.extend(warnings)
+                return clone_summary(summary, translation[1]-origin if translation is not None else 0)
+        warning_start = len(self.warnings)
         plan = self._plan(op)
         from .ttgir_issue_scope import assign_work, ensure_scope
         # Arithmetic's demand pruning can leave different register counts in
@@ -780,7 +822,10 @@ class HardwareInference:
             groups = self.issue_arithmetic_groups.get(op.uid)
             if groups is None:groups = self.demand.register_groups(value,self.layout(value.typ),self.p.warps)
             assign_work(plan,{wave: count for wave,count in enumerate(groups) if count})
-        return ensure_scope(self,op,plan)
+        plan = ensure_scope(self,op,plan)
+        if key is not None:
+            cache[key] = (clone_summary(plan), tuple(self.warnings[warning_start:]), translation[1] if translation is not None else None)
+        return plan
 
     def _plan(self,op):
         code = op.opcode
@@ -819,6 +864,11 @@ class HardwareInference:
         if not value.typ.shape:return 1
         cache_key=(value.uid,ignore_affine_constants)
         if cache_key in self.component_group_cache:return self.component_group_cache[cache_key]
+        from .expression_reuse import coordinate_constancy
+        affine, independent = coordinate_constancy(self, value)
+        if independent or ignore_affine_constants and affine:
+            self.component_group_cache[cache_key] = 1
+            return 1
         ll=self.layout(value.typ)
         registers=list(dict((ll.apply(register),register) for register in range(ll.extent('register'))).values())
         partitions=[registers]

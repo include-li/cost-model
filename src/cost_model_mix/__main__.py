@@ -20,6 +20,7 @@ def main():
             command.add_argument('--request', required=True)
         if name == 'predict':
             command.add_argument('--mode', choices=MODES)
+            command.add_argument('--diagnostics', choices=('full','minimal'), default='full')
         if name == 'predict-suite-group':
             command.add_argument('--modes', required=True)
         if name in ('evaluate', 'run-suite'):
@@ -41,7 +42,7 @@ def main():
         predictor = Predictor(config['prediction'])
         request = read_json(args.request)
         if args.command == 'predict':
-            prediction = predictor.predict(request, args.mode)
+            prediction = predictor.predict(request, args.mode, diagnostics=args.diagnostics)
             write_json(args.output, prediction)
             result = {key: prediction[key] for key in
                       ('request_id', 'mode', 'selection_strategy', 'comparison_count', 'calls',

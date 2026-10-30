@@ -123,3 +123,17 @@ class NativeLoopApplicabilityTests(unittest.TestCase):
             result=score_plan(model,{'kernels':[{'amdgcn':'synthetic'}]},{},'isa')
         self.assertEqual(result['score'],4)
         self.assertFalse(result['stages'][0]['native_ranking']['recurrence_proofs'])
+
+class HundredPlusSelectionTests(unittest.TestCase):
+    def test_137_distinct_candidates_without_pair_prediction_or_cap(self):
+        r=request(137);validate_request(r,verify_hashes=False)
+        calls=Counter()
+        def score(candidate,layer):
+            calls[layer,candidate['id']]+=1
+            return bad() if layer=='ttgir' else good(137-int(candidate['id']))
+        result=select(r,score)
+        self.assertEqual(result['candidate_count'],137)
+        self.assertEqual(result['selected_candidate'],'136')
+        self.assertEqual(result['calls'],{'ttgir':137,'isa':137})
+        self.assertEqual(result['comparison_count'],0)
+        self.assertEqual(set(calls.values()),{1})

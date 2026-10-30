@@ -22,8 +22,9 @@ ROOT = Path(__file__).resolve().parents[2]
 class NativeOnlyContractTests(unittest.TestCase):
     def test_one_predictor_no_runtime_strategy_parameter(self):
         self.assertIs(RankingPredictor, Predictor)
-        self.assertEqual(tuple(inspect.signature(Predictor.predict).parameters), ('self','request','mode'))
-        self.assertEqual(tuple(inspect.signature(predict).parameters), ('request','config','mode'))
+        self.assertEqual(tuple(inspect.signature(Predictor.predict).parameters), ('self','request','mode','diagnostics'))
+        self.assertEqual(tuple(inspect.signature(predict).parameters), ('request','config','mode','diagnostics'))
+        self.assertEqual(inspect.signature(Predictor.predict).parameters['diagnostics'].kind, inspect.Parameter.KEYWORD_ONLY)
         for cls in (Predictor, NativeModel, TTGIRModel):
             for name in ('compare','compare_kernels','compare_witness','check_upper','stream_delta','changed_stage'):
                 self.assertFalse(hasattr(cls, name), (cls, name))

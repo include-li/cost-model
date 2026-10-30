@@ -22,10 +22,12 @@ from cost_model_mix.storage import digest, read_json, write_json
 
 ROOT = Path(__file__).resolve().parents[1]
 PREDICTOR = None
+DIAGNOSTICS = "full"
 
 
-def _initialize(prediction):
-    global PREDICTOR
+def _initialize(prediction,diagnostics="full"):
+    global PREDICTOR,DIAGNOSTICS
+    DIAGNOSTICS=diagnostics
     def observe(event):
         print('score_event='+json.dumps(dict(event, wall_clock=time.strftime('%Y-%m-%dT%H:%M:%S%z')), sort_keys=True), flush=True)
     PREDICTOR = Predictor(prediction, score_observer=observe)
@@ -40,7 +42,8 @@ def _group_work(group, modes, output):
     with log.open('w') as stream, redirect_stdout(stream), redirect_stderr(stream):
         for mode in modes:
             try:
-                prediction = PREDICTOR.predict(request, mode)
+                prediction = (PREDICTOR.predict(request, mode) if DIAGNOSTICS=='full'
+                              else PREDICTOR.predict(request, mode, diagnostics=DIAGNOSTICS))
                 write_json(output/'predictions'/mode/(group['id']+'.json'), prediction)
                 status['modes'][mode] = {'exit_code': 0, 'calls': prediction['calls'],
                                          'selected': prediction['selected_candidate']}
@@ -121,7 +124,7 @@ def snapshot(config_path, pool_path, config, pool, baseline):
     return frozen
 
 
-def run(config_path, pool_path, output, workers=2):
+def run(config_path, pool_path, output, workers=2, diagnostics="full"):
     if type(workers) is not int or not 1 <= workers <= 2:
         raise ValueError('Use one or two persistent workers on this host')
     output = Path(output).resolve()
@@ -140,7 +143,8 @@ def run(config_path, pool_path, output, workers=2):
     write_json(output/'config.json', config)
     shutil.copytree(ROOT/'src', output/'code'/'src', ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copyfile(__file__, output/'code'/Path(__file__).name)
-    manifest = {'schema': 'mix-run.v1', 'pool': str(Path(pool_path).resolve()), 'pool_sha256': pool_hash,
+    if diagnostics not in ('full','minimal'):raise ValueError('Invalid diagnostics level')
+    manifest = {'diagnostics':diagnostics,'schema': 'mix-run.v1', 'pool': str(Path(pool_path).resolve()), 'pool_sha256': pool_hash,
         'configuration': config, 'selection_strategy': 'independent-score', 'status': 'running',
         'modes': modes, 'workers': workers, 'code_and_asset_hashes': frozen,
         'execution_model': 'persistent parallel CPU workers; keyed candidate cache; not independent cold-mode timing'}
@@ -149,7 +153,7 @@ def run(config_path, pool_path, output, workers=2):
     statuses = []
     try:
         with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context('spawn'),
-                initializer=_initialize, initargs=(config['prediction'],)) as executor:
+                initializer=_initialize, initargs=(config['prediction'],diagnostics)) as executor:
             jobs = {executor.submit(_group, group, modes, str(output)): group['id'] for group in groups}
             for job in as_completed(jobs):
                 group_id = jobs[job]
@@ -181,5 +185,6 @@ if __name__ == '__main__':
     parser.add_argument('--pool', required=True)
     parser.add_argument('--output', required=True)
     parser.add_argument('--workers', type=int, default=2)
+    parser.add_argument('--diagnostics',choices=('full','minimal'),default='full')
     args = parser.parse_args()
-    raise SystemExit(run(args.config, args.pool, args.output, args.workers))
+    raise SystemExit(run(args.config, args.pool, args.output, args.workers, args.diagnostics))

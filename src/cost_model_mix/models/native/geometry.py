@@ -5,6 +5,7 @@ so gather coalescing need not assume that every runtime address is unknowable.
 from dataclasses import dataclass,field
 from collections import defaultdict
 from fractions import Fraction
+from functools import lru_cache
 import re,math,hashlib
 
 @dataclass(frozen=True)
@@ -13,21 +14,35 @@ class Expr:
     terms:tuple=()
     @staticmethod
     def symbol(name):
-        # Hash-cons opaque expressions: preserve equality without recursively
-        # embedding entire SSA trees in every lane value (exponential growth).
-        if len(name)>160:
-            prefix=name.split(':',1)[0]
-            name=prefix+':sha256:'+hashlib.sha256(name.encode()).hexdigest()
-        return Expr(0,((name,1),))
+        return _symbol_expr(name)
     def plus(self,other):
         other=expression(other);d=defaultdict(int,self.terms)
         for k,v in other.terms:d[k]+=v
-        return Expr(self.const+other.const,tuple(sorted((k,v) for k,v in d.items() if v)))
-    def times(self,n):return Expr(self.const*n,tuple((k,v*n) for k,v in self.terms if v*n))
+        const=self.const+other.const;terms=tuple(sorted((k,v) for k,v in d.items() if v))
+        return _constant_expr(const) if type(const) is int and not terms else Expr(const,terms)
+    def times(self,n):
+        const=self.const*n;terms=tuple((k,v*n) for k,v in self.terms if v*n)
+        return _constant_expr(const) if type(const) is int and not terms else Expr(const,terms)
     def known(self):return self.const if not self.terms else None
-    def key(self):return repr((self.const,self.terms))
+    def key(self):
+        # Cache the EXACT old representation, not a new symbolic naming
+        # scheme: bank/group identities and proof strings stay unchanged.
+        key=self.__dict__.get('_exact_key')
+        if key is None:
+            key=repr((self.const,self.terms));object.__setattr__(self,'_exact_key',key)
+        return key
 
-def expression(value):return value if isinstance(value,Expr) else Expr(int(value))
+@lru_cache(maxsize=65536)
+def _symbol_expr(name):
+    if len(name)>160:
+        prefix=name.split(':',1)[0]
+        name=prefix+':sha256:'+hashlib.sha256(name.encode()).hexdigest()
+    return Expr(0,((name,1),))
+
+@lru_cache(maxsize=8192,typed=True)
+def _constant_expr(value):return Expr(value)
+
+def expression(value):return value if isinstance(value,Expr) else _constant_expr(int(value))
 
 def size_of(typ):
     typ=typ.strip()
@@ -110,9 +125,114 @@ def predicate(value):
     if isinstance(value,Expr) and value.known() in (0,1):return bool(value.known())
     return None
 
+def buffer_arguments(text):
+    """Pure parser shared by demand discovery and the actual interpreter."""
+    m=re.search(r'@llvm\.amdgcn\.(raw|struct)\.(?:ptr\.)?buffer\.(load|store)\.([\w]+)\(',text)
+    if not m:return None
+    form,operation,typ=m.groups();depth=0;current='';args=[]
+    for ch in text[m.end():]:
+        if ch in '<[(':depth+=1
+        elif ch in '>])':
+            if ch==')' and depth==0:args.append(current.strip());break
+            depth-=1
+        if ch==',' and depth==0:args.append(current.strip());current=''
+        else:current+=ch
+    desc_i=0 if operation=='load' else 1
+    offset_i=desc_i+(2 if form=='struct' else 1)
+    if len(args)<=offset_i:return None
+    return form,operation,typ,args,desc_i,offset_i
+
+
+def memory_value_slice(text,with_control=False):
+    """Demand-driven data/control SSA closure, including implicit LDS edges.
+
+    Load control values are deliberately opaque in the original interpreter,
+    even if a prior LDS store made their DATA value known. Stop that control
+    dependency at the load, not at an invented input value. Address-selects
+    consume their predicate's control value, not its data expression. Shared
+    payloads are required only if an LDS DATA result reaches an address.
+    """
+    if len(re.findall(r'^define\b',text,re.M))>1:
+        # The original reader is textual, not a callgraph expander. Reused SSA
+        # spellings across functions must not share a demand graph.
+        all_values=set(re.findall(SSA,text))
+        return (all_values,all_values,all_values,True) if with_control else all_values
+    definitions={};data_definitions={};data_roots=set();control_roots=set()
+    shared_loads=set();shared_payloads=set();opaque_control_loads=set()
+    selectors={};control_defined=set()
+    for raw in text.splitlines():
+        line=raw.strip();match=re.match(r'('+SSA+r')\s*=\s*(.+)',line)
+        rhs=match[2] if match else line
+        refs=re.findall(SSA,rhs)
+        load=re.match(r'load\s+(.+?),\s+ptr(?:\s+addrspace\((\d+)\))?\s+(.+?)(?=,\s*(?:align|!|syncscope)|$)',rhs)
+        selector=re.match(r'select\s+i1\s+('+SSA+r'),\s+.+?\s+('+SSA+r'|-?\d+),\s+.+?\s+('+SSA+r'|-?\d+)',rhs)
+        buffer=buffer_arguments(rhs)
+        if match:
+            dst=match[1];definitions[dst]=refs;data_definitions[dst]=refs
+            if selector:
+                selectors[dst]=selector[1];data_definitions[dst]=refs[1:]
+            explicit=(load is not None or buffer is not None and buffer[1]=='load' or selector is not None
+                or re.match(r'(and|or|xor)\s+i1\s+',rhs)
+                or re.match(r'(add|sub|mul|and|or|xor|shl|lshr|ashr|udiv|sdiv|urem|srem)(?:\s+\w+)*\s+i\d+\s+.+?,',rhs)
+                or re.match(r'icmp\s+\w+\s+i\d+\s+.+?,',rhs)
+                or re.match(r'(?:zext|sext|trunc|ptrtoint|inttoptr|addrspacecast|bitcast)\s+.+?\s+('+SSA+r')\s+to\s+',rhs)
+                or re.match(r'phi\s+i\d+\s+\[',rhs))
+            if explicit or any(v in control_defined for v in refs):control_defined.add(dst)
+            if buffer is not None and buffer[1]=='load':opaque_control_loads.add(dst)
+            if load:
+                opaque_control_loads.add(dst)
+                if load[2]=='3':shared_loads.add(dst)
+        if rhs.startswith(('br ','switch ','indirectbr ')):
+            control_roots.update(refs)
+        elif rhs.startswith(('atomicrmw ','cmpxchg ')):
+            data_roots.update(refs)
+        elif re.match(r'load\s',rhs):
+            data_roots.update(refs)
+        elif rhs.startswith('store '):
+            store=re.match(r'store\s+(.+?)\s+('+SSA+r'|-?\d+),\s+ptr(?:\s+addrspace\((\d+)\))?\s+(.+?)(?=,\s*(?:align|!|syncscope)|$)',rhs)
+            data_roots.update(re.findall(SSA,rhs if store is None else store[4]))
+            if store is not None and store[3]=='3':shared_payloads.update(re.findall(SSA,store[2]))
+        elif '@llvm.amdgcn.' in rhs and 'buffer.' in rhs:
+            store=re.search(r'@llvm\.amdgcn\.(?:raw|struct)\.(?:ptr\.)?buffer\.store\.[\w]+\(',rhs)
+            operands=rhs
+            if store:
+                depth=0
+                for i,char in enumerate(rhs[store.end():],store.end()):
+                    if char in '<[(':depth+=1
+                    elif char in '>])':depth-=1
+                    elif char==',' and depth==0:operands=rhs[i+1:];break
+            data_roots.update(re.findall(SSA,operands))
+        elif not match and ('call ' in rhs or rhs.startswith('ret ')):
+            data_roots.update(refs)
+    data=set();control=set();pending_data=list(data_roots);pending_control=list(control_roots)
+    shared_required=False
+    while pending_data or pending_control:
+        while pending_data:
+            value=pending_data.pop()
+            if value in data:continue
+            data.add(value);pending_data.extend(data_definitions.get(value,()))
+            if value in selectors:pending_control.append(selectors[value])
+            if value in shared_loads and not shared_required:
+                shared_required=True;pending_data.extend(shared_payloads)
+        while pending_control:
+            value=pending_control.pop()
+            if value in control:continue
+            control.add(value)
+            if value not in control_defined:pending_data.append(value)
+            if value not in opaque_control_loads:pending_control.extend(definitions.get(value,()))
+    reachable=data|control
+    return (reachable,control,data,shared_required) if with_control else reachable
+
+class _UniformValues(list):
+    """A proven lane-uniform SSA value; never a sampled lane approximation."""
+    @property
+    def scalar(self):return self[0]
+
+
 class LaneAnalyzer:
-    def __init__(self,text,num_waves=1,sizes=None,program_ids=None,collect_execution=False):
+    def __init__(self,text,num_waves=1,sizes=None,program_ids=None,collect_execution=False,slice_values=False):
         self.text=text;self.n=num_waves*64;self.sizes=sizes or {};self.pid=program_ids or (0,0,0)
+        self.relevant_values,self.control_needed,self.data_needed,self.track_shared_data = memory_value_slice(text,with_control=True) if slice_values else (None,None,None,True)
         self.values={};self.definitions={};self.roots={};self.accesses=[];self.memory={};self.buffer_descriptors={};self.warnings=[]
         self.current_block='entry';self.current_mask=[True]*self.n;self.incoming={}
         self.collect_execution=collect_execution;self.execution_scopes={};self.last_scope_mask=None;self.last_scope_bits=None
@@ -128,7 +248,13 @@ class LaneAnalyzer:
         self.entry_block=first_label or 'entry'
         self.arg_names=[];self._parse_signature();self.debug_metadata={m[1]:m[2] for m in re.finditer(r'^!(\d+)\s*=\s*(.+)$',self.text,re.M)};self.debug_cache={}
 
-    def broadcast(self,v):return [v]*self.n
+    def broadcast(self,v):return _UniformValues([v]*self.n)
+    def map_values(self,values,function):
+        if isinstance(values,_UniformValues) and values:return self.broadcast(function(values.scalar))
+        return [function(v) for v in values]
+    def compact_values(self,values):
+        if values and all(v==values[0] for v in values):return self.broadcast(values[0])
+        return values
     def _parse_signature(self):
         m=re.search(r'define\b.*?@[-\w.$]+\((.*?)\)\s*(?:local_unnamed_addr|#\d+|\{)',self.text,re.S)
         if not m:return
@@ -144,7 +270,9 @@ class LaneAnalyzer:
     def value(self,token):
         token=token.strip()
         syms=re.findall(SSA,token)
-        if syms:return self.values.get(syms[-1],self.broadcast(Expr.symbol('ssa:'+syms[-1])))
+        if syms:
+            if syms[-1] in self.values:return self.values[syms[-1]]
+            return self.broadcast(Expr.symbol('ssa:'+syms[-1]))
         if token in ('true','false'):return self.broadcast(token=='true')
         m=re.search(r'(?:^|\s)(-?\d+)\s*$',token)
         if m:return self.broadcast(Expr(int(m.group(1))))
@@ -152,10 +280,14 @@ class LaneAnalyzer:
 
     def control_value(self,token):
         symbols=re.findall(SSA,token)
-        return self.control_values.get(symbols[-1],self.value(token)) if symbols else self.value(token)
+        if symbols and symbols[-1] in self.control_values:return self.control_values[symbols[-1]]
+        return self.value(token)
+
+    def needs_control(self,dst):return self.control_needed is None or dst in self.control_needed
+    def needs_data(self,dst):return self.data_needed is None or dst in self.data_needed
 
     def unknown_control_load(self,dst):
-        if dst is not None:self.control_values[dst]=[Expr.symbol('runtime-memory-control:'+dst+':lane='+str(i)) for i in range(self.n)]
+        if dst is not None and self.needs_control(dst):self.control_values[dst]=[Expr.symbol('runtime-memory-control:'+dst+':lane='+str(i)) for i in range(self.n)]
 
     def phi_value(self,dst,rhs,control=False):
         incoming=re.findall(r'\[\s*([^,]+),\s*%([-\w.$]+)\s*\]',rhs)
@@ -171,9 +303,11 @@ class LaneAnalyzer:
             else:
                 keys=tuple(expression(x).key() if x is not None else 'unknown' for x in possible)
                 result.append(Expr.symbol('phi:'+dst+':'+repr(keys)))
-        return result
+        return self.compact_values(result)
 
     def binary(self,op,a,b):
+        if isinstance(a,_UniformValues) and isinstance(b,_UniformValues) and a and b:
+            return self.broadcast(self.binary(op,[a.scalar],[b.scalar])[0])
         out=[]
         for x,y in zip(a,b):
             x=expression(x) if x is not None else Expr.symbol('unknown-x');y=expression(y) if y is not None else Expr.symbol('unknown-y')
@@ -197,6 +331,8 @@ class LaneAnalyzer:
         return out
 
     def compare(self,pred,a,b):
+        if isinstance(a,_UniformValues) and isinstance(b,_UniformValues) and a and b:
+            return self.broadcast(self.compare(pred,[a.scalar],[b.scalar])[0])
         out=[]
         for x,y in zip(a,b):
             if isinstance(x,Expr) and isinstance(y,Expr):
@@ -336,20 +472,9 @@ class LaneAnalyzer:
         return True
 
     def buffer_call(self,text,dst):
-        m=re.search(r'@llvm\.amdgcn\.(raw|struct)\.(?:ptr\.)?buffer\.(load|store)\.([\w]+)\(',text)
-        if not m:return False
-        form,operation,typ=m.groups();start=m.end();depth=0;current='';args=[]
-        for ch in text[start:]:
-            if ch in '<[(':depth+=1
-            elif ch in '>])':
-                if ch==')' and depth==0:
-                    args.append(current.strip());break
-                depth-=1
-            if ch==',' and depth==0:args.append(current.strip());current=''
-            else:current+=ch
-        desc_i=0 if operation=='load' else 1
-        offset_i=desc_i+(2 if form=='struct' else 1)
-        if len(args)<=offset_i:return False
+        parsed=buffer_arguments(text)
+        if parsed is None:return False
+        form,operation,typ,args,desc_i,offset_i=parsed
         desc=args[desc_i];offsets=self.value(args[offset_i])
         if len(args)>offset_i+1:offsets=self.binary('add',offsets,self.value(args[offset_i+1]))
         a=self.record_access('vmem_'+operation,size_of(typ),self.root(desc),offsets,dst,text)
@@ -362,8 +487,9 @@ class LaneAnalyzer:
             # That lane produces no memory transaction, although the opcode
             # still issues if EXEC is nonempty.
             a.active=[en and not (expression(off).known() is not None and (expression(off).known() & 0xffffffff)+a.width>bound) for off,en in zip(a.offsets,a.active)]
-        if operation=='load':self.values[dst]=[Expr.symbol('load:'+a.base+':'+expression(x).key()) if en else Expr(0) for x,en in zip(a.offsets,a.active)]
-        if operation=='load':self.unknown_control_load(dst)
+        if operation=='load':
+            if self.needs_data(dst):self.values[dst]=self.compact_values([Expr.symbol('load:'+a.base+':'+expression(x).key()) if en else Expr(0) for x,en in zip(a.offsets,a.active)])
+            self.unknown_control_load(dst)
         return True
 
     def run(self):
@@ -405,14 +531,18 @@ class LaneAnalyzer:
                 st=re.match(r'store\s+(.+?)\s+('+SSA+r'|-?\d+),\s+ptr(?:\s+addrspace\((\d+)\))?\s+(.+?)(?=,\s*(?:align|!|syncscope)|$)',line)
                 if st:
                     typ,val,space,ptr=st.groups();base,offs=self.pointer_operand(ptr);a=self.record_access('lds_store' if space=='3' else 'vmem_store',size_of(typ),base,offs,val,line)
-                    if space=='3':
+                    if space=='3' and self.track_shared_data:
                         for addr,v,en in zip(a.offsets,self.value(val),a.active):
                             if en:
                                 key=(base,expression(addr).key())
                                 self.memory[key]=Expr.symbol('conditional-store:'+self.current_block+':'+str(val)+':'+key[1]) if a.unknown_control else v
                 continue
             dst,rhs=m.groups();self.definitions[dst]=re.findall(SSA,rhs)
-            if any(dep in self.control_values for dep in self.definitions[dst]):self.control_values[dst]=[Expr.symbol('dynamic-control:'+dst+':lane='+str(i)) for i in range(self.n)]
+            memory_effect = (rhs.startswith(('load ', 'atomicrmw ', 'cmpxchg '))
+                             or '@llvm.amdgcn.' in rhs and 'buffer.' in rhs)
+            if self.relevant_values is not None and dst not in self.relevant_values and not memory_effect:
+                continue
+            if self.needs_control(dst) and any(dep in self.control_values for dep in self.definitions[dst]):self.control_values[dst]=[Expr.symbol('dynamic-control:'+dst+':lane='+str(i)) for i in range(self.n)]
             if self.atomic_call(rhs,dst):continue
             if '@llvm.amdgcn.workitem.id.x' in rhs:self.values[dst]=[Expr(i) for i in range(self.n)];continue
             gid=re.search(r'@llvm.amdgcn.workgroup.id.([xyz])',rhs)
@@ -429,44 +559,63 @@ class LaneAnalyzer:
                     continue
             boolean=re.match(r'(and|or|xor)\s+i1\s+(.+?),\s*(.+?)(?:,\s*!.*)?$',rhs)
             if boolean:
-                self.values[dst]=self.boolean(boolean[1],self.value(boolean[2]),self.value(boolean[3]),dst)
-                self.control_values[dst]=self.boolean(boolean[1],self.control_value(boolean[2]),self.control_value(boolean[3]),dst);continue
+                if self.needs_data(dst):self.values[dst]=self.boolean(boolean[1],self.value(boolean[2]),self.value(boolean[3]),dst)
+                if self.needs_control(dst):self.control_values[dst]=self.boolean(boolean[1],self.control_value(boolean[2]),self.control_value(boolean[3]),dst)
+                continue
             ar=re.match(r'(add|sub|mul|and|or|xor|shl|lshr|ashr|udiv|sdiv|urem|srem)(?:\s+\w+)*\s+i\d+\s+(.+?),\s*(.+?)(?:,\s*!.*)?$',rhs)
             if ar:
-                self.values[dst]=self.binary(ar.group(1),self.value(ar.group(2)),self.value(ar.group(3)))
-                self.control_values[dst]=self.binary(ar.group(1),self.control_value(ar.group(2)),self.control_value(ar.group(3)));continue
+                if self.needs_data(dst):self.values[dst]=self.binary(ar.group(1),self.value(ar.group(2)),self.value(ar.group(3)))
+                if self.needs_control(dst):self.control_values[dst]=self.binary(ar.group(1),self.control_value(ar.group(2)),self.control_value(ar.group(3)))
+                continue
             cm=re.match(r'icmp\s+(\w+)\s+i\d+\s+(.+?),\s*(.+?)(?:,\s*!.*)?$',rhs)
             if cm:
-                self.values[dst]=self.compare(cm.group(1),self.value(cm.group(2)),self.value(cm.group(3)))
-                self.control_values[dst]=self.compare(cm.group(1),self.control_value(cm.group(2)),self.control_value(cm.group(3)));continue
+                if self.needs_data(dst):self.values[dst]=self.compare(cm.group(1),self.value(cm.group(2)),self.value(cm.group(3)))
+                if self.needs_control(dst):self.control_values[dst]=self.compare(cm.group(1),self.control_value(cm.group(2)),self.control_value(cm.group(3)))
+                continue
             cv=re.match(r'(?:zext|sext|trunc|ptrtoint|inttoptr|addrspacecast|bitcast)\s+.+?\s+('+SSA+r')\s+to\s+',rhs)
-            if cv:self.values[dst]=self.value(cv.group(1));self.control_values[dst]=self.control_value(cv.group(1));self.roots[dst]={self.root(cv.group(1))};continue
+            if cv:
+                if self.needs_data(dst):self.values[dst]=self.value(cv.group(1))
+                self.roots[dst]={self.root(cv.group(1))}
+                if self.needs_control(dst):self.control_values[dst]=self.control_value(cv.group(1))
+                continue
             phi=re.match(r'phi\s+i\d+\s+\[',rhs)
-            if phi:self.values[dst]=self.phi_value(dst,rhs);self.control_values[dst]=self.phi_value(dst,rhs,control=True);continue
+            if phi:
+                if self.needs_data(dst):self.values[dst]=self.phi_value(dst,rhs)
+                if self.needs_control(dst):self.control_values[dst]=self.phi_value(dst,rhs,control=True)
+                continue
             sel=re.match(r'select\s+i1\s+('+SSA+r'),\s+.+?\s+('+SSA+r'|-?\d+),\s+.+?\s+('+SSA+r'|-?\d+)',rhs)
             if sel:
-                c,a,b=sel.groups();self.values[dst]=[x if v is True else y if v is False else Expr.symbol('select:'+dst+':'+str(i)) for i,(v,x,y) in enumerate(zip([predicate(v) for v in self.control_value(c)],self.value(a),self.value(b)))]
-                self.control_values[dst]=[x if v is True else y if v is False else Expr.symbol('control-select:'+dst+':'+str(i)) for i,(v,x,y) in enumerate(zip([predicate(v) for v in self.control_value(c)],self.control_value(a),self.control_value(b)))];continue
+                c,a,b=sel.groups()
+                if self.needs_data(dst):self.values[dst]=[x if v is True else y if v is False else Expr.symbol('select:'+dst+':'+str(i)) for i,(v,x,y) in enumerate(zip([predicate(v) for v in self.control_value(c)],self.value(a),self.value(b)))]
+                if self.needs_control(dst):self.control_values[dst]=[x if v is True else y if v is False else Expr.symbol('control-select:'+dst+':'+str(i)) for i,(v,x,y) in enumerate(zip([predicate(v) for v in self.control_value(c)],self.control_value(a),self.control_value(b)))]
+                continue
             gep=re.match(r'getelementptr(?:\s+inbounds)?\s+([^,]+),\s+ptr(?:\s+addrspace\(\d+\))?\s+('+SSA+r')(.*)',rhs)
             if gep:
                 typ,ptr,tail=gep.groups();indices=re.findall(r'i\d+\s+('+SSA+r'|-?\d+)',tail);v=self.value(ptr)
-                if indices:v=self.binary('add',v,[expression(x).times(size_of(typ)) for x in self.value(indices[-1])])
+                if indices:v=self.binary('add',v,self.map_values(self.value(indices[-1]),lambda x:expression(x).times(size_of(typ))))
                 self.values[dst]=v;self.roots[dst]={self.root(ptr)};continue
             ld=re.match(r'load\s+(.+?),\s+ptr(?:\s+addrspace\((\d+)\))?\s+(.+?)(?=,\s*(?:align|!|syncscope)|$)',rhs)
             if ld:
                 typ,space,ptr=ld.groups();base,offsets=self.pointer_operand(ptr);a=self.record_access('lds_load' if space=='3' else 'vmem_load',size_of(typ),base,offsets,dst,line)
-                self.values[dst]=[self.memory.get((a.base,expression(x).key()),Expr.symbol('load:'+a.base+':'+expression(x).key())) if space=='3' else Expr.symbol('load:'+a.base+':'+expression(x).key()) for x in a.offsets]
+                if self.needs_data(dst):
+                    self.values[dst]=[self.memory.get((a.base,expression(x).key()),Expr.symbol('load:'+a.base+':'+expression(x).key())) if space=='3' else Expr.symbol('load:'+a.base+':'+expression(x).key()) for x in a.offsets]
+                    self.values[dst]=self.compact_values(self.values[dst])
                 self.unknown_control_load(dst);continue
             if self.buffer_call(rhs,dst):continue
             # Intrinsics without a modeled integer result preserve symbolic data,
             # rather than inventing sampled input values.
+            if not self.needs_data(dst):continue
             dependencies=[self.value(s) for s in self.definitions[dst]]
             # Equal operand tuples imply equal outputs for ordinary pure
             # lane-wise operations, but nonuniform inputs stay nonuniform.
-            self.values[dst]=[Expr.symbol('opaque:'+rhs.split(' ',1)[0]+':'+repr(tuple(expression(v[i]).key() if v[i] is not None else 'unknown:'+self.definitions[dst][j]+':lane='+str(i) for j,v in enumerate(dependencies)))) if dependencies else Expr.symbol('opaque:'+dst+':lane='+str(i)) for i in range(self.n)]
+            def opaque(i):
+                return (Expr.symbol('opaque:'+rhs.split(' ',1)[0]+':'+repr(tuple(expression(v[i]).key() if v[i] is not None else 'unknown:'+self.definitions[dst][j]+':lane='+str(i) for j,v in enumerate(dependencies))))
+                        if dependencies else Expr.symbol('opaque:'+dst+':lane='+str(i)))
+            uniform=bool(dependencies) and all(isinstance(v,_UniformValues) and v and v.scalar is not None for v in dependencies)
+            self.values[dst]=self.broadcast(opaque(0)) if uniform else [opaque(i) for i in range(self.n)]
         return self.accesses
 
 
-def analyze_memory(llir,num_waves,sizes=None,program_ids=None,include_execution=False):
-    a=LaneAnalyzer(llir,num_waves,sizes,program_ids,collect_execution=include_execution);rows=a.run()
+def analyze_memory(llir,num_waves,sizes=None,program_ids=None,include_execution=False,use_value_slice=True):
+    a=LaneAnalyzer(llir,num_waves,sizes,program_ids,collect_execution=include_execution,slice_values=use_value_slice);rows=a.run()
     return [x.geometry() for x in rows]+(a.execution_geometry() if include_execution else [])

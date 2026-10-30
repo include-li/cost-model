@@ -1,5 +1,6 @@
 """Single-candidate TTGIR inference; no layout-pair comparator."""
 
+from contextlib import contextmanager
 from collections import defaultdict
 
 from dataclasses import dataclass, field, asdict
@@ -449,29 +450,8 @@ class IRDependencyScheduler:
         joins path envelopes by max, never by adding mutually exclusive work.
         TTGIR memory/SSA readiness crosses block boundaries explicitly.
         """
-        labels = list(region.blocks); successors = {}; predecessors = defaultdict(list)
-        for index,label in enumerate(labels):
-            operations = region.blocks[label]; terminal = operations[-1] if operations else None
-            destinations = re.findall(r'\^[\w.$]+',terminal.text) if terminal else []
-            if terminal and terminal.opcode == 'cf.cond_br' and len(destinations) >= 2:
-                condition = known(self.hw.eval.evaluate(terminal.operands[0])) if terminal.operands else None
-                destinations = destinations[:2] if condition is None else [destinations[0 if condition else 1]]
-            elif terminal and terminal.opcode == 'cf.br': destinations = destinations[:1]
-            elif terminal and terminal.opcode in ('tt.return','scf.yield','scf.condition'): destinations = []
-            else: destinations = [labels[index+1]] if index+1 < len(labels) else []
-            successors[label] = [destination for destination in destinations if destination in region.blocks]
-        entry = labels[0]; reachable = set(); stack = [entry]
-        while stack:
-            label = stack.pop()
-            if label in reachable: continue
-            reachable.add(label); stack.extend(successors[label])
-        for label in reachable:
-            for dest in successors[label]: predecessors[dest].append(label)
-        ordered = []; remaining = set(reachable)
-        while remaining:
-            frontier = [label for label in labels if label in remaining and all(parent not in remaining for parent in predecessors[label])]
-            if not frontier: break
-            ordered.extend(frontier); remaining.difference_update(frontier)
+        from .preflight import forward_cfg
+        labels,successors,predecessors,reachable,ordered,remaining=forward_cfg(region,self.hw.eval)
         if remaining:
             # Unstructured recurrent control is not silently counted once.
             # Current SCF loops have explicit bound/recurrence handling above.
@@ -504,11 +484,37 @@ class TTGIRModel(TTGIRBaseModel):
     def __init__(self,calibration,backend_scenario='separate_dpp',assess_backend=True):
         super().__init__(ttgir_calibration(calibration)); self.program_cache = {};self.resource_cache={}
         self.backend_scenario=backend_scenario;self.assess_backend=assess_backend
+        self.expression_families = {}
+
+    @contextmanager
+    def analysis_scope(self):
+        """Share mechanism facts within one candidate's backend assessments.
+
+        The scope is discarded on success, failure AND cancellation. It never
+        precomputes a candidate, copies final scores or survives a new query.
+        """
+        previous = getattr(self, 'analysis_facts', None)
+        self.analysis_facts = {}
+        try:
+            yield
+        finally:
+            self.analysis_facts = previous
 
     def program(self,record):
         # No backend hash or cached native prediction participates in this key.
         key = repr((record.get('ttgir'),record.get('ttgir_stages')))
-        if key not in self.program_cache: self.program_cache[key] = read_program(record)
+        if key not in self.program_cache:
+            program = read_program(record)
+            from .expression_reuse import expression_key, ExpressionFacts, acyclic_fact_graph
+            family_key = expression_key(program)
+            family = self.expression_families.get(family_key)
+            if family is None:
+                if len(self.expression_families) >= 8:
+                    self.expression_families.pop(next(iter(self.expression_families)))
+                family = ExpressionFacts(family_key)
+                self.expression_families[family_key] = family
+            program.expression_facts = family if acyclic_fact_graph(program) else None
+            self.program_cache[key] = program
         return self.program_cache[key]
 
     def kernel(self,record,instance):
@@ -619,6 +625,8 @@ class TTGIRModel(TTGIRBaseModel):
         schedules = []; symbolic_profiles = []; symbolic_schedulers = []
         for point,weight in points:
             hw = HardwareInference(program,self.cal,instance,coords(point),domain,backend_scenario=self.backend_scenario)
+            from .expression_reuse import acyclic_fact_graph
+            hw.analysis_facts = getattr(self, 'analysis_facts', None) if acyclic_fact_graph(program) else None
             scheduler = IRDependencyScheduler(hw)
             schedule = scheduler.schedule(program.root)
             profile = None
