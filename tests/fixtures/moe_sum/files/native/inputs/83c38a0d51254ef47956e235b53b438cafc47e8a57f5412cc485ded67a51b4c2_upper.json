@@ -1,0 +1,105 @@
+{
+  "dialect": "symbolic_python_caller.v1",
+  "producer": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/provenance/ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac.py",
+  "producer_sha256": "ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac",
+  "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/provenance/1fb34b15d09662c3b2a14193f343243f69527158d9b740383de443da21d04213.py",
+  "source_sha256": "1fb34b15d09662c3b2a14193f343243f69527158d9b740383de443da21d04213",
+  "entry": "moe_sum",
+  "input_shapes": {
+    "input": {
+      "shape": [
+        64,
+        2,
+        128
+      ],
+      "dtype": "float32"
+    },
+    "output": {
+      "shape": [
+        64,
+        128
+      ],
+      "dtype": "float32"
+    }
+  },
+  "operations": [
+    {
+      "op": "gpu.launch",
+      "kernel_symbol": "moe_sum_kernel_443b0376d4",
+      "grid": [
+        64,
+        1
+      ],
+      "arguments": [
+        {
+          "value": "%argument:input",
+          "shape": [
+            64,
+            2,
+            128
+          ],
+          "dtype": "float32"
+        },
+        {
+          "value": "%argument:output",
+          "shape": [
+            64,
+            128
+          ],
+          "dtype": "float32"
+        },
+        64,
+        2,
+        128,
+        {
+          "symbolic": "stride(%argument:input,0)"
+        },
+        {
+          "symbolic": "stride(%argument:input,1)"
+        },
+        {
+          "symbolic": "stride(%argument:input,2)"
+        },
+        {
+          "symbolic": "stride(%argument:output,0)"
+        },
+        {
+          "symbolic": "stride(%argument:output,1)"
+        },
+        128
+      ],
+      "keywords": {
+        "num_warps": 2,
+        "num_stages": 3,
+        "waves_per_eu": 1,
+        "enable_fp_fusion": true
+      },
+      "argument_derivations": {},
+      "ordinal": 0
+    }
+  ],
+  "launches": [
+    0
+  ],
+  "compiler_constants": {},
+  "kernel_metadata": {},
+  "automatic_module_bindings": [
+    {
+      "loader": "_load_kernel",
+      "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/provenance/677f8a334c3f708a6d347e6e7ecbe7d9e88297fd1993caff4864384e9c428783.py",
+      "source_sha256": "677f8a334c3f708a6d347e6e7ecbe7d9e88297fd1993caff4864384e9c428783",
+      "kernel_symbol": "moe_sum_kernel_443b0376d4",
+      "original_source": "/home/li/dcu/hard81/group2/moe_sum/gluon_baseline/11a8097850666dbd.py",
+      "original_source_sha256": "677f8a334c3f708a6d347e6e7ecbe7d9e88297fd1993caff4864384e9c428783"
+    }
+  ],
+  "dependency_sources": [],
+  "compiler_intrinsic_names": [],
+  "gpu_body_execution": false,
+  "tensor_values_available": false,
+  "handwritten_callgraph": false,
+  "original_source": "/home/li/dcu/hard81/group2/moe_sum/gluon_baseline/moe_sum_tle_equivalent.py",
+  "original_source_sha256": "1fb34b15d09662c3b2a14193f343243f69527158d9b740383de443da21d04213",
+  "original_producer": "/home/li/dcu/cost-model-isa/tools/trace_host_source.py",
+  "original_producer_sha256": "ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac"
+}

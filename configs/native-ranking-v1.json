@@ -22,7 +22,7 @@
       "isa": null,
       "ttgir": 60
     },
-    "calibration_root": "/home/li/dcu/microbench-v2/results/gfx936",
+    "calibration_root": "@bundled",
     "mode": "mix",
     "numeric_resolution": 1e-09,
     "selection_strategy": "independent-score",

@@ -1,10 +1,11 @@
+from ..._resources import reference_root, resource_path
 from pathlib import Path
 import hashlib,json
-PROJECT_ROOT=(Path(__file__).resolve().parents[4]/'data/prepared/reference/isa')
+PROJECT_ROOT=reference_root('isa')
 FORBIDDEN=(Path('/home/li/dcu/cost_model'),Path('/home/li/dcu/cost_model-v2'),PROJECT_ROOT.parent/'cost_model-op')
 class InputError(ValueError):pass
 def allowed_path(value):
-    p=Path(value).expanduser().resolve()
+    p=resource_path(value).expanduser().resolve()
     if any(p==root or p.is_relative_to(root) for root in FORBIDDEN):
         raise InputError('Forbidden legacy-model dependency: '+str(p))
     return p

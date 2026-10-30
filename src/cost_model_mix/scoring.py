@@ -6,6 +6,7 @@ from .storage import read_json, identity
 from .models.native.extract import extract_kernel
 from .launch_projection import validate_ttgir_launch_projection
 from .native_ranking import native_regions, VERSION
+from .compiler_graph import stages as compiler_stages
 
 class Unscorable(ValueError):
     """Missing model evidence, distinct from an execution failure."""
@@ -42,6 +43,11 @@ def _caller(model, spec, instance):
             'complete supplied single-stage task; task-boundary completeness is an input-preparation obligation',
             'shape-derived grid if no explicit caller grid']
     ir = read_json(upper)
+    if ir.get('dialect') == 'compiler_operator_graph.v1':
+        try:
+            return compiler_stages(model, spec, instance)
+        except (ValueError, KeyError, TypeError, OSError) as error:
+            raise Unscorable(str(error), 'caller_rejected') from error
     if ir.get('dialect') == 'source_launch_geometry.v1' and hasattr(model, 'program'):
         reason = validate_ttgir_launch_projection(ir, records, instance, model.program(records[0]).symbol)
     else:
@@ -49,6 +55,11 @@ def _caller(model, spec, instance):
     if reason:
         raise Unscorable(reason, 'caller_rejected')
     ir = read_json(upper)
+    if ir.get('dialect') == 'compiler_operator_graph.v1':
+        try:
+            return compiler_stages(model, spec, instance)
+        except (ValueError, KeyError, TypeError, OSError) as error:
+            raise Unscorable(str(error), 'caller_rejected') from error
     operations = ir['operations']
     if ir.get('dialect') == 'host_ast_ssa.v1':
         by_id = {op['result']: op for op in operations}

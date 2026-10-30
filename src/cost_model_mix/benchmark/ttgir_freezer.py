@@ -6,6 +6,7 @@ identity. It does not read any .llir/.amdgcn/.hsaco, resource metadata, or opera
 measurement payload. Source signatures are used only to adapt the pre-existing
 Python caller's full argument list to TTGIR runtime formals, never for costing.
 """
+from .._resources import reference_root
 from pathlib import Path
 import ast
 import hashlib
@@ -23,7 +24,7 @@ BACKEND_SUFFIXES = {'.llir','.amdgcn','.hsaco','.cubin','.ptx','.bc','.s','.o'}
 BACKEND_FIELDS = {'llir','amdgcn','hsaco','metadata','compiler_metadata','kernel_metadata','backend_path_attestation',
                   'compiler_state_sources','native_registry_sources','compiled_hash','metadata_sha256','native_sha256',
                   'same_compiler_hash_in_both_variants','vgpr','sgpr','private_bytes','profile_scratch_size','shared'}
-ROOT = (Path(__file__).resolve().parents[3]/'data/prepared/reference/ttgir')
+ROOT = reference_root('ttgir')
 
 
 def relocate(path,root=ROOT):

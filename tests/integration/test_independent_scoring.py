@@ -49,9 +49,10 @@ class IndependentScoringIntegration(unittest.TestCase):
                 self.assertIn('changed',changed['unjudged_layouts']['17']['reason'])
 
     def test_actual_frozen_ttgir_score_no_backend_reads(self):
-        pool=read_json(ROOT/'data/prepared/pools/hard81-restored-v2/manifest.json')
-        group=next(g for g in pool['groups'] if g['status']=='ready' and g['operator']=='moe_sum')
-        req=read_json(group['request']);p=self.predictor
+        from frozen_fixture import materialize
+        temporary=tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        req=materialize(temporary.name);p=self.predictor
         with patch.object(p.models['ttgir'],'compare',create=True,side_effect=AssertionError('No pairwise compare allowed')):
             result=p.predict(req,'ttgir-only')
         self.assertIsNotNone(result['selected_candidate'])

@@ -3,6 +3,7 @@
 Legacy project URIs always resolve into the current checkout, even when the
 legacy directory still exists. There is deliberately no fallback to it.
 """
+from ..._resources import reference_root, resource_path
 from functools import lru_cache
 import hashlib
 import json
@@ -10,7 +11,7 @@ import os
 from pathlib import Path
 import sys
 
-PROJECT_ROOT = (Path(__file__).resolve().parents[4]/'data/prepared/reference/ttgir')
+PROJECT_ROOT = reference_root('ttgir')
 LEGACY_PROJECT_ROOTS = (
     Path('/home/li/dcu/cost_model-op-non-compile'),
     Path('/home/li/dcu/cost_model-op'),
@@ -19,7 +20,7 @@ LEGACY_PROJECT_ROOTS = (
 
 def resolve_project_path(value, root=None):
     """Resolve only complete legacy root components, never similar prefixes."""
-    path = Path(os.path.normpath(Path(value).expanduser()))
+    path = resource_path(os.path.normpath(Path(value).expanduser()))
     absolute = Path(os.path.abspath(path))
     target = Path(root) if root is not None else PROJECT_ROOT
     for legacy in LEGACY_PROJECT_ROOTS:
