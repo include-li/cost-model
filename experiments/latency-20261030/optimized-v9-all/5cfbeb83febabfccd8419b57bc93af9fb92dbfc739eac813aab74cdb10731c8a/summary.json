@@ -1,0 +1,39 @@
+{
+  "pool": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/manifest.json",
+  "group_id": "5cfbeb83febabfccd8419b57bc93af9fb92dbfc739eac813aab74cdb10731c8a",
+  "operator": "gluon_rowwise_center",
+  "workload": null,
+  "mode": "mix",
+  "initialization_seconds": 0.4349204530008137,
+  "cross_group_template_prewarming": false,
+  "calibration_read_identity": "8f3fbee52f65c9643a2c2c91d453a671e26751134d13313d1718811389e01687",
+  "end_to_end_seconds": 86.31576387400855,
+  "candidate_count": 60,
+  "selected_candidate": "c001",
+  "calls": {
+    "ttgir": 60,
+    "isa": 0
+  },
+  "analysis_counts": {
+    "ttgir": {
+      "score_requests": 60,
+      "live_analyses": 60,
+      "cache_hits": 0,
+      "timed_out": 0,
+      "failed": 0
+    },
+    "isa": {
+      "score_requests": 0,
+      "live_analyses": 0,
+      "cache_hits": 0,
+      "timed_out": 0,
+      "failed": 0
+    }
+  },
+  "status": "completed",
+  "code_hash": "47edf92a0d400357b4c69174f70ada2220d52f172c15403c58aa2c0086746533",
+  "minimal_output_bytes": 60020,
+  "detailed_serialization_seconds": 1.18719504600449,
+  "maxrss_kib": 859320,
+  "timing_scope": "request read/hash + validation + first analysis + selection + minimal JSON; detailed diagnostic construction still included"
+}

@@ -1,0 +1,15 @@
+{
+  "request_id": "af202a9e4a7ecc59f58a9f68dc52d387fb7fc439bd5b63480b2fc3ec4291807a",
+  "mode": "mix",
+  "selection_strategy": "independent-score",
+  "comparison_count": 0,
+  "calls": {
+    "ttgir": 32,
+    "isa": 0
+  },
+  "best_candidate_set": [
+    "c048"
+  ],
+  "selected_candidate": "c048",
+  "selection_layer": "ttgir"
+}

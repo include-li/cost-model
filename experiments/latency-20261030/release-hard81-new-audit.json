@@ -1,0 +1,2726 @@
+{
+  "baseline_quality": {
+    "macro_near_optimal_success": 1,
+    "macro_return_rate": 1,
+    "max_regret": 0.02380949741149152,
+    "p95_regret": 0.02380949741149152,
+    "per_operator": {
+      "glu": {
+        "near_optimal_success": 1,
+        "return_rate": 1
+      }
+    }
+  },
+  "gates": {
+    "common_numeric_scores_exact": true,
+    "full_return_rate": true,
+    "no_max_regret_increase": true,
+    "no_p95_regret_increase": true,
+    "no_previous_relation_reversal": true,
+    "no_selection_success_loss": true
+  },
+  "geomean_speedup": 2.402673456694982,
+  "groups": [
+    {
+      "baseline": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 0.2763134099950548,
+      "candidate_count": 1,
+      "changed_common_scores": [],
+      "common_scored_layers": 1,
+      "group_id": "79e19f938c65ad87556d9d232103ab0422097bfb07d0ef39fe1d814ee3eb671c",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 0.18351320199144538,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 1.505686822509562,
+      "workload": "glu-007c2fa258c2_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 2,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c001"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 1,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 1,
+                "coverage": 1.0,
+                "direction_accuracy": 1.0,
+                "eligible": 1,
+                "judged": 1
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": 0.0,
+                "direction_accuracy": null,
+                "eligible": 1,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000",
+          "c001"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 1
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c001"
+        ],
+        "returned_set_kept_true_best": [
+          "c001"
+        ],
+        "selected_candidate": "c001",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c001"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 5.785287334001623,
+      "candidate_count": 2,
+      "changed_common_scores": [],
+      "common_scored_layers": 2,
+      "group_id": "8530df8431223242af294765a08660bc432292cb9b1e210715968890da74bbd0",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 2,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c001"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 1,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 1,
+                "coverage": 1.0,
+                "direction_accuracy": 1.0,
+                "eligible": 1,
+                "judged": 1
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": 0.0,
+                "direction_accuracy": null,
+                "eligible": 1,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000",
+          "c001"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 1
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c001"
+        ],
+        "returned_set_kept_true_best": [
+          "c001"
+        ],
+        "selected_candidate": "c001",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c001"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 1.8187123110110406,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 3.1809799158315055,
+      "workload": "glu-3becb855d314_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 0.21638328600965906,
+      "candidate_count": 1,
+      "changed_common_scores": [],
+      "common_scored_layers": 1,
+      "group_id": "60ab17d4828e53ce096c89071e3bed6207d0f71faeacc4e2824f882fecd385d0",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 0.1501815509982407,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 1.4408113684496031,
+      "workload": "glu-8d9003504677_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 0.19581153499893844,
+      "candidate_count": 1,
+      "changed_common_scores": [],
+      "common_scored_layers": 1,
+      "group_id": "8c63d10c5d8fe9edd316e13db553451dd251be3b81b6dbe29d2dd9deba372681",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 0.10773328000504989,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 1.8175584646616159,
+      "workload": "glu-97aacb72800f_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 1.5853091250028228,
+      "candidate_count": 1,
+      "changed_common_scores": [],
+      "common_scored_layers": 1,
+      "group_id": "535b93e6b30094fe4eae2e3500e1d21d0a84eeb47da9caa9bba8abbab69c691f",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 0.38335616000404116,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 4.13534277103076,
+      "workload": "glu-9aede9cdc9c5_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 0.14410931599559262,
+      "candidate_count": 1,
+      "changed_common_scores": [],
+      "common_scored_layers": 1,
+      "group_id": "1483f5ee5d94f0a877b6eb0aa43a6e093728a12d1e75c00f22c691f930e9f305",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 0.10692607000237331,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 1.347747242486271,
+      "workload": "glu-ac3c3de38a1e_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 1.7600622900063172,
+      "candidate_count": 1,
+      "changed_common_scores": [],
+      "common_scored_layers": 1,
+      "group_id": "eed8fc55f28ccb5d68a0ab72f15c71e1c016a4f2f10fd180245a4a536d996dfe",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 0.4093123909988208,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 4.300046440595999,
+      "workload": "glu-bcbc7c2383c9_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 1.8600674849876668,
+      "candidate_count": 1,
+      "changed_common_scores": [],
+      "common_scored_layers": 1,
+      "group_id": "d120b4bc01ca3b0ce16eb6020326b60102526ce1a3671c376de0510576ba12bd",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 0.39627104499959387,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 4.693927321865197,
+      "workload": "glu-c3b12f202736_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 2,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 1,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": 1.0,
+                "direction_accuracy": 0.0,
+                "eligible": 1,
+                "judged": 1
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": 0.0,
+                "direction_accuracy": null,
+                "eligible": 1,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000",
+          "c001"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 1
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c001"
+        ],
+        "returned_set_kept_true_best": [],
+        "selected_candidate": "c001",
+        "selected_regret": 0.0229885472745901,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 5.067966642003739,
+      "candidate_count": 2,
+      "changed_common_scores": [],
+      "common_scored_layers": 2,
+      "group_id": "a73886e90fe3bd62b0b60ba4b808e559b746f2c15307f723b4fe4cff6454ae45",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 2,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 1,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": 1.0,
+                "direction_accuracy": 0.0,
+                "eligible": 1,
+                "judged": 1
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": 0.0,
+                "direction_accuracy": null,
+                "eligible": 1,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000",
+          "c001"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 1
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c001"
+        ],
+        "returned_set_kept_true_best": [],
+        "selected_candidate": "c001",
+        "selected_regret": 0.0229885472745901,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 1.568233959013014,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 3.231639394668715,
+      "workload": "glu-dbd61afcf11e_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 0.23183907599013764,
+      "candidate_count": 1,
+      "changed_common_scores": [],
+      "common_scored_layers": 1,
+      "group_id": "1da5ee25dbb06d0abdd69ee15471e66f9ec048a75ef802ecc2b860fdffbb12d2",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 0.15436007900279947,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 1.5019367539059956,
+      "workload": "glu-e015712c4315_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 2,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c001"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 1,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": 1.0,
+                "direction_accuracy": 0.0,
+                "eligible": 1,
+                "judged": 1
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": 0.0,
+                "direction_accuracy": null,
+                "eligible": 1,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000",
+          "c001"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 1
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [],
+        "selected_candidate": "c000",
+        "selected_regret": 0.02380949741149152,
+        "true_best": [
+          "c001"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 5.577291456997045,
+      "candidate_count": 2,
+      "changed_common_scores": [],
+      "common_scored_layers": 2,
+      "group_id": "9a0d1c793eb3724ee3f87b1b56a7623f56cf4e9289a4c8af52922c2540769b68",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 2,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c001"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 1,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": 1.0,
+                "direction_accuracy": 0.0,
+                "eligible": 1,
+                "judged": 1
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": 0.0,
+                "direction_accuracy": null,
+                "eligible": 1,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000",
+          "c001"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 1
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [],
+        "selected_candidate": "c000",
+        "selected_regret": 0.02380949741149152,
+        "true_best": [
+          "c001"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 1.5599075320060365,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 3.575398760864155,
+      "workload": "glu-e8989b950b4c_forward"
+    },
+    {
+      "baseline": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "baseline_seconds": 0.15377846799674444,
+      "candidate_count": 1,
+      "changed_common_scores": [],
+      "common_scored_layers": 1,
+      "group_id": "f48b1532c57abab43d05a9ba16801b58d1be552714de15565c5f56fdd5c7ebb7",
+      "newly_scored_layers": [],
+      "operator": "glu",
+      "optimized": {
+        "candidate_count": 1,
+        "evidence_policy": "raw direct-sample envelopes strictly separated; not a confidence interval; indirect point estimates are point_only",
+        "initial_promotion_kept_true_best": [
+          "c000"
+        ],
+        "layers": {
+          "isa": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          },
+          "ttgir": {
+            "edge_count": 0,
+            "relations": {
+              "point_only": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "sample_separated": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              },
+              "small_gap": {
+                "contradictory": 0,
+                "correct": 0,
+                "coverage": null,
+                "direction_accuracy": null,
+                "eligible": 0,
+                "judged": 0
+              }
+            },
+            "true_best_incident_separated_relations": {
+              "correct": 0,
+              "coverage": null,
+              "direction_accuracy": null,
+              "eligible": 0,
+              "judged": 0
+            }
+          }
+        },
+        "near_optimal": [
+          "c000"
+        ],
+        "near_optimal_success": true,
+        "operator": "glu",
+        "pair_evidence_counts": {
+          "point_only": 0,
+          "sample_separated": 0,
+          "small_gap": 0
+        },
+        "returned": true,
+        "returned_set_kept_near_optimal": [
+          "c000"
+        ],
+        "returned_set_kept_true_best": [
+          "c000"
+        ],
+        "selected_candidate": "c000",
+        "selected_regret": 0.0,
+        "true_best": [
+          "c000"
+        ],
+        "ttgir_eliminated_near_optimal": [],
+        "ttgir_eliminated_true_best": []
+      },
+      "optimized_seconds": 0.10173680901061743,
+      "reversed_previous_layer_relations": [],
+      "selected_unchanged": true,
+      "speedup": 1.5115322516228697,
+      "workload": "glu-f90088a5b689_forward"
+    }
+  ],
+  "no_GPU_timing_or_compilation_in_latency_scope": true,
+  "optimized_quality": {
+    "macro_near_optimal_success": 1,
+    "macro_return_rate": 1,
+    "max_regret": 0.02380949741149152,
+    "p95_regret": 0.02380949741149152,
+    "per_operator": {
+      "glu": {
+        "near_optimal_success": 1,
+        "return_rate": 1
+      }
+    }
+  },
+  "relation_numerical_acceptance_thresholds_not_silently_invented": true,
+  "schema": "mix-first-selection-latency-audit.v1"
+}

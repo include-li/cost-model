@@ -1,0 +1,156 @@
+{"event": "score_requested", "candidate_id": "w1_t1_k1_s1", "layer": "ttgir", "t": 0.013587708992417902}
+{"event": "analysis_started", "candidate_id": "w1_t1_k1_s1", "layer": "ttgir", "t": 0.023013026002445258}
+{"event": "score_completed", "candidate_id": "w1_t1_k1_s1", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 0.13664657500339672}
+{"event": "score_requested", "candidate_id": "w1_t8_k8_s8", "layer": "ttgir", "t": 0.13684553299390245}
+{"event": "analysis_started", "candidate_id": "w1_t8_k8_s8", "layer": "ttgir", "t": 0.14716480700008105}
+{"event": "score_completed", "candidate_id": "w1_t8_k8_s8", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 0.42324602699954994}
+{"event": "score_requested", "candidate_id": "w1_t1_k1_s2", "layer": "ttgir", "t": 0.423381550994236}
+{"event": "analysis_started", "candidate_id": "w1_t1_k1_s2", "layer": "ttgir", "t": 0.43318902800092474}
+{"event": "score_completed", "candidate_id": "w1_t1_k1_s2", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 0.5646914200042374}
+{"event": "score_requested", "candidate_id": "w1_t1_k1_s4", "layer": "ttgir", "t": 0.5647905759979039}
+{"event": "analysis_started", "candidate_id": "w1_t1_k1_s4", "layer": "ttgir", "t": 0.575328516002628}
+{"event": "score_completed", "candidate_id": "w1_t1_k1_s4", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 0.7610565819923067}
+{"event": "score_requested", "candidate_id": "w2_t1_k1_s1", "layer": "ttgir", "t": 0.761384874000214}
+{"event": "analysis_started", "candidate_id": "w2_t1_k1_s1", "layer": "ttgir", "t": 0.7711966159986332}
+{"event": "score_completed", "candidate_id": "w2_t1_k1_s1", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 0.9061610880016815}
+{"event": "score_requested", "candidate_id": "w2_t8_k8_s8", "layer": "ttgir", "t": 0.906259836992831}
+{"event": "analysis_started", "candidate_id": "w2_t8_k8_s8", "layer": "ttgir", "t": 0.9175870659964858}
+{"event": "score_completed", "candidate_id": "w2_t8_k8_s8", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 1.3772860049939482}
+{"event": "score_requested", "candidate_id": "w2_t1_k2_s1", "layer": "ttgir", "t": 1.3773978230019566}
+{"event": "analysis_started", "candidate_id": "w2_t1_k2_s1", "layer": "ttgir", "t": 1.386223143999814}
+{"event": "score_completed", "candidate_id": "w2_t1_k2_s1", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 1.5595882439956767}
+{"event": "score_requested", "candidate_id": "w2_t1_k1_s4", "layer": "ttgir", "t": 1.55981640900427}
+{"event": "analysis_started", "candidate_id": "w2_t1_k1_s4", "layer": "ttgir", "t": 1.5718554570048582}
+{"event": "score_completed", "candidate_id": "w2_t1_k1_s4", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 1.883913092999137}
+{"event": "score_requested", "candidate_id": "w4_t8_k8_s8", "layer": "ttgir", "t": 1.8840912059968105}
+{"event": "analysis_started", "candidate_id": "w4_t8_k8_s8", "layer": "ttgir", "t": 1.8944114619953325}
+{"event": "score_completed", "candidate_id": "w4_t8_k8_s8", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 2.8145590119966073}
+{"event": "score_requested", "candidate_id": "w4_t1_k2_s1", "layer": "ttgir", "t": 2.8147468740062322}
+{"event": "analysis_started", "candidate_id": "w4_t1_k2_s1", "layer": "ttgir", "t": 2.825294177993783}
+{"event": "score_completed", "candidate_id": "w4_t1_k2_s1", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 3.110527621000074}
+{"event": "score_requested", "candidate_id": "w4_t1_k4_s1", "layer": "ttgir", "t": 3.1109782730054576}
+{"event": "analysis_started", "candidate_id": "w4_t1_k4_s1", "layer": "ttgir", "t": 3.1205060640058946}
+{"event": "score_completed", "candidate_id": "w4_t1_k4_s1", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 3.5572582820022944}
+{"event": "score_requested", "candidate_id": "w4_t1_k1_s8", "layer": "ttgir", "t": 3.5573646020056913}
+{"event": "analysis_started", "candidate_id": "w4_t1_k1_s8", "layer": "ttgir", "t": 3.5668836160039064}
+{"event": "score_completed", "candidate_id": "w4_t1_k1_s8", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 4.012262799005839}
+{"event": "score_requested", "candidate_id": "w8_t4_k4_s4", "layer": "ttgir", "t": 4.0123655299976235}
+{"event": "analysis_started", "candidate_id": "w8_t4_k4_s4", "layer": "ttgir", "t": 4.024400099006016}
+{"event": "score_completed", "candidate_id": "w8_t4_k4_s4", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 5.455533985004877}
+{"event": "score_requested", "candidate_id": "w8_t2_k1_s1", "layer": "ttgir", "t": 5.455653340002755}
+{"event": "analysis_started", "candidate_id": "w8_t2_k1_s1", "layer": "ttgir", "t": 5.465114393999102}
+{"event": "score_completed", "candidate_id": "w8_t2_k1_s1", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 5.951076405995991}
+{"event": "score_requested", "candidate_id": "w8_t1_k4_s1", "layer": "ttgir", "t": 5.95119675299793}
+{"event": "analysis_started", "candidate_id": "w8_t1_k4_s1", "layer": "ttgir", "t": 5.960915781004587}
+{"event": "score_completed", "candidate_id": "w8_t1_k4_s1", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 6.722459486001753}
+{"event": "score_requested", "candidate_id": "w1_t2_k4_s8", "layer": "ttgir", "t": 6.722677961006411}
+{"event": "analysis_started", "candidate_id": "w1_t2_k4_s8", "layer": "ttgir", "t": 6.784715551999398}
+{"event": "score_completed", "candidate_id": "w1_t2_k4_s8", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 7.0127373919967795}
+{"event": "score_requested", "candidate_id": "w2_t4_k1_s2", "layer": "ttgir", "t": 7.012921699992148}
+{"event": "analysis_started", "candidate_id": "w2_t4_k1_s2", "layer": "ttgir", "t": 7.023117082993849}
+{"event": "score_completed", "candidate_id": "w2_t4_k1_s2", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 7.285534973998438}
+{"event": "score_requested", "candidate_id": "w4_t4_k2_s1", "layer": "ttgir", "t": 7.2857169339986285}
+{"event": "analysis_started", "candidate_id": "w4_t4_k2_s1", "layer": "ttgir", "t": 7.295121350995032}
+{"event": "score_completed", "candidate_id": "w4_t4_k2_s1", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 7.78921312399325}
+{"event": "score_requested", "candidate_id": "w8_t4_k2_s1", "layer": "ttgir", "t": 7.78939756800537}
+{"event": "analysis_started", "candidate_id": "w8_t4_k2_s1", "layer": "ttgir", "t": 7.798641533998307}
+{"event": "score_completed", "candidate_id": "w8_t4_k2_s1", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 8.549767193006119}
+{"event": "score_requested", "candidate_id": "w8_t8_k2_s4", "layer": "ttgir", "t": 8.549873544994625}
+{"event": "analysis_started", "candidate_id": "w8_t8_k2_s4", "layer": "ttgir", "t": 8.559871386998566}
+{"event": "score_completed", "candidate_id": "w8_t8_k2_s4", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 10.267341509999824}
+{"event": "score_requested", "candidate_id": "w1_t4_k1_s4", "layer": "ttgir", "t": 10.26758226500533}
+{"event": "analysis_started", "candidate_id": "w1_t4_k1_s4", "layer": "ttgir", "t": 10.27715819599689}
+{"event": "score_completed", "candidate_id": "w1_t4_k1_s4", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 10.494613182992907}
+{"event": "score_requested", "candidate_id": "w2_t2_k1_s4", "layer": "ttgir", "t": 10.494738370995037}
+{"event": "analysis_started", "candidate_id": "w2_t2_k1_s4", "layer": "ttgir", "t": 10.505298948002746}
+{"event": "score_completed", "candidate_id": "w2_t2_k1_s4", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 10.83054035299574}
+{"event": "score_requested", "candidate_id": "w2_t8_k1_s4", "layer": "ttgir", "t": 10.830735148992972}
+{"event": "analysis_started", "candidate_id": "w2_t8_k1_s4", "layer": "ttgir", "t": 10.840772031995584}
+{"event": "score_completed", "candidate_id": "w2_t8_k1_s4", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 11.29233841500536}
+{"event": "score_requested", "candidate_id": "w4_t4_k1_s4", "layer": "ttgir", "t": 11.292446687992197}
+{"event": "analysis_started", "candidate_id": "w4_t4_k1_s4", "layer": "ttgir", "t": 11.301632560003782}
+{"event": "score_completed", "candidate_id": "w4_t4_k1_s4", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 11.994947610000963}
+{"event": "score_requested", "candidate_id": "w8_t2_k1_s4", "layer": "ttgir", "t": 11.99515444500139}
+{"event": "analysis_started", "candidate_id": "w8_t2_k1_s4", "layer": "ttgir", "t": 12.00553784800286}
+{"event": "score_completed", "candidate_id": "w8_t2_k1_s4", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 13.18194309399405}
+{"event": "score_requested", "candidate_id": "w8_t8_k1_s4", "layer": "ttgir", "t": 13.182051012001466}
+{"event": "analysis_started", "candidate_id": "w8_t8_k1_s4", "layer": "ttgir", "t": 13.191223496003659}
+{"event": "score_completed", "candidate_id": "w8_t8_k1_s4", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 15.018383418006124}
+{"event": "score_requested", "candidate_id": "w1_t1_k1_s1", "layer": "isa", "t": 15.018655842999578}
+{"event": "analysis_started", "candidate_id": "w1_t1_k1_s1", "layer": "isa", "t": 15.037789016001625}
+{"event": "score_completed", "candidate_id": "w1_t1_k1_s1", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 15.267557208993821}
+{"event": "score_requested", "candidate_id": "w1_t1_k1_s2", "layer": "isa", "t": 15.27027659099258}
+{"event": "analysis_started", "candidate_id": "w1_t1_k1_s2", "layer": "isa", "t": 15.289005040001939}
+{"event": "score_completed", "candidate_id": "w1_t1_k1_s2", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 15.50552006700309}
+{"event": "score_requested", "candidate_id": "w1_t1_k1_s4", "layer": "isa", "t": 15.507669451006223}
+{"event": "analysis_started", "candidate_id": "w1_t1_k1_s4", "layer": "isa", "t": 15.528740964000463}
+{"event": "score_completed", "candidate_id": "w1_t1_k1_s4", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 15.771147745996132}
+{"event": "score_requested", "candidate_id": "w1_t2_k4_s8", "layer": "isa", "t": 15.773841051006457}
+{"event": "analysis_started", "candidate_id": "w1_t2_k4_s8", "layer": "isa", "t": 15.792345933994511}
+{"event": "score_completed", "candidate_id": "w1_t2_k4_s8", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 16.145710601005703}
+{"event": "score_requested", "candidate_id": "w1_t4_k1_s4", "layer": "isa", "t": 16.149800814004266}
+{"event": "analysis_started", "candidate_id": "w1_t4_k1_s4", "layer": "isa", "t": 16.169162507998408}
+{"event": "score_completed", "candidate_id": "w1_t4_k1_s4", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 16.45446655699925}
+{"event": "score_requested", "candidate_id": "w1_t8_k8_s8", "layer": "isa", "t": 16.457133638003143}
+{"event": "analysis_started", "candidate_id": "w1_t8_k8_s8", "layer": "isa", "t": 16.47570942499442}
+{"event": "score_completed", "candidate_id": "w1_t8_k8_s8", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 16.946838602001662}
+{"event": "score_requested", "candidate_id": "w2_t1_k1_s1", "layer": "isa", "t": 16.95390427399252}
+{"event": "analysis_started", "candidate_id": "w2_t1_k1_s1", "layer": "isa", "t": 16.97321484099666}
+{"event": "score_completed", "candidate_id": "w2_t1_k1_s1", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 17.348480316999485}
+{"event": "score_requested", "candidate_id": "w2_t1_k1_s4", "layer": "isa", "t": 17.351680990992463}
+{"event": "analysis_started", "candidate_id": "w2_t1_k1_s4", "layer": "isa", "t": 17.370888000004925}
+{"event": "score_completed", "candidate_id": "w2_t1_k1_s4", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 17.951527583005372}
+{"event": "score_requested", "candidate_id": "w2_t1_k2_s1", "layer": "isa", "t": 17.953998426994076}
+{"event": "analysis_started", "candidate_id": "w2_t1_k2_s1", "layer": "isa", "t": 17.972727469998063}
+{"event": "score_completed", "candidate_id": "w2_t1_k2_s1", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 18.42092112499813}
+{"event": "score_requested", "candidate_id": "w2_t2_k1_s4", "layer": "isa", "t": 18.423149042995647}
+{"event": "analysis_started", "candidate_id": "w2_t2_k1_s4", "layer": "isa", "t": 18.4412733019999}
+{"event": "score_completed", "candidate_id": "w2_t2_k1_s4", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 18.94781512999907}
+{"event": "score_requested", "candidate_id": "w2_t4_k1_s2", "layer": "isa", "t": 18.95040969499678}
+{"event": "analysis_started", "candidate_id": "w2_t4_k1_s2", "layer": "isa", "t": 18.969275501993252}
+{"event": "score_completed", "candidate_id": "w2_t4_k1_s2", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 19.46565924900642}
+{"event": "score_requested", "candidate_id": "w2_t8_k1_s4", "layer": "isa", "t": 19.468955792995985}
+{"event": "analysis_started", "candidate_id": "w2_t8_k1_s4", "layer": "isa", "t": 19.486934268003097}
+{"event": "score_completed", "candidate_id": "w2_t8_k1_s4", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 20.05760878000001}
+{"event": "score_requested", "candidate_id": "w2_t8_k8_s8", "layer": "isa", "t": 20.0607113080041}
+{"event": "analysis_started", "candidate_id": "w2_t8_k8_s8", "layer": "isa", "t": 20.078576162995887}
+{"event": "score_completed", "candidate_id": "w2_t8_k8_s8", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 20.953990907000843}
+{"event": "score_requested", "candidate_id": "w4_t1_k1_s8", "layer": "isa", "t": 20.961880761999055}
+{"event": "analysis_started", "candidate_id": "w4_t1_k1_s8", "layer": "isa", "t": 20.97975356799725}
+{"event": "score_completed", "candidate_id": "w4_t1_k1_s8", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 21.90108092999435}
+{"event": "score_requested", "candidate_id": "w4_t1_k2_s1", "layer": "isa", "t": 21.90441001500585}
+{"event": "analysis_started", "candidate_id": "w4_t1_k2_s1", "layer": "isa", "t": 21.923505029000808}
+{"event": "score_completed", "candidate_id": "w4_t1_k2_s1", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 22.70076270100253}
+{"event": "score_requested", "candidate_id": "w4_t1_k4_s1", "layer": "isa", "t": 22.70306941900344}
+{"event": "analysis_started", "candidate_id": "w4_t1_k4_s1", "layer": "isa", "t": 22.768697090999922}
+{"event": "score_completed", "candidate_id": "w4_t1_k4_s1", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 23.65162004600279}
+{"event": "score_requested", "candidate_id": "w4_t4_k1_s4", "layer": "isa", "t": 23.65448007300438}
+{"event": "analysis_started", "candidate_id": "w4_t4_k1_s4", "layer": "isa", "t": 23.67398886999581}
+{"event": "score_completed", "candidate_id": "w4_t4_k1_s4", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 24.669750499000656}
+{"event": "score_requested", "candidate_id": "w4_t4_k2_s1", "layer": "isa", "t": 24.672729208992678}
+{"event": "analysis_started", "candidate_id": "w4_t4_k2_s1", "layer": "isa", "t": 24.691281709005125}
+{"event": "score_completed", "candidate_id": "w4_t4_k2_s1", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 25.55347795499256}
+{"event": "score_requested", "candidate_id": "w4_t8_k8_s8", "layer": "isa", "t": 25.55604580999352}
+{"event": "analysis_started", "candidate_id": "w4_t8_k8_s8", "layer": "isa", "t": 25.574811629994656}
+{"event": "score_completed", "candidate_id": "w4_t8_k8_s8", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 27.275659981998615}
+{"event": "score_requested", "candidate_id": "w8_t1_k4_s1", "layer": "isa", "t": 27.281578551992425}
+{"event": "analysis_started", "candidate_id": "w8_t1_k4_s1", "layer": "isa", "t": 27.299369209998986}
+{"event": "score_completed", "candidate_id": "w8_t1_k4_s1", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 29.01952624200203}
+{"event": "score_requested", "candidate_id": "w8_t2_k1_s1", "layer": "isa", "t": 29.023598700994626}
+{"event": "analysis_started", "candidate_id": "w8_t2_k1_s1", "layer": "isa", "t": 29.044255361004616}
+{"event": "score_completed", "candidate_id": "w8_t2_k1_s1", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 30.362922440996044}
+{"event": "score_requested", "candidate_id": "w8_t2_k1_s4", "layer": "isa", "t": 30.365820010993048}
+{"event": "analysis_started", "candidate_id": "w8_t2_k1_s4", "layer": "isa", "t": 30.385576701999526}
+{"event": "score_completed", "candidate_id": "w8_t2_k1_s4", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 32.235071914998116}
+{"event": "score_requested", "candidate_id": "w8_t4_k2_s1", "layer": "isa", "t": 32.238019058000646}
+{"event": "analysis_started", "candidate_id": "w8_t4_k2_s1", "layer": "isa", "t": 32.25579082600598}
+{"event": "score_completed", "candidate_id": "w8_t4_k2_s1", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 34.21790770199732}
+{"event": "score_requested", "candidate_id": "w8_t4_k4_s4", "layer": "isa", "t": 34.22071875599795}
+{"event": "analysis_started", "candidate_id": "w8_t4_k4_s4", "layer": "isa", "t": 34.239073541000835}
+{"event": "score_completed", "candidate_id": "w8_t4_k4_s4", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 36.727720352995675}
+{"event": "score_requested", "candidate_id": "w8_t8_k1_s4", "layer": "isa", "t": 36.73342720599612}
+{"event": "analysis_started", "candidate_id": "w8_t8_k1_s4", "layer": "isa", "t": 36.75277372299752}
+{"event": "score_completed", "candidate_id": "w8_t8_k1_s4", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 38.953102045998094}
+{"event": "score_requested", "candidate_id": "w8_t8_k2_s4", "layer": "isa", "t": 38.95644201399409}
+{"event": "analysis_started", "candidate_id": "w8_t8_k2_s4", "layer": "isa", "t": 39.021351200004574}
+{"event": "score_completed", "candidate_id": "w8_t8_k2_s4", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 41.47987891700177}

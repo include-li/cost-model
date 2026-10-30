@@ -1,0 +1,56 @@
+suite=unit exit_code=0 log=/home/li/dcu/cost-model-mix/experiments/latency-20261030/tests-v10/unit.log
+suite=integration exit_code=5 log=/home/li/dcu/cost-model-mix/experiments/latency-20261030/tests-v10/integration.log
+home/li/dcu/cost-model-mix/src/cost_model_mix/models/ttgir/calibration.py", line 51, in __init__
+    self.generic_valu=self._generic_valu()
+                      ^^^^^^^^^^^^^^^^^^^^
+  File "/home/li/dcu/cost-model-mix/src/cost_model_mix/models/ttgir/calibration.py", line 77, in _generic_valu
+    rows=self.rows('lane_local/lane_summary.csv',instruction='2xv_add_f16',category='dependent',streams=1,waves=1)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/li/dcu/cost-model-mix/src/cost_model_mix/models/ttgir/calibration.py", line 61, in rows
+    from ..calibration_lookup import rows
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 991, in exec_module
+  File "<frozen importlib._bootstrap_external>", line 1087, in get_code
+  File "<frozen importlib._bootstrap_external>", line 1186, in get_data
+  File "/home/li/dcu/cost-model-mix/src/cost_model_mix/inputs.py", line 17, in _audit
+    if p not in state['allowed']: raise InputError('Prediction attempted undeclared file access: ' + p)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cost_model_mix.inputs.InputError: Prediction attempted undeclared file access: /home/li/dcu/cost-model-mix/src/cost_model_mix/models/__pycache__/calibration_lookup.cpython-312.pyc
+
+======================================================================
+ERROR: setUpClass (test_native_ranking.NativeRankingIntegration)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/li/dcu/cost-model-mix/tests/integration/test_native_ranking.py", line 21, in setUpClass
+    cls.predictor = RankingPredictor(cls.config)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/li/dcu/cost-model-mix/src/cost_model_mix/api.py", line 32, in __init__
+    cal=cal_class(config['calibration_root'],read_json(assets/'calibration/hardware_profile.json'))
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/li/dcu/cost-model-mix/src/cost_model_mix/models/ttgir/calibration.py", line 51, in __init__
+    self.generic_valu=self._generic_valu()
+                      ^^^^^^^^^^^^^^^^^^^^
+  File "/home/li/dcu/cost-model-mix/src/cost_model_mix/models/ttgir/calibration.py", line 77, in _generic_valu
+    rows=self.rows('lane_local/lane_summary.csv',instruction='2xv_add_f16',category='dependent',streams=1,waves=1)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/li/dcu/cost-model-mix/src/cost_model_mix/models/ttgir/calibration.py", line 61, in rows
+    from ..calibration_lookup import rows
+  File "<frozen importlib._bootstrap>", line 1360, in _find_and_load
+  File "<frozen importlib._bootstrap>", line 1331, in _find_and_load_unlocked
+  File "<frozen importlib._bootstrap>", line 935, in _load_unlocked
+  File "<frozen importlib._bootstrap_external>", line 991, in exec_module
+  File "<frozen importlib._bootstrap_external>", line 1087, in get_code
+  File "<frozen importlib._bootstrap_external>", line 1186, in get_data
+  File "/home/li/dcu/cost-model-mix/src/cost_model_mix/inputs.py", line 17, in _audit
+    if p not in state['allowed']: raise InputError('Prediction attempted undeclared file access: ' + p)
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+cost_model_mix.inputs.InputError: Prediction attempted undeclared file access: /home/li/dcu/cost-model-mix/src/cost_model_mix/models/__pycache__/calibration_lookup.cpython-312.pyc
+
+----------------------------------------------------------------------
+Ran 0 tests in 0.135s
+
+FAILED (errors=2)
+suite=native exit_code=0 log=/home/li/dcu/cost-model-mix/experiments/latency-20261030/tests-v10/native.log
+suite=reference_ttgir exit_code=0 log=/home/li/dcu/cost-model-mix/experiments/latency-20261030/tests-v10/reference_ttgir.log

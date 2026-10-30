@@ -1,0 +1,10 @@
+{
+  "all_contract_gates_passed": true,
+  "evaluation_recovery_verified": true,
+  "live_prediction_groups": 377,
+  "local_document_links_valid": true,
+  "minimal_cli_matches_full_scores": true,
+  "source_identity_verified": true,
+  "tests_passed": 560,
+  "tool_scripts_parse": true
+}

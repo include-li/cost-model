@@ -1,0 +1,161 @@
+{
+  "accuracy_drop_percentage_points": 0.6127450980392135,
+  "accuracy_relative_drop_percent": 0.6882898945933166,
+  "active_code_hash": "850670501818249b1f8711ddf2270af2fac8eb7c606b42107c1cc85f0cd7fded",
+  "date": "2026-10-30",
+  "evaluation_recovery": "/home/li/dcu/cost-model-mix/predictions/latency-20261030-hard81-mix-final/evaluation-recovery.json",
+  "hard81": {
+    "baseline": {
+      "groups": 364,
+      "macro_return_rate": 1,
+      "macro_success_rate": 0.8902427637721755,
+      "regret": {
+        "mean": 0.016688826515855786,
+        "no_selection_is_not_zero_regret": true,
+        "p95": 0.16756145554700264,
+        "returned_groups": 364,
+        "worst": 0.36932469179014493
+      }
+    },
+    "baseline_metrics": "/home/li/dcu/cost-model-mix/predictions/hard81-native-ranking-v1/evaluation/metrics.json",
+    "gates": {
+      "full_return_rate": true,
+      "no_p95_regret_increase": true,
+      "no_worst_regret_increase": true,
+      "relative_success_floor": true,
+      "same_main_group_count": true,
+      "same_pool": true,
+      "truth_complete": true
+    },
+    "optimized": {
+      "groups": 364,
+      "macro_return_rate": 1,
+      "macro_success_rate": 0.8841153127917833,
+      "regret": {
+        "mean": 0.016409515798585,
+        "no_selection_is_not_zero_regret": true,
+        "p95": 0.16568143483115816,
+        "returned_groups": 364,
+        "worst": 0.36932469179014493
+      }
+    },
+    "optimized_metrics": "/home/li/dcu/cost-model-mix/predictions/latency-20261030-hard81-mix-final/evaluation/metrics.json",
+    "original_90_percent_target_met": false,
+    "per_operator_success_degradations": {
+      "fused_q_kv_rmsnorm": {
+        "baseline": 0.75,
+        "new": 0.5
+      }
+    },
+    "schema": "mix-latency-hard81-quality.v1",
+    "strict_no_success_loss": false
+  },
+  "hard81_new_scope": {
+    "baseline_success": 1,
+    "gates": {
+      "common_numeric_scores_exact": true,
+      "full_return_rate": true,
+      "no_max_regret_increase": true,
+      "no_p95_regret_increase": true,
+      "no_previous_relation_reversal": true,
+      "no_selection_success_loss": true
+    },
+    "groups": 12,
+    "multi_candidate_groups": 3,
+    "operator": "glu",
+    "optimized_success": 1
+  },
+  "inference_failed_groups": 0,
+  "inference_groups_completed": 377,
+  "inference_implementation_identical_to_live_snapshot": true,
+  "large_pool_candidate_counts": [
+    60,
+    32,
+    26,
+    32,
+    32,
+    108
+  ],
+  "large_pool_common_scores_exact": true,
+  "large_pool_geomean_speedup": 6.342468415734857,
+  "large_pool_near_optimal_success_count": 3,
+  "large_pool_observations": [
+    {
+      "baseline_seconds": 1631.537263428996,
+      "candidate_count": 60,
+      "operator": "gluon_rowwise_center",
+      "optimized_seconds": 74.53251687299053,
+      "speedup": 21.890274632872902,
+      "workload": null
+    },
+    {
+      "baseline_seconds": 84.8417975360062,
+      "candidate_count": 32,
+      "operator": "combine_topk_swa_indices",
+      "optimized_seconds": 15.235856876999605,
+      "speedup": 5.568560942843018,
+      "workload": "bench_2"
+    },
+    {
+      "baseline_seconds": 41.48504970400245,
+      "candidate_count": 26,
+      "operator": "combine_topk_swa_indices",
+      "optimized_seconds": 9.290757269991445,
+      "speedup": 4.465195731460612,
+      "workload": "test_a"
+    },
+    {
+      "baseline_seconds": 58.35850934400514,
+      "candidate_count": 32,
+      "operator": "reshape_and_cache",
+      "optimized_seconds": 12.05004133899638,
+      "speedup": 4.843013206531098,
+      "workload": "s0-float16"
+    },
+    {
+      "baseline_seconds": 101.6000963270053,
+      "candidate_count": 32,
+      "operator": "reshape_and_cache",
+      "optimized_seconds": 19.33119751200138,
+      "speedup": 5.255758018298088,
+      "workload": "s1-float32"
+    },
+    {
+      "baseline_seconds": 186.68535763799446,
+      "candidate_count": 108,
+      "operator": "reshape_and_cache",
+      "optimized_seconds": 39.73251718499523,
+      "speedup": 4.698553498857987,
+      "workload": "s0-float16"
+    }
+  ],
+  "large_pool_query_count": 6,
+  "large_pool_selection_unchanged": true,
+  "limitations": [
+    "single-observation query timings, not a latency P95 distribution",
+    "large-pool success remains baseline level, not 100% optimal selection",
+    "hard81-new only GLU; 9 singleton deduplications and 3 genuine two-candidate cases, not all 826 cases",
+    "native scores retain disclosed CFG/loop and cache-scene approximations, not elapsed-time guarantees",
+    "relative relation acceptance thresholds not silently equated to the final-selection 5% allowance"
+  ],
+  "live_inference_code_hash": "0425e1531af7b631b278bd3fd792a8efbc72146654518bac0cbfda9c6e43252a",
+  "live_snapshot": "/home/li/dcu/cost-model-mix/experiments/latency-20261030/release-final",
+  "performance_boundary": "resident model/calibration; new candidate set; request read/hash, validation, analysis, selection and minimal JSON counted; no candidate score prewarming; detailed serialization separate",
+  "reports": {
+    "large_pool": "/home/li/dcu/cost-model-mix/experiments/latency-20261030/release-large-audit.json",
+    "new_source": "/home/li/dcu/cost-model-mix/experiments/latency-20261030/release-hard81-new-audit.json",
+    "quality": "/home/li/dcu/cost-model-mix/experiments/latency-20261030/release-hard81-quality-audit.json"
+  },
+  "schema": "mix-latency-optimization-delivery.v1",
+  "source_differences_from_live_snapshot": [
+    "src/cost_model_mix/benchmark/selection_evaluate.py"
+  ],
+  "status": "completed_with_disclosed_accuracy_tradeoff",
+  "tests": {
+    "integration": 8,
+    "native": 92,
+    "reference_ttgir": 313,
+    "total": 560,
+    "unit": 147
+  }
+}

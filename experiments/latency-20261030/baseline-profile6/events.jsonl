@@ -1,0 +1,18 @@
+{"event": "score_requested", "candidate_id": "c000", "layer": "ttgir", "t": 0.06667472700064536}
+{"event": "analysis_started", "candidate_id": "c000", "layer": "ttgir", "t": 0.13871574999939185}
+{"event": "score_completed", "candidate_id": "c000", "layer": "ttgir", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 12.084135296012391}
+{"event": "score_requested", "candidate_id": "c001", "layer": "ttgir", "t": 12.256186883008922}
+{"event": "analysis_started", "candidate_id": "c001", "layer": "ttgir", "t": 12.32643604101031}
+{"event": "score_completed", "candidate_id": "c001", "layer": "ttgir", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 25.032662659010384}
+{"event": "score_requested", "candidate_id": "c002", "layer": "ttgir", "t": 25.061055092999595}
+{"event": "analysis_started", "candidate_id": "c002", "layer": "ttgir", "t": 25.127135806003935}
+{"event": "score_completed", "candidate_id": "c002", "layer": "ttgir", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 38.29224760401121}
+{"event": "score_requested", "candidate_id": "c003", "layer": "ttgir", "t": 38.41977247899922}
+{"event": "analysis_started", "candidate_id": "c003", "layer": "ttgir", "t": 38.44927628801088}
+{"event": "score_completed", "candidate_id": "c003", "layer": "ttgir", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 58.627058098005364}
+{"event": "score_requested", "candidate_id": "c004", "layer": "ttgir", "t": 58.68562522700813}
+{"event": "analysis_started", "candidate_id": "c004", "layer": "ttgir", "t": 58.7176164570119}
+{"event": "score_completed", "candidate_id": "c004", "layer": "ttgir", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 71.6781480970094}
+{"event": "score_requested", "candidate_id": "c005", "layer": "ttgir", "t": 71.76483230599842}
+{"event": "analysis_started", "candidate_id": "c005", "layer": "ttgir", "t": 71.8357948680059}
+{"event": "score_completed", "candidate_id": "c005", "layer": "ttgir", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 102.05849897400185}

@@ -1,29 +1,32 @@
-# Native-ranking.v1 当前架构
+# native-ranking.v1 当前架构
 
-当前活动模型仅为 `native-ranking-v1-20261026-89p0243`。本次是删除兼容实现与统一入口，不是模型优化；不合入隔离的循环候选，不重新拟合价格。原保存版数值机制由 `tools/audit_native_only.py` 对 hash 校验后的源码归档逐函数核对。
+更新：2026-10-30。唯一活动模型是原生多候选独立评分/分层选优；本轮增加等价事实复用与适用性前置分析，未新增经验权重、旧模型或切换策略。最新结果/约束见 `../HANDOFF/README.md`，完整机制/验证见 `selection-latency-optimization-20261030.md`。
 
-## 分层
+## 子系统边界
 
-1. **准备**：`benchmark/native_freezer.py`、`benchmark/ttgir_freezer.py` 将真实编译工件、源程序及自动生产者证明冻结为中性候选。历史数据的 baseline/candidate 格式只属于输入采集，不是预测器的双侧接口。
-2. **预测**：`api.Predictor` 验证无性能标签请求，通过精确文件 firewall 读取候选工件闭包，缓存候选独立分数。缓存键绑定实例、候选、自身闭包、模型/校准身份和模型条件，不绑定对手或池组成。
-3. **单候选成本**：`scoring.score_plan` 分别调用 TTGIR 或 ISA 阶段成本。caller 检查采用 `check_caller(spec, instance)`，不再伪造 baseline/candidate 相同的比较请求。
-4. **选择**：`selection.select` 使用层内可比域及后端见证；输出执行代表、并列集合、未知候选、晋级过程与部分序。各层数值不直接混排。
-5. **评估**：`benchmark/selection_evaluate.py` 独立读取冻结测量及历史基线，计算全池近优成功率、返回率、相对损失和可判断范围；不导入旧预测器。
+1. **准备**：冻结真实 TTGIR/LLVM IR/ISA、源程序、source-only caller/producer 证明及身份链。标签与实际测量独立保存；预测不自动编译、不读真值。
+2. **预测**：`api.Predictor` 验证 timing-free 请求，使用精确文件 firewall；候选缓存绑定自身工件闭包、实例、代码/校准与模型条件，不绑定对手/池组成。
+3. **适用性前置分析**：对既有调度器必然保留的未知工作给出快速证明，包括稳定模型可达路径上的未实例化循环和可达 CFG 环；未知 if 是模型两侧分析，不是硬件两侧执行保证。后续 SCF 绑定、已知假/零次分支和原数值分辨率均保守处理；证明失败做完整分析，不吞超时。
+4. **单候选机制**：继续硬件原语价格、RAW/issue/wait、服务、occupancy 与流式成本。TTGIR 使用 logical SSA/所有权机制；ISA 使用实际后端资源/指令及 LLVM/native 地址证据。原生排序分不是完整准确的绝对时间。
+5. **选择**：`selection.select` 按层/可比域与后端见证保留最佳/未决，必要时晋级；不混排两层分数，不强造全序，不恢复 pair 预测。
+6. **输出/评估**：`evidence.py` 可返回 minimal，默认 full 兼容；独立评估读取真值，核对同池质量、严重误选与关系准确率/覆盖/误淘汰。校准身份的 full 字典与规范 compact SHA 等价，冲突/缺失仍拒绝。
 
-## 数值与范围
+## 可复用与不可复用的对象
 
-保持原硬件原语定价、寄存器 RAW/issue/wait、资源服务、occupancy 和 `F=T+(L-1)*S`。小 forward CFG 使用完整路径的服务与延迟，不拼接互斥分支的局部极值；有限自循环与已证明平坦多块循环保持原证明及展开。128 条 forward path / 200000 issue events 是精化预算，超限保留原 envelope，不冒充执行超时。
+- 可复用：完整 UID/类型/SSA/控制/属性绑定下的纯逻辑事实；GF(2) 轴映射和小所有权表；稳定端点/别名下的依赖配方；固定独立校准表查询。
+- 需重新绑定：当前 SSA readiness、issue/wave clocks、内存 publication/epoch、控制状态及成本上下文。模板是事实/拓扑，不是上一候选已完成的调度结果。
+- 坐标/布局相关 CSE 不因为 logical graph 相同就复制。MemDesc 绑定布局定义；带携 SSA/循环近似避免跨上下文共享。
+- VMEM 几何平移仅在仿射地址、掩码全域可证、对齐与其他条件严格成立时使用，并调整绝对 offset；不扩展为 LDS/原子/未证明 mask 复用。
+- 不使用上层 typed-liveness 估计代替 native 的实际 VGPR/LDS/指令事实。
 
-无法证明的 native 循环继续披露保存版的 source/service 权重与调度近似；这不是严格完整耗时模型。TTGIR 的语义、几何和证据要求不因 native 排序语义而取消。缺价格、缺工件、未展开调用图、非法/非有限成本仍不评分。
+## 数值与适用性
 
-未定价公共项通过公共工作域约束可比性，不当作零，不生成全局经验误差倍数。只比较证据支持相同公共偏移的候选。
+保持 `F=T+(L-1)*S`、原生 CFG/递归精化与原有保守 envelope。128 forward paths / 200000 issue events 仍是可选精化预算，超限保留原近似，不假装超时或严格硬件证明。缺价格、工件、未展开调用图、非有限成本拒绝；公共未定价工作不当零，只在同公共偏移域中比较。
 
-## 接口与执行控制
+ISA 数据/控制切片仅减少解释器工作，不删除 native 指令的价格或调度。控制载荷按旧解释器的 runtime-memory-control 语义处理；多 LLVM 函数不共享全局 SSA 依赖图。符号缓存保持原 key/SHA，以免改变 bank/group 场景身份。
 
-只有 `Predictor.predict(request, mode=None)` 与 `score_candidate`；`RankingPredictor` 是别名。有效模式仅有 mix / isa-only / ttgir-only。旧策略、旧 reference 模式和区间配置报错；没有兼容恢复分支。
+## 证据身份与生命周期
 
-正常模式共享组内候选缓存；fresh 与 resume 驱动均在组结束后释放候选及模型缓存，避免跨组无界持有巨大几何证据。重建相同模型与内存回收只属于执行控制，不改变组内计算或被宣称为算法加速。
+完整文件/校准/代码身份保留；历史快照不可改写。`diagnostics` 只决定返回证据大小，不是评分策略。缓存以条目数/分析作用域约束，不构成严格字节上限，复杂旧工件仍可能有高内存/分钟级延迟。语料回归的并行吞吐和 checkpoint 恢复不能作为单查询算法提速。
 
-## 历史证据
-
-冻结预测、校准资产、完整 checkpoint 和 `validation/*/code` / `predictions/*/code` 中的历史源码快照不可改写。它们是证据，不是活动模型或兼容入口；预测器不得从中导入旧比较器。旧的迁移 JSON 清单也仅为历史来源记录，当前源码核对以 native-only 审计为准。
+本轮 live 数值实现快照与当前预测文件一致，仅评估器新增 minimal 身份兼容；详见机器汇总的代码差异/原始评估恢复凭据。原 393 函数/298 常量迁移审计是历史来源证据，不冒称其为本轮新缓存实现的逐函数字节审计。

@@ -1,0 +1,39 @@
+[
+  {
+    "pool": "/home/li/dcu/cost-model-mix/data/prepared/pools/score60-center-zhiyuan-v1/manifest.json",
+    "group_id": "5cfbeb83febabfccd8419b57bc93af9fb92dbfc739eac813aab74cdb10731c8a",
+    "operator": "gluon_rowwise_center",
+    "workload": null,
+    "mode": "mix",
+    "initialization_seconds": 0.3487329189956654,
+    "end_to_end_seconds": 484.4748401889956,
+    "candidate_count": 60,
+    "selected_candidate": "c001",
+    "calls": {
+      "ttgir": 60,
+      "isa": 2
+    },
+    "analysis_counts": {
+      "ttgir": {
+        "score_requests": 60,
+        "live_analyses": 60,
+        "cache_hits": 0,
+        "timed_out": 1,
+        "failed": 0
+      },
+      "isa": {
+        "score_requests": 2,
+        "live_analyses": 2,
+        "cache_hits": 0,
+        "timed_out": 0,
+        "failed": 0
+      }
+    },
+    "status": "completed",
+    "code_hash": "bedcfd394139245d02d5b508e02b30c9b96a69b6b0944596450210a0e0fa38c2",
+    "minimal_output_bytes": 62044,
+    "detailed_serialization_seconds": 1.6640533430036157,
+    "maxrss_kib": 1768568,
+    "timing_scope": "request read/hash + validation + first analysis + selection + minimal JSON; detailed diagnostic construction still included"
+  }
+]

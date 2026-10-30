@@ -1,0 +1,1352 @@
+	.text
+	.amdgcn_target "amdgcn-amd-amdhsa--gfx936:xnack-"
+	.globl	reshape_kernel                  ; -- Begin function reshape_kernel
+	.p2align	8
+	.type	reshape_kernel,@function
+reshape_kernel:                         ; @reshape_kernel
+.Lfunc_begin0:
+	.cfi_sections .debug_frame
+	.cfi_startproc
+; %bb.0:
+	.cfi_escape 0x0f, 0x04, 0x30, 0x36, 0xe9, 0x02 ; 
+	.cfi_undefined 16
+	.file	1 "/work/cost-model-mix-latency-20261030-108/cache/variants" "c081.py"
+	.loc	1 49 27 prologue_end            ; c081.py:49:27
+	s_load_dwordx2 s[0:1], s[4:5], 0x20
+	.loc	1 34 38                         ; c081.py:34:38
+	s_ashr_i32 s7, s6, 31
+	s_lshl_b64 s[2:3], s[6:7], 3
+	s_mov_b64 s[22:23], -1
+	s_waitcnt lgkmcnt(0)
+	s_add_u32 s0, s0, s2
+	s_addc_u32 s1, s1, s3
+	.loc	1 34 23 is_stmt 0               ; c081.py:34:23
+	s_load_dwordx2 s[20:21], s[0:1], 0x0
+	.loc	1 35 18 is_stmt 1               ; c081.py:35:18
+	s_waitcnt lgkmcnt(0)
+	v_cmp_gt_i64_e64 s[0:1], s[20:21], -1
+	s_and_b64 vcc, exec, s[0:1]
+	s_cbranch_vccz .LBB0_8
+; %bb.1:
+	.loc	1 49 27                         ; c081.py:49:27
+	s_load_dwordx2 s[2:3], s[4:5], 0x38
+	s_load_dwordx4 s[16:19], s[4:5], 0x28
+	s_load_dwordx8 s[8:15], s[4:5], 0x0
+	.loc	1 37 28                         ; c081.py:37:28
+	s_waitcnt lgkmcnt(0)
+	s_ashr_i32 s5, s2, 31
+	s_mov_b32 s4, s2
+	s_or_b64 s[0:1], s[20:21], s[4:5]
+	s_mov_b32 s0, 0
+	s_cmp_lg_u64 s[0:1], 0
+	s_cbranch_scc0 .LBB0_9
+; %bb.2:
+	s_add_u32 s0, s4, s5
+	s_mov_b32 s24, s5
+	s_mov_b32 s25, s5
+	s_addc_u32 s1, s5, s5
+	s_xor_b64 s[26:27], s[0:1], s[24:25]
+	v_cvt_f32_u32_e32 v1, s26
+	v_cvt_f32_u32_e32 v2, s27
+	s_sub_u32 s0, 0, s26
+	s_subb_u32 s1, 0, s27
+	v_madmk_f32 v1, v2, 0x4f800000, v1
+	s_nop 0
+	v_rcp_f32_e32 v1, v1
+	v_mul_f32_e32 v1, 0x5f7ffffc, v1
+	v_mul_f32_e32 v2, 0x2f800000, v1
+	v_trunc_f32_e32 v2, v2
+	v_madmk_f32 v1, v2, 0xcf800000, v1
+	v_cvt_u32_f32_e32 v2, v2
+	v_cvt_u32_f32_e32 v1, v1
+	v_readfirstlane_b32 s7, v2
+	v_readfirstlane_b32 s28, v1
+	s_mul_i32 s29, s0, s7
+	s_mul_hi_u32 s31, s0, s28
+	s_mul_i32 s30, s1, s28
+	s_add_i32 s29, s31, s29
+	s_add_i32 s29, s29, s30
+	s_mul_i32 s33, s0, s28
+	s_mul_hi_u32 s30, s28, s29
+	s_mul_i32 s31, s28, s29
+	s_mul_hi_u32 s28, s28, s33
+	s_add_u32 s28, s28, s31
+	s_addc_u32 s30, 0, s30
+	s_mul_hi_u32 s34, s7, s33
+	s_mul_i32 s33, s7, s33
+	s_add_u32 s28, s28, s33
+	s_mul_hi_u32 s31, s7, s29
+	s_addc_u32 s28, s30, s34
+	s_addc_u32 s30, s31, 0
+	s_mul_i32 s29, s7, s29
+	s_add_u32 s28, s28, s29
+	s_addc_u32 s29, 0, s30
+	v_add_co_u32_e32 v1, vcc, s28, v1
+	s_cmp_lg_u64 vcc, 0
+	s_addc_u32 s7, s7, s29
+	v_readfirstlane_b32 s29, v1
+	s_mul_i32 s28, s0, s7
+	s_mul_hi_u32 s30, s0, s29
+	s_add_i32 s28, s30, s28
+	s_mul_i32 s1, s1, s29
+	s_add_i32 s28, s28, s1
+	s_mul_i32 s0, s0, s29
+	s_mul_hi_u32 s30, s7, s0
+	s_mul_i32 s31, s7, s0
+	s_mul_i32 s34, s29, s28
+	s_mul_hi_u32 s0, s29, s0
+	s_mul_hi_u32 s33, s29, s28
+	s_add_u32 s0, s0, s34
+	s_addc_u32 s29, 0, s33
+	s_add_u32 s0, s0, s31
+	s_mul_hi_u32 s1, s7, s28
+	s_addc_u32 s0, s29, s30
+	s_addc_u32 s1, s1, 0
+	s_mul_i32 s28, s7, s28
+	s_add_u32 s0, s0, s28
+	s_addc_u32 s1, 0, s1
+	v_add_co_u32_e32 v1, vcc, s0, v1
+	s_cmp_lg_u64 vcc, 0
+	s_addc_u32 s7, s7, s1
+	s_ashr_i32 s28, s21, 31
+	s_add_u32 s0, s20, s28
+	s_mov_b32 s29, s28
+	s_addc_u32 s1, s21, s28
+	s_xor_b64 s[30:31], s[0:1], s[28:29]
+	v_readfirstlane_b32 s33, v1
+	s_mul_i32 s1, s30, s7
+	s_mul_hi_u32 s34, s30, s33
+	s_mul_hi_u32 s0, s30, s7
+	s_add_u32 s1, s34, s1
+	s_addc_u32 s0, 0, s0
+	s_mul_hi_u32 s35, s31, s33
+	s_mul_i32 s33, s31, s33
+	s_add_u32 s1, s1, s33
+	s_mul_hi_u32 s34, s31, s7
+	s_addc_u32 s0, s0, s35
+	s_addc_u32 s1, s34, 0
+	s_mul_i32 s7, s31, s7
+	s_add_u32 s7, s0, s7
+	s_addc_u32 s33, 0, s1
+	s_mul_i32 s0, s26, s33
+	s_mul_hi_u32 s1, s26, s7
+	s_add_i32 s0, s1, s0
+	s_mul_i32 s1, s27, s7
+	s_add_i32 s34, s0, s1
+	s_mul_i32 s1, s26, s7
+	v_mov_b32_e32 v1, s1
+	s_sub_i32 s0, s31, s34
+	v_sub_co_u32_e32 v1, vcc, s30, v1
+	s_cmp_lg_u64 vcc, 0
+	s_subb_u32 s30, s0, s27
+	v_subrev_co_u32_e64 v2, s[0:1], s26, v1
+	s_cmp_lg_u64 s[0:1], 0
+	s_subb_u32 s0, s30, 0
+	s_cmp_ge_u32 s0, s27
+	v_readfirstlane_b32 s30, v2
+	s_cselect_b32 s1, -1, 0
+	s_cmp_ge_u32 s30, s26
+	s_cselect_b32 s30, -1, 0
+	s_cmp_eq_u32 s0, s27
+	s_cselect_b32 s0, s30, s1
+	s_add_u32 s1, s7, 1
+	s_addc_u32 s30, s33, 0
+	s_add_u32 s35, s7, 2
+	s_addc_u32 s36, s33, 0
+	s_cmp_lg_u32 s0, 0
+	s_cselect_b32 s0, s35, s1
+	s_cselect_b32 s1, s36, s30
+	s_cmp_lg_u64 vcc, 0
+	s_subb_u32 s30, s31, s34
+	s_cmp_ge_u32 s30, s27
+	v_readfirstlane_b32 s34, v1
+	s_cselect_b32 s31, -1, 0
+	s_cmp_ge_u32 s34, s26
+	s_cselect_b32 s26, -1, 0
+	s_cmp_eq_u32 s30, s27
+	s_cselect_b32 s26, s26, s31
+	s_cmp_lg_u32 s26, 0
+	s_cselect_b32 s1, s1, s33
+	s_cselect_b32 s0, s0, s7
+	s_xor_b64 s[24:25], s[28:29], s[24:25]
+	s_xor_b64 s[0:1], s[0:1], s[24:25]
+	s_sub_u32 s0, s0, s24
+	s_subb_u32 s1, s1, s25
+	s_cbranch_execnz .LBB0_4
+.LBB0_3:
+	v_cvt_f32_u32_e32 v1, s4
+	s_sub_i32 s0, 0, s4
+	s_mov_b32 s1, 0
+	v_rcp_iflag_f32_e32 v1, v1
+	v_mul_f32_e32 v1, 0x4f7ffffe, v1
+	v_cvt_u32_f32_e32 v1, v1
+	v_readfirstlane_b32 s7, v1
+	s_mul_i32 s0, s0, s7
+	s_mul_hi_u32 s0, s7, s0
+	s_add_i32 s7, s7, s0
+	s_mul_hi_u32 s0, s20, s7
+	s_mul_i32 s22, s0, s4
+	s_sub_i32 s22, s20, s22
+	s_add_i32 s7, s0, 1
+	s_sub_i32 s23, s22, s4
+	s_cmp_ge_u32 s22, s4
+	s_cselect_b32 s0, s7, s0
+	s_cselect_b32 s22, s23, s22
+	s_add_i32 s7, s0, 1
+	s_cmp_ge_u32 s22, s4
+	s_cselect_b32 s0, s7, s0
+.LBB0_4:
+	.loc	1 39 21                         ; c081.py:39:21
+	v_lshlrev_b32_e32 v4, 1, v0
+	v_and_b32_e32 v10, 0x1fe, v4
+	.loc	1 42 32                         ; c081.py:42:32
+	s_mul_i32 s7, s6, s17
+	.loc	1 41 30                         ; c081.py:41:30
+	s_mul_i32 s6, s6, s16
+	.loc	1 41 43 is_stmt 0               ; c081.py:41:43
+	v_add_u32_e32 v2, s6, v10
+	.loc	1 43 28 is_stmt 1               ; c081.py:43:28
+	v_ashrrev_i32_e32 v3, 31, v2
+	v_lshlrev_b64 v[2:3], 1, v[2:3]
+	v_mov_b32_e32 v5, s9
+	v_add_co_u32_e32 v2, vcc, s8, v2
+	.loc	1 42 47                         ; c081.py:42:47
+	v_add_u32_e32 v1, s7, v10
+	.loc	1 43 28                         ; c081.py:43:28
+	v_addc_co_u32_e32 v3, vcc, v5, v3, vcc
+	.loc	1 43 22 is_stmt 0               ; c081.py:43:22
+	global_load_dword v12, v[2:3], off
+	.loc	1 44 32 is_stmt 1               ; c081.py:44:32
+	v_ashrrev_i32_e32 v2, 31, v1
+	v_lshlrev_b64 v[1:2], 1, v[1:2]
+	v_mov_b32_e32 v3, s11
+	v_add_co_u32_e32 v1, vcc, s10, v1
+	v_addc_co_u32_e32 v2, vcc, v3, v2, vcc
+	.loc	1 44 24 is_stmt 0               ; c081.py:44:24
+	global_load_dword v13, v[1:2], off
+	.loc	1 38 30 is_stmt 1               ; c081.py:38:30
+	s_mul_i32 s5, s0, s5
+	s_mul_hi_u32 s6, s0, s4
+	s_mul_i32 s1, s1, s4
+	s_add_i32 s5, s6, s5
+	s_mul_i32 s0, s0, s4
+	s_movk_i32 s4, 0xc0
+	.loc	1 45 30                         ; c081.py:45:30
+	v_bfe_i32 v3, v0, 1, 1
+	.loc	1 57 65                         ; c081.py:57:65
+	v_and_b32_e32 v8, 60, v0
+	.loc	1 38 30                         ; c081.py:38:30
+	s_add_i32 s1, s5, s1
+	.loc	1 45 30                         ; c081.py:45:30
+	v_and_b32_e32 v20, 0x140, v3
+	.loc	1 57 65                         ; c081.py:57:65
+	v_and_or_b32 v3, v3, s4, v8
+	.loc	1 38 30                         ; c081.py:38:30
+	s_sub_u32 s4, s20, s0
+	s_subb_u32 s5, s21, s1
+	.loc	1 55 43                         ; c081.py:55:43
+	s_ashr_i32 s11, s19, 31
+	.loc	1 45 30                         ; c081.py:45:30
+	v_and_b32_e32 v1, 0xc0, v0
+	v_and_b32_e32 v15, 32, v0
+	v_lshlrev_b32_e32 v9, 2, v0
+	.loc	1 55 43                         ; c081.py:55:43
+	s_add_i32 s7, s19, s11
+	.loc	1 45 30                         ; c081.py:45:30
+	v_and_or_b32 v21, v4, 56, v1
+	.loc	1 46 30                         ; c081.py:46:30
+	v_and_b32_e32 v19, 0x7c, v9
+	v_lshlrev_b32_e32 v25, 4, v15
+	v_lshl_add_u32 v1, v1, 1, 0
+	.loc	1 55 43                         ; c081.py:55:43
+	s_xor_b32 s10, s7, s11
+	.loc	1 45 30                         ; c081.py:45:30
+	v_xor_b32_e32 v8, v21, v20
+	.loc	1 46 30                         ; c081.py:46:30
+	v_add3_u32 v20, v1, v25, v19
+	.loc	1 55 43                         ; c081.py:55:43
+	v_cvt_f32_u32_e32 v1, s10
+	.loc	1 57 65                         ; c081.py:57:65
+	v_and_b32_e32 v16, 0x80, v0
+	.loc	1 45 30                         ; c081.py:45:30
+	v_and_b32_e32 v2, 1, v0
+	v_lshlrev_b32_e32 v5, 3, v0
+	.loc	1 55 43                         ; c081.py:55:43
+	v_rcp_iflag_f32_e32 v1, v1
+	.loc	1 45 30                         ; c081.py:45:30
+	v_lshlrev_b32_e32 v6, 7, v0
+	.loc	1 46 30                         ; c081.py:46:30
+	v_and_b32_e32 v14, 64, v0
+	.loc	1 57 65                         ; c081.py:57:65
+	v_lshrrev_b32_e32 v27, 1, v16
+	.loc	1 55 43                         ; c081.py:55:43
+	v_mul_f32_e32 v1, 0x4f7ffffe, v1
+	v_cvt_u32_f32_e32 v1, v1
+	.loc	1 45 30                         ; c081.py:45:30
+	v_lshlrev_b32_e32 v17, 9, v2
+	v_and_b32_e32 v5, 56, v5
+	v_and_b32_e32 v24, 0xc0, v9
+	v_and_b32_e32 v6, 0x400, v6
+	.loc	1 46 30                         ; c081.py:46:30
+	v_and_b32_e32 v18, 0x7c, v4
+	v_lshlrev_b32_e32 v4, 10, v2
+	v_lshlrev_b32_e32 v26, 3, v14
+	.loc	1 57 65                         ; c081.py:57:65
+	v_lshl_add_u32 v2, v2, 8, 0
+	v_xor_b32_e32 v3, v3, v27
+	.loc	1 55 43                         ; c081.py:55:43
+	s_sub_i32 s7, 0, s10
+	.loc	1 45 30                         ; c081.py:45:30
+	v_or3_b32 v5, v5, v24, v6
+	.loc	1 57 65                         ; c081.py:57:65
+	v_add3_u32 v24, v2, v3, v26
+	.loc	1 55 43                         ; c081.py:55:43
+	v_mul_lo_u32 v2, s7, v1
+	.loc	1 46 30                         ; c081.py:46:30
+	v_and_b32_e32 v7, 0x180, v0
+	.loc	1 45 30                         ; c081.py:45:30
+	v_lshl_add_u32 v23, v15, 5, 0
+	.loc	1 46 30                         ; c081.py:46:30
+	v_add3_u32 v4, 0, v7, v4
+	.loc	1 55 43                         ; c081.py:55:43
+	v_mul_hi_u32 v2, v1, v2
+	.loc	1 45 30                         ; c081.py:45:30
+	v_add_u32_e32 v7, 0, v5
+	v_xor_b32_e32 v5, 0x140, v5
+	.loc	1 39 21                         ; c081.py:39:21
+	v_or_b32_e32 v11, 1, v10
+	.loc	1 45 30                         ; c081.py:45:30
+	v_add3_u32 v6, v23, v8, v17
+	v_add_u32_e32 v5, 0, v5
+	.loc	1 46 30                         ; c081.py:46:30
+	v_add3_u32 v23, v4, v18, v26
+	.loc	1 45 30                         ; c081.py:45:30
+	ds_write_b64 v6, v[10:11]
+	.loc	1 55 43                         ; c081.py:55:43
+	v_add_u32_e32 v21, v1, v2
+	.loc	1 51 31                         ; c081.py:51:31
+	s_ashr_i32 s7, s18, 31
+	s_mul_hi_u32 s6, s0, s18
+	s_mul_i32 s8, s0, s18
+	s_mul_i32 s0, s0, s7
+	s_movk_i32 s9, 0x200
+	.loc	1 57 38                         ; c081.py:57:38
+	v_and_b32_e32 v22, 0x1c0, v0
+	s_mul_i32 s1, s1, s18
+	s_add_i32 s16, s6, s0
+	s_add_i32 s16, s16, s1
+	v_cmp_eq_u32_e64 s[0:1], 0, v22
+	.loc	1 45 30                         ; c081.py:45:30
+	s_waitcnt lgkmcnt(0)
+	s_barrier
+	ds_read2st64_b64 v[1:4], v7 offset1:1
+	ds_read2st64_b64 v[5:8], v5 offset1:1
+	.loc	1 46 30                         ; c081.py:46:30
+	s_waitcnt lgkmcnt(0)
+	s_barrier
+	ds_write2st64_b32 v20, v10, v11 offset1:4
+	s_waitcnt lgkmcnt(0)
+	s_barrier
+	ds_read_b32 v20, v23
+	.loc	1 57 80                         ; c081.py:57:80
+	v_cmp_gt_i32_e32 vcc, s9, v1
+	.loc	1 57 38 is_stmt 0               ; c081.py:57:38
+	s_and_b64 s[6:7], s[0:1], vcc
+	.loc	1 57 65                         ; c081.py:57:65
+	s_waitcnt lgkmcnt(0)
+	s_barrier
+	s_waitcnt vmcnt(1)
+	ds_write_b32 v24, v12
+	s_waitcnt lgkmcnt(0)
+	s_barrier
+	.loc	1 57 38                         ; c081.py:57:38
+	s_and_saveexec_b64 s[0:1], s[6:7]
+	s_cbranch_execz .LBB0_6
+; %bb.5:                                ; %.critedge
+	.loc	1 51 57 is_stmt 1               ; c081.py:51:57
+	s_ashr_i32 s18, s3, 31
+	s_add_i32 s6, s3, s18
+	s_xor_b32 s17, s6, s18
+	v_cvt_f32_u32_e32 v12, s17
+	.loc	1 48 23                         ; c081.py:48:23
+	v_ashrrev_i32_e32 v26, 31, v8
+	v_add_u32_e32 v8, v8, v26
+	v_xor_b32_e32 v8, v8, v26
+	.loc	1 51 57                         ; c081.py:51:57
+	v_rcp_iflag_f32_e32 v12, v12
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_hi_u32 v27, v8, v21
+	.loc	1 51 57                         ; c081.py:51:57
+	s_sub_i32 s7, 0, s17
+	s_xor_b32 s6, s11, s18
+	v_mul_f32_e32 v12, 0x4f7ffffe, v12
+	v_cvt_u32_f32_e32 v22, v12
+	.loc	1 57 65                         ; c081.py:57:65
+	v_lshlrev_b32_e32 v10, 5, v0
+	v_and_b32_e32 v10, 0x200, v10
+	v_lshlrev_b32_e32 v11, 1, v15
+	.loc	1 51 57                         ; c081.py:51:57
+	v_readfirstlane_b32 s20, v22
+	.loc	1 47 21                         ; c081.py:47:21
+	v_ashrrev_i32_e32 v22, 31, v1
+	v_add_u32_e32 v23, v1, v22
+	v_xor_b32_e32 v23, v23, v22
+	v_mul_hi_u32 v24, v23, v21
+	v_xor_b32_e32 v22, s11, v22
+	.loc	1 51 57                         ; c081.py:51:57
+	s_mul_i32 s7, s7, s20
+	s_mul_hi_u32 s7, s20, s7
+	.loc	1 47 21                         ; c081.py:47:21
+	v_mul_lo_u32 v25, v24, s10
+	.loc	1 51 57                         ; c081.py:51:57
+	s_add_i32 s20, s20, s7
+	s_mul_hi_u32 s7, s10, s20
+	s_mul_i32 s21, s7, s17
+	.loc	1 47 21                         ; c081.py:47:21
+	v_sub_u32_e32 v23, v23, v25
+	v_add_u32_e32 v25, 1, v24
+	v_cmp_le_u32_e32 vcc, s10, v23
+	v_cndmask_b32_e32 v24, v24, v25, vcc
+	v_subrev_u32_e32 v25, s10, v23
+	v_cndmask_b32_e32 v23, v23, v25, vcc
+	v_add_u32_e32 v25, 1, v24
+	v_cmp_le_u32_e32 vcc, s10, v23
+	v_cndmask_b32_e32 v23, v24, v25, vcc
+	v_xor_b32_e32 v23, v23, v22
+	v_sub_u32_e32 v31, v23, v22
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_lo_u32 v23, v27, s10
+	.loc	1 51 57                         ; c081.py:51:57
+	s_sub_i32 s21, s10, s21
+	s_add_i32 s22, s7, 1
+	s_sub_i32 s23, s21, s17
+	.loc	1 48 23                         ; c081.py:48:23
+	v_sub_u32_e32 v8, v8, v23
+	v_subrev_u32_e32 v23, s10, v8
+	v_cmp_le_u32_e32 vcc, s10, v8
+	v_cndmask_b32_e32 v8, v8, v23, vcc
+	v_subrev_u32_e32 v23, s10, v8
+	v_cmp_le_u32_e32 vcc, s10, v8
+	v_cndmask_b32_e32 v8, v8, v23, vcc
+	v_xor_b32_e32 v8, v8, v26
+	v_sub_u32_e32 v8, v8, v26
+	.loc	1 49 27                         ; c081.py:49:27
+	v_ashrrev_i32_e32 v24, 31, v8
+	v_add_u32_e32 v23, v8, v24
+	v_xor_b32_e32 v25, v23, v24
+	.loc	1 51 57                         ; c081.py:51:57
+	s_cmp_ge_u32 s21, s17
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_hi_u32 v26, v25, s20
+	.loc	1 51 57                         ; c081.py:51:57
+	s_cselect_b32 s7, s22, s7
+	s_cselect_b32 s21, s23, s21
+	s_add_i32 s22, s7, 1
+	s_cmp_ge_u32 s21, s17
+	s_cselect_b32 s7, s22, s7
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_lo_u32 v27, v26, s17
+	.loc	1 51 57                         ; c081.py:51:57
+	s_xor_b32 s7, s7, s6
+	s_sub_i32 s22, s7, s6
+	s_mul_hi_u32 s7, s8, s3
+	s_mul_i32 s21, s8, s18
+	s_add_i32 s7, s7, s21
+	s_mul_i32 s21, s16, s3
+	.loc	1 51 44 is_stmt 0               ; c081.py:51:44
+	s_ashr_i32 s6, s22, 31
+	s_add_i32 s7, s7, s21
+	s_mul_i32 s21, s8, s3
+	.loc	1 49 27 is_stmt 1               ; c081.py:49:27
+	v_sub_u32_e32 v25, v25, v27
+	.loc	1 51 75                         ; c081.py:51:75
+	s_mul_i32 s6, s21, s6
+	s_mul_hi_u32 s23, s21, s22
+	.loc	1 49 27                         ; c081.py:49:27
+	v_add_u32_e32 v27, 1, v26
+	v_cmp_le_u32_e32 vcc, s17, v25
+	.loc	1 51 75                         ; c081.py:51:75
+	s_add_i32 s6, s23, s6
+	s_mul_i32 s7, s7, s22
+	.loc	1 49 27                         ; c081.py:49:27
+	v_cndmask_b32_e32 v26, v26, v27, vcc
+	v_subrev_u32_e32 v27, s17, v25
+	.loc	1 51 75                         ; c081.py:51:75
+	s_add_i32 s7, s6, s7
+	s_mul_i32 s6, s21, s22
+	.loc	1 52 33                         ; c081.py:52:33
+	s_mul_i32 s21, s3, s2
+	.loc	1 49 27                         ; c081.py:49:27
+	v_cndmask_b32_e32 v25, v25, v27, vcc
+	.loc	1 52 51                         ; c081.py:52:51
+	s_mul_i32 s22, s22, s21
+	.loc	1 49 27                         ; c081.py:49:27
+	v_add_u32_e32 v27, 1, v26
+	v_cmp_le_u32_e32 vcc, s17, v25
+	.loc	1 52 64                         ; c081.py:52:64
+	v_mul_lo_u32 v22, s22, v31
+	.loc	1 49 27                         ; c081.py:49:27
+	v_xor_b32_e32 v24, s18, v24
+	v_cndmask_b32_e32 v25, v26, v27, vcc
+	v_xor_b32_e32 v25, v25, v24
+	v_sub_u32_e32 v26, v25, v24
+	.loc	1 53 42                         ; c081.py:53:42
+	v_mul_lo_u32 v24, v26, s21
+	.loc	1 57 25                         ; c081.py:57:25
+	s_lshl_b64 s[6:7], s[6:7], 1
+	.loc	1 52 21                         ; c081.py:52:21
+	v_ashrrev_i32_e32 v23, 31, v22
+	.loc	1 57 25                         ; c081.py:57:25
+	s_add_u32 s6, s12, s6
+	v_lshlrev_b64 v[22:23], 1, v[22:23]
+	s_addc_u32 s7, s13, s7
+	v_mov_b32_e32 v28, s7
+	v_add_co_u32_e32 v34, vcc, s6, v22
+	.loc	1 53 21                         ; c081.py:53:21
+	v_ashrrev_i32_e32 v25, 31, v24
+	.loc	1 57 25                         ; c081.py:57:25
+	v_addc_co_u32_e32 v35, vcc, v28, v23, vcc
+	v_lshlrev_b64 v[22:23], 1, v[24:25]
+	.loc	1 48 23                         ; c081.py:48:23
+	v_ashrrev_i32_e32 v24, 31, v7
+	v_add_u32_e32 v7, v7, v24
+	v_xor_b32_e32 v7, v7, v24
+	v_mul_hi_u32 v25, v7, v21
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v22, vcc, v34, v22
+	v_addc_co_u32_e32 v23, vcc, v35, v23, vcc
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_lo_u32 v25, v25, s10
+	.loc	1 53 61                         ; c081.py:53:61
+	s_mul_hi_u32 s6, s4, s3
+	s_mul_i32 s7, s4, s18
+	s_add_i32 s6, s6, s7
+	.loc	1 48 23                         ; c081.py:48:23
+	v_sub_u32_e32 v7, v7, v25
+	v_subrev_u32_e32 v25, s10, v7
+	v_cmp_le_u32_e32 vcc, s10, v7
+	v_cndmask_b32_e32 v7, v7, v25, vcc
+	v_subrev_u32_e32 v25, s10, v7
+	v_cmp_le_u32_e32 vcc, s10, v7
+	v_cndmask_b32_e32 v7, v7, v25, vcc
+	v_xor_b32_e32 v7, v7, v24
+	v_sub_u32_e32 v24, v7, v24
+	.loc	1 49 27                         ; c081.py:49:27
+	v_ashrrev_i32_e32 v25, 31, v24
+	v_add_u32_e32 v7, v24, v25
+	v_xor_b32_e32 v27, v7, v25
+	v_mul_hi_u32 v28, v27, s20
+	.loc	1 53 61                         ; c081.py:53:61
+	s_mul_i32 s7, s5, s3
+	s_add_i32 s7, s6, s7
+	s_mul_i32 s6, s4, s3
+	.loc	1 57 25                         ; c081.py:57:25
+	s_lshl_b64 s[6:7], s[6:7], 1
+	v_add_co_u32_e32 v29, vcc, s6, v22
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_lo_u32 v22, v28, s17
+	.loc	1 50 29                         ; c081.py:50:29
+	v_mul_lo_u32 v26, v26, s3
+	.loc	1 57 25                         ; c081.py:57:25
+	v_mov_b32_e32 v36, s7
+	v_addc_co_u32_e32 v23, vcc, v23, v36, vcc
+	.loc	1 49 27                         ; c081.py:49:27
+	v_sub_u32_e32 v22, v27, v22
+	.loc	1 50 29                         ; c081.py:50:29
+	v_sub_u32_e32 v7, v8, v26
+	.loc	1 49 27                         ; c081.py:49:27
+	v_add_u32_e32 v26, 1, v28
+	v_cmp_le_u32_e32 vcc, s17, v22
+	v_subrev_u32_e32 v27, s17, v22
+	v_cndmask_b32_e32 v26, v28, v26, vcc
+	v_cndmask_b32_e32 v22, v22, v27, vcc
+	v_add_u32_e32 v27, 1, v26
+	v_cmp_le_u32_e32 vcc, s17, v22
+	v_xor_b32_e32 v25, s18, v25
+	v_cndmask_b32_e32 v22, v26, v27, vcc
+	.loc	1 48 23                         ; c081.py:48:23
+	v_ashrrev_i32_e32 v26, 31, v6
+	.loc	1 49 27                         ; c081.py:49:27
+	v_xor_b32_e32 v22, v22, v25
+	.loc	1 48 23                         ; c081.py:48:23
+	v_add_u32_e32 v6, v6, v26
+	.loc	1 49 27                         ; c081.py:49:27
+	v_sub_u32_e32 v25, v22, v25
+	.loc	1 48 23                         ; c081.py:48:23
+	v_xor_b32_e32 v27, v6, v26
+	.loc	1 53 65                         ; c081.py:53:65
+	v_ashrrev_i32_e32 v8, 31, v7
+	.loc	1 53 42 is_stmt 0               ; c081.py:53:42
+	v_mul_lo_u32 v22, v25, s21
+	.loc	1 48 23 is_stmt 1               ; c081.py:48:23
+	v_mul_hi_u32 v28, v27, v21
+	.loc	1 57 25                         ; c081.py:57:25
+	v_lshlrev_b64 v[7:8], 1, v[7:8]
+	.loc	1 50 29                         ; c081.py:50:29
+	v_mul_lo_u32 v25, v25, s3
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v6, vcc, v29, v7
+	v_addc_co_u32_e32 v7, vcc, v23, v8, vcc
+	.loc	1 53 21                         ; c081.py:53:21
+	v_ashrrev_i32_e32 v23, 31, v22
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_lo_u32 v8, v28, s10
+	.loc	1 57 25                         ; c081.py:57:25
+	v_lshlrev_b64 v[22:23], 1, v[22:23]
+	.loc	1 57 65 is_stmt 0               ; c081.py:57:65
+	v_and_b32_e32 v9, 60, v9
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v22, vcc, v34, v22
+	v_addc_co_u32_e32 v23, vcc, v35, v23, vcc
+	.loc	1 48 23 is_stmt 1               ; c081.py:48:23
+	v_sub_u32_e32 v8, v27, v8
+	v_subrev_u32_e32 v27, s10, v8
+	v_cmp_le_u32_e32 vcc, s10, v8
+	v_cndmask_b32_e32 v8, v8, v27, vcc
+	v_subrev_u32_e32 v27, s10, v8
+	v_cmp_le_u32_e32 vcc, s10, v8
+	v_cndmask_b32_e32 v8, v8, v27, vcc
+	v_xor_b32_e32 v8, v8, v26
+	v_sub_u32_e32 v8, v8, v26
+	.loc	1 49 27                         ; c081.py:49:27
+	v_ashrrev_i32_e32 v26, 31, v8
+	v_add_u32_e32 v27, v8, v26
+	v_xor_b32_e32 v27, v27, v26
+	v_mul_hi_u32 v28, v27, s20
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v29, vcc, s6, v22
+	.loc	1 50 29                         ; c081.py:50:29
+	v_sub_u32_e32 v22, v24, v25
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_lo_u32 v24, v28, s17
+	.loc	1 57 25                         ; c081.py:57:25
+	v_addc_co_u32_e32 v30, vcc, v23, v36, vcc
+	.loc	1 49 27                         ; c081.py:49:27
+	v_xor_b32_e32 v25, s18, v26
+	v_sub_u32_e32 v24, v27, v24
+	v_add_u32_e32 v26, 1, v28
+	v_cmp_le_u32_e32 vcc, s17, v24
+	v_subrev_u32_e32 v27, s17, v24
+	v_cndmask_b32_e32 v26, v28, v26, vcc
+	v_cndmask_b32_e32 v24, v24, v27, vcc
+	v_add_u32_e32 v27, 1, v26
+	v_cmp_le_u32_e32 vcc, s17, v24
+	v_cndmask_b32_e32 v24, v26, v27, vcc
+	.loc	1 48 23                         ; c081.py:48:23
+	v_ashrrev_i32_e32 v27, 31, v5
+	.loc	1 49 27                         ; c081.py:49:27
+	v_xor_b32_e32 v24, v24, v25
+	.loc	1 48 23                         ; c081.py:48:23
+	v_add_u32_e32 v5, v5, v27
+	.loc	1 49 27                         ; c081.py:49:27
+	v_sub_u32_e32 v26, v24, v25
+	.loc	1 48 23                         ; c081.py:48:23
+	v_xor_b32_e32 v5, v5, v27
+	.loc	1 53 42                         ; c081.py:53:42
+	v_mul_lo_u32 v24, v26, s21
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_hi_u32 v28, v5, v21
+	.loc	1 53 65                         ; c081.py:53:65
+	v_ashrrev_i32_e32 v23, 31, v22
+	.loc	1 57 25                         ; c081.py:57:25
+	v_lshlrev_b64 v[22:23], 1, v[22:23]
+	.loc	1 53 21                         ; c081.py:53:21
+	v_ashrrev_i32_e32 v25, 31, v24
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_lo_u32 v28, v28, s10
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v22, vcc, v29, v22
+	v_lshlrev_b64 v[24:25], 1, v[24:25]
+	v_addc_co_u32_e32 v23, vcc, v30, v23, vcc
+	v_add_co_u32_e32 v24, vcc, v34, v24
+	v_addc_co_u32_e32 v25, vcc, v35, v25, vcc
+	.loc	1 48 23                         ; c081.py:48:23
+	v_sub_u32_e32 v5, v5, v28
+	v_subrev_u32_e32 v28, s10, v5
+	v_cmp_le_u32_e32 vcc, s10, v5
+	v_cndmask_b32_e32 v5, v5, v28, vcc
+	v_subrev_u32_e32 v28, s10, v5
+	v_cmp_le_u32_e32 vcc, s10, v5
+	v_cndmask_b32_e32 v5, v5, v28, vcc
+	v_xor_b32_e32 v5, v5, v27
+	v_sub_u32_e32 v28, v5, v27
+	.loc	1 49 27                         ; c081.py:49:27
+	v_ashrrev_i32_e32 v5, 31, v28
+	v_add_u32_e32 v27, v28, v5
+	v_xor_b32_e32 v27, v27, v5
+	.loc	1 50 29                         ; c081.py:50:29
+	v_mul_lo_u32 v26, v26, s3
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_hi_u32 v29, v27, s20
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v30, vcc, s6, v24
+	.loc	1 50 29                         ; c081.py:50:29
+	v_sub_u32_e32 v24, v8, v26
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_lo_u32 v8, v29, s17
+	.loc	1 57 25                         ; c081.py:57:25
+	v_addc_co_u32_e32 v32, vcc, v25, v36, vcc
+	.loc	1 49 27                         ; c081.py:49:27
+	v_add_u32_e32 v26, 1, v29
+	v_sub_u32_e32 v8, v27, v8
+	v_cmp_le_u32_e32 vcc, s17, v8
+	v_subrev_u32_e32 v27, s17, v8
+	v_cndmask_b32_e32 v26, v29, v26, vcc
+	v_cndmask_b32_e32 v8, v8, v27, vcc
+	v_add_u32_e32 v27, 1, v26
+	v_cmp_le_u32_e32 vcc, s17, v8
+	v_xor_b32_e32 v5, s18, v5
+	v_cndmask_b32_e32 v8, v26, v27, vcc
+	v_xor_b32_e32 v8, v8, v5
+	.loc	1 48 23                         ; c081.py:48:23
+	v_ashrrev_i32_e32 v29, 31, v4
+	.loc	1 49 27                         ; c081.py:49:27
+	v_sub_u32_e32 v8, v8, v5
+	.loc	1 48 23                         ; c081.py:48:23
+	v_add_u32_e32 v4, v4, v29
+	.loc	1 53 42                         ; c081.py:53:42
+	v_mul_lo_u32 v26, v8, s21
+	.loc	1 48 23                         ; c081.py:48:23
+	v_xor_b32_e32 v33, v4, v29
+	.loc	1 53 65                         ; c081.py:53:65
+	v_ashrrev_i32_e32 v25, 31, v24
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_hi_u32 v37, v33, v21
+	.loc	1 57 25                         ; c081.py:57:25
+	v_lshlrev_b64 v[24:25], 1, v[24:25]
+	.loc	1 53 21                         ; c081.py:53:21
+	v_ashrrev_i32_e32 v27, 31, v26
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v4, vcc, v30, v24
+	v_addc_co_u32_e32 v5, vcc, v32, v25, vcc
+	v_lshlrev_b64 v[24:25], 1, v[26:27]
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_lo_u32 v26, v37, s10
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v24, vcc, v34, v24
+	v_addc_co_u32_e32 v25, vcc, v35, v25, vcc
+	.loc	1 48 23                         ; c081.py:48:23
+	v_sub_u32_e32 v26, v33, v26
+	v_subrev_u32_e32 v27, s10, v26
+	v_cmp_le_u32_e32 vcc, s10, v26
+	v_cndmask_b32_e32 v26, v26, v27, vcc
+	v_subrev_u32_e32 v27, s10, v26
+	v_cmp_le_u32_e32 vcc, s10, v26
+	v_cndmask_b32_e32 v26, v26, v27, vcc
+	v_xor_b32_e32 v26, v26, v29
+	v_sub_u32_e32 v29, v26, v29
+	.loc	1 49 27                         ; c081.py:49:27
+	v_ashrrev_i32_e32 v26, 31, v29
+	v_add_u32_e32 v27, v29, v26
+	v_xor_b32_e32 v27, v27, v26
+	.loc	1 50 29                         ; c081.py:50:29
+	v_mul_lo_u32 v8, v8, s3
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_hi_u32 v30, v27, s20
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v32, vcc, s6, v24
+	.loc	1 50 29                         ; c081.py:50:29
+	v_sub_u32_e32 v24, v28, v8
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_lo_u32 v8, v30, s17
+	.loc	1 57 25                         ; c081.py:57:25
+	v_addc_co_u32_e32 v33, vcc, v25, v36, vcc
+	.loc	1 49 27                         ; c081.py:49:27
+	v_xor_b32_e32 v26, s18, v26
+	v_sub_u32_e32 v8, v27, v8
+	v_add_u32_e32 v27, 1, v30
+	v_cmp_le_u32_e32 vcc, s17, v8
+	v_subrev_u32_e32 v28, s17, v8
+	v_cndmask_b32_e32 v27, v30, v27, vcc
+	v_cndmask_b32_e32 v8, v8, v28, vcc
+	v_add_u32_e32 v28, 1, v27
+	v_cmp_le_u32_e32 vcc, s17, v8
+	v_cndmask_b32_e32 v8, v27, v28, vcc
+	.loc	1 48 23                         ; c081.py:48:23
+	v_ashrrev_i32_e32 v28, 31, v3
+	.loc	1 49 27                         ; c081.py:49:27
+	v_xor_b32_e32 v8, v8, v26
+	.loc	1 48 23                         ; c081.py:48:23
+	v_add_u32_e32 v3, v3, v28
+	.loc	1 49 27                         ; c081.py:49:27
+	v_sub_u32_e32 v8, v8, v26
+	.loc	1 48 23                         ; c081.py:48:23
+	v_xor_b32_e32 v3, v3, v28
+	.loc	1 53 42                         ; c081.py:53:42
+	v_mul_lo_u32 v26, v8, s21
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_hi_u32 v30, v3, v21
+	.loc	1 53 65                         ; c081.py:53:65
+	v_ashrrev_i32_e32 v25, 31, v24
+	.loc	1 57 25                         ; c081.py:57:25
+	v_lshlrev_b64 v[24:25], 1, v[24:25]
+	.loc	1 53 21                         ; c081.py:53:21
+	v_ashrrev_i32_e32 v27, 31, v26
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_lo_u32 v30, v30, s10
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v24, vcc, v32, v24
+	v_lshlrev_b64 v[26:27], 1, v[26:27]
+	v_addc_co_u32_e32 v25, vcc, v33, v25, vcc
+	v_add_co_u32_e32 v26, vcc, v34, v26
+	v_addc_co_u32_e32 v27, vcc, v35, v27, vcc
+	.loc	1 48 23                         ; c081.py:48:23
+	v_sub_u32_e32 v3, v3, v30
+	v_subrev_u32_e32 v30, s10, v3
+	v_cmp_le_u32_e32 vcc, s10, v3
+	v_cndmask_b32_e32 v3, v3, v30, vcc
+	v_subrev_u32_e32 v30, s10, v3
+	v_cmp_le_u32_e32 vcc, s10, v3
+	v_cndmask_b32_e32 v3, v3, v30, vcc
+	v_xor_b32_e32 v3, v3, v28
+	v_sub_u32_e32 v30, v3, v28
+	.loc	1 49 27                         ; c081.py:49:27
+	v_ashrrev_i32_e32 v3, 31, v30
+	v_add_u32_e32 v28, v30, v3
+	v_xor_b32_e32 v28, v28, v3
+	.loc	1 50 29                         ; c081.py:50:29
+	v_mul_lo_u32 v8, v8, s3
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_hi_u32 v32, v28, s20
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v33, vcc, s6, v26
+	.loc	1 50 29                         ; c081.py:50:29
+	v_sub_u32_e32 v26, v29, v8
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_lo_u32 v8, v32, s17
+	.loc	1 57 25                         ; c081.py:57:25
+	v_addc_co_u32_e32 v37, vcc, v27, v36, vcc
+	.loc	1 49 27                         ; c081.py:49:27
+	v_xor_b32_e32 v3, s18, v3
+	v_sub_u32_e32 v8, v28, v8
+	v_add_u32_e32 v28, 1, v32
+	v_cmp_le_u32_e32 vcc, s17, v8
+	v_subrev_u32_e32 v29, s17, v8
+	v_cndmask_b32_e32 v28, v32, v28, vcc
+	v_cndmask_b32_e32 v8, v8, v29, vcc
+	v_add_u32_e32 v29, 1, v28
+	v_cmp_le_u32_e32 vcc, s17, v8
+	v_cndmask_b32_e32 v8, v28, v29, vcc
+	v_xor_b32_e32 v8, v8, v3
+	.loc	1 48 23                         ; c081.py:48:23
+	v_ashrrev_i32_e32 v32, 31, v2
+	.loc	1 49 27                         ; c081.py:49:27
+	v_sub_u32_e32 v8, v8, v3
+	.loc	1 48 23                         ; c081.py:48:23
+	v_add_u32_e32 v2, v2, v32
+	.loc	1 53 42                         ; c081.py:53:42
+	v_mul_lo_u32 v28, v8, s21
+	.loc	1 48 23                         ; c081.py:48:23
+	v_xor_b32_e32 v38, v2, v32
+	.loc	1 53 65                         ; c081.py:53:65
+	v_ashrrev_i32_e32 v27, 31, v26
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_hi_u32 v39, v38, v21
+	.loc	1 57 25                         ; c081.py:57:25
+	v_lshlrev_b64 v[26:27], 1, v[26:27]
+	.loc	1 53 21                         ; c081.py:53:21
+	v_ashrrev_i32_e32 v29, 31, v28
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v2, vcc, v33, v26
+	v_addc_co_u32_e32 v3, vcc, v37, v27, vcc
+	v_lshlrev_b64 v[26:27], 1, v[28:29]
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_lo_u32 v28, v39, s10
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v26, vcc, v34, v26
+	v_addc_co_u32_e32 v27, vcc, v35, v27, vcc
+	.loc	1 48 23                         ; c081.py:48:23
+	v_sub_u32_e32 v28, v38, v28
+	v_subrev_u32_e32 v29, s10, v28
+	v_cmp_le_u32_e32 vcc, s10, v28
+	v_cndmask_b32_e32 v28, v28, v29, vcc
+	v_subrev_u32_e32 v29, s10, v28
+	v_cmp_le_u32_e32 vcc, s10, v28
+	v_cndmask_b32_e32 v28, v28, v29, vcc
+	v_xor_b32_e32 v28, v28, v32
+	v_sub_u32_e32 v29, v28, v32
+	.loc	1 49 27                         ; c081.py:49:27
+	v_ashrrev_i32_e32 v28, 31, v29
+	v_add_u32_e32 v32, v29, v28
+	v_xor_b32_e32 v32, v32, v28
+	.loc	1 50 29                         ; c081.py:50:29
+	v_mul_lo_u32 v8, v8, s3
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_hi_u32 v33, v32, s20
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v37, vcc, s6, v26
+	.loc	1 50 29                         ; c081.py:50:29
+	v_sub_u32_e32 v26, v30, v8
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_lo_u32 v8, v33, s17
+	.loc	1 57 25                         ; c081.py:57:25
+	v_addc_co_u32_e32 v38, vcc, v27, v36, vcc
+	.loc	1 49 27                         ; c081.py:49:27
+	v_add_u32_e32 v30, 1, v33
+	v_sub_u32_e32 v8, v32, v8
+	v_cmp_le_u32_e32 vcc, s17, v8
+	v_subrev_u32_e32 v32, s17, v8
+	v_cndmask_b32_e32 v30, v33, v30, vcc
+	v_cndmask_b32_e32 v8, v8, v32, vcc
+	v_add_u32_e32 v32, 1, v30
+	v_cmp_le_u32_e32 vcc, s17, v8
+	v_xor_b32_e32 v28, s18, v28
+	v_cndmask_b32_e32 v8, v30, v32, vcc
+	v_xor_b32_e32 v8, v8, v28
+	v_sub_u32_e32 v8, v8, v28
+	.loc	1 50 29                         ; c081.py:50:29
+	v_mul_lo_u32 v30, v8, s3
+	.loc	1 53 42                         ; c081.py:53:42
+	v_mul_lo_u32 v28, v8, s21
+	.loc	1 48 23                         ; c081.py:48:23
+	v_mul_lo_u32 v8, v31, s19
+	.loc	1 53 65                         ; c081.py:53:65
+	v_ashrrev_i32_e32 v27, 31, v26
+	.loc	1 57 25                         ; c081.py:57:25
+	v_lshlrev_b64 v[26:27], 1, v[26:27]
+	.loc	1 50 29                         ; c081.py:50:29
+	v_sub_u32_e32 v30, v29, v30
+	.loc	1 48 23                         ; c081.py:48:23
+	v_sub_u32_e32 v1, v1, v8
+	.loc	1 49 27                         ; c081.py:49:27
+	v_ashrrev_i32_e32 v8, 31, v1
+	v_add_u32_e32 v32, v1, v8
+	v_xor_b32_e32 v32, v32, v8
+	v_mul_hi_u32 v33, v32, s20
+	.loc	1 53 21                         ; c081.py:53:21
+	v_ashrrev_i32_e32 v29, 31, v28
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v26, vcc, v37, v26
+	v_lshlrev_b64 v[28:29], 1, v[28:29]
+	v_addc_co_u32_e32 v27, vcc, v38, v27, vcc
+	.loc	1 49 27                         ; c081.py:49:27
+	v_mul_lo_u32 v37, v33, s17
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v28, vcc, v34, v28
+	v_addc_co_u32_e32 v29, vcc, v35, v29, vcc
+	.loc	1 53 65                         ; c081.py:53:65
+	v_ashrrev_i32_e32 v31, 31, v30
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v38, vcc, s6, v28
+	v_addc_co_u32_e32 v39, vcc, v29, v36, vcc
+	v_lshlrev_b64 v[28:29], 1, v[30:31]
+	.loc	1 49 27                         ; c081.py:49:27
+	v_sub_u32_e32 v30, v32, v37
+	v_add_u32_e32 v31, 1, v33
+	v_cmp_le_u32_e32 vcc, s17, v30
+	v_subrev_u32_e32 v32, s17, v30
+	v_cndmask_b32_e32 v31, v33, v31, vcc
+	v_cndmask_b32_e32 v30, v30, v32, vcc
+	v_add_u32_e32 v32, 1, v31
+	v_cmp_le_u32_e32 vcc, s17, v30
+	v_xor_b32_e32 v8, s18, v8
+	v_cndmask_b32_e32 v30, v31, v32, vcc
+	v_xor_b32_e32 v30, v30, v8
+	v_sub_u32_e32 v8, v30, v8
+	.loc	1 50 29                         ; c081.py:50:29
+	v_mul_lo_u32 v31, v8, s3
+	.loc	1 53 42                         ; c081.py:53:42
+	v_mul_lo_u32 v30, v8, s21
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v28, vcc, v38, v28
+	.loc	1 50 29                         ; c081.py:50:29
+	v_sub_u32_e32 v32, v1, v31
+	.loc	1 53 21                         ; c081.py:53:21
+	v_ashrrev_i32_e32 v31, 31, v30
+	.loc	1 57 25                         ; c081.py:57:25
+	v_lshlrev_b64 v[30:31], 1, v[30:31]
+	.loc	1 57 65 is_stmt 0               ; c081.py:57:65
+	v_or3_b32 v11, v10, v11, v9
+	.loc	1 57 25                         ; c081.py:57:25
+	v_addc_co_u32_e32 v29, vcc, v39, v29, vcc
+	.loc	1 57 65                         ; c081.py:57:65
+	v_xor_b32_e32 v9, 0xc0, v11
+	v_add_u32_e32 v11, 0, v11
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v1, vcc, v34, v30
+	.loc	1 57 65                         ; c081.py:57:65
+	ds_read2st64_b32 v[11:12], v11 offset1:1
+	.loc	1 53 65 is_stmt 1               ; c081.py:53:65
+	v_ashrrev_i32_e32 v33, 31, v32
+	.loc	1 57 25                         ; c081.py:57:25
+	v_addc_co_u32_e32 v8, vcc, v35, v31, vcc
+	v_add_co_u32_e32 v1, vcc, s6, v1
+	v_lshlrev_b64 v[30:31], 1, v[32:33]
+	v_addc_co_u32_e32 v8, vcc, v8, v36, vcc
+	.loc	1 57 65 is_stmt 0               ; c081.py:57:65
+	v_add_u32_e32 v9, 0, v9
+	.loc	1 57 25                         ; c081.py:57:25
+	v_add_co_u32_e32 v30, vcc, v1, v30
+	.loc	1 57 65                         ; c081.py:57:65
+	ds_read2st64_b32 v[9:10], v9 offset1:1
+	.loc	1 57 25                         ; c081.py:57:25
+	v_addc_co_u32_e32 v31, vcc, v8, v31, vcc
+	.loc	1 57 38                         ; c081.py:57:38
+	s_waitcnt lgkmcnt(1)
+	global_store_short v[30:31], v11, off
+	global_store_short_d16_hi v[28:29], v11, off
+	global_store_short v[26:27], v12, off
+	global_store_short_d16_hi v[2:3], v12, off
+	s_waitcnt lgkmcnt(0)
+	global_store_short v[24:25], v9, off
+	global_store_short_d16_hi v[4:5], v9, off
+	global_store_short v[22:23], v10, off
+	global_store_short_d16_hi v[6:7], v10, off
+.LBB0_6:                                ; %.critedge12
+	.loc	1 0 38                          ; c081.py:0:38
+	s_or_b64 exec, exec, s[0:1]
+	.loc	1 58 71 is_stmt 1               ; c081.py:58:71
+	v_lshlrev_b32_e32 v1, 3, v15
+	v_lshrrev_b32_e32 v2, 5, v14
+	v_add3_u32 v1, 0, v1, v2
+	.loc	1 58 86 is_stmt 0               ; c081.py:58:86
+	v_cmp_gt_i32_e32 vcc, s9, v20
+	.loc	1 58 71                         ; c081.py:58:71
+	v_add3_u32 v1, v1, v16, v19
+	s_waitcnt lgkmcnt(0)
+	s_barrier
+	s_waitcnt vmcnt(0)
+	ds_write_b16 v1, v13
+	ds_write_b16_d16_hi v1, v13 offset:512
+	s_waitcnt lgkmcnt(0)
+	s_barrier
+	.loc	1 58 42                         ; c081.py:58:42
+	s_and_saveexec_b64 s[0:1], vcc
+	s_xor_b64 s[0:1], exec, s[0:1]
+	s_cbranch_execz .LBB0_8
+; %bb.7:
+	.loc	1 0 0                           ; c081.py:0:0
+	v_ashrrev_i32_e32 v3, 31, v20
+	v_add_u32_e32 v1, v20, v3
+	v_xor_b32_e32 v4, v1, v3
+	v_mad_u64_u32 v[1:2], s[0:1], v4, v21, 0
+	.loc	1 54 57 is_stmt 1               ; c081.py:54:57
+	s_mul_hi_u32 s0, s8, s19
+	s_mul_i32 s1, s8, s11
+	.loc	1 55 43                         ; c081.py:55:43
+	v_mul_lo_u32 v1, v2, s10
+	.loc	1 58 71                         ; c081.py:58:71
+	v_lshrrev_b32_e32 v0, 1, v0
+	.loc	1 54 57                         ; c081.py:54:57
+	s_mul_i32 s16, s16, s19
+	s_add_i32 s0, s0, s1
+	.loc	1 55 43                         ; c081.py:55:43
+	v_sub_u32_e32 v1, v4, v1
+	v_subrev_u32_e32 v2, s10, v1
+	v_cmp_le_u32_e32 vcc, s10, v1
+	v_cndmask_b32_e32 v1, v1, v2, vcc
+	v_subrev_u32_e32 v2, s10, v1
+	v_cmp_le_u32_e32 vcc, s10, v1
+	v_cndmask_b32_e32 v1, v1, v2, vcc
+	v_xor_b32_e32 v1, v1, v3
+	v_sub_u32_e32 v2, v1, v3
+	v_sub_u32_e32 v1, v20, v2
+	.loc	1 55 55 is_stmt 0               ; c081.py:55:55
+	v_mul_lo_u32 v1, v1, s2
+	.loc	1 58 71 is_stmt 1               ; c081.py:58:71
+	v_lshl_add_u32 v5, v14, 2, 0
+	v_lshrrev_b32_e32 v6, 6, v16
+	v_and_b32_e32 v0, 0x80, v0
+	.loc	1 56 42                         ; c081.py:56:42
+	v_mul_lo_u32 v3, v2, s2
+	.loc	1 54 57                         ; c081.py:54:57
+	s_add_i32 s1, s0, s16
+	s_mul_i32 s0, s8, s19
+	.loc	1 58 71                         ; c081.py:58:71
+	v_add3_u32 v0, v5, v6, v0
+	.loc	1 55 23                         ; c081.py:55:23
+	v_ashrrev_i32_e32 v2, 31, v1
+	.loc	1 58 71                         ; c081.py:58:71
+	v_add3_u32 v0, v0, v17, v18
+	.loc	1 58 27 is_stmt 0               ; c081.py:58:27
+	s_lshl_b64 s[0:1], s[0:1], 1
+	.loc	1 58 71                         ; c081.py:58:71
+	ds_read_u16 v5, v0
+	.loc	1 58 27                         ; c081.py:58:27
+	s_add_u32 s0, s14, s0
+	v_lshlrev_b64 v[0:1], 1, v[1:2]
+	s_addc_u32 s1, s15, s1
+	.loc	1 56 23 is_stmt 1               ; c081.py:56:23
+	v_ashrrev_i32_e32 v4, 31, v3
+	.loc	1 58 27                         ; c081.py:58:27
+	v_mov_b32_e32 v2, s1
+	v_add_co_u32_e32 v6, vcc, s0, v0
+	v_addc_co_u32_e32 v2, vcc, v2, v1, vcc
+	v_lshlrev_b64 v[0:1], 1, v[3:4]
+	s_lshl_b64 s[0:1], s[4:5], 1
+	v_add_co_u32_e32 v0, vcc, v6, v0
+	v_addc_co_u32_e32 v1, vcc, v2, v1, vcc
+	v_mov_b32_e32 v2, s1
+	v_add_co_u32_e32 v0, vcc, s0, v0
+	v_addc_co_u32_e32 v1, vcc, v1, v2, vcc
+	.loc	1 58 42 is_stmt 0               ; c081.py:58:42
+	s_waitcnt lgkmcnt(0)
+	global_store_short v[0:1], v5, off
+.LBB0_8:
+	.loc	1 36 8 is_stmt 1                ; c081.py:36:8
+	s_endpgm
+.LBB0_9:
+                                        ; implicit-def: $sgpr0_sgpr1
+	.loc	1 37 28                         ; c081.py:37:28
+	s_andn2_b64 vcc, exec, s[22:23]
+	s_cbranch_vccz .LBB0_3
+	s_branch .LBB0_4
+.Ltmp0:
+	.section	.rodata,"a",@progbits
+	.p2align	6, 0x0
+	.amdhsa_kernel reshape_kernel
+		.amdhsa_group_segment_fixed_size 0
+		.amdhsa_private_segment_fixed_size 0
+		.amdhsa_kernarg_size 96
+		.amdhsa_user_sgpr_count 6
+		.amdhsa_user_sgpr_private_segment_buffer 1
+		.amdhsa_user_sgpr_dispatch_ptr 0
+		.amdhsa_user_sgpr_queue_ptr 0
+		.amdhsa_user_sgpr_kernarg_segment_ptr 1
+		.amdhsa_user_sgpr_dispatch_id 0
+		.amdhsa_user_sgpr_flat_scratch_init 0
+		.amdhsa_user_sgpr_private_segment_size 0
+		.amdhsa_uses_dynamic_stack 0
+		.amdhsa_system_sgpr_private_segment_wavefront_offset 0
+		.amdhsa_system_sgpr_workgroup_id_x 1
+		.amdhsa_system_sgpr_workgroup_id_y 0
+		.amdhsa_system_sgpr_workgroup_id_z 0
+		.amdhsa_system_sgpr_workgroup_info 0
+		.amdhsa_system_vgpr_workitem_id 0
+		.amdhsa_next_free_vgpr 40
+		.amdhsa_next_free_sgpr 37
+		.amdhsa_reserve_flat_scratch 0
+		.amdhsa_reserve_xnack_mask 0
+		.amdhsa_float_round_mode_32 0
+		.amdhsa_float_round_mode_16_64 0
+		.amdhsa_float_denorm_mode_32 3
+		.amdhsa_float_denorm_mode_16_64 3
+		.amdhsa_dx10_clamp 1
+		.amdhsa_ieee_mode 1
+		.amdhsa_fp16_overflow 0
+		.amdhsa_load_store_out_of_order 0
+		.amdhsa_matrix_excp 0
+		.amdhsa_cancellation_excp 0
+		.amdhsa_exception_fp_ieee_invalid_op 0
+		.amdhsa_exception_fp_denorm_src 0
+		.amdhsa_exception_fp_ieee_div_zero 0
+		.amdhsa_exception_fp_ieee_overflow 0
+		.amdhsa_exception_fp_ieee_underflow 0
+		.amdhsa_exception_fp_ieee_inexact 0
+		.amdhsa_exception_int_div_zero 0
+	.end_amdhsa_kernel
+	.text
+.Lfunc_end0:
+	.size	reshape_kernel, .Lfunc_end0-reshape_kernel
+	.cfi_endproc
+                                        ; -- End function
+	.section	.AMDGPU.csdata,"",@progbits
+; Kernel info:
+; codeLenInByte = 3736
+; NumSgprs: 39
+; NumVgprs: 40
+; ScratchSize: 0
+; MemoryBound: 0
+; FloatMode: 240
+; IeeeMode: 1
+; LDSByteSize: 0 bytes/workgroup (compile time only)
+; SGPRBlocks: 4
+; VGPRBlocks: 9
+; NumSGPRsForWavesPerEU: 39
+; NumVGPRsForWavesPerEU: 40
+; Occupancy: 10
+; WaveLimiterHint : 0
+; COMPUTE_PGM_RSRC2:SCRATCH_EN: 0
+; COMPUTE_PGM_RSRC2:USER_SGPR: 6
+; COMPUTE_PGM_RSRC2:TRAP_HANDLER: 0
+; COMPUTE_PGM_RSRC2:TGID_X_EN: 1
+; COMPUTE_PGM_RSRC2:TGID_Y_EN: 0
+; COMPUTE_PGM_RSRC2:TGID_Z_EN: 0
+; COMPUTE_PGM_RSRC2:TIDIG_COMP_CNT: 0
+	.section	.debug_abbrev,"",@progbits
+	.byte	1                               ; Abbreviation Code
+	.byte	17                              ; DW_TAG_compile_unit
+	.byte	0                               ; DW_CHILDREN_no
+	.byte	37                              ; DW_AT_producer
+	.byte	14                              ; DW_FORM_strp
+	.byte	19                              ; DW_AT_language
+	.byte	5                               ; DW_FORM_data2
+	.byte	3                               ; DW_AT_name
+	.byte	14                              ; DW_FORM_strp
+	.byte	16                              ; DW_AT_stmt_list
+	.byte	23                              ; DW_FORM_sec_offset
+	.byte	27                              ; DW_AT_comp_dir
+	.byte	14                              ; DW_FORM_strp
+	.byte	17                              ; DW_AT_low_pc
+	.byte	1                               ; DW_FORM_addr
+	.byte	18                              ; DW_AT_high_pc
+	.byte	6                               ; DW_FORM_data4
+	.byte	0                               ; EOM(1)
+	.byte	0                               ; EOM(2)
+	.byte	0                               ; EOM(3)
+	.section	.debug_info,"",@progbits
+.Lcu_begin0:
+	.long	.Ldebug_info_end0-.Ldebug_info_start0 ; Length of Unit
+.Ldebug_info_start0:
+	.short	4                               ; DWARF version number
+	.long	.debug_abbrev                   ; Offset Into Abbrev. Section
+	.byte	8                               ; Address Size (in bytes)
+	.byte	1                               ; Abbrev [1] 0xb:0x1f DW_TAG_compile_unit
+	.long	.Linfo_string0                  ; DW_AT_producer
+	.short	2                               ; DW_AT_language
+	.long	.Linfo_string1                  ; DW_AT_name
+	.long	.Lline_table_start0             ; DW_AT_stmt_list
+	.long	.Linfo_string2                  ; DW_AT_comp_dir
+	.quad	.Lfunc_begin0                   ; DW_AT_low_pc
+	.long	.Lfunc_end0-.Lfunc_begin0       ; DW_AT_high_pc
+.Ldebug_info_end0:
+	.section	.debug_str,"MS",@progbits,1
+.Linfo_string0:
+	.asciz	"triton"                        ; string offset=0
+.Linfo_string1:
+	.asciz	"c081.py"                       ; string offset=7
+.Linfo_string2:
+	.asciz	"/work/cost-model-mix-latency-20261030-108/cache/variants" ; string offset=15
+	.ident	"clang version 17.0.0 (http://10.4.0.1/dcutoolkit/driverruntime/llvm-project.git 6ad204e7c757944bd452afd2b75e6946fa141acc)"
+	.section	".note.GNU-stack","",@progbits
+	.addrsig
+	.amdgpu_metadata
+---
+amdhsa.kernels:
+  - .args:
+      - .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         24
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         44
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         48
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         52
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         56
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         60
+        .size:           4
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         64
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         72
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         80
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         88
+        .size:           8
+        .value_kind:     global_buffer
+    .group_segment_fixed_size: 0
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 96
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           reshape_kernel
+    .private_segment_fixed_size: 0
+    .sgpr_count:     39
+    .sgpr_spill_count: 0
+    .symbol:         reshape_kernel.kd
+    .unfolded_args:
+      - .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         24
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         44
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         48
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         52
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         56
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         60
+        .size:           4
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         64
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         72
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         80
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         88
+        .size:           8
+        .value_kind:     global_buffer
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     40
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+amdhsa.target:   'amdgcn-amd-amdhsa--gfx936:xnack-'
+amdhsa.version:
+  - 1
+  - 2
+...
+
+	.end_amdgpu_metadata
+	.section	.debug_line,"",@progbits
+.Lline_table_start0:

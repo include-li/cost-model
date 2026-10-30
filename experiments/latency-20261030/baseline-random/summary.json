@@ -1,0 +1,150 @@
+[
+  {
+    "pool": "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/manifest.json",
+    "group_id": "079536a1b8dae8de3adf345a98c447baf0403ed3ad648aab1cd60328b63769de",
+    "operator": "combine_topk_swa_indices",
+    "workload": "bench_2",
+    "mode": "mix",
+    "initialization_seconds": 0.3438251250045141,
+    "end_to_end_seconds": 84.7496701439959,
+    "candidate_count": 32,
+    "selected_candidate": "w1_t1_k1_s1",
+    "calls": {
+      "ttgir": 32,
+      "isa": 32
+    },
+    "analysis_counts": {
+      "ttgir": {
+        "score_requests": 32,
+        "live_analyses": 32,
+        "cache_hits": 0,
+        "timed_out": 0,
+        "failed": 0
+      },
+      "isa": {
+        "score_requests": 32,
+        "live_analyses": 32,
+        "cache_hits": 0,
+        "timed_out": 0,
+        "failed": 0
+      }
+    },
+    "status": "completed",
+    "code_hash": "4561e4fe9816a070bdd4054f1a356a8a8ef9504643f79ddeea57ffb401a4fe1f",
+    "minimal_output_bytes": 59991,
+    "detailed_serialization_seconds": 0.06522054100059904,
+    "maxrss_kib": 180768,
+    "timing_scope": "request read/hash + validation + first analysis + selection + minimal JSON; detailed diagnostic construction still included"
+  },
+  {
+    "pool": "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/manifest.json",
+    "group_id": "5e5c17b0c4b79d4544b1f16e5f74d377936232766c687c09fcbfdcb8ec39096c",
+    "operator": "combine_topk_swa_indices",
+    "workload": "test_a",
+    "mode": "mix",
+    "initialization_seconds": 0.35044989398738835,
+    "end_to_end_seconds": 43.713569571991684,
+    "candidate_count": 26,
+    "selected_candidate": "w1_t1_k1_s1",
+    "calls": {
+      "ttgir": 26,
+      "isa": 26
+    },
+    "analysis_counts": {
+      "ttgir": {
+        "score_requests": 26,
+        "live_analyses": 26,
+        "cache_hits": 0,
+        "timed_out": 0,
+        "failed": 0
+      },
+      "isa": {
+        "score_requests": 26,
+        "live_analyses": 26,
+        "cache_hits": 0,
+        "timed_out": 0,
+        "failed": 0
+      }
+    },
+    "status": "completed",
+    "code_hash": "4561e4fe9816a070bdd4054f1a356a8a8ef9504643f79ddeea57ffb401a4fe1f",
+    "minimal_output_bytes": 49068,
+    "detailed_serialization_seconds": 0.047661592994700186,
+    "maxrss_kib": 180768,
+    "timing_scope": "request read/hash + validation + first analysis + selection + minimal JSON; detailed diagnostic construction still included"
+  },
+  {
+    "pool": "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/manifest.json",
+    "group_id": "af202a9e4a7ecc59f58a9f68dc52d387fb7fc439bd5b63480b2fc3ec4291807a",
+    "operator": "reshape_and_cache",
+    "workload": "s0-float16",
+    "mode": "mix",
+    "initialization_seconds": 0.33797584401327185,
+    "end_to_end_seconds": 56.70144089400128,
+    "candidate_count": 32,
+    "selected_candidate": "c048",
+    "calls": {
+      "ttgir": 32,
+      "isa": 0
+    },
+    "analysis_counts": {
+      "ttgir": {
+        "score_requests": 32,
+        "live_analyses": 32,
+        "cache_hits": 0,
+        "timed_out": 0,
+        "failed": 0
+      },
+      "isa": {
+        "score_requests": 0,
+        "live_analyses": 0,
+        "cache_hits": 0,
+        "timed_out": 0,
+        "failed": 0
+      }
+    },
+    "status": "completed",
+    "code_hash": "4561e4fe9816a070bdd4054f1a356a8a8ef9504643f79ddeea57ffb401a4fe1f",
+    "minimal_output_bytes": 32102,
+    "detailed_serialization_seconds": 0.0937047470069956,
+    "maxrss_kib": 214908,
+    "timing_scope": "request read/hash + validation + first analysis + selection + minimal JSON; detailed diagnostic construction still included"
+  },
+  {
+    "pool": "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/manifest.json",
+    "group_id": "095234965deec1c40d34c316a28e2d7cf0d37a25136a90d409bc5c80d7845f6f",
+    "operator": "reshape_and_cache",
+    "workload": "s1-float32",
+    "mode": "mix",
+    "initialization_seconds": 0.30599293200066313,
+    "end_to_end_seconds": 101.79073269599758,
+    "candidate_count": 32,
+    "selected_candidate": "c048",
+    "calls": {
+      "ttgir": 32,
+      "isa": 0
+    },
+    "analysis_counts": {
+      "ttgir": {
+        "score_requests": 32,
+        "live_analyses": 32,
+        "cache_hits": 0,
+        "timed_out": 0,
+        "failed": 0
+      },
+      "isa": {
+        "score_requests": 0,
+        "live_analyses": 0,
+        "cache_hits": 0,
+        "timed_out": 0,
+        "failed": 0
+      }
+    },
+    "status": "completed",
+    "code_hash": "4561e4fe9816a070bdd4054f1a356a8a8ef9504643f79ddeea57ffb401a4fe1f",
+    "minimal_output_bytes": 32093,
+    "detailed_serialization_seconds": 0.10499883400916588,
+    "maxrss_kib": 328192,
+    "timing_scope": "request read/hash + validation + first analysis + selection + minimal JSON; detailed diagnostic construction still included"
+  }
+]

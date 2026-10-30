@@ -1,0 +1,607 @@
+; ModuleID = 'LLVMDialectModule'
+source_filename = "LLVMDialectModule"
+target datalayout = "e-p:64:64-p1:64:64-p2:32:32-p3:32:32-p4:64:64-p5:32:32-p6:32:32-p7:160:256:256:32-p8:128:128:128:48-p9:192:256:256:32-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128-v192:256-v256:256-v512:512-v1024:1024-v2048:2048-n32:64-S32-A5-G1-ni:7:8:9"
+target triple = "amdgcn-amd-amdhsa"
+
+@global_smem = external local_unnamed_addr addrspace(3) global [0 x i8], align 16
+
+; Function Attrs: mustprogress nofree norecurse nounwind willreturn
+define amdgpu_kernel void @reshape_kernel(ptr addrspace(1) inreg readonly nocapture %0, ptr addrspace(1) inreg readonly nocapture %1, ptr addrspace(1) inreg writeonly nocapture %2, ptr addrspace(1) inreg writeonly nocapture %3, ptr addrspace(1) inreg readonly nocapture %4, i32 inreg %5, i32 inreg %6, i32 inreg %7, i32 inreg %8, i32 inreg %9, i32 inreg %10, ptr addrspace(1) inreg readnone nocapture %11, ptr addrspace(1) inreg readnone nocapture %12, ptr addrspace(1) inreg readnone nocapture %13, ptr addrspace(1) inreg readnone nocapture %14) local_unnamed_addr #0 !dbg !4 {
+  %16 = tail call i32 @llvm.amdgcn.workgroup.id.x(), !dbg !7
+  %17 = sext i32 %16 to i64, !dbg !8
+  %18 = getelementptr i64, ptr addrspace(1) %4, i64 %17, !dbg !8
+  %19 = load <1 x i64>, ptr addrspace(1) %18, align 8, !dbg !9
+  %20 = extractelement <1 x i64> %19, i64 0, !dbg !9
+  %21 = icmp slt i64 %20, 0, !dbg !10
+  br i1 %21, label %.critedge26, label %22, !dbg !10
+
+.critedge26:                                      ; preds = %.critedge12, %.critedge14, %15
+  ret void, !dbg !11
+
+22:                                               ; preds = %15
+  %23 = sext i32 %9 to i64, !dbg !12
+  %.frozen = freeze i64 %20, !dbg !12
+  %.frozen32 = freeze i64 %23, !dbg !12
+  %24 = sdiv i64 %.frozen, %.frozen32, !dbg !12
+  %25 = mul i64 %24, %.frozen32, !dbg !13
+  %.decomposed = sub i64 %.frozen, %25, !dbg !13
+  %26 = tail call i32 @llvm.amdgcn.workitem.id.x(), !dbg !14
+  %27 = and i32 %26, 63, !dbg !14
+  %28 = shl nuw nsw i32 %27, 3, !dbg !14
+  %29 = or i32 %28, 1, !dbg !14
+  %30 = or i32 %28, 2, !dbg !14
+  %31 = or i32 %28, 3, !dbg !14
+  %32 = or i32 %28, 4, !dbg !14
+  %33 = or i32 %28, 5, !dbg !14
+  %34 = or i32 %28, 6, !dbg !14
+  %35 = or i32 %28, 7, !dbg !14
+  %36 = mul i32 %6, %16, !dbg !15
+  %37 = add i32 %36, %28, !dbg !16
+  %38 = mul i32 %5, %16, !dbg !17
+  %39 = add i32 %38, %28, !dbg !18
+  %40 = sext i32 %39 to i64, !dbg !19
+  %41 = getelementptr half, ptr addrspace(1) %0, i64 %40, !dbg !19
+  %42 = load <8 x half>, ptr addrspace(1) %41, align 16, !dbg !20
+  %43 = sext i32 %37 to i64, !dbg !21
+  %44 = getelementptr half, ptr addrspace(1) %1, i64 %43, !dbg !21
+  %45 = load <8 x half>, ptr addrspace(1) %44, align 16, !dbg !22
+  %46 = and i32 %26, 7, !dbg !23
+  %47 = shl nuw nsw i32 %46, 4, !dbg !23
+  %48 = lshr i32 %26, 2, !dbg !23
+  %49 = and i32 %48, 12, !dbg !23
+  %50 = shl nuw nsw i32 %26, 6, !dbg !23
+  %51 = and i32 %50, 512, !dbg !23
+  %52 = or i32 %47, %49, !dbg !23
+  %53 = or i32 %52, %51, !dbg !23
+  %54 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %53, !dbg !23
+  %55 = insertelement <1 x i32> poison, i32 %28, i64 0, !dbg !23
+  store <1 x i32> %55, ptr addrspace(3) %54, align 4, !dbg !23
+  %56 = getelementptr inbounds i8, ptr addrspace(3) %54, i32 1024, !dbg !23
+  %57 = insertelement <1 x i32> poison, i32 %29, i64 0, !dbg !23
+  store <1 x i32> %57, ptr addrspace(3) %56, align 4, !dbg !23
+  %58 = xor i32 %53, 132, !dbg !23
+  %59 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %58, !dbg !23
+  %60 = insertelement <1 x i32> poison, i32 %30, i64 0, !dbg !23
+  store <1 x i32> %60, ptr addrspace(3) %59, align 4, !dbg !23
+  %61 = getelementptr inbounds i8, ptr addrspace(3) %59, i32 1024, !dbg !23
+  %62 = insertelement <1 x i32> poison, i32 %31, i64 0, !dbg !23
+  store <1 x i32> %62, ptr addrspace(3) %61, align 4, !dbg !23
+  %63 = xor i32 %53, 264, !dbg !23
+  %64 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %63, !dbg !23
+  %65 = insertelement <1 x i32> poison, i32 %32, i64 0, !dbg !23
+  store <1 x i32> %65, ptr addrspace(3) %64, align 4, !dbg !23
+  %66 = getelementptr inbounds i8, ptr addrspace(3) %64, i32 1024, !dbg !23
+  %67 = insertelement <1 x i32> poison, i32 %33, i64 0, !dbg !23
+  store <1 x i32> %67, ptr addrspace(3) %66, align 4, !dbg !23
+  %68 = xor i32 %53, 396, !dbg !23
+  %69 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %68, !dbg !23
+  %70 = insertelement <1 x i32> poison, i32 %34, i64 0, !dbg !23
+  store <1 x i32> %70, ptr addrspace(3) %69, align 4, !dbg !23
+  %71 = getelementptr inbounds i8, ptr addrspace(3) %69, i32 1024, !dbg !23
+  %72 = insertelement <1 x i32> poison, i32 %35, i64 0, !dbg !23
+  store <1 x i32> %72, ptr addrspace(3) %71, align 4, !dbg !23
+  tail call void @llvm.amdgcn.wave.barrier(), !dbg !23
+  %73 = and i32 %50, 384, !dbg !23
+  %74 = shl nuw nsw i32 %26, 1, !dbg !23
+  %75 = and i32 %74, 124, !dbg !23
+  %76 = and i32 %26, 1, !dbg !23
+  %77 = shl nuw nsw i32 %76, 10, !dbg !23
+  %78 = or i32 %73, %75, !dbg !23
+  %79 = or i32 %78, %77, !dbg !23
+  %80 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %79, !dbg !23
+  %81 = load <1 x i32>, ptr addrspace(3) %80, align 4, !dbg !23
+  %82 = extractelement <1 x i32> %81, i64 0, !dbg !23
+  %83 = getelementptr inbounds i8, ptr addrspace(3) %80, i32 512, !dbg !23
+  %84 = load <1 x i32>, ptr addrspace(3) %83, align 4, !dbg !23
+  %85 = xor i32 %79, 4, !dbg !23
+  %86 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %85, !dbg !23
+  %87 = load <1 x i32>, ptr addrspace(3) %86, align 4, !dbg !23
+  %88 = getelementptr inbounds i8, ptr addrspace(3) %86, i32 512, !dbg !23
+  %89 = load <1 x i32>, ptr addrspace(3) %88, align 4, !dbg !23
+  %90 = xor i32 %79, 8, !dbg !23
+  %91 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %90, !dbg !23
+  %92 = load <1 x i32>, ptr addrspace(3) %91, align 4, !dbg !23
+  %93 = getelementptr inbounds i8, ptr addrspace(3) %91, i32 512, !dbg !23
+  %94 = load <1 x i32>, ptr addrspace(3) %93, align 4, !dbg !23
+  %95 = xor i32 %79, 12, !dbg !23
+  %96 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %95, !dbg !23
+  %97 = load <1 x i32>, ptr addrspace(3) %96, align 4, !dbg !23
+  %98 = getelementptr inbounds i8, ptr addrspace(3) %96, i32 512, !dbg !23
+  %99 = load <1 x i32>, ptr addrspace(3) %98, align 4, !dbg !23
+  tail call void @llvm.amdgcn.s.waitcnt(i32 49279), !dbg !24
+  tail call void @llvm.amdgcn.s.barrier(), !dbg !24
+  %100 = and i32 %26, 16, !dbg !24
+  %101 = lshr exact i32 %100, 1, !dbg !24
+  %102 = and i32 %26, 32, !dbg !24
+  %103 = shl nuw nsw i32 %102, 2, !dbg !24
+  %104 = or i32 %101, %103, !dbg !24
+  %105 = or i32 %104, %51, !dbg !24
+  %106 = or i32 %105, %47, !dbg !24
+  %107 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %106, !dbg !24
+  %108 = insertelement <2 x i32> poison, i32 %28, i64 0, !dbg !24
+  %109 = insertelement <2 x i32> %108, i32 %29, i64 1, !dbg !24
+  store <2 x i32> %109, ptr addrspace(3) %107, align 8, !dbg !24
+  %110 = getelementptr inbounds i8, ptr addrspace(3) %107, i32 1024, !dbg !24
+  %111 = insertelement <2 x i32> poison, i32 %30, i64 0, !dbg !24
+  %112 = insertelement <2 x i32> %111, i32 %31, i64 1, !dbg !24
+  store <2 x i32> %112, ptr addrspace(3) %110, align 8, !dbg !24
+  %113 = xor i32 %106, 264, !dbg !24
+  %114 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %113, !dbg !24
+  %115 = insertelement <2 x i32> poison, i32 %32, i64 0, !dbg !24
+  %116 = insertelement <2 x i32> %115, i32 %33, i64 1, !dbg !24
+  store <2 x i32> %116, ptr addrspace(3) %114, align 8, !dbg !24
+  %117 = getelementptr inbounds i8, ptr addrspace(3) %114, i32 1024, !dbg !24
+  %118 = insertelement <2 x i32> poison, i32 %34, i64 0, !dbg !24
+  %119 = insertelement <2 x i32> %118, i32 %35, i64 1, !dbg !24
+  store <2 x i32> %119, ptr addrspace(3) %117, align 8, !dbg !24
+  tail call void @llvm.amdgcn.wave.barrier(), !dbg !24
+  %120 = shl nuw nsw i32 %26, 2, !dbg !24
+  %121 = and i32 %120, 112, !dbg !24
+  %122 = and i32 %26, 2, !dbg !24
+  %123 = icmp eq i32 %122, 0, !dbg !24
+  %124 = select i1 %123, i32 0, i32 264, !dbg !24
+  %125 = shl nuw nsw i32 %102, 4, !dbg !24
+  %126 = or i32 %124, %125, !dbg !24
+  %127 = or i32 %126, %121, !dbg !24
+  %128 = or i32 %127, %77, !dbg !24
+  %129 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %128, !dbg !24
+  %130 = load <2 x i32>, ptr addrspace(3) %129, align 8, !dbg !24
+  %.fr27 = freeze <2 x i32> %130, !dbg !24
+  %131 = extractelement <2 x i32> %.fr27, i64 0, !dbg !24
+  %132 = extractelement <2 x i32> %.fr27, i64 1, !dbg !24
+  %133 = getelementptr inbounds i8, ptr addrspace(3) %129, i32 128, !dbg !24
+  %134 = load <2 x i32>, ptr addrspace(3) %133, align 8, !dbg !24
+  %.fr29 = freeze <2 x i32> %134, !dbg !24
+  %135 = extractelement <2 x i32> %.fr29, i64 0, !dbg !24
+  %136 = extractelement <2 x i32> %.fr29, i64 1, !dbg !24
+  %137 = xor i32 %128, 8, !dbg !24
+  %138 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %137, !dbg !24
+  %139 = load <2 x i32>, ptr addrspace(3) %138, align 8, !dbg !24
+  %.fr28 = freeze <2 x i32> %139, !dbg !24
+  %140 = extractelement <2 x i32> %.fr28, i64 0, !dbg !24
+  %141 = extractelement <2 x i32> %.fr28, i64 1, !dbg !24
+  %142 = getelementptr inbounds i8, ptr addrspace(3) %138, i32 128, !dbg !24
+  %143 = load <2 x i32>, ptr addrspace(3) %142, align 8, !dbg !24
+  %.fr30 = freeze <2 x i32> %143, !dbg !24
+  %144 = extractelement <2 x i32> %.fr30, i64 0, !dbg !24
+  %145 = extractelement <2 x i32> %.fr30, i64 1, !dbg !24
+  %146 = sext i32 %7 to i64, !dbg !25
+  %147 = mul i64 %24, %146, !dbg !25
+  %148 = sext i32 %8 to i64, !dbg !26
+  %149 = mul i64 %147, %23, !dbg !26
+  %150 = mul i64 %149, %148, !dbg !27
+  %151 = srem i32 %131, %8, !dbg !28
+  %152 = sub nsw i32 %131, %151, !dbg !28
+  %153 = srem i32 %140, %8, !dbg !28
+  %154 = sub nsw i32 %140, %153, !dbg !28
+  %155 = srem i32 %135, %8, !dbg !28
+  %156 = sub nsw i32 %135, %155, !dbg !28
+  %157 = srem i32 %144, %8, !dbg !28
+  %158 = sub nsw i32 %144, %157, !dbg !28
+  %159 = mul i32 %152, %9, !dbg !29
+  %160 = mul i32 %154, %9, !dbg !29
+  %161 = mul i32 %156, %9, !dbg !29
+  %162 = mul i32 %158, %9, !dbg !29
+  %163 = sext i32 %159 to i64, !dbg !30
+  %164 = sext i32 %160 to i64, !dbg !30
+  %165 = sext i32 %161 to i64, !dbg !30
+  %166 = sext i32 %162 to i64, !dbg !30
+  %167 = srem i32 %132, %8, !dbg !31
+  %168 = srem i32 %141, %8, !dbg !31
+  %169 = srem i32 %136, %8, !dbg !31
+  %170 = srem i32 %145, %8, !dbg !31
+  %171 = mul i32 %151, %9, !dbg !32
+  %172 = mul i32 %167, %9, !dbg !32
+  %173 = mul i32 %153, %9, !dbg !32
+  %174 = mul i32 %168, %9, !dbg !32
+  %175 = mul i32 %155, %9, !dbg !32
+  %176 = mul i32 %169, %9, !dbg !32
+  %177 = mul i32 %157, %9, !dbg !32
+  %178 = mul i32 %170, %9, !dbg !32
+  %179 = sext i32 %171 to i64, !dbg !33
+  %180 = sext i32 %172 to i64, !dbg !33
+  %181 = sext i32 %173 to i64, !dbg !33
+  %182 = sext i32 %174 to i64, !dbg !33
+  %183 = sext i32 %175 to i64, !dbg !33
+  %184 = sext i32 %176 to i64, !dbg !33
+  %185 = sext i32 %177 to i64, !dbg !33
+  %186 = sext i32 %178 to i64, !dbg !33
+  %187 = icmp slt i32 %82, 512, !dbg !34
+  tail call void @llvm.amdgcn.s.waitcnt(i32 49279), !dbg !35
+  tail call void @llvm.amdgcn.s.barrier(), !dbg !35
+  %188 = and i32 %48, 14, !dbg !35
+  %189 = or i32 %47, %188, !dbg !35
+  %190 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %189, !dbg !35
+  %191 = shufflevector <8 x half> %42, <8 x half> poison, <1 x i32> zeroinitializer, !dbg !35
+  store <1 x half> %191, ptr addrspace(3) %190, align 2, !dbg !35
+  %192 = xor i32 %189, 130, !dbg !35
+  %193 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %192, !dbg !35
+  %194 = shufflevector <8 x half> %42, <8 x half> poison, <1 x i32> <i32 1>, !dbg !35
+  store <1 x half> %194, ptr addrspace(3) %193, align 2, !dbg !35
+  %195 = xor i32 %189, 260, !dbg !35
+  %196 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %195, !dbg !35
+  %197 = shufflevector <8 x half> %42, <8 x half> poison, <1 x i32> <i32 2>, !dbg !35
+  store <1 x half> %197, ptr addrspace(3) %196, align 2, !dbg !35
+  %198 = xor i32 %189, 390, !dbg !35
+  %199 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %198, !dbg !35
+  %200 = shufflevector <8 x half> %42, <8 x half> poison, <1 x i32> <i32 3>, !dbg !35
+  store <1 x half> %200, ptr addrspace(3) %199, align 2, !dbg !35
+  %201 = xor i32 %189, 520, !dbg !35
+  %202 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %201, !dbg !35
+  %203 = shufflevector <8 x half> %42, <8 x half> poison, <1 x i32> <i32 4>, !dbg !35
+  store <1 x half> %203, ptr addrspace(3) %202, align 2, !dbg !35
+  %204 = xor i32 %189, 650, !dbg !35
+  %205 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %204, !dbg !35
+  %206 = shufflevector <8 x half> %42, <8 x half> poison, <1 x i32> <i32 5>, !dbg !35
+  store <1 x half> %206, ptr addrspace(3) %205, align 2, !dbg !35
+  %207 = xor i32 %189, 780, !dbg !35
+  %208 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %207, !dbg !35
+  %209 = shufflevector <8 x half> %42, <8 x half> poison, <1 x i32> <i32 6>, !dbg !35
+  store <1 x half> %209, ptr addrspace(3) %208, align 2, !dbg !35
+  %210 = xor i32 %189, 910, !dbg !35
+  %211 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %210, !dbg !35
+  %212 = shufflevector <8 x half> %42, <8 x half> poison, <1 x i32> <i32 7>, !dbg !35
+  store <1 x half> %212, ptr addrspace(3) %211, align 2, !dbg !35
+  tail call void @llvm.amdgcn.wave.barrier(), !dbg !35
+  br i1 %187, label %.critedge, label %.critedge12, !dbg !36
+
+.critedge:                                        ; preds = %22
+  %213 = shl nuw nsw i32 %46, 7, !dbg !35
+  %214 = shl nuw nsw i32 %27, 1, !dbg !35
+  %215 = or i32 %213, %214, !dbg !35
+  %216 = xor i32 %215, 14, !dbg !35
+  %217 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %216, !dbg !35
+  %218 = load <1 x half>, ptr addrspace(3) %217, align 2, !dbg !35
+  %219 = xor i32 %215, 12, !dbg !35
+  %220 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %219, !dbg !35
+  %221 = load <1 x half>, ptr addrspace(3) %220, align 2, !dbg !35
+  %222 = xor i32 %215, 10, !dbg !35
+  %223 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %222, !dbg !35
+  %224 = load <1 x half>, ptr addrspace(3) %223, align 2, !dbg !35
+  %225 = xor i32 %215, 8, !dbg !35
+  %226 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %225, !dbg !35
+  %227 = load <1 x half>, ptr addrspace(3) %226, align 2, !dbg !35
+  %228 = xor i32 %215, 6, !dbg !35
+  %229 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %228, !dbg !35
+  %230 = load <1 x half>, ptr addrspace(3) %229, align 2, !dbg !35
+  %231 = xor i32 %215, 4, !dbg !35
+  %232 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %231, !dbg !35
+  %233 = load <1 x half>, ptr addrspace(3) %232, align 2, !dbg !35
+  %234 = sdiv i32 %8, %10, !dbg !37
+  %235 = sext i32 %234 to i64, !dbg !38
+  %236 = sext i32 %10 to i64, !dbg !39
+  %237 = mul nsw i64 %236, %23, !dbg !38
+  %238 = mul i64 %237, %147, !dbg !40
+  %239 = mul i64 %238, %235, !dbg !39
+  %240 = getelementptr half, ptr addrspace(1) %2, i64 %239, !dbg !41
+  %241 = extractelement <1 x i32> %99, i64 0, !dbg !23
+  %.frozen33 = freeze i32 %241, !dbg !42
+  %.frozen34 = freeze i32 %8, !dbg !42
+  %242 = sdiv i32 %.frozen33, %.frozen34, !dbg !42
+  %243 = mul i32 %10, %9, !dbg !43
+  %244 = mul i32 %243, %234, !dbg !44
+  %245 = mul i32 %244, %242, !dbg !45
+  %246 = sext i32 %245 to i64, !dbg !46
+  %247 = getelementptr half, ptr addrspace(1) %240, i64 %246, !dbg !41
+  %248 = mul i32 %242, %.frozen34, !dbg !47
+  %.decomposed35 = sub i32 %.frozen33, %248, !dbg !47
+  %.frozen36 = freeze i32 %10, !dbg !48
+  %249 = sdiv i32 %.decomposed35, %.frozen36, !dbg !48
+  %250 = mul i32 %243, %249, !dbg !49
+  %251 = sext i32 %250 to i64, !dbg !50
+  %252 = getelementptr half, ptr addrspace(1) %247, i64 %251, !dbg !41
+  %253 = mul nsw i64 %.decomposed, %236, !dbg !51
+  %254 = getelementptr half, ptr addrspace(1) %252, i64 %253, !dbg !41
+  %255 = mul i32 %249, %.frozen36, !dbg !52
+  %.decomposed37 = sub i32 %.decomposed35, %255, !dbg !52
+  %256 = sext i32 %.decomposed37 to i64, !dbg !53
+  %257 = getelementptr half, ptr addrspace(1) %254, i64 %256, !dbg !41
+  %258 = extractelement <1 x i32> %97, i64 0, !dbg !23
+  %.frozen38 = freeze i32 %258, !dbg !42
+  %.frozen39 = freeze i32 %8, !dbg !42
+  %259 = sdiv i32 %.frozen38, %.frozen39, !dbg !42
+  %260 = mul i32 %244, %259, !dbg !45
+  %261 = sext i32 %260 to i64, !dbg !46
+  %262 = getelementptr half, ptr addrspace(1) %240, i64 %261, !dbg !41
+  %263 = mul i32 %259, %.frozen39, !dbg !47
+  %.decomposed40 = sub i32 %.frozen38, %263, !dbg !47
+  %.frozen41 = freeze i32 %10, !dbg !48
+  %264 = sdiv i32 %.decomposed40, %.frozen41, !dbg !48
+  %265 = mul i32 %243, %264, !dbg !49
+  %266 = sext i32 %265 to i64, !dbg !50
+  %267 = getelementptr half, ptr addrspace(1) %262, i64 %266, !dbg !41
+  %268 = getelementptr half, ptr addrspace(1) %267, i64 %253, !dbg !41
+  %269 = mul i32 %264, %.frozen41, !dbg !52
+  %.decomposed42 = sub i32 %.decomposed40, %269, !dbg !52
+  %270 = sext i32 %.decomposed42 to i64, !dbg !53
+  %271 = getelementptr half, ptr addrspace(1) %268, i64 %270, !dbg !41
+  %272 = extractelement <1 x i32> %94, i64 0, !dbg !23
+  %.frozen43 = freeze i32 %272, !dbg !42
+  %.frozen44 = freeze i32 %8, !dbg !42
+  %273 = sdiv i32 %.frozen43, %.frozen44, !dbg !42
+  %274 = mul i32 %244, %273, !dbg !45
+  %275 = sext i32 %274 to i64, !dbg !46
+  %276 = getelementptr half, ptr addrspace(1) %240, i64 %275, !dbg !41
+  %277 = mul i32 %273, %.frozen44, !dbg !47
+  %.decomposed45 = sub i32 %.frozen43, %277, !dbg !47
+  %.frozen46 = freeze i32 %10, !dbg !48
+  %278 = sdiv i32 %.decomposed45, %.frozen46, !dbg !48
+  %279 = mul i32 %243, %278, !dbg !49
+  %280 = sext i32 %279 to i64, !dbg !50
+  %281 = getelementptr half, ptr addrspace(1) %276, i64 %280, !dbg !41
+  %282 = getelementptr half, ptr addrspace(1) %281, i64 %253, !dbg !41
+  %283 = mul i32 %278, %.frozen46, !dbg !52
+  %.decomposed47 = sub i32 %.decomposed45, %283, !dbg !52
+  %284 = sext i32 %.decomposed47 to i64, !dbg !53
+  %285 = getelementptr half, ptr addrspace(1) %282, i64 %284, !dbg !41
+  %286 = extractelement <1 x i32> %92, i64 0, !dbg !23
+  %.frozen48 = freeze i32 %286, !dbg !42
+  %.frozen49 = freeze i32 %8, !dbg !42
+  %287 = sdiv i32 %.frozen48, %.frozen49, !dbg !42
+  %288 = mul i32 %244, %287, !dbg !45
+  %289 = sext i32 %288 to i64, !dbg !46
+  %290 = getelementptr half, ptr addrspace(1) %240, i64 %289, !dbg !41
+  %291 = mul i32 %287, %.frozen49, !dbg !47
+  %.decomposed50 = sub i32 %.frozen48, %291, !dbg !47
+  %.frozen51 = freeze i32 %10, !dbg !48
+  %292 = sdiv i32 %.decomposed50, %.frozen51, !dbg !48
+  %293 = mul i32 %243, %292, !dbg !49
+  %294 = sext i32 %293 to i64, !dbg !50
+  %295 = getelementptr half, ptr addrspace(1) %290, i64 %294, !dbg !41
+  %296 = getelementptr half, ptr addrspace(1) %295, i64 %253, !dbg !41
+  %297 = mul i32 %292, %.frozen51, !dbg !52
+  %.decomposed52 = sub i32 %.decomposed50, %297, !dbg !52
+  %298 = sext i32 %.decomposed52 to i64, !dbg !53
+  %299 = getelementptr half, ptr addrspace(1) %296, i64 %298, !dbg !41
+  %300 = extractelement <1 x i32> %89, i64 0, !dbg !23
+  %.frozen53 = freeze i32 %300, !dbg !42
+  %.frozen54 = freeze i32 %8, !dbg !42
+  %301 = sdiv i32 %.frozen53, %.frozen54, !dbg !42
+  %302 = mul i32 %244, %301, !dbg !45
+  %303 = sext i32 %302 to i64, !dbg !46
+  %304 = getelementptr half, ptr addrspace(1) %240, i64 %303, !dbg !41
+  %305 = mul i32 %301, %.frozen54, !dbg !47
+  %.decomposed55 = sub i32 %.frozen53, %305, !dbg !47
+  %.frozen56 = freeze i32 %10, !dbg !48
+  %306 = sdiv i32 %.decomposed55, %.frozen56, !dbg !48
+  %307 = mul i32 %243, %306, !dbg !49
+  %308 = sext i32 %307 to i64, !dbg !50
+  %309 = getelementptr half, ptr addrspace(1) %304, i64 %308, !dbg !41
+  %310 = getelementptr half, ptr addrspace(1) %309, i64 %253, !dbg !41
+  %311 = mul i32 %306, %.frozen56, !dbg !52
+  %.decomposed57 = sub i32 %.decomposed55, %311, !dbg !52
+  %312 = sext i32 %.decomposed57 to i64, !dbg !53
+  %313 = getelementptr half, ptr addrspace(1) %310, i64 %312, !dbg !41
+  %314 = extractelement <1 x i32> %87, i64 0, !dbg !23
+  %.frozen58 = freeze i32 %314, !dbg !42
+  %.frozen59 = freeze i32 %8, !dbg !42
+  %315 = sdiv i32 %.frozen58, %.frozen59, !dbg !42
+  %316 = mul i32 %244, %315, !dbg !45
+  %317 = sext i32 %316 to i64, !dbg !46
+  %318 = getelementptr half, ptr addrspace(1) %240, i64 %317, !dbg !41
+  %319 = mul i32 %315, %.frozen59, !dbg !47
+  %.decomposed60 = sub i32 %.frozen58, %319, !dbg !47
+  %.frozen61 = freeze i32 %10, !dbg !48
+  %320 = sdiv i32 %.decomposed60, %.frozen61, !dbg !48
+  %321 = mul i32 %243, %320, !dbg !49
+  %322 = sext i32 %321 to i64, !dbg !50
+  %323 = getelementptr half, ptr addrspace(1) %318, i64 %322, !dbg !41
+  %324 = getelementptr half, ptr addrspace(1) %323, i64 %253, !dbg !41
+  %325 = mul i32 %320, %.frozen61, !dbg !52
+  %.decomposed62 = sub i32 %.decomposed60, %325, !dbg !52
+  %326 = sext i32 %.decomposed62 to i64, !dbg !53
+  %327 = getelementptr half, ptr addrspace(1) %324, i64 %326, !dbg !41
+  %328 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %215, !dbg !35
+  %329 = load <1 x half>, ptr addrspace(3) %328, align 2, !dbg !35
+  %330 = xor i32 %215, 2, !dbg !35
+  %331 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %330, !dbg !35
+  %332 = load <1 x half>, ptr addrspace(3) %331, align 2, !dbg !35
+  %333 = extractelement <1 x i32> %84, i64 0, !dbg !23
+  %.frozen63 = freeze i32 %333, !dbg !42
+  %.frozen64 = freeze i32 %8, !dbg !42
+  %334 = sdiv i32 %.frozen63, %.frozen64, !dbg !42
+  %335 = mul i32 %334, %.frozen64, !dbg !47
+  %.decomposed65 = sub i32 %.frozen63, %335, !dbg !47
+  %.frozen66 = freeze i32 %10, !dbg !48
+  %336 = sdiv i32 %.decomposed65, %.frozen66, !dbg !48
+  %337 = mul i32 %336, %.frozen66, !dbg !52
+  %.decomposed67 = sub i32 %.decomposed65, %337, !dbg !52
+  %338 = sext i32 %.decomposed67 to i64, !dbg !53
+  %339 = mul i32 %243, %336, !dbg !49
+  %340 = sext i32 %339 to i64, !dbg !50
+  %341 = mul i32 %244, %334, !dbg !45
+  %342 = sext i32 %341 to i64, !dbg !46
+  %343 = getelementptr half, ptr addrspace(1) %240, i64 %342, !dbg !41
+  %344 = getelementptr half, ptr addrspace(1) %343, i64 %340, !dbg !41
+  %345 = getelementptr half, ptr addrspace(1) %344, i64 %253, !dbg !41
+  %346 = getelementptr half, ptr addrspace(1) %345, i64 %338, !dbg !41
+  %.frozen68 = freeze i32 %82, !dbg !42
+  %.frozen69 = freeze i32 %8, !dbg !42
+  %347 = sdiv i32 %.frozen68, %.frozen69, !dbg !42
+  %348 = mul i32 %347, %.frozen69, !dbg !47
+  %.decomposed70 = sub i32 %.frozen68, %348, !dbg !47
+  %.frozen71 = freeze i32 %10, !dbg !48
+  %349 = sdiv i32 %.decomposed70, %.frozen71, !dbg !48
+  %350 = mul i32 %349, %.frozen71, !dbg !52
+  %.decomposed72 = sub i32 %.decomposed70, %350, !dbg !52
+  %351 = sext i32 %.decomposed72 to i64, !dbg !53
+  %352 = mul i32 %243, %349, !dbg !49
+  %353 = sext i32 %352 to i64, !dbg !50
+  %354 = mul i32 %244, %347, !dbg !45
+  %355 = sext i32 %354 to i64, !dbg !46
+  %356 = getelementptr half, ptr addrspace(1) %240, i64 %355, !dbg !41
+  %357 = getelementptr half, ptr addrspace(1) %356, i64 %353, !dbg !41
+  %358 = getelementptr half, ptr addrspace(1) %357, i64 %253, !dbg !41
+  %359 = getelementptr half, ptr addrspace(1) %358, i64 %351, !dbg !41
+  store <1 x half> %329, ptr addrspace(1) %359, align 2, !dbg !36
+  store <1 x half> %332, ptr addrspace(1) %346, align 2, !dbg !36
+  store <1 x half> %233, ptr addrspace(1) %327, align 2, !dbg !36
+  store <1 x half> %230, ptr addrspace(1) %313, align 2, !dbg !36
+  store <1 x half> %227, ptr addrspace(1) %299, align 2, !dbg !36
+  store <1 x half> %224, ptr addrspace(1) %285, align 2, !dbg !36
+  store <1 x half> %221, ptr addrspace(1) %271, align 2, !dbg !36
+  store <1 x half> %218, ptr addrspace(1) %257, align 2, !dbg !36
+  br label %.critedge12, !dbg !36
+
+.critedge12:                                      ; preds = %22, %.critedge
+  %360 = icmp slt i32 %131, 512, !dbg !54
+  tail call void @llvm.amdgcn.s.waitcnt(i32 49279), !dbg !55
+  tail call void @llvm.amdgcn.s.barrier(), !dbg !55
+  %361 = shl nuw nsw i32 %26, 3, !dbg !55
+  %362 = and i32 %361, 120, !dbg !55
+  %363 = shl nuw nsw i32 %100, 4, !dbg !55
+  %364 = lshr exact i32 %102, 3, !dbg !55
+  %365 = or i32 %363, %364, !dbg !55
+  %366 = or i32 %365, %362, !dbg !55
+  %367 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %366, !dbg !55
+  %368 = shufflevector <8 x half> %45, <8 x half> poison, <2 x i32> <i32 0, i32 1>, !dbg !55
+  store <2 x half> %368, ptr addrspace(3) %367, align 4, !dbg !55
+  %369 = getelementptr inbounds i8, ptr addrspace(3) %367, i32 512, !dbg !55
+  %370 = shufflevector <8 x half> %45, <8 x half> poison, <2 x i32> <i32 2, i32 3>, !dbg !55
+  store <2 x half> %370, ptr addrspace(3) %369, align 4, !dbg !55
+  %371 = xor i32 %366, 132, !dbg !55
+  %372 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %371, !dbg !55
+  %373 = shufflevector <8 x half> %45, <8 x half> poison, <2 x i32> <i32 4, i32 5>, !dbg !55
+  store <2 x half> %373, ptr addrspace(3) %372, align 4, !dbg !55
+  %374 = getelementptr inbounds i8, ptr addrspace(3) %372, i32 512, !dbg !55
+  %375 = shufflevector <8 x half> %45, <8 x half> poison, <2 x i32> <i32 6, i32 7>, !dbg !55
+  store <2 x half> %375, ptr addrspace(3) %374, align 4, !dbg !55
+  tail call void @llvm.amdgcn.wave.barrier(), !dbg !55
+  br i1 %360, label %.critedge14, label %.critedge26, !dbg !56
+
+.critedge14:                                      ; preds = %.critedge12
+  %376 = shl nuw nsw i32 %76, 9, !dbg !55
+  %377 = select i1 %123, i32 0, i32 132, !dbg !55
+  %378 = or i32 %377, %376, !dbg !55
+  %379 = and i32 %74, 120, !dbg !55
+  %380 = or i32 %378, %379, !dbg !55
+  %381 = xor i32 %380, 4, !dbg !55
+  %382 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %381, !dbg !55
+  %383 = getelementptr inbounds i8, ptr addrspace(3) %382, i32 256, !dbg !55
+  %384 = load <2 x half>, ptr addrspace(3) %383, align 4, !dbg !55
+  %385 = load <2 x half>, ptr addrspace(3) %382, align 4, !dbg !55
+  %386 = getelementptr inbounds i8, ptr addrspace(3) @global_smem, i32 %380, !dbg !55
+  %387 = getelementptr inbounds i8, ptr addrspace(3) %386, i32 256, !dbg !55
+  %388 = load <2 x half>, ptr addrspace(3) %387, align 4, !dbg !55
+  %389 = getelementptr half, ptr addrspace(1) %3, i64 %150, !dbg !57
+  %390 = getelementptr half, ptr addrspace(1) %389, i64 %166, !dbg !57
+  %391 = getelementptr half, ptr addrspace(1) %390, i64 %186, !dbg !57
+  %392 = getelementptr half, ptr addrspace(1) %391, i64 %.decomposed, !dbg !57
+  %393 = getelementptr half, ptr addrspace(1) %390, i64 %185, !dbg !57
+  %394 = getelementptr half, ptr addrspace(1) %393, i64 %.decomposed, !dbg !57
+  %395 = getelementptr half, ptr addrspace(1) %389, i64 %165, !dbg !57
+  %396 = getelementptr half, ptr addrspace(1) %395, i64 %184, !dbg !57
+  %397 = getelementptr half, ptr addrspace(1) %396, i64 %.decomposed, !dbg !57
+  %398 = getelementptr half, ptr addrspace(1) %395, i64 %183, !dbg !57
+  %399 = getelementptr half, ptr addrspace(1) %398, i64 %.decomposed, !dbg !57
+  %400 = getelementptr half, ptr addrspace(1) %389, i64 %164, !dbg !57
+  %401 = getelementptr half, ptr addrspace(1) %400, i64 %182, !dbg !57
+  %402 = getelementptr half, ptr addrspace(1) %401, i64 %.decomposed, !dbg !57
+  %403 = getelementptr half, ptr addrspace(1) %400, i64 %181, !dbg !57
+  %404 = getelementptr half, ptr addrspace(1) %403, i64 %.decomposed, !dbg !57
+  %405 = load <2 x half>, ptr addrspace(3) %386, align 4, !dbg !55
+  %406 = shufflevector <2 x half> %405, <2 x half> poison, <1 x i32> zeroinitializer, !dbg !56
+  %407 = getelementptr half, ptr addrspace(1) %389, i64 %163, !dbg !57
+  %408 = getelementptr half, ptr addrspace(1) %407, i64 %180, !dbg !57
+  %409 = getelementptr half, ptr addrspace(1) %408, i64 %.decomposed, !dbg !57
+  %410 = getelementptr half, ptr addrspace(1) %407, i64 %179, !dbg !57
+  %411 = getelementptr half, ptr addrspace(1) %410, i64 %.decomposed, !dbg !57
+  store <1 x half> %406, ptr addrspace(1) %411, align 2, !dbg !56
+  %412 = shufflevector <2 x half> %405, <2 x half> poison, <1 x i32> <i32 1>, !dbg !56
+  store <1 x half> %412, ptr addrspace(1) %409, align 2, !dbg !56
+  %413 = shufflevector <2 x half> %388, <2 x half> poison, <1 x i32> zeroinitializer, !dbg !56
+  store <1 x half> %413, ptr addrspace(1) %404, align 2, !dbg !56
+  %414 = shufflevector <2 x half> %388, <2 x half> poison, <1 x i32> <i32 1>, !dbg !56
+  store <1 x half> %414, ptr addrspace(1) %402, align 2, !dbg !56
+  %415 = shufflevector <2 x half> %385, <2 x half> poison, <1 x i32> zeroinitializer, !dbg !56
+  store <1 x half> %415, ptr addrspace(1) %399, align 2, !dbg !56
+  %416 = shufflevector <2 x half> %385, <2 x half> poison, <1 x i32> <i32 1>, !dbg !56
+  store <1 x half> %416, ptr addrspace(1) %397, align 2, !dbg !56
+  %417 = shufflevector <2 x half> %384, <2 x half> poison, <1 x i32> zeroinitializer, !dbg !56
+  store <1 x half> %417, ptr addrspace(1) %394, align 2, !dbg !56
+  %418 = shufflevector <2 x half> %384, <2 x half> poison, <1 x i32> <i32 1>, !dbg !56
+  store <1 x half> %418, ptr addrspace(1) %392, align 2, !dbg !56
+  br label %.critedge26, !dbg !56
+}
+
+; Function Attrs: mustprogress nocallback nofree nosync nounwind speculatable willreturn memory(none)
+declare noundef i32 @llvm.amdgcn.workgroup.id.x() #1
+
+; Function Attrs: mustprogress nocallback nofree nosync nounwind speculatable willreturn memory(none)
+declare noundef  i32 @llvm.amdgcn.workitem.id.x() #1
+
+; Function Attrs: convergent mustprogress nocallback nofree nounwind willreturn
+declare void @llvm.amdgcn.wave.barrier() #2
+
+; Function Attrs: mustprogress nocallback nofree nounwind willreturn
+declare void @llvm.amdgcn.s.waitcnt(i32 immarg) #3
+
+; Function Attrs: convergent mustprogress nocallback nofree nounwind willreturn
+declare void @llvm.amdgcn.s.barrier() #2
+
+attributes #0 = { mustprogress nofree norecurse nounwind willreturn "amdgpu-agpr-alloc"="0" "amdgpu-flat-work-group-size"="1,64" "amdgpu-no-cluster-id-x" "amdgpu-no-cluster-id-y" "amdgpu-no-cluster-id-z" "amdgpu-no-completion-action" "amdgpu-no-default-queue" "amdgpu-no-dispatch-id" "amdgpu-no-dispatch-ptr" "amdgpu-no-flat-scratch-init" "amdgpu-no-heap-ptr" "amdgpu-no-hostcall-ptr" "amdgpu-no-implicitarg-ptr" "amdgpu-no-lds-kernel-id" "amdgpu-no-multigrid-sync-arg" "amdgpu-no-queue-ptr" "amdgpu-no-workgroup-id-x" "amdgpu-no-workgroup-id-y" "amdgpu-no-workgroup-id-z" "amdgpu-no-workitem-id-x" "amdgpu-no-workitem-id-y" "amdgpu-no-workitem-id-z" "amdgpu-waves-per-eu"="1" "denormal-fp-math-f32"="ieee" "uniform-work-group-size"="true" }
+attributes #1 = { mustprogress nocallback nofree nosync nounwind speculatable willreturn memory(none) }
+attributes #2 = { convergent mustprogress nocallback nofree nounwind willreturn }
+attributes #3 = { mustprogress nocallback nofree nounwind willreturn }
+
+!llvm.dbg.cu = !{!0}
+!llvm.module.flags = !{!2, !3}
+
+!0 = distinct !DICompileUnit(language: DW_LANG_C, file: !1, producer: "triton", isOptimized: true, runtimeVersion: 0, emissionKind: LineTablesOnly)
+!1 = !DIFile(filename: "c022.py", directory: "/work/cost-model-mix-latency-20261030-108/cache/variants")
+!2 = !{i32 2, !"Debug Info Version", i32 3}
+!3 = !{i32 1, !"amdhsa_code_object_version", i32 500}
+!4 = distinct !DISubprogram(name: "reshape_kernel", linkageName: "reshape_kernel", scope: !1, file: !1, line: 29, type: !5, scopeLine: 29, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+!5 = !DISubroutineType(cc: DW_CC_normal, types: !6)
+!6 = !{}
+!7 = !DILocation(line: 33, column: 30, scope: !4)
+!8 = !DILocation(line: 34, column: 38, scope: !4)
+!9 = !DILocation(line: 34, column: 23, scope: !4)
+!10 = !DILocation(line: 35, column: 18, scope: !4)
+!11 = !DILocation(line: 36, column: 8, scope: !4)
+!12 = !DILocation(line: 37, column: 28, scope: !4)
+!13 = !DILocation(line: 38, column: 30, scope: !4)
+!14 = !DILocation(line: 39, column: 21, scope: !4)
+!15 = !DILocation(line: 42, column: 32, scope: !4)
+!16 = !DILocation(line: 42, column: 47, scope: !4)
+!17 = !DILocation(line: 41, column: 30, scope: !4)
+!18 = !DILocation(line: 41, column: 43, scope: !4)
+!19 = !DILocation(line: 43, column: 28, scope: !4)
+!20 = !DILocation(line: 43, column: 22, scope: !4)
+!21 = !DILocation(line: 44, column: 32, scope: !4)
+!22 = !DILocation(line: 44, column: 24, scope: !4)
+!23 = !DILocation(line: 45, column: 30, scope: !4)
+!24 = !DILocation(line: 46, column: 30, scope: !4)
+!25 = !DILocation(line: 51, column: 31, scope: !4)
+!26 = !DILocation(line: 54, column: 45, scope: !4)
+!27 = !DILocation(line: 54, column: 57, scope: !4)
+!28 = !DILocation(line: 55, column: 43, scope: !4)
+!29 = !DILocation(line: 55, column: 55, scope: !4)
+!30 = !DILocation(line: 55, column: 23, scope: !4)
+!31 = !DILocation(line: 56, column: 29, scope: !4)
+!32 = !DILocation(line: 56, column: 42, scope: !4)
+!33 = !DILocation(line: 56, column: 23, scope: !4)
+!34 = !DILocation(line: 57, column: 80, scope: !4)
+!35 = !DILocation(line: 57, column: 65, scope: !4)
+!36 = !DILocation(line: 57, column: 38, scope: !4)
+!37 = !DILocation(line: 51, column: 57, scope: !4)
+!38 = !DILocation(line: 51, column: 44, scope: !4)
+!39 = !DILocation(line: 51, column: 75, scope: !4)
+!40 = !DILocation(line: 51, column: 62, scope: !4)
+!41 = !DILocation(line: 57, column: 25, scope: !4)
+!42 = !DILocation(line: 47, column: 21, scope: !4)
+!43 = !DILocation(line: 52, column: 33, scope: !4)
+!44 = !DILocation(line: 52, column: 51, scope: !4)
+!45 = !DILocation(line: 52, column: 64, scope: !4)
+!46 = !DILocation(line: 52, column: 21, scope: !4)
+!47 = !DILocation(line: 48, column: 23, scope: !4)
+!48 = !DILocation(line: 49, column: 27, scope: !4)
+!49 = !DILocation(line: 53, column: 42, scope: !4)
+!50 = !DILocation(line: 53, column: 21, scope: !4)
+!51 = !DILocation(line: 53, column: 61, scope: !4)
+!52 = !DILocation(line: 50, column: 29, scope: !4)
+!53 = !DILocation(line: 53, column: 65, scope: !4)
+!54 = !DILocation(line: 58, column: 86, scope: !4)
+!55 = !DILocation(line: 58, column: 71, scope: !4)
+!56 = !DILocation(line: 58, column: 42, scope: !4)
+!57 = !DILocation(line: 58, column: 27, scope: !4)

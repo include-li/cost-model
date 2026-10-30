@@ -1,0 +1,39 @@
+{
+  "data": {
+    "source_inventory": "/home/li/dcu/cost-model-isa/cases/hard81_all_scope_inventory.json",
+    "source_ledger": "/home/li/dcu/cost-model-isa/cases/hard81_expanded_all_ledger.json",
+    "source_linkage_audit": "/home/li/dcu/cost-model-isa/cases/validation_linkage_audit.json"
+  },
+  "evaluation": {
+    "best_set_thresholds_confirmed": false,
+    "bootstrap_repetitions": 4000,
+    "macro_accuracy_target": 0.9,
+    "macro_coverage_target": 0.9,
+    "macro_selection_success_target": 0.9,
+    "pairwise_baselines": {
+      "pairwise-isa-only": "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/isa-only",
+      "pairwise-mix": "/home/li/dcu/cost-model-mix/predictions/hard81-native-ttgir-v1/predictions/mix"
+    },
+    "relative_tolerance": 0.03
+  },
+  "prediction": {
+    "analysis_timeout_seconds": null,
+    "analysis_timeouts_by_layer": {
+      "isa": null,
+      "ttgir": 60
+    },
+    "calibration_root": "/home/li/dcu/microbench-v2/results/gfx936",
+    "mode": "mix",
+    "numeric_resolution": 1e-09,
+    "selection_strategy": "independent-score",
+    "independent_score_policy": "native-ranking"
+  },
+  "schema": "mix-config.v2",
+  "suite": {
+    "analysis_timeout_seconds": null,
+    "modes": [
+      "mix"
+    ],
+    "per_group_timeout_seconds": null
+  }
+}

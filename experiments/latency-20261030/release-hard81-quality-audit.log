@@ -1,0 +1,17 @@
+Traceback (most recent call last):
+  File "/home/li/dcu/cost-model-mix/tools/audit_hard81_quality.py", line 28, in <module>
+    if __name__=='__main__':main()
+                            ^^^^^^
+  File "/home/li/dcu/cost-model-mix/tools/audit_hard81_quality.py", line 11, in main
+    old=read_json(a.baseline);new=read_json(a.metrics);b=old['models']['mix'];n=new['models']['mix']
+                                  ^^^^^^^^^^^^^^^^^^^^
+  File "/home/li/dcu/cost-model-mix/experiments/latency-20261030/release-final/src/cost_model_mix/storage.py", line 14, in read_json
+    def read_json(path): return json.loads(Path(path).read_text())
+                                           ^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/pathlib.py", line 1029, in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/pathlib.py", line 1015, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'predictions/latency-20261030-hard81-mix-final/evaluation/metrics.json'

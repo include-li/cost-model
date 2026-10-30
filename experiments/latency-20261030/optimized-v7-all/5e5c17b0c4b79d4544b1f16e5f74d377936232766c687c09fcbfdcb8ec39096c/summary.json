@@ -1,0 +1,39 @@
+{
+  "pool": "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/manifest.json",
+  "group_id": "5e5c17b0c4b79d4544b1f16e5f74d377936232766c687c09fcbfdcb8ec39096c",
+  "operator": "combine_topk_swa_indices",
+  "workload": "test_a",
+  "mode": "mix",
+  "initialization_seconds": 0.4178543550078757,
+  "cross_group_template_prewarming": false,
+  "calibration_read_identity": "8f3fbee52f65c9643a2c2c91d453a671e26751134d13313d1718811389e01687",
+  "end_to_end_seconds": 27.74433694301115,
+  "candidate_count": 26,
+  "selected_candidate": "w1_t1_k1_s1",
+  "calls": {
+    "ttgir": 26,
+    "isa": 26
+  },
+  "analysis_counts": {
+    "ttgir": {
+      "score_requests": 26,
+      "live_analyses": 26,
+      "cache_hits": 0,
+      "timed_out": 0,
+      "failed": 0
+    },
+    "isa": {
+      "score_requests": 26,
+      "live_analyses": 26,
+      "cache_hits": 0,
+      "timed_out": 0,
+      "failed": 0
+    }
+  },
+  "status": "completed",
+  "code_hash": "842e457927d9286b081927cb949106ed7a7064fdd9d9753e22011b38a97efdaa",
+  "minimal_output_bytes": 49069,
+  "detailed_serialization_seconds": 0.049105732003226876,
+  "maxrss_kib": 854272,
+  "timing_scope": "request read/hash + validation + first analysis + selection + minimal JSON; detailed diagnostic construction still included"
+}

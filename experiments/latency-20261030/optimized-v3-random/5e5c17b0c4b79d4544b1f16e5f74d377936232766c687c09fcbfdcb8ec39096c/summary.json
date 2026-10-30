@@ -1,0 +1,37 @@
+{
+  "pool": "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/manifest.json",
+  "group_id": "5e5c17b0c4b79d4544b1f16e5f74d377936232766c687c09fcbfdcb8ec39096c",
+  "operator": "combine_topk_swa_indices",
+  "workload": "test_a",
+  "mode": "mix",
+  "initialization_seconds": 0.30449149999185465,
+  "end_to_end_seconds": 32.7340341280069,
+  "candidate_count": 26,
+  "selected_candidate": "w1_t1_k1_s1",
+  "calls": {
+    "ttgir": 26,
+    "isa": 26
+  },
+  "analysis_counts": {
+    "ttgir": {
+      "score_requests": 26,
+      "live_analyses": 26,
+      "cache_hits": 0,
+      "timed_out": 0,
+      "failed": 0
+    },
+    "isa": {
+      "score_requests": 26,
+      "live_analyses": 26,
+      "cache_hits": 0,
+      "timed_out": 0,
+      "failed": 0
+    }
+  },
+  "status": "completed",
+  "code_hash": "bedcfd394139245d02d5b508e02b30c9b96a69b6b0944596450210a0e0fa38c2",
+  "minimal_output_bytes": 49069,
+  "detailed_serialization_seconds": 0.03132760200242046,
+  "maxrss_kib": 178908,
+  "timing_scope": "request read/hash + validation + first analysis + selection + minimal JSON; detailed diagnostic construction still included"
+}

@@ -1,0 +1,1421 @@
+{
+  "analysis_counts": {
+    "isa": {
+      "cache_hits": 0,
+      "failed": 0,
+      "live_analyses": 0,
+      "score_requests": 0,
+      "timed_out": 0
+    },
+    "ttgir": {
+      "cache_hits": 0,
+      "failed": 0,
+      "live_analyses": 32,
+      "score_requests": 32,
+      "timed_out": 0
+    }
+  },
+  "analysis_seconds": 13.569849207997322,
+  "best_candidate_set": [
+    "c048"
+  ],
+  "calibration_identity": "8f3fbee52f65c9643a2c2c91d453a671e26751134d13313d1718811389e01687",
+  "calls": {
+    "isa": 0,
+    "ttgir": 32
+  },
+  "candidate_count": 32,
+  "candidate_dispositions": {
+    "c000": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c003": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c007": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c010": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c014": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c017": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c021": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c024": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c028": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c031": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c035": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c038": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c041": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c045": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c048": {
+      "isa": "not_requested",
+      "state": "selected_execution_representative",
+      "ttgir": "scored"
+    },
+    "c052": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c055": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c059": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c062": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c066": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c069": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c072": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c076": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c079": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c083": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c086": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c090": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c093": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c097": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c100": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c104": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    },
+    "c107": {
+      "isa": "not_requested",
+      "state": "ttgir_ranked_nonbest",
+      "ttgir": "scored"
+    }
+  },
+  "candidate_scores": {
+    "isa": {},
+    "ttgir": {
+      "c000": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1780.3542481604977,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c000/kernel.ttgir": "fff9a033b02eaabb188019f273200649a0be6033bbdaa63f8adfcc657b975da7"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1780.3542481604977
+        }
+      },
+      "c003": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2038.168631549407,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c003/kernel.ttgir": "055439b0df4c5008ee5b91d338e08d749d4550ea8ab0fe15c558c5b9751e076b"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2038.168631549407
+        }
+      },
+      "c007": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2133.601946292424,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c007/kernel.ttgir": "a5fbb322e328c6da301d93e13f0198fe70f1f4b57b0b4caf43f13bd34cbdc1a6"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2133.601946292424
+        }
+      },
+      "c010": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2227.4896415994267,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c010/kernel.ttgir": "0564edfb5b35d8eb605fa112f5aa669e05070eee9778c11cd9b9e5e109084474"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2227.4896415994267
+        }
+      },
+      "c014": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2093.72018010039,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c014/kernel.ttgir": "84f9efbd293b2a085117e0014345bf6787b0d6a059f33a81841a4e5069ddbdba"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2093.72018010039
+        }
+      },
+      "c017": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2075.3258581119076,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c017/kernel.ttgir": "c92afdd906284704494417010cc996b7ec0dfaaf94308d76a7cb32c9284b0047"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2075.3258581119076
+        }
+      },
+      "c021": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2102.734165865979,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c021/kernel.ttgir": "ef1cb022992fc153684da5e944a0423f08d77ee2296947f3ee4b1a4e505ef3d1"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2102.734165865979
+        }
+      },
+      "c024": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1425.3641880947866,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c024/kernel.ttgir": "737e694a70364c908975ec33c7f74f9fdba1d2cc31108a9ed385981ee5677b51"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1425.3641880947866
+        }
+      },
+      "c028": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1608.6285575114289,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c028/kernel.ttgir": "440e637153635e19b223dc319702bf64f567c1ae77758cbec63599e33ff0d560"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1608.6285575114289
+        }
+      },
+      "c031": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1608.6281128267192,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c031/kernel.ttgir": "ec3ca3444441b343efe58b8ad54d5f9f916a97177720e08ca4b9b5247a496868"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1608.6281128267192
+        }
+      },
+      "c035": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1707.7217494738393,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c035/kernel.ttgir": "dd2560fc19cb012a2ab0f3d74df87fe4c4ac15e4cfd1e15b238e7ba4364b2e29"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1707.7217494738393
+        }
+      },
+      "c038": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1649.9975586319995,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c038/kernel.ttgir": "f5a0208880cdb99db34d0784e927fe48a9cc7af8ccf7fce5f727876ecdb3dcd1"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1649.9975586319995
+        }
+      },
+      "c041": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1639.4568220184817,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c041/kernel.ttgir": "6850223a6cd1f888463cc1d09cbac3a02bcc13de1bfa7c23fd7dedd48b64dea1"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1639.4568220184817
+        }
+      },
+      "c045": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2259.021519311854,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c045/kernel.ttgir": "fcf70d8212acce69f6d4ed71705cf042563f526409e9d86b617d39019d043873"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2259.021519311854
+        }
+      },
+      "c048": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1287.642473501929,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c048/kernel.ttgir": "4f086932632c6b3b5372051f4d3b59dab14c648600cadf998ed0349fdec82f00"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1287.642473501929
+        }
+      },
+      "c052": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1578.0101144089447,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c052/kernel.ttgir": "c75868ffd578c717ccc78881030247377f481776e7f3ba45703d71101de1e86a"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1578.0101144089447
+        }
+      },
+      "c055": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1578.0101144089447,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c055/kernel.ttgir": "0d5fdf90dc5c27a63132e8ff337688bb3e9237809344b96cb5b7e56a0ab08012"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1578.0101144089447
+        }
+      },
+      "c059": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1830.2417689758386,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c059/kernel.ttgir": "6ae822d61d4d95ca6c899873a0ca2432aba628053bd640bccc5aa423b16fe5bb"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1830.2417689758386
+        }
+      },
+      "c062": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2112.6327427552833,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c062/kernel.ttgir": "5f1af031b20c3783688b62932d749945c02fea9a66b3ae26741d7167d61c3cc5"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2112.6327427552833
+        }
+      },
+      "c066": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2148.2855747786607,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c066/kernel.ttgir": "78668747acda4e81fc9b7eba1776bf5c68e9490c52963e3270e5201eb8e98817"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2148.2855747786607
+        }
+      },
+      "c069": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 3138.8632463731406,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c069/kernel.ttgir": "a7fa9f124abb3e970b87606f257c59ba74c1809ce2d375406a66b6b2fa1e80f3"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 3138.8632463731406
+        }
+      },
+      "c072": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1471.5738351090724,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c072/kernel.ttgir": "0511b58f97bd72f1bdd061239ff02dc054b32536883b3b2e53c543ec77d21791"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1471.5738351090724
+        }
+      },
+      "c076": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 1951.4781319799463,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c076/kernel.ttgir": "425f058cc6ec175d75fd31337d5d6a08cbec7172c8667c61d2a68b9aa8d5e702"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 1951.4781319799463
+        }
+      },
+      "c079": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2212.2428850491424,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c079/kernel.ttgir": "8db84126c2c7c86c5d4070adeae55851b539c50b4453dbb9f12a45011b25fd50"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2212.2428850491424
+        }
+      },
+      "c083": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2508.8989606659816,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c083/kernel.ttgir": "691eca1ec5b867beab426923cdbca00bc85e4f182ded3ea5ff36cfba654a475c"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2508.8989606659816
+        }
+      },
+      "c086": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 3302.849818654142,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c086/kernel.ttgir": "c91dc45427f4b95f34c6f0c3fdef76e2afba3dd7ffdd994637d5224ea3ab38ad"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 3302.849818654142
+        }
+      },
+      "c090": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 2810.7124023475,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c090/kernel.ttgir": "5bc3b2cf5b18bb09fc481d0746872e7c23d505987abd310620a25f19ec0aaca6"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 2810.7124023475
+        }
+      },
+      "c093": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 5337.142717638427,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c093/kernel.ttgir": "1d4574677e2866238f086a724d078ac19ab7bdc9c42d6a18753c60dbe405e63b"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 5337.142717638427
+        }
+      },
+      "c097": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 3845.0221470607853,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c097/kernel.ttgir": "69aaabe7ecfbc0d8b17a0c5204b2d735915d3a6e78e32254821e091f8306d71d"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 3845.0221470607853
+        }
+      },
+      "c100": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 3309.121128642232,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c100/kernel.ttgir": "cc5a70fc20e00807e274164b79b9f992136d68df689f5532fdff1a4651d647e9"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 3309.121128642232
+        }
+      },
+      "c104": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 5919.060267872137,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c104/kernel.ttgir": "8637736485b19f69c6d5688eda26e492f0d49f0e13e538ed8fe7fd4e86b19ceb"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 5919.060267872137
+        }
+      },
+      "c107": {
+        "analysis_invoked": true,
+        "analysis_source": "single-candidate-model",
+        "cache_hit": false,
+        "comparability_key": "7962682cc4c111dab2179b02e90938ee6e5c14648fc7b7b5cdf61dc183c40d10",
+        "execution_status": "completed",
+        "explicit_budget_seconds": 60,
+        "layer": "ttgir",
+        "model_conditions": {
+          "assess_backend": true,
+          "backend_scenario": "separate_dpp",
+          "class": "cost_model_mix.models.ttgir.ttgir_model.TTGIRModel",
+          "independent_score_policy": "native-ranking",
+          "ranking_version": "native-ranking.v1",
+          "version": "ttgir-finite-SSA-transfer-development-v28"
+        },
+        "scope": "complete supplied execution plan",
+        "score": 4409.67337474198,
+        "score_kind": "known hardware cost with explicit common-offset contract",
+        "scoring_policy": "native-ranking",
+        "stage_artifacts": [
+          {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/cache-s0-float16/c107/kernel.ttgir": "a7043e6bb350ef963a0f596f1d35a89e4471f396f66ee97bd45cd55b4ffabf65"
+          }
+        ],
+        "status": "scored",
+        "witness_scores": {
+          "separate_dpp": 4409.67337474198
+        }
+      }
+    }
+  },
+  "code_hash": "47edf92a0d400357b4c69174f70ada2220d52f172c15403c58aa2c0086746533",
+  "comparison_count": 0,
+  "config_hash": "7bd449d00ae190dcf08d1a87f5baafac6adbec103d043fed67738bf6e90ee3f9",
+  "diagnostics": {
+    "full_evidence_included": false,
+    "level": "minimal",
+    "provenance": "request/artifact, code/config/calibration identities retained; reproduce with diagnostics=full"
+  },
+  "effective_config_hash": "7bd449d00ae190dcf08d1a87f5baafac6adbec103d043fed67738bf6e90ee3f9",
+  "effective_prediction_config": {
+    "analysis_timeout_seconds": null,
+    "analysis_timeouts_by_layer": {
+      "isa": null,
+      "ttgir": 60
+    },
+    "calibration_root": "/home/li/dcu/microbench-v2/results/gfx936",
+    "independent_score_policy": "native-ranking",
+    "mode": "mix",
+    "numeric_resolution": 1e-09,
+    "selection_strategy": "independent-score"
+  },
+  "full_pool_optimality_supported": true,
+  "layer_rankings": {
+    "ttgir": [
+      [
+        "c048"
+      ],
+      [
+        "c024"
+      ],
+      [
+        "c072"
+      ],
+      [
+        "c052",
+        "c055"
+      ],
+      [
+        "c031"
+      ],
+      [
+        "c028"
+      ],
+      [
+        "c041"
+      ],
+      [
+        "c038"
+      ],
+      [
+        "c035"
+      ],
+      [
+        "c000"
+      ],
+      [
+        "c059"
+      ],
+      [
+        "c076"
+      ],
+      [
+        "c003"
+      ],
+      [
+        "c017"
+      ],
+      [
+        "c014"
+      ],
+      [
+        "c021"
+      ],
+      [
+        "c062"
+      ],
+      [
+        "c007"
+      ],
+      [
+        "c066"
+      ],
+      [
+        "c079"
+      ],
+      [
+        "c010"
+      ],
+      [
+        "c045"
+      ],
+      [
+        "c083"
+      ],
+      [
+        "c090"
+      ],
+      [
+        "c069"
+      ],
+      [
+        "c086"
+      ],
+      [
+        "c100"
+      ],
+      [
+        "c097"
+      ],
+      [
+        "c107"
+      ],
+      [
+        "c093"
+      ],
+      [
+        "c104"
+      ]
+    ]
+  },
+  "mode": "mix",
+  "not_proven_unique_winner": false,
+  "partial_order": {
+    "complete_total_order_claimed": false,
+    "edges": [
+      [
+        "c048",
+        "c024"
+      ],
+      [
+        "c024",
+        "c072"
+      ],
+      [
+        "c072",
+        "c052"
+      ],
+      [
+        "c072",
+        "c055"
+      ],
+      [
+        "c052",
+        "c031"
+      ],
+      [
+        "c055",
+        "c031"
+      ],
+      [
+        "c031",
+        "c028"
+      ],
+      [
+        "c028",
+        "c041"
+      ],
+      [
+        "c041",
+        "c038"
+      ],
+      [
+        "c038",
+        "c035"
+      ],
+      [
+        "c035",
+        "c000"
+      ],
+      [
+        "c000",
+        "c059"
+      ],
+      [
+        "c059",
+        "c076"
+      ],
+      [
+        "c076",
+        "c003"
+      ],
+      [
+        "c003",
+        "c017"
+      ],
+      [
+        "c017",
+        "c014"
+      ],
+      [
+        "c014",
+        "c021"
+      ],
+      [
+        "c021",
+        "c062"
+      ],
+      [
+        "c062",
+        "c007"
+      ],
+      [
+        "c007",
+        "c066"
+      ],
+      [
+        "c066",
+        "c079"
+      ],
+      [
+        "c079",
+        "c010"
+      ],
+      [
+        "c010",
+        "c045"
+      ],
+      [
+        "c045",
+        "c083"
+      ],
+      [
+        "c083",
+        "c090"
+      ],
+      [
+        "c090",
+        "c069"
+      ],
+      [
+        "c069",
+        "c086"
+      ],
+      [
+        "c086",
+        "c100"
+      ],
+      [
+        "c100",
+        "c097"
+      ],
+      [
+        "c097",
+        "c107"
+      ],
+      [
+        "c107",
+        "c093"
+      ],
+      [
+        "c093",
+        "c104"
+      ]
+    ],
+    "same_level_does_not_mean_tied": true
+  },
+  "promotions": [],
+  "request_hash": "e9b24ffe41011a181c99d5ed496c1802f38d1bbe33fece0901012d567ca29db6",
+  "request_id": "af202a9e4a7ecc59f58a9f68dc52d387fb7fc439bd5b63480b2fc3ec4291807a",
+  "schema": "mix-selection.v1",
+  "selected_candidate": "c048",
+  "selection_layer": "ttgir",
+  "selection_strategy": "independent-score",
+  "ttgir_pruned_candidates": [],
+  "unjudged_layouts": {},
+  "winner_scope": "full_pool_model_evidence"
+}

@@ -111,6 +111,46 @@ def _solve(pivots, value):
     return witness
 
 
+@lru_cache(maxsize=256)
+def _basis_images(bases):
+    """Tabulate one GF(2) input axis, never the Cartesian owner domain.
+
+    Equal bases share this immutable table across candidates. This is exact
+    XOR factorization, not a sampled geometry or a cached scheduling result.
+    Very large register axes keep the sparse evaluation to bound memory.
+    """
+    if len(bases) > 12:
+        return None
+    rank = len(bases[0]) if bases else 0
+    rows = [(0,) * rank]
+    for basis in bases:
+        rows.extend(tuple(a ^ b for a, b in zip(row, basis)) for row in tuple(rows))
+    return tuple(rows)
+
+
+@lru_cache(maxsize=32)
+def _ownership_rows(shape, bases):
+    """Compile small exact ownership maps once, shared by equal layouts.
+
+    Large tensor/register domains keep the factored sparse implementation.
+    This bounded table contains only coordinates, never masks or schedule state.
+    """
+    from itertools import product
+    extents = tuple(1 << len(axis) for axis in bases)
+    if math.prod(extents) > 16384:
+        return None
+    images = tuple(_basis_images(axis) for axis in bases)
+    if any(image is None for image in images):
+        return None
+    zero = (0,) * len(shape)
+    rows = []
+    for ids in product(*(range(n) for n in extents)):
+        vectors = [image[n] if axis else zero for image, axis, n in zip(images, bases, ids)]
+        rows.append(tuple(vectors[0][d] ^ vectors[1][d] ^ vectors[2][d] ^ vectors[3][d]
+                          for d in range(len(shape))))
+    return tuple(rows)
+
+
 @lru_cache(maxsize=4096)
 def _inverse_axes_solver(layout,axes):
     # Fixed hardware IDs change the RHS only; the free-axis matrix is shared
@@ -129,15 +169,38 @@ class LinearLayout:
         if any(len(v) != len(self.shape) for axis in self.bases for v in axis):
             raise InputError('Linear layout basis/output rank mismatch')
         if any(n <= 0 for n in self.shape): raise InputError('Invalid tensor extent')
+        object.__setattr__(self, '_images', tuple(_basis_images(axis) for axis in self.bases))
+        object.__setattr__(self, '_owners', _ownership_rows(self.shape, self.bases))
+        object.__setattr__(self, '_extents', tuple(1 << len(axis) for axis in self.bases))
+        free = tuple(tuple(i for i, v in enumerate(axis) if not any(v)) for axis in self.bases)
+        object.__setattr__(self, '_free', free)
+        object.__setattr__(self, '_free_masks', tuple(sum(1 << b for b in axis) for axis in free))
+        object.__setattr__(self, '_cached_hash', hash((self.shape, self.bases)))
+
+    def __hash__(self):
+        return self._cached_hash
+
 
     def extent(self, axis): return 1 << len(self.bases[AXES.index(axis)])
 
     def apply(self, register=0, lane=0, warp=0, block=0):
+        if self._owners is not None:
+            r, l, w, b = self._extents
+            index = (((register & (r-1))*l + (lane & (l-1)))*w + (warp & (w-1)))*b + (block & (b-1))
+            return self._owners[index]
         out = [0] * len(self.shape)
-        for value, bases in zip((register, lane, warp, block), self.bases):
-            for index, basis in enumerate(bases):
-                if value & (1 << index):
-                    for d, v in enumerate(basis): out[d] ^= v
+        for value, bases, images in zip((register, lane, warp, block), self.bases, self._images):
+            if not value or not bases:
+                continue
+            if images is not None:
+                # Preserve the original low-bit semantics even for hardware
+                # IDs outside the declared axis extent.
+                row = images[value & (len(images) - 1)]
+                for d, v in enumerate(row): out[d] ^= v
+            else:
+                for index, basis in enumerate(bases):
+                    if value & (1 << index):
+                        for d, v in enumerate(basis): out[d] ^= v
         return tuple(out)
 
     def flatten(self, coordinate):
@@ -171,10 +234,11 @@ class LinearLayout:
         return tuple(out.get(a, 0) for a in AXES)
 
     def free_bits(self, axis):
-        return tuple(i for i, v in enumerate(self.bases[AXES.index(axis)]) if not any(v))
+        return self._free[AXES.index(axis)]
 
     def canonical_owner(self, register=0, lane=0, warp=0, block=0):
-        return all(not (v & (1 << b)) for a, v in zip(AXES, (register,lane,warp,block)) for b in self.free_bits(a))
+        r, l, w, b = self._free_masks
+        return not (register & r or lane & l or warp & w or block & b)
 
     def unique_extent(self, axis): return 1 << self.rank((axis,))
 

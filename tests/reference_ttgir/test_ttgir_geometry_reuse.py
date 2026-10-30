@@ -1,0 +1,54 @@
+import unittest
+from dataclasses import asdict
+from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_mix.models.ttgir.geometry_reuse import translation_key,interval
+from test_ttgir_hardware import ir,blocked,PrimitiveFixture
+
+BODY='''    %pid = tt.get_program_id x : i32
+    %block = arith.constant 256 : i32
+    %total = arith.constant 1024 : i32
+    %base = arith.muli %pid, %block : i32
+    %r = tt.make_range {start = 0 : i32, end = 256 : i32} : tensor<256xi32, #b>
+    %b = tt.splat %base : i32 -> tensor<256xi32, #b>
+    %idx = arith.addi %b, %r : tensor<256xi32, #b>
+    %n = tt.splat %total : i32 -> tensor<256xi32, #b>
+    %mask = arith.cmpi slt, %idx, %n : tensor<256xi32, #b>
+    %pointers = tt.splat %p : !tt.ptr<bf16> -> tensor<256x!tt.ptr<bf16>, #b>
+    %ptr = tt.addptr %pointers, %idx : tensor<256x!tt.ptr<bf16>, #b>, tensor<256xi32, #b>
+    %v = tt.load %ptr, %mask : tensor<256x!tt.ptr<bf16>, #b>
+    tt.return'''
+
+
+class GeometryReuseTests(unittest.TestCase):
+    def test_aligned_translation_rebinds_all_absolute_geometry(self):
+        p=Reader(ir(BODY,blocked())).read();cal=PrimitiveFixture();cache={}
+        load=next(op for op in p.operations if op.opcode=='tt.load')
+        for pid in (0,3,1,2):
+            h=HardwareInference(p,cal,pid=(pid,0,0),grid=(4,));h.analysis_facts=cache
+            fresh=HardwareInference(p,cal,pid=(pid,0,0),grid=(4,))
+            self.assertIsNotNone(translation_key(h,load))
+            self.assertEqual(asdict(h.plan(load)),asdict(fresh.plan(load)))
+        self.assertEqual(len(cache),1)
+
+    def test_partial_tail_cannot_reuse_full_domain_mask(self):
+        p=Reader(ir(BODY,blocked())).read();load=next(op for op in p.operations if op.opcode=='tt.load')
+        h=HardwareInference(p,PrimitiveFixture(),pid=(0,0,0),grid=(5,))
+        self.assertIsNone(translation_key(h,load))
+        mask=next(v for v in p.values.values() if v.name=='%mask')
+        self.assertEqual(interval(h,mask),(0,1))
+
+    def test_different_byte_alignment_does_not_share_summary(self):
+        p=Reader(ir(BODY.replace('%base = arith.muli %pid, %block : i32','%base = arith.addi %pid, %pid : i32'),blocked())).read()
+        load=next(op for op in p.operations if op.opcode=='tt.load');cal=PrimitiveFixture();cache={}
+        keys=[]
+        for pid in (0,1):
+            h=HardwareInference(p,cal,pid=(pid,0,0),grid=(4,));h.analysis_facts=cache
+            keys.append(translation_key(h,load)[0]);h.plan(load)
+        self.assertNotEqual(*keys);self.assertEqual(len(cache),2)
+
+    def test_epoch_and_bound_context_never_use_unbound_plan_facts(self):
+        p=Reader(ir(BODY,blocked())).read();load=next(op for op in p.operations if op.opcode=='tt.load')
+        h=HardwareInference(p,PrimitiveFixture(),grid=(4,));h.analysis_facts={}
+        h.eval.evaluation_epoch=((5,3),);h.plan(load)
+        self.assertEqual(h.analysis_facts,{})

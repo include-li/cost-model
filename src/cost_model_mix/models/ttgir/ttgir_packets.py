@@ -125,33 +125,176 @@ class RegisterPacketScheduler:
         from .ttgir_value_paths import coordinate_operands
         return coordinate_operands(self.hw,op,coordinate,phase)
 
+    def view_ownership_congruent(self, value, layout, typ):
+        """Prove a zero-copy view preserves fixed lane/warp contributions.
+
+        Accepted views are GF(2) affine coordinate maps. Equality on each lane
+        and warp basis vector is therefore a complete proof, not sampling.
+        Register ownership may differ and is still resolved exactly.
+        """
+        requested = value
+        chain = []
+        seen = set()
+        while value.uid in self.aliases:
+            if value.uid in seen: return False
+            seen.add(value.uid); op = self.aliases[value.uid]
+            if not op.operands or op.opcode == 'tt.join': return False
+            if op.opcode == 'tt.reshape' and any(n & (n-1) for n in value.typ.shape+op.operands[0].typ.shape):
+                return False
+            chain.append((op, value)); value = op.operands[0]
+        if value.uid not in self.ends or not value.typ.shape:
+            return False
+        source = self.hw.layout(value.typ)
+        def transform(c):
+            c = c if requested.typ.shape == typ.shape else () if not requested.typ.shape else (0,)*len(requested.typ.shape)
+            for op, result in chain:
+                parent = op.operands[0]
+                if op.opcode in ('tt.splat','tt.broadcast'):
+                    c = tuple(0 if n==1 else i for i,n in zip(c,parent.typ.shape)) if parent.typ.shape else ()
+                elif op.opcode == 'tt.expand_dims':
+                    axis=op.attrs.get('axis',0);c=c[:axis]+c[axis+1:]
+                elif op.opcode == 'tt.reshape':
+                    flat=0
+                    for i,n in zip(c,result.typ.shape):flat=flat*n+i
+                    out=[]
+                    for n in reversed(parent.typ.shape):out.append(flat%n);flat//=n
+                    c=tuple(reversed(out))
+                elif op.opcode == 'tt.trans':
+                    order=op.attrs.get('order',list(reversed(range(len(c)))));out=[0]*len(c)
+                    for i,d in enumerate(order):out[d]=c[i]
+                    c=tuple(out)
+                elif op.opcode == 'tt.split':c=c+(result.result_index,)
+                elif op.opcode != 'ttg.convert_layout':return None
+            return c
+        origin = transform(layout.apply())
+        if origin is None or len(origin) != len(source.shape): return False
+        for axis,bits in (('lane',6),('warp',max(0,self.program.warps.bit_length()-1))):
+            for bit in range(bits):
+                args={axis:1<<bit}; mapped=transform(layout.apply(**args))
+                if mapped is None or tuple(a^b for a,b in zip(mapped,origin)) != source.apply(**args):
+                    return False
+        return True
+
+    def direct_dependencies(self, op, registers, typ, phase):
+        """Exact whole-owner union for direct SSA and uniform view paths.
+
+        Equal ownership maps cancel the fixed lane/warp contribution in GF(2).
+        The inverse register therefore does not vary with lane or warp. A view
+        ending at an external/scalar endpoint likewise has no coordinate-
+        dependent readiness. Everything else retains the exhaustive resolver.
+        """
+        if not typ.shape:
+            return None
+        operands = op.operands
+        if op.opcode in ('arith.select','tt.load','hcug.buffer_load'):
+            from .expression_reuse import coordinate_selection
+            index = 0 if op.opcode=='arith.select' else 1 if op.opcode=='tt.load' else 2
+            mask = operands[index] if len(operands)>index else None
+            supported, selected = coordinate_selection(self.hw,mask)
+            if not supported:return None
+            if op.opcode=='arith.select':
+                operands = [] if phase=='fallback' else operands if selected is None else [operands[1 if selected else 2]]
+            elif phase=='fallback':
+                operands = [] if selected==1 else operands[index+1:index+2]
+            else:
+                operands = [mask] if selected==0 else operands[:index]+([mask] if mask is not None else [])
+        elif phase == 'fallback':
+            return set(), 0., {}, set(), set()
+        def uniform(value, seen=None):
+            seen = set() if seen is None else set(seen)
+            if value.uid in seen: return False
+            seen.add(value.uid)
+            if value.uid in self.aliases:
+                alias = self.aliases[value.uid]
+                return alias.opcode != 'tt.join' and bool(alias.operands) and uniform(alias.operands[0], seen)
+            return value.uid not in self.ends or not value.typ.shape
+        layout = self.hw.layout(typ)
+        routes = []
+        for value in operands:
+            if value.typ.shape and value.typ.shape != typ.shape and value.uid in self.ends:
+                routes.append((value, 'aggregate'))
+            elif uniform(value):
+                routes.append((value, 'uniform'))
+            elif ((value.uid in self.ends and value.uid not in self.aliases
+                   and value.typ.shape == typ.shape and self.hw.layout(value.typ) == layout)
+                  or self.view_ownership_congruent(value, layout, typ)):
+                routes.append((value, 'owned'))
+            else:
+                return None
+        deps=set(); external=0.; imported={}; refs=set(); roots=set()
+        for value, kind in routes:
+            if kind == 'aggregate':
+                deps.update(self.ends[value.uid].values()); continue
+            coordinates = [layout.apply(r) for r in registers] if kind == 'owned' else [layout.apply(registers[0])]
+            for coordinate in coordinates:
+                c = coordinate if value.typ.shape == typ.shape else () if not value.typ.shape else (0,)*len(value.typ.shape)
+                parent, time, inputs = self.coordinate_dependency_full(value, c)
+                deps.update(parent); external=max(external,time); refs.update(inputs)
+                if not parent:
+                    roots.add(value.uid); imported=merge_paths(imported,self.external_paths(value))
+        return deps, external, imported, refs, roots
+
     def dependencies(self,op,registers,typ,phase='issue'):
+        # Compile a dependency RECIPE, not a priced schedule. Bind event IDs
+        # only when their complete current endpoint/alias topology is equal.
+        # External readiness, imported paths and loop/memory state are always
+        # rebound below (and memory ordering is applied separately in build).
+        cache = getattr(self.program, 'coordinate_dependency_recipes', None)
+        if cache is None:
+            cache = {}; self.program.coordinate_dependency_recipes = cache
+        scope = (tuple((uid, tuple(outputs.items())) for uid, outputs in self.ends.items()),
+                 tuple((uid, alias.uid) for uid, alias in self.aliases.items()))
+        scopes = getattr(self.program, 'coordinate_dependency_scopes', None)
+        if scopes is None:
+            scopes = {}; self.program.coordinate_dependency_scopes = scopes
+        # Intern scope prefixes: every register packet of an operation shares
+        # one immutable endpoint map, rather than retaining quadratic copies.
+        scope = scopes.setdefault(scope, scope)
+        key = (op.uid, tuple(registers), typ, phase, scope)
+        from .expression_reuse import acyclic_fact_graph
+        reuse_recipe = self.use_templates and acyclic_fact_graph(self.program)
+        recipe = cache.get(key) if reuse_recipe else None
+        if recipe is not None:
+            deps, refs, roots = recipe
+            external = max((self.initial.get(uid, self.initial.get(initial, 0.)
+                           if initial is not None else 0.) for uid, initial in refs), default=0.)
+            imported = merge_paths(*(self.external_paths(self.program.values[uid]) for uid in roots))
+            self.last_dependency_refs = set(refs); self.last_dependency_roots = set(roots)
+            return set(deps), external, imported
         deps=set();external=0.; imported={};refs=set();roots=set()
 
-        if typ.shape:
-            layout=self.hw.layout(typ)
-            for register in registers:
-                for warp in range(self.program.warps):
-                    for lane in range(64):
-                        coordinate=layout.apply(register,lane,warp)
-                        for value in self.required_operands(op,coordinate,phase):
-                            if value.typ.shape and value.typ.shape!=typ.shape and value.uid in self.ends:
-                                # Aggregate matrix/reduction consumers depend
-                                # on the complete input coordinate domain, not
-                                # an invented input coordinate zero.
-                                deps.update(self.ends[value.uid].values());continue
-                            c=coordinate if value.typ.shape==typ.shape else () if not value.typ.shape else (0,)*len(value.typ.shape)
-                            parent,time,inputs=self.coordinate_dependency_full(value,c,warp,lane);deps.update(parent);external=max(external,time);refs.update(inputs)
-                            if not parent:
-                                roots.add(value.uid);imported=merge_paths(imported,self.external_paths(value))
+        direct = self.direct_dependencies(op, registers, typ, phase) if self.use_templates else None
+        if direct is not None:
+            deps, external, imported, refs, roots = direct
         else:
-            for value in self.required_operands(op,(),phase):
-                if value.typ.shape and value.uid in self.ends:
-                    deps.update(self.ends[value.uid].values());continue
-                parent,time,inputs=self.coordinate_dependency_full(value,());deps.update(parent);external=max(external,time);refs.update(inputs)
-                if not parent:
-                    roots.add(value.uid);imported=merge_paths(imported,self.external_paths(value))
+            if typ.shape:
+                layout=self.hw.layout(typ)
+                for register in registers:
+                    for warp in range(self.program.warps):
+                        for lane in range(64):
+                            coordinate=layout.apply(register,lane,warp)
+                            for value in self.required_operands(op,coordinate,phase):
+                                if value.typ.shape and value.typ.shape!=typ.shape and value.uid in self.ends:
+                                    # Aggregate matrix/reduction consumers depend
+                                    # on the complete input coordinate domain, not
+                                    # an invented input coordinate zero.
+                                    deps.update(self.ends[value.uid].values());continue
+                                c=coordinate if value.typ.shape==typ.shape else () if not value.typ.shape else (0,)*len(value.typ.shape)
+                                parent,time,inputs=self.coordinate_dependency_full(value,c,warp,lane);deps.update(parent);external=max(external,time);refs.update(inputs)
+                                if not parent:
+                                    roots.add(value.uid);imported=merge_paths(imported,self.external_paths(value))
+            else:
+                for value in self.required_operands(op,(),phase):
+                    if value.typ.shape and value.uid in self.ends:
+                        deps.update(self.ends[value.uid].values());continue
+                    parent,time,inputs=self.coordinate_dependency_full(value,());deps.update(parent);external=max(external,time);refs.update(inputs)
+                    if not parent:
+                        roots.add(value.uid);imported=merge_paths(imported,self.external_paths(value))
         self.last_dependency_refs=refs;self.last_dependency_roots=roots
+        if reuse_recipe:
+            if len(cache) >= 4096:
+                cache.clear(); scopes.clear()
+            cache[key] = (frozenset(deps), frozenset(refs), frozenset(roots))
         return deps,external,imported
 
     def build(self,region,plans,initial=None,seeds=None,issue_clock=None,seed_paths=None,wave_clock=None,memory_store=None,memory_store_paths=None,memory_fence_ready=None,execution_epoch=(),control_ready=0.):

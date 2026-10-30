@@ -1,5 +1,7 @@
 # 当前源码来源与审计边界
 
+2026-10-30：原生数值排序机制延续，适用性/几何/查询索引/纯事实缓存已有本轮修改；最新源码身份、560 测试及完整 live 证据见 `../HANDOFF/README.md`。下文保存版逐函数迁移审计是历史来源证明，不是对本轮全部优化函数的新字节相同承诺。
+
 - `models/native/` 保留保存版 ISA 的解析、校准、CFG、内存几何、LDS 与资源原语；来源为保存版 `models/isa_reference/` 的必要子集，删除比较、差分、切片与输出 API。旧实验 `models/isa/` 已删除。
 - `models/ttgir/` 保留单候选 TTGIR 语义、布局与调度原语；差分比较、公共循环差分区间和旧 LLVM 比较分支已移除。工件 freezer 移入 `benchmark/ttgir_freezer.py`，数据记录校验移入 `benchmark/source_record.py`。
 - 唯一评分位于 `scoring.py`，唯一预测器位于 `api.py`。`ranking_api.py` 仅保留保存版入口别名，不包含第二模型实现。

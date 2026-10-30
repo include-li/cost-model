@@ -1,0 +1,58 @@
+import unittest
+from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_mix.models.ttgir.preflight import unbound_root_loop
+from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler
+from test_ttgir_hardware import ir,blocked,PrimitiveFixture
+
+BODY='''    %zero = arith.constant 0 : i32
+    %step = arith.constant 1 : i32
+    scf.for %iv = %zero to %n step %step : i32 {
+      scf.yield
+    }
+    tt.return'''
+
+class ApplicabilityPreflightTests(unittest.TestCase):
+    def test_unbound_root_loop_is_a_source_gap_not_an_execution_budget(self):
+        p=Reader(ir(BODY,blocked(),args='%n: i32')).read()
+        gap=unbound_root_loop(p,{},(1,))
+        self.assertIsNotNone(gap);self.assertTrue(gap['no_iteration_cost_or_timeout_used'])
+        scheduled=IRDependencyScheduler(HardwareInference(p,PrimitiveFixture())).schedule(p.root)
+        self.assertTrue(any(k.startswith('uninstantiated_loop:') for k in scheduled.unknown))
+
+    def test_bound_and_zero_launch_remain_scorable(self):
+        p=Reader(ir(BODY,blocked(),args='%n: i32')).read()
+        self.assertIsNone(unbound_root_loop(p,{'sizes':{'n':3}},(1,)))
+        self.assertIsNone(unbound_root_loop(p,{},(0,)))
+
+    def test_nested_unknown_branch_is_model_unknown_but_known_false_is_skipped(self):
+        body=BODY.replace('    scf.for','    scf.if %flag {\n    scf.for').replace('    tt.return','    }\n    tt.return')
+        p=Reader(ir(body,blocked(),args='%n: i32, %flag: i1')).read()
+        self.assertIsNotNone(unbound_root_loop(p,{},(1,)))
+        self.assertIsNone(unbound_root_loop(p,{'sizes':{'flag':0}},(1,)))
+
+class CFGApplicabilityTests(unittest.TestCase):
+    def test_only_model_reachable_cycles_reject(self):
+        text=ir('''    cf.br ^loop
+  ^loop:
+    cf.cond_br %flag, ^loop, ^done
+  ^done:
+    tt.return''',blocked(),args='%flag: i1')
+        p=Reader(text).read()
+        self.assertEqual(unbound_root_loop(p,{},(1,))['kind'],'unmodeled_reachable_ttgir_cfg_cycle')
+        self.assertIsNone(unbound_root_loop(p,{'sizes':{'flag':0}},(1,)))
+
+    def test_tiny_boundary_unknown_below_existing_resolution_is_not_rejected(self):
+        text=ir('''    %pid = tt.get_program_id x : i32
+    %zero = arith.constant 0 : i32
+    %step = arith.constant 1 : i32
+    %at_start = arith.cmpi eq, %pid, %zero : i32
+    scf.if %at_start {
+      scf.for %iv = %zero to %n step %step : i32 {
+        scf.yield
+      }
+    }
+    tt.return''',blocked(),args='%n: i32')
+        p=Reader(text).read()
+        self.assertIsNotNone(unbound_root_loop(p,{},(4,)))
+        self.assertIsNone(unbound_root_loop(p,{},(10**12,)))

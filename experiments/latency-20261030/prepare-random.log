@@ -1,0 +1,1 @@
+{"manifest": "/home/li/dcu/cost-model-mix/data/prepared/pools/random-layout-latency-v1/manifest.json", "groups": [["combine_topk_swa_indices", "bench_2", 32], ["combine_topk_swa_indices", "test_a", 26], ["reshape_and_cache", "s0-float16", 32], ["reshape_and_cache", "s1-float32", 32]]}

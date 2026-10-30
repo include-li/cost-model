@@ -1,0 +1,30 @@
+{
+  "selected_candidate": "c001",
+  "candidate_count": 6,
+  "calls": {
+    "ttgir": 6,
+    "isa": 0
+  },
+  "analysis_counts": {
+    "ttgir": {
+      "score_requests": 6,
+      "live_analyses": 6,
+      "cache_hits": 0,
+      "timed_out": 0,
+      "failed": 0
+    },
+    "isa": {
+      "score_requests": 0,
+      "live_analyses": 0,
+      "cache_hits": 0,
+      "timed_out": 0,
+      "failed": 0
+    }
+  },
+  "status": null,
+  "end_to_end_seconds": 25.622208489992772,
+  "initialization_seconds": 0.43585953100409824,
+  "serialization_seconds": 0.05139493101160042,
+  "maxrss_kib": 182616,
+  "profiled": true
+}

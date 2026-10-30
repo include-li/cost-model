@@ -39,6 +39,7 @@ class IntegerSlice:
             if len(regs)==1:return state.get(regs[0],self.unknown)
             if len(regs)==2 and bits==64:
                 lo=state.get(regs[0],self.unknown);hi=state.get(regs[1],self.unknown)
+                if lo is self.unknown or hi is self.unknown:return self.unknown
                 return tuple(None if a is None or b is None else (a&MASK32)|((b&MASK32)<<32) for a,b in zip(lo,hi))
             return self.unknown
         try:value=int(token,0)&((1<<bits)-1)
@@ -56,6 +57,11 @@ class IntegerSlice:
             return
         regs=registers(destination)
         if not regs:return
+        # Bottom written over bottom is still bottom, even under unknown EXEC.
+        # Keep the sparse abstract state; do not enumerate every lane merely
+        # to rediscover that an unmodeled floating result remains unknown.
+        if all(reg not in state for reg in regs) and (values is self.unknown or all(v is None for v in values)):
+            return
         enabled=self.enabled(state) if vector else (True,)*self.lanes
         for j,reg in enumerate(regs):
             if len(regs)>2:return
@@ -216,6 +222,9 @@ def native_lds_geometry(assembly,instructions,waves,wave_size=64):
     if wave_size!=64 or not re.search(r'\.amdgcn_target\s+"[^"\n]*--gfx9\d+',assembly):return {},{'supported':False,'reason':'Not an emitted GFX9 Wave64 code object'}
     mode=re.search(r'\.amdhsa_system_vgpr_workitem_id\s+(\d+)',assembly)
     if mode is None or mode[1]!='0':return {},{'supported':False,'reason':'X-only native work-item ABI not proven'}
+    if not any(inst.kind in ('lds_load','lds_store') and 'read2' not in inst.opcode and 'write2' not in inst.opcode for inst in instructions):
+        return {},{'supported':True,'fixed_point':None,'native_access_count':0,
+                   'analysis_not_required':'No eligible native LDS address obligation; not a computed CFG fixed point'}
     lanes=waves*64;slice=IntegerSlice(lanes);cfg=build_cfg(instructions)
     if not cfg.blocks:return {},{'supported':True,'fixed_point':True,'native_access_count':0}
     seed={'v0':tuple(range(lanes)),'exec':(MASK64,)*lanes};incoming={};outgoing={};queue=deque([0]);queued={0};steps=0;limit=max(64,len(cfg.blocks)*(lanes+8))

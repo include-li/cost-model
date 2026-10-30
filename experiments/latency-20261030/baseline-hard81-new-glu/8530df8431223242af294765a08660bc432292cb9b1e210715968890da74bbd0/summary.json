@@ -1,0 +1,39 @@
+{
+  "pool": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/manifest.json",
+  "group_id": "8530df8431223242af294765a08660bc432292cb9b1e210715968890da74bbd0",
+  "operator": "glu",
+  "workload": "glu-3becb855d314_forward",
+  "mode": "mix",
+  "initialization_seconds": 0.2875737590075005,
+  "cross_group_template_prewarming": false,
+  "calibration_read_identity": "8f3fbee52f65c9643a2c2c91d453a671e26751134d13313d1718811389e01687",
+  "end_to_end_seconds": 5.785287334001623,
+  "candidate_count": 2,
+  "selected_candidate": "c001",
+  "calls": {
+    "ttgir": 2,
+    "isa": 2
+  },
+  "analysis_counts": {
+    "ttgir": {
+      "score_requests": 2,
+      "live_analyses": 2,
+      "cache_hits": 0,
+      "timed_out": 0,
+      "failed": 0
+    },
+    "isa": {
+      "score_requests": 2,
+      "live_analyses": 2,
+      "cache_hits": 0,
+      "timed_out": 0,
+      "failed": 0
+    }
+  },
+  "status": "completed",
+  "code_hash": "4561e4fe9816a070bdd4054f1a356a8a8ef9504643f79ddeea57ffb401a4fe1f",
+  "minimal_output_bytes": 5129,
+  "detailed_serialization_seconds": 0.002992039007949643,
+  "maxrss_kib": 82612,
+  "timing_scope": "request read/hash + validation + first analysis + selection + minimal JSON; detailed diagnostic construction still included"
+}

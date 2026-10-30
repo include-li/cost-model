@@ -115,6 +115,12 @@ def comparison_domain(common_terms):
     return identity(terms)
 
 def _ttgir_stage(model, record, instance, grid):
+    if hasattr(model, 'program'):
+        from .models.ttgir.preflight import unbound_root_loop
+        gap = unbound_root_loop(model.program(record), instance, grid)
+        if gap is not None:
+            raise Unscorable('source-proven TTGIR applicability gap',
+                             'unpriced_or_unbound_work', {'applicability_preflight':gap})
     program, kernel = model.kernel(record, instance)
     context = model.context(kernel, instance, grid)
     if grid is not None and math.prod(grid) == 0:

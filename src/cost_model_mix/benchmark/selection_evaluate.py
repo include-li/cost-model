@@ -10,6 +10,7 @@ import math
 import statistics
 import hashlib
 import json
+import re
 from .truth import truth_for
 from ..storage import read_json, write_json, digest, identity
 
@@ -19,6 +20,20 @@ def read_bound_json(path,expected=None):
     raw=Path(path).read_bytes();actual=hashlib.sha256(raw).hexdigest()
     if expected is not None and actual!=expected:raise ValueError('Frozen JSON input changed: '+str(path))
     return json.loads(raw),actual
+
+
+def calibration_identity(prediction):
+    """Same binding in full and compact evidence, never a fitted conversion."""
+    hashes=prediction.get('calibration_hashes')
+    compact=prediction.get('calibration_identity')
+    if hashes:
+        actual=identity(hashes)
+        if compact is not None and compact!=actual:
+            raise ValueError('Conflicting full/compact calibration identities')
+        return actual
+    if isinstance(compact,str) and re.fullmatch(r'[0-9a-f]{64}',compact) and compact!=identity({}):
+        return compact
+    return None
 
 
 BASELINE_ROLES = {'pairwise-mix':'mix','pairwise-isa-only':'isa-only'}
@@ -185,7 +200,8 @@ def evaluate(pool_path,prediction_dir,output,config):
                 primary_path=sources.get('mix',Path('/nonexistent'))/(group['id']+'.json')
                 if primary_path.is_file():
                     primary_prediction=read_json(primary_path)
-                    if not p.get('calibration_hashes') or p['calibration_hashes']!=primary_prediction.get('calibration_hashes'):
+                    baseline_identity=calibration_identity(p)
+                    if baseline_identity is None or baseline_identity!=calibration_identity(primary_prediction):
                         raise ValueError('Baseline/current calibration identity mismatch: '+str(path))
                 execution_incomplete[name]+=sum(bool(r.get('traces')) and r['traces'][-1].get('execution_status') in ('timed_out','failed')
                     for r in p.get('pairwise_relations',[]))

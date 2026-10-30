@@ -1,0 +1,803 @@
+{
+  "groups": [
+    {
+      "candidate_count": 1,
+      "candidate_ids": {
+        "2edd72c324aeff9fe3fe27aa1ab00ebd145ee470a207525eb0fc9a82a29a9fee": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-007c2fa258c2_forward-c000",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-007c2fa258c2_forward/timings.json": "9301a26e0dacba2c8e70f93e5cd2e100da841e34e70cfcbd8fa709eb848a35cf"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c000",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-007c2fa258c2_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "2edd72c324aeff9fe3fe27aa1ab00ebd145ee470a207525eb0fc9a82a29a9fee",
+            "candidate": "2edd72c324aeff9fe3fe27aa1ab00ebd145ee470a207525eb0fc9a82a29a9fee"
+          }
+        }
+      ],
+      "id": "79e19f938c65ad87556d9d232103ab0422097bfb07d0ef39fe1d814ee3eb671c",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-007c2fa258c2_forward/request.json",
+      "request_sha256": "d45a4d95907bc530ea91cb2623b0f92d81cea0c2a61760e5f4ddf42f46c67722",
+      "scope_key": "hard81-new/basic/glu/glu-007c2fa258c2_forward",
+      "status": "ready",
+      "workload_id": "glu-007c2fa258c2_forward"
+    },
+    {
+      "candidate_count": 2,
+      "candidate_ids": {
+        "4c3ca823c23957255a9012b587de5936f5ec1a6818853ba910b3a2a817e3a5a0": "c001",
+        "64aaf89da4875a003fd298b9e0f44acbf0707ed8bcc0b569b449c35332dd8430": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-3becb855d314_forward-c001",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-3becb855d314_forward/timings.json": "06d163d2c395e8b5824538fb3c0a5a88f8e81cac4a9568e7bed8d25e40f1c0ca"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c001",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-3becb855d314_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "64aaf89da4875a003fd298b9e0f44acbf0707ed8bcc0b569b449c35332dd8430",
+            "candidate": "4c3ca823c23957255a9012b587de5936f5ec1a6818853ba910b3a2a817e3a5a0"
+          }
+        }
+      ],
+      "id": "8530df8431223242af294765a08660bc432292cb9b1e210715968890da74bbd0",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-3becb855d314_forward/request.json",
+      "request_sha256": "2f039cd4b107dc3e457b10eedce049c72cca32f1f8094cd5479311911456d0a1",
+      "scope_key": "hard81-new/basic/glu/glu-3becb855d314_forward",
+      "status": "ready",
+      "workload_id": "glu-3becb855d314_forward"
+    },
+    {
+      "candidate_count": 1,
+      "candidate_ids": {
+        "ce949ba1f7dcfbc7577e4ae5c54efd68599d24eee789225ca0afdeb59c76a349": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-8d9003504677_forward-c000",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-8d9003504677_forward/timings.json": "41e5584f884b1589166274d97105e21348d943dd99100042dde0a158f043b61e"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c000",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-8d9003504677_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "ce949ba1f7dcfbc7577e4ae5c54efd68599d24eee789225ca0afdeb59c76a349",
+            "candidate": "ce949ba1f7dcfbc7577e4ae5c54efd68599d24eee789225ca0afdeb59c76a349"
+          }
+        }
+      ],
+      "id": "60ab17d4828e53ce096c89071e3bed6207d0f71faeacc4e2824f882fecd385d0",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-8d9003504677_forward/request.json",
+      "request_sha256": "b69ba95cba5268e0270edd0dc8e0111fb576cd50fae07eb4da5c18fedab10118",
+      "scope_key": "hard81-new/basic/glu/glu-8d9003504677_forward",
+      "status": "ready",
+      "workload_id": "glu-8d9003504677_forward"
+    },
+    {
+      "candidate_count": 1,
+      "candidate_ids": {
+        "b774cb0feaa0f234fdbb59915a92f37c6d0d8307c49ed7b34df2936682df0575": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-97aacb72800f_forward-c000",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-97aacb72800f_forward/timings.json": "a9d151e7690a80875197cadfe53420e4d39839e37934189a6bc0bd6110b6e75b"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c000",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-97aacb72800f_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "b774cb0feaa0f234fdbb59915a92f37c6d0d8307c49ed7b34df2936682df0575",
+            "candidate": "b774cb0feaa0f234fdbb59915a92f37c6d0d8307c49ed7b34df2936682df0575"
+          }
+        }
+      ],
+      "id": "8c63d10c5d8fe9edd316e13db553451dd251be3b81b6dbe29d2dd9deba372681",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-97aacb72800f_forward/request.json",
+      "request_sha256": "e461900b4f0a4fdf674666b7ea3e18d984b2aeaaffff0464c366ac83ac1401e3",
+      "scope_key": "hard81-new/basic/glu/glu-97aacb72800f_forward",
+      "status": "ready",
+      "workload_id": "glu-97aacb72800f_forward"
+    },
+    {
+      "candidate_count": 1,
+      "candidate_ids": {
+        "f3f8566fdfdaa7cde22db27b3ce9201256fb45481873e31c3fb7c0a73d25eb57": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-9aede9cdc9c5_forward-c000",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-9aede9cdc9c5_forward/timings.json": "30f693028d085dd9e81258d7baca91523e106cb0c2b1eb85d464d5d9dd09ba5d"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c000",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-9aede9cdc9c5_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "f3f8566fdfdaa7cde22db27b3ce9201256fb45481873e31c3fb7c0a73d25eb57",
+            "candidate": "f3f8566fdfdaa7cde22db27b3ce9201256fb45481873e31c3fb7c0a73d25eb57"
+          }
+        }
+      ],
+      "id": "535b93e6b30094fe4eae2e3500e1d21d0a84eeb47da9caa9bba8abbab69c691f",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-9aede9cdc9c5_forward/request.json",
+      "request_sha256": "882f9e6ff1c2b2da20b68ed1ea3b10efeab22266099489f6bd1aaff9aafbb601",
+      "scope_key": "hard81-new/basic/glu/glu-9aede9cdc9c5_forward",
+      "status": "ready",
+      "workload_id": "glu-9aede9cdc9c5_forward"
+    },
+    {
+      "candidate_count": 1,
+      "candidate_ids": {
+        "3e6d4b2d296e64e1871036ac14e28e5289a436d6195524422c23acd68a8b08b0": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-ac3c3de38a1e_forward-c000",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-ac3c3de38a1e_forward/timings.json": "a359a94001a8e8f910597dcc4f151306e89dfa4254a5f5afcf0310cfa5cc01e3"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c000",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-ac3c3de38a1e_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "3e6d4b2d296e64e1871036ac14e28e5289a436d6195524422c23acd68a8b08b0",
+            "candidate": "3e6d4b2d296e64e1871036ac14e28e5289a436d6195524422c23acd68a8b08b0"
+          }
+        }
+      ],
+      "id": "1483f5ee5d94f0a877b6eb0aa43a6e093728a12d1e75c00f22c691f930e9f305",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-ac3c3de38a1e_forward/request.json",
+      "request_sha256": "eab429039b8761d4834e0bc863cf41a18881ca0c505571d7f1e5182c6d48b8e2",
+      "scope_key": "hard81-new/basic/glu/glu-ac3c3de38a1e_forward",
+      "status": "ready",
+      "workload_id": "glu-ac3c3de38a1e_forward"
+    },
+    {
+      "candidate_count": 1,
+      "candidate_ids": {
+        "2309e81c0a5e643fc24f87c4fb58302a5211e8ab6bf61fcb96917bd38f97b153": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-bcbc7c2383c9_forward-c000",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-bcbc7c2383c9_forward/timings.json": "69cc4218885a2ae2bb7919acac1f1ad537fff7e11b1a3e060d77f192de5f88a0"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c000",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-bcbc7c2383c9_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "2309e81c0a5e643fc24f87c4fb58302a5211e8ab6bf61fcb96917bd38f97b153",
+            "candidate": "2309e81c0a5e643fc24f87c4fb58302a5211e8ab6bf61fcb96917bd38f97b153"
+          }
+        }
+      ],
+      "id": "eed8fc55f28ccb5d68a0ab72f15c71e1c016a4f2f10fd180245a4a536d996dfe",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-bcbc7c2383c9_forward/request.json",
+      "request_sha256": "1ba2ee3339370ad3315a64f2acac3267cd596e3fc6fbda81461cde475a705365",
+      "scope_key": "hard81-new/basic/glu/glu-bcbc7c2383c9_forward",
+      "status": "ready",
+      "workload_id": "glu-bcbc7c2383c9_forward"
+    },
+    {
+      "candidate_count": 1,
+      "candidate_ids": {
+        "d370584aaf2774e14586dc5cc073643c92a8337bcbad2436c49347b9eb10734b": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-c3b12f202736_forward-c000",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-c3b12f202736_forward/timings.json": "557ce089ffe0be2a1de8ea625febc01a01e954518f08475a6affa2eeb1c96175"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c000",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-c3b12f202736_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "d370584aaf2774e14586dc5cc073643c92a8337bcbad2436c49347b9eb10734b",
+            "candidate": "d370584aaf2774e14586dc5cc073643c92a8337bcbad2436c49347b9eb10734b"
+          }
+        }
+      ],
+      "id": "d120b4bc01ca3b0ce16eb6020326b60102526ce1a3671c376de0510576ba12bd",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-c3b12f202736_forward/request.json",
+      "request_sha256": "c524e5fe8fdd8987798459608a006c809de9ac42e83924298f181f406be6b5fa",
+      "scope_key": "hard81-new/basic/glu/glu-c3b12f202736_forward",
+      "status": "ready",
+      "workload_id": "glu-c3b12f202736_forward"
+    },
+    {
+      "candidate_count": 2,
+      "candidate_ids": {
+        "746ec5cedab81ebe8525e6e95de6a97b4ed2811d1347fddc90565abf034eb217": "c001",
+        "b416d66d2e502bb071fa6cb4ba176f315da2c4923eea69c1d85afe12df3ae6c2": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-dbd61afcf11e_forward-c001",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-dbd61afcf11e_forward/timings.json": "bbb1f6a59e14225b85a32108eb2aeb43260aaaeb9086dc41cf010787a3b416f0"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c001",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-dbd61afcf11e_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "b416d66d2e502bb071fa6cb4ba176f315da2c4923eea69c1d85afe12df3ae6c2",
+            "candidate": "746ec5cedab81ebe8525e6e95de6a97b4ed2811d1347fddc90565abf034eb217"
+          }
+        }
+      ],
+      "id": "a73886e90fe3bd62b0b60ba4b808e559b746f2c15307f723b4fe4cff6454ae45",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-dbd61afcf11e_forward/request.json",
+      "request_sha256": "0de7dbf935ce640b9bf6dd8358200404fa1619d23ea744f6a1147edcf9c4d70a",
+      "scope_key": "hard81-new/basic/glu/glu-dbd61afcf11e_forward",
+      "status": "ready",
+      "workload_id": "glu-dbd61afcf11e_forward"
+    },
+    {
+      "candidate_count": 1,
+      "candidate_ids": {
+        "78622eb745e15a23c54bf2a04a43b0575954fbf86231a72eae36edda4eba0db1": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-e015712c4315_forward-c000",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-e015712c4315_forward/timings.json": "97391c78dd147339295654314374b9ec6da5550b3ccd96c28d48948e6aad7557"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c000",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-e015712c4315_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "78622eb745e15a23c54bf2a04a43b0575954fbf86231a72eae36edda4eba0db1",
+            "candidate": "78622eb745e15a23c54bf2a04a43b0575954fbf86231a72eae36edda4eba0db1"
+          }
+        }
+      ],
+      "id": "1da5ee25dbb06d0abdd69ee15471e66f9ec048a75ef802ecc2b860fdffbb12d2",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-e015712c4315_forward/request.json",
+      "request_sha256": "d91c7f02b23aa6b6a7aba11cc403260445e9c230cada9b9117b1341c148b0d42",
+      "scope_key": "hard81-new/basic/glu/glu-e015712c4315_forward",
+      "status": "ready",
+      "workload_id": "glu-e015712c4315_forward"
+    },
+    {
+      "candidate_count": 2,
+      "candidate_ids": {
+        "18b91dfd9a6903576e9761512775432cd4ac28f42329964537c8cab43a8ece0f": "c001",
+        "cd6ecfa3cb4c4eb636547301c5489a73dbc7fff6ada52e8610f6e0fe22fed66e": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-e8989b950b4c_forward-c001",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-e8989b950b4c_forward/timings.json": "8b4c221d8ea9c20ca059ab5e27eb5e687dcaf0397b65f0c98425f04535c3d05e"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c001",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-e8989b950b4c_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "cd6ecfa3cb4c4eb636547301c5489a73dbc7fff6ada52e8610f6e0fe22fed66e",
+            "candidate": "18b91dfd9a6903576e9761512775432cd4ac28f42329964537c8cab43a8ece0f"
+          }
+        }
+      ],
+      "id": "9a0d1c793eb3724ee3f87b1b56a7623f56cf4e9289a4c8af52922c2540769b68",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-e8989b950b4c_forward/request.json",
+      "request_sha256": "69109e21224d50e3afd0a84deeb48d79a26f1e59fcc40a29ba0feea3f1a075d6",
+      "scope_key": "hard81-new/basic/glu/glu-e8989b950b4c_forward",
+      "status": "ready",
+      "workload_id": "glu-e8989b950b4c_forward"
+    },
+    {
+      "candidate_count": 1,
+      "candidate_ids": {
+        "50bb3f1dfba5099f0dcecd924b39f468fc5a6df3dbeb3650160837540141a448": "c000"
+      },
+      "comparisons": [
+        {
+          "source_id": "hard81-new-glu-glu-f90088a5b689_forward-c000",
+          "timing_source_hashes": {
+            "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-f90088a5b689_forward/timings.json": "6e9d09bb49a1a096cb8d42e7940dc43bb1ad97f88a265bda953bb3cd7298536c"
+          },
+          "validation": {
+            "adapter": "sample_versions",
+            "baseline": "c000",
+            "candidate": "c000",
+            "collection": "cases",
+            "index": 0,
+            "sample_container": "versions",
+            "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-f90088a5b689_forward/timings.json"
+          },
+          "variant_ids": {
+            "baseline": "50bb3f1dfba5099f0dcecd924b39f468fc5a6df3dbeb3650160837540141a448",
+            "candidate": "50bb3f1dfba5099f0dcecd924b39f468fc5a6df3dbeb3650160837540141a448"
+          }
+        }
+      ],
+      "id": "f48b1532c57abab43d05a9ba16801b58d1be552714de15565c5f56fdd5c7ebb7",
+      "operator": "glu",
+      "original_candidate": "c000",
+      "performance_informed_selection": true,
+      "request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-new-glu-latency-v2/glu-f90088a5b689_forward/request.json",
+      "request_sha256": "5e7f26d0f94567f773b5ce0109efcfbea796e8583cdfbecbabb4a27f53126e82",
+      "scope_key": "hard81-new/basic/glu/glu-f90088a5b689_forward",
+      "status": "ready",
+      "workload_id": "glu-f90088a5b689_forward"
+    }
+  ],
+  "records": [
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "539ac95cfd136462d7f88e1f0997c75be257391d631cc94f7d5bf98ab1524402",
+        "binary": "83c0d311b8b59ac2e82676b7ef83522a518175eca5deb7d949639a85babe3dae",
+        "llir": "5d9bc6e7feaba783ad65c15970540007302d2980b154c88eb00111e989bab32a",
+        "ttgir": "5da8d8a0686845c8284e4dd725903ae3d344e372238e3e6f6181b71c93ff4cbe"
+      },
+      "candidate": "c000",
+      "case": "glu-007c2fa258c2_forward",
+      "original_metadata_sha256": "391cbe40f3a031c2e24e0031687fd76a1c22315c6b51a7b80bfe7a7961911362",
+      "original_result_sha256": "5190b8d9d8f62b507b944ec03dd582b93c64ec309cef49124d2b6028a4d94d41",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "case": "glu-007c2fa258c2_forward",
+      "original_result_sha256": "5190b8d9d8f62b507b944ec03dd582b93c64ec309cef49124d2b6028a4d94d41",
+      "same_as": "c000",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "duplicate_actual_semantics",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "68420d8f60c274531a3a0df2ef947ca4a19400be448c2d1a772bae372bd60a58",
+        "binary": "d4e362eba54adadaa92e857b5af5b29554773d3ea7422202d6dc9ef395a2fd8b",
+        "llir": "67b830e472ef44a49d9d6185061c5d81d1c0d2a8c0fc14c59dc26fd1638bea2f",
+        "ttgir": "fcffb1d267fb332043ece64b42397e5481c3e0732a34a4d61ee496f24dee5fcf"
+      },
+      "candidate": "c000",
+      "case": "glu-3becb855d314_forward",
+      "original_metadata_sha256": "00a307d1f3bfc62ccf67110b3a31a4c6a0c7e9ac6ab168ee60bddd96508d294c",
+      "original_result_sha256": "96ce475e6494d616ed306f59c67c73a006f507cd34341f92754cdad7f56078fe",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "7ef343529d366270bf4c3de8d71b1e2adaed57b0fdba7840cb82cf0b7778ca7f",
+        "binary": "295e2bafd6e6c7ffb91fdb4096e1dcc4039836011df05687744ed9df74636cb7",
+        "llir": "48b6f241e99cd983aebb57344c31d268e62adff16c9b1f8caa64cc246ef7124d",
+        "ttgir": "66ce65684b3a0640d7301291808d73a88cce6cafaa5b9b05353702e6c9b2f701"
+      },
+      "candidate": "c001",
+      "case": "glu-3becb855d314_forward",
+      "original_metadata_sha256": "09f600858cf9cf5f34064873d11b76cbb9f66f0337e5ac9b245c634ec3f157ae",
+      "original_result_sha256": "96ce475e6494d616ed306f59c67c73a006f507cd34341f92754cdad7f56078fe",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "ready",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "b3d67b2d26a3d02314e4fe2fbaa3010172a8605b6364ec8d0deede1d14167e9b",
+        "binary": "ce80f3d73652312cff74deb882de35626bbc623f436b1d98c11f5d5f339e47b7",
+        "llir": "ff8b49e6962b7491dda9be4bf6d0768ae90aa35ff3bbd32592412c5d13ee7e12",
+        "ttgir": "c6a6213c7d6953bf9d918737110835f5f4d8b232f8aac21faacec38595ca896d"
+      },
+      "candidate": "c000",
+      "case": "glu-8d9003504677_forward",
+      "original_metadata_sha256": "898cfec2140c031e8063dd90476fcdd0c21c8afb3d88d9d077edd3700a27dcec",
+      "original_result_sha256": "323dc9a6a9b30158438bce48eccb17524edb7b7fe9881a87ba9e8b6a9c5c56f6",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "case": "glu-8d9003504677_forward",
+      "original_result_sha256": "323dc9a6a9b30158438bce48eccb17524edb7b7fe9881a87ba9e8b6a9c5c56f6",
+      "same_as": "c000",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "duplicate_actual_semantics",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "790f03b2a31c17fb6db652d0699eefeea485951e81237def742f1708c1d57761",
+        "binary": "c170d702bbf122bad2296fa5a860fe5917f0c76b4981bd01f4f469780acb54c0",
+        "llir": "5e37992dfbb4d03baf746d2cd48ea52d60a8e52b8fd7047468905e22c73a8347",
+        "ttgir": "6cfcecf33a0d7c378a34ac01b21c37fdb7879e5915ba44050da2bf861b7040c4"
+      },
+      "candidate": "c000",
+      "case": "glu-97aacb72800f_forward",
+      "original_metadata_sha256": "18b84b88864efa09bf73bbf437e28782c80c8940b4ab1888fd6f956e654890e4",
+      "original_result_sha256": "9819f5d7ee04720da77288ae3233eddfad7d96aced292a24801a1c25e2a840af",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "case": "glu-97aacb72800f_forward",
+      "original_result_sha256": "9819f5d7ee04720da77288ae3233eddfad7d96aced292a24801a1c25e2a840af",
+      "same_as": "c000",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "duplicate_actual_semantics",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "c96fd038adedde3f3083d81d5200dc907852c0bf606f64e6b02c4603cc39c046",
+        "binary": "e4dfc95c1f7acf85839d4d37038eaa8c04e1ccb3bca7a2f94322bc7f3af8552d",
+        "llir": "86ad2f407d928d2410123326b6ef3097f224ea2ae3a85742123e43752341b16c",
+        "ttgir": "290b2925f7e1ee8e8bab93156e90b4a8cf88ae2aaef7722a060d2599a7ad6b82"
+      },
+      "candidate": "c000",
+      "case": "glu-9aede9cdc9c5_forward",
+      "original_metadata_sha256": "c2e847a5f437f2f972eacf91859ed1ceb36afe1d73fe9285f737b919382fdd01",
+      "original_result_sha256": "f7a0fde9902987731ad2b8925915d626c19bcedd22b69f2fa5b61e4160b880ab",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "case": "glu-9aede9cdc9c5_forward",
+      "original_result_sha256": "f7a0fde9902987731ad2b8925915d626c19bcedd22b69f2fa5b61e4160b880ab",
+      "same_as": "c000",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "duplicate_actual_semantics",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "922b1ed250457b71c5f7fd9c7a3f6f3f5164b15762ae2a4025e2889c9d0c941e",
+        "binary": "4ce6f074102945312ee040f1d25930c618430acb1afd41e57baf8e202e9df09e",
+        "llir": "f1129b147cc37bd25f678c76c19559026c1b1f4ab492b648de91172e2fbedc3b",
+        "ttgir": "9b7fff8e09216b19dcb60ad2fa4a813e27408051889e784e3761cdfa22695a66"
+      },
+      "candidate": "c000",
+      "case": "glu-ac3c3de38a1e_forward",
+      "original_metadata_sha256": "8981c2e0a57946844247effff4147e0892f7716a40133abfdf9682f814e9d910",
+      "original_result_sha256": "8556bbca47069b5fca50bd121e73d36bf47996ee92c54269538a4cb4004b2cc7",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "case": "glu-ac3c3de38a1e_forward",
+      "original_result_sha256": "8556bbca47069b5fca50bd121e73d36bf47996ee92c54269538a4cb4004b2cc7",
+      "same_as": "c000",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "duplicate_actual_semantics",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "1f73bf144899e85897881c8f076856b0127ae19c468c0b2aa3425f83556269ae",
+        "binary": "a8218eaa61408a8d329c8f772f437b243354903c1b719058381f4c63e784078e",
+        "llir": "737baabf04faec17fae7c2b94b4914f36172d3830c8c08c3156cd5ca0c20f94e",
+        "ttgir": "2e6fff6778ad810426dedaa206297c80ad69aa7af6938c68d4749a85948b217a"
+      },
+      "candidate": "c000",
+      "case": "glu-bcbc7c2383c9_forward",
+      "original_metadata_sha256": "c85569e6baef7e1d2f00d8c5ed29870a41b36ea10ea3ba960b4925d107121fe2",
+      "original_result_sha256": "6fcfd7caf846efa8cbbc7944c26d65cd83735c3459bdec175ea34852f97b2554",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "case": "glu-bcbc7c2383c9_forward",
+      "original_result_sha256": "6fcfd7caf846efa8cbbc7944c26d65cd83735c3459bdec175ea34852f97b2554",
+      "same_as": "c000",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "duplicate_actual_semantics",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "b2e25b99dae96f8b5bf771b5374b0975a709aca5cbf61cf4dc0c1d69c16a5865",
+        "binary": "e91775bbcdeadbc4554cd180f51b488f4c1d23bd5b2ea025c8a63040de6ce5dd",
+        "llir": "2aaf17d551baacd9cd1f6dc848a52ecac33183e90d71ce69ae9e23d1650206d2",
+        "ttgir": "133ef8670ab32f44c61170cad5c29144b9d9694c6ff04bd16556f12a142ae593"
+      },
+      "candidate": "c000",
+      "case": "glu-c3b12f202736_forward",
+      "original_metadata_sha256": "80ae0a4496f50ce2e2fdfb3f82b057bc8c6b0ef4e4412966a9344dbe0f5e5e0f",
+      "original_result_sha256": "05d1868a5d6bee4c83bcb64d717da52c3fb47f386c55590f9687b2f0e68322ba",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "case": "glu-c3b12f202736_forward",
+      "original_result_sha256": "05d1868a5d6bee4c83bcb64d717da52c3fb47f386c55590f9687b2f0e68322ba",
+      "same_as": "c000",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "duplicate_actual_semantics",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "294479a5e6f2cdea83e0ab6d7640ac5589ae358aa2dea75184d44fcc7d838215",
+        "binary": "ec30621ec474548dcc747d3ae459bd21c2a12cd50788b23ead9087da05d1e400",
+        "llir": "8e15fec7249338971f8676e9c16ca2e09b943d8ed279ecbd95624800bc8802b1",
+        "ttgir": "62fa75d7e79d2c06400590226a3fcf511cd5179e5750d34c2f0089e47afe717b"
+      },
+      "candidate": "c000",
+      "case": "glu-dbd61afcf11e_forward",
+      "original_metadata_sha256": "ffffb6c713a914448d42e8bffbc4e2e4e89443cad7a74c60dde67fc05325293f",
+      "original_result_sha256": "cc660a0aa8c1e80f52f4ac7d84627cf0b77bf923a00647aa54a5005782df16f8",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "675c8ea0a32d37fcca94bd7b7e1b9f69f2692c0966b6cb87b96edd01540ffec3",
+        "binary": "01f9f69207dcad5ce1aa9ac77c21362d954bba083b4e033ae88fe6e9746cd5fe",
+        "llir": "98ec92533a2fc95b0d6cc74a7abb0a43deffc106a9ba7c26a6702e3e41e2c1a2",
+        "ttgir": "ca9e0ffcc66557b41ce4f8fe044f2917f34eb2f2959b59a3537a42d6bbc37eec"
+      },
+      "candidate": "c001",
+      "case": "glu-dbd61afcf11e_forward",
+      "original_metadata_sha256": "e2a63a641f73914760caea07856b06bf7cca717c4b3e2a6ed1196bfcd73a77e8",
+      "original_result_sha256": "cc660a0aa8c1e80f52f4ac7d84627cf0b77bf923a00647aa54a5005782df16f8",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "ready",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "44b7a7874c14e91c5f03e54ae0f9a143bf11d1ac1428e02ccd9bc989fe517340",
+        "binary": "100b3719dec30d0933ea7f91c4f0a5d4688587f31a9d400521236ce9fa8acff2",
+        "llir": "a3ad9503513d3857ece8dcf74068c746d5dba7f8da1628ffaa8e40fba5086efb",
+        "ttgir": "f9d3339dc6073a5b5c0e24d90449a1c1d837026f75cd3bcd2fcc62ef74827a6e"
+      },
+      "candidate": "c000",
+      "case": "glu-e015712c4315_forward",
+      "original_metadata_sha256": "5fd03bef84d2df910ab4e73e9accf9a2531e34dcf8c337aba30b6cf2bb132205",
+      "original_result_sha256": "fe49a5123976518ae603d10334f5a6765d0a16a839f456251057cec9fd086be7",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "case": "glu-e015712c4315_forward",
+      "original_result_sha256": "fe49a5123976518ae603d10334f5a6765d0a16a839f456251057cec9fd086be7",
+      "same_as": "c000",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "duplicate_actual_semantics",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "8b511269f1e7137efb9e40d1214b98ba305029d71bfab0630ae3a947ff0880c5",
+        "binary": "ed558315bed857e268508cde0ebabb897c747126e644a5c88afc1eaced86c2f6",
+        "llir": "f82e8109e63b0651b55555298cb18d9240f1edbe451b17d5648d390c72db2d5c",
+        "ttgir": "61b3fefe5d652cd82dfd5a3ad718e4f9707dd9461bf870fa6141cdf9d1118dcd"
+      },
+      "candidate": "c000",
+      "case": "glu-e8989b950b4c_forward",
+      "original_metadata_sha256": "551bf6da205f6a4fbaa86a2105d99f8047acc68a92e551541582d12b0e39cf26",
+      "original_result_sha256": "d96045c194fe3b44ae7d666db367dcc7366b09f4f1c9e81410c0234c425b6443",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "e09e7e8607812311c722c81d121448033b3ff0df7849a1933c52a68ac1f1cad1",
+        "binary": "57fe6e0d431b9a8610bdb8f3ff996657cffb718c46f790b44c960d83caa313ce",
+        "llir": "0ad0559230535937bad35a8fb94a1e621528385e4110fb3f2a1c2b0d92646f85",
+        "ttgir": "eca8caed2f0861b617262ac2fdc03faf8aa68d071d82953b4f63316032417d93"
+      },
+      "candidate": "c001",
+      "case": "glu-e8989b950b4c_forward",
+      "original_metadata_sha256": "b67b32391c67d276e2a2d7c1445df3ade82f61e057e30d8b30fe26c9762ae746",
+      "original_result_sha256": "d96045c194fe3b44ae7d666db367dcc7366b09f4f1c9e81410c0234c425b6443",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "ready",
+      "version": "gluon_optimized"
+    },
+    {
+      "actual_artifact_hashes": {
+        "amdgcn": "7ed986f65ad059ccc3262400f5eb05135bf0d842091da6f8b3870591f9649a79",
+        "binary": "45d677aa63ef3ea8ee839426e77826f6ea1b53c6aee8487751bf503ccd134217",
+        "llir": "ce6ca14602da259b195d4b062fa47ff643836d7d005784353291b6a9a6feba25",
+        "ttgir": "d66f6dacb9a9cdbe9f8ae52a5037ae1f77826fe636a718f22b208dd4ba77399d"
+      },
+      "candidate": "c000",
+      "case": "glu-f90088a5b689_forward",
+      "original_metadata_sha256": "193414057797aab91d9e964a62c5fbf11adb94650cb93ad8821bee6297965903",
+      "original_result_sha256": "944efc06b5adf9853c8f8fa43f0449720c3a3aa338a017320f962dccac116e2a",
+      "source_sha256": "b15aed19710d398232a4a69cb555c81c8b0ce94dff3cf796bf7875ead25681af",
+      "status": "ready",
+      "version": "gluon_baseline"
+    },
+    {
+      "case": "glu-f90088a5b689_forward",
+      "original_result_sha256": "944efc06b5adf9853c8f8fa43f0449720c3a3aa338a017320f962dccac116e2a",
+      "same_as": "c000",
+      "source_sha256": "5ccf4c00af8262234aa2d1926c0380f326b83d4fc762fc9d69ecacc36483a935",
+      "status": "duplicate_actual_semantics",
+      "version": "gluon_optimized"
+    }
+  ],
+  "roots": [
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-007c2fa258c2_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-3becb855d314_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-8d9003504677_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-97aacb72800f_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-9aede9cdc9c5_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-ac3c3de38a1e_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-bcbc7c2383c9_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-c3b12f202736_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-dbd61afcf11e_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-e015712c4315_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-e8989b950b4c_forward",
+      "status": "available"
+    },
+    {
+      "operator": "glu",
+      "scope_key": "hard81-new/basic/glu/glu-f90088a5b689_forward",
+      "status": "available"
+    }
+  ],
+  "schema": "mix-evaluation-pool.v1",
+  "scope": "hard81-new accepted GLU only: 12 cases; singleton duplicates disclosed separately; not all 826 cases",
+  "selection_strategy": "independent-score"
+}
