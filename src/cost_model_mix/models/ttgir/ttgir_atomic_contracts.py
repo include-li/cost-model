@@ -5,6 +5,7 @@ measured completion endpoint; shared-address service is CU work and is NEVER
 also divided by the number of SIMD/wave streams. No candidate backend payload,
 physical allocation, operator latency, name, winner, or file hint is consulted.
 """
+from ..._resources import reference_root, resource_path
 from dataclasses import dataclass
 import hashlib
 import json
@@ -15,7 +16,7 @@ from .calibration import Calibration, Price
 from .safety import allowed_path, InputError
 
 ATOMIC_RESOURCE='LDS_ATOMIC_SHARED'
-DEFAULT_ASSET=(Path(__file__).resolve().parents[4]/'data/prepared/reference/ttgir')/'calibration/ttgir_atomic_burst_887246_v2.json'
+DEFAULT_ASSET=reference_root('ttgir')/'calibration/ttgir_atomic_burst_887246_v2.json'
 
 
 def resource_capacity(resource,waves):

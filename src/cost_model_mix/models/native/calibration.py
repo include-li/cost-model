@@ -1,6 +1,7 @@
 """Primitive measurements, typed metrics and immutable provenance.
 Only microbenchmark data is loaded here; operator results are forbidden.
 """
+from ..._resources import reference_root, resource_path, prediction_config
 from ..calibration_lookup import rows as _calibration_rows
 from pathlib import Path
 from dataclasses import dataclass,asdict
@@ -24,7 +25,7 @@ class Price:
 
 class Calibration:
     def __init__(self,root,device=None):
-        self.root=allowed_path(root)
+        self.root=allowed_path(prediction_config({'calibration_root':str(root)})['calibration_root'])
         if 'microbench' not in str(self.root):raise InputError('Calibration source must be declared primitive data, not operator timings.')
         self.tables={};self.hashes={};self.device=device or {'compute_units':80,'wave_size':64,'max_waves_per_cu':32,'max_blocks_per_cu':16,'vgpr_words_per_cu':65536,'lds_bytes_per_cu':65536,'allocation_granule_vgpr':4,'source':'historical target; capacity attributes awaiting device verification'}
         names=('lane_local/lane_summary.csv','wave_cross_lane/wave_summary.csv','mma/stats.csv','global_cache_lds/current/lds_core_performance.csv','global_cache_lds/current/lds_extended_performance.csv','global_cache_lds/current/lds_phase_model.csv','global_cache_lds/current/lds_throughput.csv','global_cache_lds/current/cache_capacity_curve.csv','global_cache_lds/current/global_dependent_latency.csv','global_cache_lds/current/global_bandwidth.csv','buffer_global/issue_summary.csv','buffer_global/issue_batches.csv','buffer_global/load_latency.csv','buffer_global/topology_summary.csv','buffer_global/active_lane_summary.csv','buffer_global/alignment_summary.csv','buffer_global/multiwave_summary.csv','barrier_waitcnt/current/barrier_base.csv')
@@ -33,20 +34,20 @@ class Calibration:
             if p.exists():
                 with p.open(newline='') as f:self.tables[name]=list(csv.DictReader(f))
                 self.hashes[name]=sha256(p)
-        sfu_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/isa')/'calibration/sfu_measurements.json'
+        sfu_path=reference_root('isa')/'calibration/sfu_measurements.json'
         self.sfu={}
         if sfu_path.exists():
             self.sfu=json.loads(sfu_path.read_text()).get('ops',{})
             self.hashes['independent_sfu_880647']=sha256(sfu_path)
-        division_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/isa')/'calibration/division_measurements.json'
+        division_path=reference_root('isa')/'calibration/division_measurements.json'
         if division_path.exists():
             self.sfu.update(json.loads(division_path.read_text()).get('ops',{}))
             self.hashes['independent_division_880964']=sha256(division_path)
-        iflag_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/isa')/'calibration/iflag_measurements.json'
+        iflag_path=reference_root('isa')/'calibration/iflag_measurements.json'
         if iflag_path.exists():
             self.sfu.update(json.loads(iflag_path.read_text()).get('ops',{}))
             self.hashes['independent_rcp_iflag_881217']=sha256(iflag_path)
-        native_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/isa')/'calibration/native_primitive_measurements.json'
+        native_path=reference_root('isa')/'calibration/native_primitive_measurements.json'
         self.native_primitives={}
         if native_path.exists():
             native_data=json.loads(native_path.read_text())
@@ -54,14 +55,14 @@ class Calibration:
                 raise InputError('Native primitive table needs an independent hardware calibration contract.')
             self.native_primitives=native_data.get('ops',{})
             self.hashes['independent_native_primitives']=sha256(native_path)
-        valu_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/isa')/'calibration/valu_native_measurements.json'
+        valu_path=reference_root('isa')/'calibration/valu_native_measurements.json'
         self.valu_native={}
         if valu_path.exists():
             valu_data=json.loads(valu_path.read_text())
             if valu_data.get('schema')!='bw1000-independent-native-valu-v1' or valu_data.get('independent_of_operator_timings') is not True:
                 raise InputError('Native VALU curves need independently measured hardware provenance.')
             self.valu_native=valu_data['scenes'];self.hashes['independent_native_valu_885074_885092']=sha256(valu_path)
-        atomic_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/isa')/'calibration/atomic_measurements.json'
+        atomic_path=reference_root('isa')/'calibration/atomic_measurements.json'
         self.atomics=[]
         if atomic_path.exists():
             self.atomics=json.loads(atomic_path.read_text()).get('measurements',[])
@@ -72,13 +73,13 @@ class Calibration:
         self.native_lds={};self.source_files={name:str(self.root/name) for name in self.hashes if (self.root/name).is_file()}
         for key,path in [('independent_sfu_880647',sfu_path),('independent_division_880964',division_path),('independent_rcp_iflag_881217',iflag_path),('independent_native_primitives',native_path),('independent_native_valu_885074_885092',valu_path),('independent_atomic_881286',atomic_path)]:
             if key in self.hashes:self.source_files[key]=str(path)
-        burst_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/isa')/'calibration/lds_native_burst_prices.json'
+        burst_path=reference_root('isa')/'calibration/lds_native_burst_prices.json'
         if burst_path.exists():
             burst=json.loads(burst_path.read_text())
             if burst.get('schema') not in ('bw1000-independent-native-lds-price-v1','bw1000-independent-native-lds-price-v2','bw1000-independent-native-lds-price-v3') or burst.get('independent_of_operator_timings') is not True:raise InputError('Native LDS calibration needs an independent protocol')
             def add_source(key,path,expected=None):
                 path=Path(path)
-                if not path.is_absolute():path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/isa')/path
+                if not path.is_absolute():path=reference_root('isa')/path
                 path=allowed_path(path);actual=sha256(path)
                 if expected is not None and actual!=expected:raise InputError('Native LDS calibration proof changed: '+str(path))
                 self.hashes[key]=actual;self.source_files[key]=str(path)

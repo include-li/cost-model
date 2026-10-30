@@ -1,4 +1,6 @@
 """Serial, failure-tolerant process runner with full logs and real exit codes."""
+from .._resources import prediction_config
+from .._resources import reference_root
 from pathlib import Path
 import os, shutil, subprocess, sys, time
 from ..storage import read_json, write_json, digest, identity
@@ -22,11 +24,11 @@ def run(pool_path,config_path,output,modes=None):
     # Module-local copied asset paths still point into this project; their hashes
     # are frozen below and checked again at the end of the run.
     freeze={str(p):digest(p) for p in (ROOT/'src').rglob('*.py')}
-    freeze.update({str(p):digest(p) for p in (ROOT/'data/prepared/reference').rglob('*') if p.is_file()})
+    freeze.update({str(p):digest(p) for p in reference_root().rglob('*') if p.is_file()})
     # Freeze every requested layer and primitive input, not just source code.
     freeze[str(Path(pool_path).resolve())]=digest(pool_path)
     freeze[str(Path(config_path).resolve())]=digest(config_path)
-    freeze.update({str(p):digest(p) for p in Path(config['prediction']['calibration_root']).rglob('*.csv')})
+    freeze.update({str(p):digest(p) for p in Path(prediction_config(config['prediction'])['calibration_root']).rglob('*.csv')})
     for group in pool['groups']:
         if group['status']!='ready':continue
         freeze[group['request']]=digest(group['request'])

@@ -1,0 +1,121 @@
+{
+  "dialect": "symbolic_python_caller.v1",
+  "producer": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac.py",
+  "producer_sha256": "ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac",
+  "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/fc4f2ce4137e20ff170baf774623efdeb57409ffc5386a83f913969950a9005a.py",
+  "source_sha256": "fc4f2ce4137e20ff170baf774623efdeb57409ffc5386a83f913969950a9005a",
+  "entry": "moe_sum",
+  "input_shapes": {
+    "input": {
+      "shape": [
+        64,
+        2,
+        128
+      ],
+      "dtype": "float32"
+    },
+    "output": {
+      "shape": [
+        64,
+        128
+      ],
+      "dtype": "float32"
+    }
+  },
+  "operations": [
+    {
+      "op": "gpu.launch",
+      "kernel_symbol": "moe_sum_topk2_u",
+      "grid": [
+        64,
+        1
+      ],
+      "arguments": [
+        {
+          "value": "%argument:input",
+          "shape": [
+            64,
+            2,
+            128
+          ],
+          "dtype": "float32"
+        },
+        {
+          "value": "%argument:output",
+          "shape": [
+            64,
+            128
+          ],
+          "dtype": "float32"
+        },
+        64,
+        2,
+        128,
+        {
+          "symbolic": "stride(%argument:input,0)"
+        },
+        {
+          "symbolic": "stride(%argument:input,1)"
+        },
+        {
+          "symbolic": "stride(%argument:input,2)"
+        },
+        {
+          "symbolic": "stride(%argument:output,0)"
+        },
+        {
+          "symbolic": "stride(%argument:output,1)"
+        },
+        256
+      ],
+      "keywords": {
+        "num_warps": 2,
+        "num_stages": 3,
+        "waves_per_eu": 1
+      },
+      "argument_derivations": {},
+      "ordinal": 0,
+      "argument_formals": [
+        "input_ptr",
+        "output_ptr",
+        "num_tokens",
+        "topk",
+        "hidden_size",
+        "input_stride_token",
+        "input_stride_topk",
+        "input_stride_hidden",
+        "output_stride_token",
+        "output_stride_hidden",
+        "BLOCK_SIZE"
+      ],
+      "argument_formals_provenance": {
+        "source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/8d13f1df01dfedaa4ec319c95291ca2715abdc2819d5e649f67d001097b242c9.py",
+        "source_sha256": "8d13f1df01dfedaa4ec319c95291ca2715abdc2819d5e649f67d001097b242c9",
+        "derivation": "actual GPU callable source AST; runtime formals cross-checked against TTGIR",
+        "original_source": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/8d13f1df01dfedaa4ec319c95291ca2715abdc2819d5e649f67d001097b242c9.py",
+        "original_source_sha256": "8d13f1df01dfedaa4ec319c95291ca2715abdc2819d5e649f67d001097b242c9"
+      }
+    }
+  ],
+  "launches": [
+    0
+  ],
+  "compiler_constants": {},
+  "automatic_module_bindings": [],
+  "dependency_sources": [],
+  "compiler_intrinsic_names": [],
+  "gpu_body_execution": false,
+  "tensor_values_available": false,
+  "handwritten_callgraph": false,
+  "original_source": "/home/li/dcu/hard81/group2/moe_sum/gluon_optimized/moe_sum_optimized.py",
+  "original_source_sha256": "fc4f2ce4137e20ff170baf774623efdeb57409ffc5386a83f913969950a9005a",
+  "original_producer": "/home/li/dcu/cost-model-isa/tools/trace_host_source.py",
+  "original_producer_sha256": "ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac",
+  "ttgir_projection": {
+    "producer": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/864afe53d042d0ad41a2c171571115a78d91531a473841c0e4ea2d5a3beee3f9.py",
+    "producer_sha256": "864afe53d042d0ad41a2c171571115a78d91531a473841c0e4ea2d5a3beee3f9",
+    "source_upper_sha256": "3294df6715aa342c3355c6a1b6630a9599e2b7d47256e9137bd507f489c96305",
+    "backend_payloads_available_to_predictor": false,
+    "operator_measurements_read": false
+  }
+}

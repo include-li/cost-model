@@ -1,6 +1,7 @@
 """Primitive measurements, typed metrics and immutable provenance.
 Only microbenchmark data is loaded here; operator results are forbidden.
 """
+from ..._resources import reference_root, resource_path, prediction_config
 from ..calibration_lookup import rows as _calibration_rows
 from pathlib import Path
 from dataclasses import dataclass,asdict
@@ -21,7 +22,7 @@ class Price:
 
 class Calibration:
     def __init__(self,root,device=None):
-        self.root=allowed_path(root)
+        self.root=allowed_path(prediction_config({'calibration_root':str(root)})['calibration_root'])
         if 'microbench' not in str(self.root):raise InputError('Calibration source must be declared primitive data, not operator timings.')
         self.tables={};self.hashes={};self.device=device or {'compute_units':80,'wave_size':64,'max_waves_per_cu':32,'max_blocks_per_cu':16,'vgpr_words_per_cu':65536,'lds_bytes_per_cu':65536,'allocation_granule_vgpr':4,'source':'historical target; capacity attributes awaiting device verification'}
         names=('lane_local/lane_summary.csv','wave_cross_lane/wave_summary.csv','mma/stats.csv','global_cache_lds/current/lds_core_performance.csv','global_cache_lds/current/lds_extended_performance.csv','global_cache_lds/current/lds_phase_model.csv','global_cache_lds/current/lds_throughput.csv','global_cache_lds/current/cache_capacity_curve.csv','global_cache_lds/current/global_dependent_latency.csv','global_cache_lds/current/global_bandwidth.csv','buffer_global/issue_summary.csv','buffer_global/issue_batches.csv','buffer_global/load_latency.csv','buffer_global/topology_summary.csv','buffer_global/active_lane_summary.csv','buffer_global/alignment_summary.csv','buffer_global/multiwave_summary.csv','barrier_waitcnt/current/barrier_base.csv')
@@ -30,20 +31,20 @@ class Calibration:
             if p.exists():
                 with p.open(newline='') as f:self.tables[name]=list(csv.DictReader(f))
                 self.hashes[name]=sha256(p)
-        sfu_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/ttgir')/'calibration/sfu_measurements.json'
+        sfu_path=reference_root('ttgir')/'calibration/sfu_measurements.json'
         self.sfu={}
         if sfu_path.exists():
             self.sfu=json.loads(sfu_path.read_text()).get('ops',{})
             self.hashes['independent_sfu_880647']=sha256(sfu_path)
-        division_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/ttgir')/'calibration/division_measurements.json'
+        division_path=reference_root('ttgir')/'calibration/division_measurements.json'
         if division_path.exists():
             self.sfu.update(json.loads(division_path.read_text()).get('ops',{}))
             self.hashes['independent_division_880964']=sha256(division_path)
-        iflag_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/ttgir')/'calibration/iflag_measurements.json'
+        iflag_path=reference_root('ttgir')/'calibration/iflag_measurements.json'
         if iflag_path.exists():
             self.sfu.update(json.loads(iflag_path.read_text()).get('ops',{}))
             self.hashes['independent_rcp_iflag_881217']=sha256(iflag_path)
-        atomic_path=(Path(__file__).resolve().parents[4]/'data/prepared/reference/ttgir')/'calibration/atomic_measurements.json'
+        atomic_path=reference_root('ttgir')/'calibration/atomic_measurements.json'
         self.atomics=[]
         if atomic_path.exists():
             self.atomics=json.loads(atomic_path.read_text()).get('measurements',[])

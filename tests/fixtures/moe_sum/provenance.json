@@ -1,0 +1,124 @@
+{
+  "schema": "frozen-test-input.v1",
+  "source_request": "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/requests/00cc34a440590e9a02e42ec9bd886958f4edcf838283149af336339ba476271b.json",
+  "source_request_sha256": "f2649a765d20aa09b8c5a8659e2b09f74024d578ff484bb80ea258c39182e356",
+  "operator": "moe_sum",
+  "files": {
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/83c38a0d51254ef47956e235b53b438cafc47e8a57f5412cc485ded67a51b4c2_upper.json": {
+      "file": "files/native/inputs/83c38a0d51254ef47956e235b53b438cafc47e8a57f5412cc485ded67a51b4c2_upper.json",
+      "sha256": "83c38a0d51254ef47956e235b53b438cafc47e8a57f5412cc485ded67a51b4c2"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/fa6a9eee62e08cd6e75f1a6ade4255226dd00111b9b15c49d656bde61a11bc9b_upper.json": {
+      "file": "files/native/inputs/fa6a9eee62e08cd6e75f1a6ade4255226dd00111b9b15c49d656bde61a11bc9b_upper.json",
+      "sha256": "fa6a9eee62e08cd6e75f1a6ade4255226dd00111b9b15c49d656bde61a11bc9b"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/kernel.amdgcn": {
+      "file": "files/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/kernel.amdgcn",
+      "sha256": "89dec9f8b05edfc7d5b735bdc1bf54922af4e2179c98dc9ada328b07327ac2aa"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/kernel.llir": {
+      "file": "files/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/kernel.llir",
+      "sha256": "24f7b0198f4ea19149ba430e128748a73e471f96396b511e111a5ba84dce7925"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/kernel.py": {
+      "file": "files/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/kernel.py",
+      "sha256": "8d13f1df01dfedaa4ec319c95291ca2715abdc2819d5e649f67d001097b242c9"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/kernel.source": {
+      "file": "files/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/kernel.source",
+      "sha256": "8fb09806e63a3e4f1756fd3db5878013a3d884bde5ceee13b6b67f75f24380b1"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/kernel.ttgir": {
+      "file": "files/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/kernel.ttgir",
+      "sha256": "927d5f1bb23b4a2d804f39c38467d8d0a39a228014b265d3989d6f28eda87397"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/metadata.json": {
+      "file": "files/native/inputs/kernels/034d18d533ec74e99ed62d86f261203ab8e13c4b53159dc9f9b81467c15689ae/metadata.json",
+      "sha256": "aefe670e94b2245b71dec1f505ba6aa169a299c184af11ee6ed4790981b8270f"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/kernel.amdgcn": {
+      "file": "files/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/kernel.amdgcn",
+      "sha256": "49fa5be14aa3ca76c9c575916d139b7943bdfaa1100dbb4ed6384dfc10fa8af1"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/kernel.llir": {
+      "file": "files/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/kernel.llir",
+      "sha256": "c34b3b210871ef528a26e7c86b0d9641c0f5cce5f9ccd500c365b97982167ad5"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/kernel.py": {
+      "file": "files/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/kernel.py",
+      "sha256": "eacfc62a9f186067d720a8b5504154060a8205f5b58c1c59ad03c9cf7755581e"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/kernel.source": {
+      "file": "files/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/kernel.source",
+      "sha256": "323ffb590acd496e4cf071fc0dc4d719fd5572d888b9341ca5d53dfd1720a58c"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/kernel.ttgir": {
+      "file": "files/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/kernel.ttgir",
+      "sha256": "7dc3b7b97f00953c3dcf51b79cfb7056f997563a89ce509598542475bffd1d51"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/metadata.json": {
+      "file": "files/native/inputs/kernels/f973e311911ef2b5516b510304423bb774e46ff6a563e757988461b4a41d9f77/metadata.json",
+      "sha256": "93f6303d24b9587b6eaf62d248884788f5103d9373d558e4cd5b837592b15804"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/provenance/1fb34b15d09662c3b2a14193f343243f69527158d9b740383de443da21d04213.py": {
+      "file": "files/native/inputs/provenance/1fb34b15d09662c3b2a14193f343243f69527158d9b740383de443da21d04213.py",
+      "sha256": "1fb34b15d09662c3b2a14193f343243f69527158d9b740383de443da21d04213"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/provenance/677f8a334c3f708a6d347e6e7ecbe7d9e88297fd1993caff4864384e9c428783.py": {
+      "file": "files/native/inputs/provenance/677f8a334c3f708a6d347e6e7ecbe7d9e88297fd1993caff4864384e9c428783.py",
+      "sha256": "677f8a334c3f708a6d347e6e7ecbe7d9e88297fd1993caff4864384e9c428783"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/provenance/ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac.py": {
+      "file": "files/native/inputs/provenance/ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac.py",
+      "sha256": "ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/native/inputs/provenance/fc4f2ce4137e20ff170baf774623efdeb57409ffc5386a83f913969950a9005a.py": {
+      "file": "files/native/inputs/provenance/fc4f2ce4137e20ff170baf774623efdeb57409ffc5386a83f913969950a9005a.py",
+      "sha256": "fc4f2ce4137e20ff170baf774623efdeb57409ffc5386a83f913969950a9005a"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/2cfd499c0dbce6d5c8c57aa607506d22df3e3176046d7223a26e4e764ff969c0_upper.json": {
+      "file": "files/ttgir/inputs/2cfd499c0dbce6d5c8c57aa607506d22df3e3176046d7223a26e4e764ff969c0_upper.json",
+      "sha256": "2cfd499c0dbce6d5c8c57aa607506d22df3e3176046d7223a26e4e764ff969c0"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/67e06fd839430db28a845a104e52b7a27079408785d3794f53f8b5429057fa76_upper.json": {
+      "file": "files/ttgir/inputs/67e06fd839430db28a845a104e52b7a27079408785d3794f53f8b5429057fa76_upper.json",
+      "sha256": "67e06fd839430db28a845a104e52b7a27079408785d3794f53f8b5429057fa76"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/kernels/7dc3b7b97f00953c3dcf51b79cfb7056f997563a89ce509598542475bffd1d51/kernel.ttgir": {
+      "file": "files/ttgir/inputs/kernels/7dc3b7b97f00953c3dcf51b79cfb7056f997563a89ce509598542475bffd1d51/kernel.ttgir",
+      "sha256": "7dc3b7b97f00953c3dcf51b79cfb7056f997563a89ce509598542475bffd1d51"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/kernels/927d5f1bb23b4a2d804f39c38467d8d0a39a228014b265d3989d6f28eda87397/kernel.ttgir": {
+      "file": "files/ttgir/inputs/kernels/927d5f1bb23b4a2d804f39c38467d8d0a39a228014b265d3989d6f28eda87397/kernel.ttgir",
+      "sha256": "927d5f1bb23b4a2d804f39c38467d8d0a39a228014b265d3989d6f28eda87397"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/1fb34b15d09662c3b2a14193f343243f69527158d9b740383de443da21d04213.py": {
+      "file": "files/ttgir/inputs/provenance/1fb34b15d09662c3b2a14193f343243f69527158d9b740383de443da21d04213.py",
+      "sha256": "1fb34b15d09662c3b2a14193f343243f69527158d9b740383de443da21d04213"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/677f8a334c3f708a6d347e6e7ecbe7d9e88297fd1993caff4864384e9c428783.py": {
+      "file": "files/ttgir/inputs/provenance/677f8a334c3f708a6d347e6e7ecbe7d9e88297fd1993caff4864384e9c428783.py",
+      "sha256": "677f8a334c3f708a6d347e6e7ecbe7d9e88297fd1993caff4864384e9c428783"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/864afe53d042d0ad41a2c171571115a78d91531a473841c0e4ea2d5a3beee3f9.py": {
+      "file": "files/ttgir/inputs/provenance/864afe53d042d0ad41a2c171571115a78d91531a473841c0e4ea2d5a3beee3f9.py",
+      "sha256": "864afe53d042d0ad41a2c171571115a78d91531a473841c0e4ea2d5a3beee3f9"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/8d13f1df01dfedaa4ec319c95291ca2715abdc2819d5e649f67d001097b242c9.py": {
+      "file": "files/ttgir/inputs/provenance/8d13f1df01dfedaa4ec319c95291ca2715abdc2819d5e649f67d001097b242c9.py",
+      "sha256": "8d13f1df01dfedaa4ec319c95291ca2715abdc2819d5e649f67d001097b242c9"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/eacfc62a9f186067d720a8b5504154060a8205f5b58c1c59ad03c9cf7755581e.py": {
+      "file": "files/ttgir/inputs/provenance/eacfc62a9f186067d720a8b5504154060a8205f5b58c1c59ad03c9cf7755581e.py",
+      "sha256": "eacfc62a9f186067d720a8b5504154060a8205f5b58c1c59ad03c9cf7755581e"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac.py": {
+      "file": "files/ttgir/inputs/provenance/ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac.py",
+      "sha256": "ef40599e0c4a55a38346a22b146004b5186112f942337103471b6dd43250b6ac"
+    },
+    "/home/li/dcu/cost-model-mix/data/prepared/pools/hard81-restored-v2/ttgir/inputs/provenance/fc4f2ce4137e20ff170baf774623efdeb57409ffc5386a83f913969950a9005a.py": {
+      "file": "files/ttgir/inputs/provenance/fc4f2ce4137e20ff170baf774623efdeb57409ffc5386a83f913969950a9005a.py",
+      "sha256": "fc4f2ce4137e20ff170baf774623efdeb57409ffc5386a83f913969950a9005a"
+    }
+  }
+}

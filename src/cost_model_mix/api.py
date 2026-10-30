@@ -11,30 +11,33 @@ from .models.ttgir.ttgir_model import TTGIRModel
 from .models.native.calibration import Calibration as ISACalibration
 from .models.native.model import NativeModel
 from .configuration import MODES, validate_prediction_config
-ROOT=Path(__file__).resolve().parents[2]
+from ._resources import PACKAGE_ROOT, reference_root, prediction_config, code_files, verify_bundle
+ROOT=PACKAGE_ROOT.parent.parent
 
 class Predictor:
     def __init__(self, config, model_factories=None, score_observer=None):
+        config = prediction_config(config)
         validate_prediction_config(config)
+        verify_bundle()
         for directory in ('ttgir','native'):
-            for module in sorted((ROOT/'src/cost_model_mix/models'/directory).glob('*.py')):
+            for module in sorted((PACKAGE_ROOT/'models'/directory).glob('*.py')):
                 if not module.stem.startswith('__'):
-                    importlib.import_module('cost_model_mix.models.'+directory+'.'+module.stem)
+                    importlib.import_module(__package__+'.models.'+directory+'.'+module.stem)
         self.score_observer=score_observer; self.score_observer_errors=[]
         self.config=dict(config,selection_strategy='independent-score',independent_score_policy='native-ranking')
         self.models={}; self.calibrations={}; self.calibration_files={}; self.initialization_reads={}
         self.candidate_score_cache={}
         for layer,cal_class,model_class in [('ttgir',TTCalibration,TTGIRModel),('isa',ISACalibration,NativeModel)]:
-            assets=ROOT/'data/prepared/reference'/layer
+            assets=reference_root(layer)
             files=[p for p in assets.rglob('*') if p.is_file()]+list(Path(config['calibration_root']).rglob('*.csv'))
-            files += [p for p in (ROOT/'src/cost_model_mix').rglob('*') if p.is_file() and p.suffix in ('.py','.pyc')]
+            files += list(code_files(include_bytecode=True))
             with read_guard(files) as opened:
                 cal=cal_class(config['calibration_root'],read_json(assets/'calibration/hardware_profile.json'))
                 model=(model_factories or {}).get(layer,model_class)(cal)
             self.models[layer]=model; self.calibrations[layer]=cal
             self.initialization_reads[layer]=sorted(opened)
             self.calibration_files[layer]={str(Path(p).resolve()):digest(p) for p in files if str(Path(p).resolve()) in opened}
-        self.code_hash=identity({str(p.relative_to(ROOT)):digest(p) for p in (ROOT/'src/cost_model_mix').rglob('*.py')})
+        self.code_hash=identity({'src/cost_model_mix/'+p.relative_to(PACKAGE_ROOT).as_posix():digest(p) for p in code_files()})
         self.config_hash=identity(self.config)
 
     def predict(self, request, mode=None, *, diagnostics="full"):

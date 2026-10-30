@@ -1,0 +1,5 @@
+# The runtime manifest hashes exact bytes, including Python source.
+src/cost_model_mix/** -text
+# Primitive proofs and frozen inputs are evidence, not formatter input.
+src/cost_model_mix/_assets/** -whitespace
+tests/fixtures/** -text -whitespace

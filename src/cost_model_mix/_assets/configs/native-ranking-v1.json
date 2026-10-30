@@ -1,0 +1,15 @@
+{
+  "schema": "mix-config.v2",
+  "prediction": {
+    "analysis_timeout_seconds": null,
+    "analysis_timeouts_by_layer": {
+      "isa": null,
+      "ttgir": 60
+    },
+    "calibration_root": "@bundled",
+    "mode": "mix",
+    "numeric_resolution": 1e-09,
+    "selection_strategy": "independent-score",
+    "independent_score_policy": "native-ranking"
+  }
+}
