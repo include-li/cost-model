@@ -7,6 +7,7 @@ from .models.native.extract import extract_kernel
 from .launch_projection import validate_ttgir_launch_projection
 from .native_ranking import native_regions, VERSION
 from .compiler_graph import stages as compiler_stages
+from .stage_scoring import score_stage
 
 class Unscorable(ValueError):
     """Missing model evidence, distinct from an execution failure."""
@@ -168,7 +169,8 @@ def _ttgir_plan(model, spec, instance):
     dpp = False
     for index, (record, stage_instance, grid) in enumerate(stages):
         try:
-            row, eligible = _ttgir_stage(model, record, stage_instance, grid)
+            row, eligible = score_stage(model, record, stage_instance, grid, 'ttgir',
+                                        lambda: _ttgir_stage(model, record, stage_instance, grid))
         except Unscorable as exc:
             exc.details.update(failed_stage_index=index, completed_stages=rows,
                                diagnostic_priced_stage_total=total,
@@ -236,7 +238,8 @@ def score_plan(model, spec, instance, layer):
     rows = []
     for index, (record, stage_instance, grid) in enumerate(stages):
         try:
-            row = _native_stage(model, record, stage_instance, grid)
+            row = score_stage(model, record, stage_instance, grid, 'isa',
+                              lambda: _native_stage(model, record, stage_instance, grid))
         except Unscorable as exc:
             exc.details.update(failed_stage_index=index, completed_stages=rows,
                                diagnostic_priced_stage_total=total, diagnostic_is_not_selection_score=True)

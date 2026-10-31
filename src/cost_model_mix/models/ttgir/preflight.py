@@ -36,7 +36,7 @@ def forward_cfg(region,evaluator):
     return labels,successors,predecessors,reachable,ordered,remaining
 
 
-def unbound_root_loop(program,instance,grid=None):
+def _stable_root_gap(program,instance,grid=None):
     """Find an inevitable model-unknown, respecting guards and zero trips.
 
     Loop-result/induction dependencies may receive earlier finite transfer
@@ -106,4 +106,97 @@ def unbound_root_loop(program,instance,grid=None):
             return dict(gap,representative_point=point,domain_weight=weight,
                 artifact_hashes=program.hashes,no_iteration_cost_or_timeout_used=True,
                 proof='Existing scheduler necessarily retains unknown work on this stable model-reachable path; unresolved if branches are both analyzed, not asserted executed on hardware')
+    return None
+
+
+
+def unbound_root_loop(program, instance, grid=None):
+    """Also inspect exact first-iteration frames before computing any costs.
+
+    A positive finite loop's first frame necessarily belongs to the existing
+    inferred analysis. A payload-dependent inner bound cannot become known by
+    scheduling its memory geometry. Conversely, values produced by an earlier
+    loop are NOT initial values: without a transfer proof we decline this check.
+    No later iterations are skipped in successful/undecided model analyses.
+    """
+    gap = _stable_root_gap(program, instance, grid)
+    if gap is not None or grid is not None and math.prod(grid) == 0:
+        return gap
+    from .ttgir_ir import SSAValueBinding
+    from .ttgir_finite_loops import FINITE_TRANSFER_BUDGET
+
+    def ready(value, evaluator, active=None):
+        if value is None: return False
+        key = id(evaluator), value.uid
+        active = set() if active is None else set(active)
+        if key in active: return False
+        active.add(key)
+        if value.uid in evaluator.bindings:
+            binding = evaluator.bindings[value.uid]
+            if isinstance(binding, SSAValueBinding):
+                return ready(binding.value, binding.evaluator, active)
+            return True
+        if value.initial is not None: return False
+        op = value.producer
+        if op is None: return True
+        if op.opcode in ('scf.for', 'scf.while'): return False
+        dependencies = list(op.operands)
+        if op.opcode == 'scf.if':
+            dependencies += [v for branch in op.regions for terminal in branch.operations
+                             if terminal.opcode == 'scf.yield' for v in terminal.operands]
+        return all(ready(v, evaluator, active) for v in dependencies)
+
+    def walk(region, evaluator, frames):
+        if len(region.blocks) > 1:
+            if any(op.opcode == 'cf.cond_br' and op.operands and not ready(op.operands[0], evaluator)
+                   for op in region.operations): return None
+            _, _, _, _, ordered, remaining = forward_cfg(region, evaluator)
+            if remaining: return None  # The original stable-CFG pass owns this proof.
+            operations = [op for label in ordered for op in region.blocks[label]]
+        else:
+            operations = region.operations
+        for op in operations:
+            if op.opcode == 'scf.for' and len(op.bounds) == 3:
+                if not all(ready(v, evaluator) for v in op.bounds): continue
+                count, evidence = evaluator.loop_count(op)
+                if count is None:
+                    return {'kind':'model_reachable_uninstantiated_loop', 'operation_uid':op.uid,
+                            'ttgir_line':op.source_line, 'bound_evidence':evidence,
+                            'exact_first_iteration_frames':frames}
+                if count <= 0 or count > FINITE_TRANSFER_BUDGET or op.induction is None: continue
+                bounds = [known(evaluator.evaluate(v)) for v in op.bounds]
+                if not all(type(v) is int for v in bounds) or bounds[2] <= 0: continue
+                if not all(arg.initial is not None and ready(arg.initial, evaluator)
+                           for arg in op.loop_arguments): continue
+                bindings = {arg.uid:evaluator.snapshot_binding(arg.initial) for arg in op.loop_arguments}
+                bindings[op.induction.uid] = bounds[0]
+                child = evaluator.fork(bindings, evaluator.evaluation_epoch + ((op.uid, 0),))
+                for branch in op.regions:
+                    result = walk(branch, child, frames + [{'loop':op.uid,'induction':bounds[0]}])
+                    if result is not None: return result
+            elif op.opcode == 'scf.if':
+                if not op.operands or not ready(op.operands[0], evaluator): continue
+                condition = known(evaluator.evaluate(op.operands[0]))
+                indices = range(len(op.regions)) if condition is None else [0 if condition else 1]
+                for index in indices:
+                    if index < len(op.regions):
+                        result = walk(op.regions[index], evaluator, frames)
+                        if result is not None: return result
+        return None
+
+    domain = tuple(grid or (1,)); extent = max(1, int(math.prod(domain)))
+    points = [(0,1.)] if extent == 1 else [(0,1./extent),(extent-1,1./extent)] + ([(extent//2,(extent-2.)/extent)] if extent > 2 else [])
+    for point, weight in points:
+        if weight <= 1e-9: continue
+        dims = domain + (1,)*(3-len(domain))
+        flat = point; x = flat % dims[0]; flat //= dims[0]; y = flat % dims[1]; flat //= dims[1]
+        evaluator = Evaluator(program, instance.get('sizes',{}), (x,y,flat % dims[2]), domain)
+        try:
+            gap = walk(program.root, evaluator, [])
+        except (RecursionError,ArithmeticError,TypeError,KeyError,IndexError,ValueError):
+            return None
+        if gap is not None:
+            return dict(gap, representative_point=point, domain_weight=weight,
+                        artifact_hashes=program.hashes, no_iteration_cost_or_timeout_used=True,
+                        proof='Existing inferred first-iteration control/SSA frame has an unresolved loop count; no geometry, price, runtime payload or elapsed-time assumption')
     return None

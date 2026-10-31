@@ -56,3 +56,58 @@ class CFGApplicabilityTests(unittest.TestCase):
         p=Reader(text).read()
         self.assertIsNotNone(unbound_root_loop(p,{},(4,)))
         self.assertIsNone(unbound_root_loop(p,{},(10**12,)))
+
+
+class FirstIterationPreflightTests(unittest.TestCase):
+    def program(self, body):
+        return Reader(ir(body, blocked(), args='%n: i32, %flag: i1')).read()
+
+    def test_nested_iv_bound_instantiates_before_the_inner_gap(self):
+        p=self.program('''    %zero = arith.constant 0 : i32
+    %one = arith.constant 1 : i32
+    %two = arith.constant 2 : i32
+    scf.for %outer = %zero to %two step %one : i32 {
+      %end = arith.addi %n, %outer : i32
+      scf.for %inner = %zero to %end step %one : i32 {
+        scf.yield
+      }
+      scf.yield
+    }
+    tt.return''')
+        gap=unbound_root_loop(p,{},(1,))
+        self.assertIsNotNone(gap)
+        self.assertEqual(gap['exact_first_iteration_frames'][0]['induction'],0)
+        self.assertIsNone(unbound_root_loop(p,{'sizes':{'n':3}},(1,)))
+
+    def test_first_frame_zero_trip_and_false_branch_not_rejected(self):
+        p=self.program('''    %zero = arith.constant 0 : i32
+    %one = arith.constant 1 : i32
+    scf.for %outer = %zero to %one step %one : i32 {
+      %take = arith.cmpi ne, %outer, %zero : i32
+      scf.if %take {
+        scf.for %inner = %zero to %n step %one : i32 {
+          scf.yield
+        }
+      }
+      scf.yield
+    }
+    tt.return''')
+        self.assertIsNone(unbound_root_loop(p,{},(1,)))
+        self.assertIsNone(unbound_root_loop(p,{},(0,)))
+
+    def test_finite_loop_results_must_not_be_mistaken_for_initial_values(self):
+        p=self.program('''    %zero = arith.constant 0 : i32
+    %one = arith.constant 1 : i32
+    %two = arith.constant 2 : i32
+    %result = scf.for %iv = %zero to %two step %one iter_args(%value = %one) -> (i32) {
+      %next = arith.addi %value, %one : i32
+      scf.yield %next : i32
+    }
+    scf.for %outer = %zero to %result step %one : i32 {
+      scf.for %inner = %zero to %n step %one : i32 {
+        scf.yield
+      }
+      scf.yield
+    }
+    tt.return''')
+        self.assertIsNone(unbound_root_loop(p,{},(1,)))

@@ -232,18 +232,35 @@ class HardwareInference:
         typ,pointer,mask,store,atomic = self._memory_spec(op)
         ll = self.layout(typ) if typ.shape else LinearLayout((),((),tuple(() for _ in range(6)),tuple(() for _ in range(max(0,self.p.warps.bit_length()-1))),()))
         waves = self.p.warps; registers = ll.extent('register'); ebytes = typ.bytes
+        from .memory_owners import owner_coordinates
+        coordinates = owner_coordinates(ll, waves)
+        def coordinate(reg=0, lane=0, warp=0):
+            return coordinates[reg][warp * 64 + lane] if coordinates is not None else ll.apply(reg,lane,warp)
+        # These caches live for ONE memory operation in ONE exact evaluator
+        # epoch. Vector-width probes and final geometry share values; neither
+        # loop iterations nor dynamic bindings share addresses or masks.
+        addresses = {}; bound_masks = {}; compile_masks = {}; canonical = {}
+        def canonical_owner(reg,lane,warp):
+            key = reg,lane,warp
+            if key not in canonical: canonical[key] = ll.canonical_owner(reg,lane,warp)
+            return canonical[key]
+        def compile_mask(c):
+            if c not in compile_masks: compile_masks[c] = known(self.symbolic.evaluate(mask,c)) if mask is not None else 1
+            return compile_masks[c]
         def address(c):
+            if c in addresses: return addresses[c]
             value = self.eval.evaluate(pointer[0],c)
             if isinstance(value,Pointer) and pointer[1] is not None:
                 value = Pointer(value.base,value.offset.plus(self.eval.evaluate(pointer[1],c)),ebytes,value.address_space)
+            addresses[c] = value
             return value
         def enabled(c,reg,lane,warp):
             # Stores/atomics must suppress duplicate owners. Loads remain
             # available in replicated waves, since consumers still execute.
-            if (store or atomic) and not ll.canonical_owner(reg,lane,warp): return False
-            m = known(self.eval.evaluate(mask,c)) if mask is not None else 1
-            return m != 0
-        sample = address(ll.apply())
+            if (store or atomic) and not canonical_owner(reg,lane,warp): return False
+            if c not in bound_masks: bound_masks[c] = known(self.eval.evaluate(mask,c)) if mask is not None else 1
+            return bound_masks[c] != 0
+        sample = address(coordinate())
         is_lds = isinstance(sample,Pointer) and sample.address_space == 3
         base = sample.base if isinstance(sample,Pointer) else ''
         maximum = 1 if atomic else max(1,16//ebytes)
@@ -253,7 +270,7 @@ class HardwareInference:
             for reg in range(0,registers,vector):
                 for warp in range(waves):
                     for lane in range(64):
-                        coords = [ll.apply(reg+j,lane,warp) for j in range(vector)]
+                        coords = [coordinate(reg+j,lane,warp) for j in range(vector)]
                         if any(any(x>=n for x,n in zip(c,typ.shape)) for c in coords): continue
                         first = address(coords[0]); active = enabled(coords[0],reg,lane,warp)
                         if not self.mask_constancy.same(mask,coords):valid=False;break
@@ -291,11 +308,11 @@ class HardwareInference:
             offsets,active = [],[]; lds_lanes = []; mask_states=[];compile_mask_states=[]
             for warp in range(waves):
                 for lane in range(64):
-                    c = ll.apply(reg,lane,warp); on = enabled(c,reg,lane,warp) and all(x<n for x,n in zip(c,typ.shape))
+                    c = coordinate(reg,lane,warp); on = enabled(c,reg,lane,warp) and all(x<n for x,n in zip(c,typ.shape))
                     from .ttgir_masks import status
-                    eligible=all(x<n for x,n in zip(c,typ.shape)) and (not (store or atomic) or ll.canonical_owner(reg,lane,warp))
+                    eligible=all(x<n for x,n in zip(c,typ.shape)) and (not (store or atomic) or canonical_owner(reg,lane,warp))
                     mask_states.append(status(self,mask,c,eligible))
-                    compile_value=known(self.symbolic.evaluate(mask,c)) if mask is not None else 1
+                    compile_value=compile_mask(c)
                     compile_mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if compile_value is None else 'known_false' if compile_value==0 else 'known_true')
                     addr = address(c); offset = addr.offset.times(ebytes) if isinstance(addr,Pointer) else None
                     offsets.append(offset); active.append(on)
@@ -335,7 +352,7 @@ class HardwareInference:
                 # not another memory transaction. Width/coalescing changes
                 # alter the number of such selects. Runtime values remain
                 # symbolic when proving an unconditional predicate.
-                unconditional = all(known(self.symbolic.evaluate(mask,ll.apply(reg,lane,warp))) == 1 for warp in range(waves) for lane in range(64))
+                unconditional = all(compile_mask(coordinate(reg,lane,warp)) == 1 for warp in range(waves) for lane in range(64))
                 if not unconditional:
                     predication = self.primitive('v_cndmask_b32','valu',1,waves=issued,notes='Pinned HCU buffer emitter masks byte offsets with a select to the OOB sentinel; one select per vector request.')
                     part = Plan().add(predication).add(part)
