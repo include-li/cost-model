@@ -198,7 +198,7 @@ class FiniteGeometryTransferTests(unittest.TestCase):
         q=Reader(p.text.replace('%v','%renamed').replace('%n','%bound')).read();other=next(o for o in q.operations if o.opcode=='scf.for')
         self.assertEqual(key,q.loop_semantic_key(other))
 
-    def test_lazy_tensor_snapshot_drops_unrelated_runtime_cache_and_bindings(self):
+    def test_lazy_tensor_snapshot_keeps_only_frozen_reachable_facts_and_bindings(self):
         p=Reader(ir('''    %r = tt.make_range {start = 0 : i32, end = 64 : i32} : tensor<64xi32, #b>
     %n0 = tt.splat %n : i32 -> tensor<64xi32, #b>
     %v = arith.addi %r, %n0 : tensor<64xi32, #b>
@@ -210,7 +210,9 @@ class FiniteGeometryTransferTests(unittest.TestCase):
         evaluator.cache[(-999,())]='unrelated large analysis payload'
         binding=evaluator.snapshot_binding(value)
         self.assertIsInstance(binding,SSAValueBinding)
-        self.assertFalse(binding.evaluator.cache)
+        self.assertNotIn((-999,()),binding.evaluator.cache)
+        self.assertIn((value.uid,(17,)),binding.evaluator.cache)
+        self.assertFalse(any(uid == m.uid for uid,coordinate in binding.evaluator.cache))
         self.assertEqual(set(binding.evaluator.bindings),{n.uid})
         self.assertEqual(known(binding.resolve((17,))),24)
         evaluator.bindings[n.uid]=90;evaluator.cache.clear()
