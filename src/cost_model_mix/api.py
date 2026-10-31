@@ -25,6 +25,8 @@ class Predictor:
         self.config=dict(config,selection_strategy='independent-score',independent_score_policy='native-ranking')
         self.models={}; self.calibrations={}; self.calibration_files={}; self.initialization_reads={}
         self.candidate_score_cache={}
+        from .stage_scoring import StageScoreMemo
+        self.stage_score_memos={layer:StageScoreMemo() for layer in ('ttgir','isa')}
         for layer,cal_class,model_class in [('ttgir',TTCalibration,TTGIRModel),('isa',ISACalibration,NativeModel)]:
             assets=reference_root(layer)
             files=[p for p in assets.rglob('*') if p.is_file()]+list(Path(config['calibration_root']).rglob('*.csv'))
@@ -44,6 +46,7 @@ class Predictor:
         if diagnostics not in ('full', 'minimal'):
             raise ValueError('diagnostics must be full or minimal')
         validate_request(request, verify_hashes=False)
+        for memo in getattr(self,'stage_score_memos',{}).values(): memo.clear()
         mode=self.config.get('mode','mix') if mode is None else mode
         result=select(request,lambda candidate,layer:self._score_candidate(request,candidate,layer),
                       mode,self.config.get('numeric_resolution',1e-9))
@@ -65,6 +68,7 @@ class Predictor:
         """
         from .inputs import InputError
         validate_request(request, verify_hashes=False)
+        for memo in getattr(self,'stage_score_memos',{}).values(): memo.clear()
         if candidate not in request['candidates']:
             raise InputError('Scored candidate is not part of the declared request')
         return self._score_candidate(request,candidate,layer)
@@ -76,7 +80,7 @@ class Predictor:
         from .inputs import _walk
         import copy
         if layer not in ('ttgir','isa'):raise ValueError('Unknown inference layer')
-        start=time.monotonic();opened=set()
+        start=time.monotonic();opened=set();stage_memo=None;stage_before={}
         self._notify_score_event('score_requested',candidate['id'],layer)
         budget=self.config.get('analysis_timeouts_by_layer',{}).get(layer,self.config.get('analysis_timeout_seconds'))
         base={'layer':layer,'score':None,'status':'unscorable','execution_status':'completed',
@@ -123,11 +127,13 @@ class Predictor:
             files=set(closure)|set(self.calibration_files[layer])
             files|={str(p) for p in code_files(include_bytecode=True)}
             model=self.models[layer]
+            stage_memo=self.stage_score_memos[layer];stage_before=dict(stage_memo.stats)
+            stage_conditions=identity((self.code_hash,self.config_hash,self.calibration_files[layer],conditions))
             self._notify_score_event('analysis_started',candidate['id'],layer)
             with read_guard(files) as analysis_opened:
                 base.update(analysis_invoked=True,analysis_source='single-candidate-model')
                 scope = getattr(model, 'analysis_scope', nullcontext)
-                with analysis_budget(budget), scope():
+                with analysis_budget(budget), scope(), stage_memo.activate(model,closure,stage_conditions):
                     nominal=score_plan(model,spec,request['instance'],layer)
                     policy=getattr(model,'backend_scenario','separate_dpp')
                     witnesses={policy:nominal['score']} if layer=='ttgir' else {}
@@ -152,6 +158,8 @@ class Predictor:
             base.update(execution_status='failed',reason=str(exc),reason_code='execution_failure',error_type=type(exc).__name__)
             if base['analysis_invoked']:self._reset_score_model(layer,base)
         if 'analysis_opened' in locals():opened.update(analysis_opened)
+        if stage_memo is not None:
+            base['stage_reuse']={key:value-stage_before[key] for key,value in stage_memo.stats.items()}
         base.update(opened_files=sorted(opened),analysis_seconds=time.monotonic()-start)
         self._notify_score_event('score_completed',candidate['id'],layer,status=base['status'],
                                  execution_status=base['execution_status'],reason_code=base.get('reason_code'))

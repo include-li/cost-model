@@ -1,0 +1,46 @@
+import copy
+import unittest
+from pathlib import Path
+from types import MethodType
+from dataclasses import asdict
+from unittest.mock import patch
+from cost_model_mix.models.ttgir import ttgir_hardware as hardware
+from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from test_ttgir_hardware import PrimitiveFixture,copy_ir,ir,blocked
+
+scope=dict(vars(hardware))
+exec(compile((Path(__file__).parent/'fixtures/memory_before_20261031.py').read_text(),'memory_before_20261031.py','exec'),scope)
+REFERENCE=scope['reference_memory']
+
+
+class MemoryReuseParityTests(unittest.TestCase):
+    def compare(self,text,instance=None):
+        outputs=[]
+        for original in [True,False]:
+            hw=hardware.HardwareInference(Reader(text).read(),PrimitiveFixture(),instance)
+            if original:hw.memory=MethodType(REFERENCE,hw)
+            values=[asdict(hw.memory(op)) for op in hw.p.operations if op.opcode in ('hcug.buffer_load','hcug.buffer_store','tt.load','tt.store')]
+            outputs.append(values)
+        self.assertEqual(outputs[0],outputs[1])
+
+    def test_vector_width_alignment_replicated_waves_and_stores_are_exact(self):
+        for s in [1,2,4,8]:
+            for waves in [1,2,4]:
+                for alignment in [1,16]:
+                    with self.subTest(s=s,waves=waves,alignment=alignment):
+                        text=copy_ir(s).replace('"ttg.num-warps" = 1','"ttg.num-warps" = '+str(waves)).replace('tt.divisibility = 16','tt.divisibility = '+str(alignment))
+                        self.compare(text)
+
+    def test_dynamic_masks_unknown_addresses_and_tail_elements_are_exact(self):
+        text=ir('''    %r = tt.make_range {start = 0 : i32, end = 256 : i32} : tensor<256xi32, #b>
+    %ns = tt.splat %n : i32 -> tensor<256xi32, #b>
+    %mask = arith.cmpi slt, %r, %ns : tensor<256xi32, #b>
+    %x = hcug.buffer_load %p[%r], %mask : tensor<256xbf16, #b>
+    hcug.buffer_store %x, %out[%r], %mask : tensor<256xbf16, #b>
+    tt.return''',blocked(4),args='%p: !tt.ptr<bf16> {tt.divisibility = 16 : i32}, %out: !tt.ptr<bf16> {tt.divisibility = 16 : i32}, %n: i32')
+        for n in [None,0,1,127,255,256]:
+            with self.subTest(n=n):self.compare(text,{} if n is None else {'sizes':{'n':n}})
+
+    def test_large_uncached_ownership_table_has_identical_geometry(self):
+        from cost_model_mix.models.ttgir import memory_owners
+        with patch.object(memory_owners,'owner_coordinates',return_value=None):self.compare(copy_ir(4))
