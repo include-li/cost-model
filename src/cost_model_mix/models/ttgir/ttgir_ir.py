@@ -459,7 +459,7 @@ class Evaluator:
         Capturing a live evaluator retained every earlier address/geometry
         entry and unrelated nested-loop output. Scalar symbolic values are
         immutable already. Tensor outputs keep a lazy reachable binding slice,
-        with an empty cache; this does not observe or enumerate tensor contents.
+        with only reachable already-evaluated scalar facts; no tensor contents are observed or enumerated.
         """
         if not value.typ.shape:
             return self.evaluate(value)
@@ -483,6 +483,14 @@ class Evaluator:
                         if terminator.opcode in ('scf.yield','scf.condition','tt.reduce.return','tt.scan.return'):
                             pending.extend(terminator.operands)
         snapshot=Evaluator(self.program,self.sizes,self.pid,self.grid,required,self.symbolic_runtime,self.evaluation_epoch)
+        if self.evaluation_epoch and len(self.cache) <= 65536:
+            # Preserve already evaluated values from THIS frozen SSA frame,
+            # rather than replaying the complete carried pointer chain at each
+            # coordinate in every later iteration. Keep only reachable UIDs;
+            # never retain a live evaluator or its unrelated memory DAGs.
+            # The entries are immutable scalar/Pointer/Expr values, with the
+            # same bindings, pid, grid and execution epoch as this snapshot.
+            snapshot.cache = {key:item for key,item in self.cache.items() if key[0] in seen}
         return SSAValueBinding(snapshot,value)
 
     def evaluate(self,value,coordinate=()):
