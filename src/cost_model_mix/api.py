@@ -39,8 +39,20 @@ class Predictor:
             self.calibration_files[layer]={str(Path(p).resolve()):digest(p) for p in files if str(Path(p).resolve()) in opened}
         self.code_hash=identity({'src/cost_model_mix/'+p.relative_to(PACKAGE_ROOT).as_posix():digest(p) for p in code_files()})
         self.config_hash=identity(self.config)
+        self._canonical_request=None;self._canonical_contracts={}
 
-    def predict(self, request, mode=None, *, diagnostics="full"):
+
+    def predict(self, request, mode=None, *, diagnostics="full", output_mode="evidence"):
+        from .execution import execution_scope, fast_prediction
+        with execution_scope(output_mode):
+            result = self._predict(request, mode, diagnostics=diagnostics)
+        if output_mode == 'fast':
+            result=fast_prediction(result)
+            selected=result.get('selected_candidate')
+            if selected is not None:result['selected_layout_identity']=next(c['layout_identity'] for c in request['candidates'] if c['id']==selected)
+        return result
+
+    def _predict(self, request, mode=None, *, diagnostics="full"):
         from .selection import select
         start=time.monotonic()
         if diagnostics not in ('full', 'minimal'):
@@ -48,8 +60,13 @@ class Predictor:
         validate_request(request, verify_hashes=False)
         for memo in getattr(self,'stage_score_memos',{}).values(): memo.clear()
         mode=self.config.get('mode','mix') if mode is None else mode
-        result=select(request,lambda candidate,layer:self._score_candidate(request,candidate,layer),
-                      mode,self.config.get('numeric_resolution',1e-9))
+        previous=(getattr(self,'_canonical_request',None),getattr(self,'_canonical_contracts',{}))
+        self._prepare_request(request)
+        try:
+            result=select(request,lambda candidate,layer:self._score_candidate(request,candidate,layer),
+                          mode,self.config.get('numeric_resolution',1e-9))
+        finally:
+            self._canonical_request,self._canonical_contracts=previous
         effective=dict(self.config,selection_strategy='independent-score',mode=mode)
         result.update(code_hash=self.code_hash,config_hash=self.config_hash,
                       effective_prediction_config=effective,effective_config_hash=identity(effective),
@@ -60,7 +77,13 @@ class Predictor:
             result['analysis_seconds'] = time.monotonic()-start
         return result
 
-    def score_candidate(self, request, candidate, layer):
+    def _prepare_request(self, request):
+        """Index immutable request declarations, NEVER memoize input contents."""
+        self._canonical_request=request
+        self._canonical_contracts={layer:{str(Path(p).resolve()):h for p,h in paths.items()}
+                                   for layer,paths in request.get('read_contract',{}).items()}
+
+    def score_candidate(self, request, candidate, layer, *, output_mode="evidence"):
         """Public timing-free scoring API; apply the same firewall as predict.
 
         Selection validates once and calls the private implementation, avoiding
@@ -71,9 +94,11 @@ class Predictor:
         for memo in getattr(self,'stage_score_memos',{}).values(): memo.clear()
         if candidate not in request['candidates']:
             raise InputError('Scored candidate is not part of the declared request')
-        return self._score_candidate(request,candidate,layer)
+        from .execution import execution_scope
+        with execution_scope(output_mode):
+            return self._score_candidate(request,candidate,layer)
 
-    def _score_candidate(self, request, candidate, layer):
+    def _score_candidate(self, request, candidate, layer, *, cache_result=True):
         """Guarded implementation; cache identity has no pool/opponent."""
         from .scoring import score_plan
         from .scoring import Unscorable
@@ -81,6 +106,7 @@ class Predictor:
         import copy
         if layer not in ('ttgir','isa'):raise ValueError('Unknown inference layer')
         start=time.monotonic();opened=set();stage_memo=None;stage_before={}
+        for memo in self.stage_score_memos.values(): memo.evidence_handles.clear()
         self._notify_score_event('score_requested',candidate['id'],layer)
         budget=self.config.get('analysis_timeouts_by_layer',{}).get(layer,self.config.get('analysis_timeout_seconds'))
         base={'layer':layer,'score':None,'status':'unscorable','execution_status':'completed',
@@ -89,7 +115,8 @@ class Predictor:
         try:
             spec=candidate['layers'].get(layer)
             if not spec or spec.get('error'):raise Unscorable('Missing prepared '+layer+' layer: '+str((spec or {}).get('error','')), 'missing_layer')
-            contract={str(Path(p).resolve()):h for p,h in request.get('read_contract',{}).get(layer,{}).items()}
+            contract=(self._canonical_contracts.get(layer,{}) if getattr(self,'_canonical_request',None) is request else
+                      {str(Path(p).resolve()):h for p,h in request.get('read_contract',{}).get(layer,{}).items()})
             closure={};visited=set()
             def walk(value):
                 if isinstance(value,dict):
@@ -110,7 +137,7 @@ class Predictor:
                             data=read_json(path);_walk(data);walk(data)
             # Traverse only files reachable from THIS candidate. The firewall
             # denies undeclared primary assets instead of widening the closure.
-            with read_guard(contract) as opened:
+            with read_guard(contract,canonical=True) as opened:
                 walk(spec)
                 for record in spec.get('kernels',[]):
                     if record.get('amdgcn'):
@@ -159,11 +186,11 @@ class Predictor:
             if base['analysis_invoked']:self._reset_score_model(layer,base)
         if 'analysis_opened' in locals():opened.update(analysis_opened)
         if stage_memo is not None:
-            base['stage_reuse']={key:value-stage_before[key] for key,value in stage_memo.stats.items()}
+            base['stage_reuse']={key:value-stage_before.get(key,0) for key,value in stage_memo.stats.items()}
         base.update(opened_files=sorted(opened),analysis_seconds=time.monotonic()-start)
         self._notify_score_event('score_completed',candidate['id'],layer,status=base['status'],
                                  execution_status=base['execution_status'],reason_code=base.get('reason_code'))
-        if 'key' in locals():
+        if cache_result and 'key' in locals() and base.get('execution_status') == 'completed':
             if not hasattr(self,'candidate_score_cache'):self.candidate_score_cache={}
             self.candidate_score_cache[key]=copy.deepcopy(base)
         return base
@@ -187,7 +214,8 @@ class Predictor:
                 'version':getattr(model,'VERSION',None),
                 'backend_scenario':getattr(model,'backend_scenario',None),
                 'assess_backend':getattr(model,'assess_backend',None)}
-        return dict(self.score_model_conditions.get(layer,{'available':False}), independent_score_policy='native-ranking', ranking_version='native-ranking.v1')
+        from .execution import output_mode
+        return dict(self.score_model_conditions.get(layer,{'available':False}), independent_score_policy='native-ranking', ranking_version='native-ranking.v1', output_mode=output_mode())
 
     def _reset_score_model(self,layer,diagnostic):
         """Do not let a cancelled/failed model contaminate later candidates."""
@@ -202,5 +230,5 @@ class Predictor:
             self.models[layer]=None
             diagnostic['model_reset_error']=str(exc)
 
-def predict(request,config,mode=None,*,diagnostics="full"):
-    return Predictor(config).predict(request,mode,diagnostics=diagnostics)
+def predict(request,config,mode=None,*,diagnostics="full",output_mode="evidence"):
+    return Predictor(config).predict(request,mode,diagnostics=diagnostics,output_mode=output_mode)

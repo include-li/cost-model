@@ -155,6 +155,8 @@ class NativeModel:
         return level,{'evidence':'mechanism_derived_scene','base':base,'formal':formal,'input_shape':shape,'working_set_bytes':footprint,'measured_curve_boundaries':knees,'source':self.cal.cache_knees['source'],'binding_source':binding.get('source') if isinstance(binding,dict) else 'explicit input shape','assumption':'Allocation footprint, not measured hit probability; per-CTA reuse refinement remains separate.'}
 
     def _regions(self,kernel,instance,context):
+        from ...execution import evidence_enabled
+        collect_evidence=evidence_enabled()
         if context.grid_shape and math.prod(context.grid_shape)==0:return []
         geoms=self.memory_geometry(kernel,instance,context);geometry_index=MemoryGeometryIndex(geoms)
         assembly=Path(kernel.paths['amdgcn']).read_text() if kernel.paths.get('amdgcn') else ''
@@ -203,7 +205,7 @@ class NativeModel:
                 bank_geometry=native_bank if use_native_bank else geom
                 bank=self.cal.phase_conflict(inst.opcode,bank_geometry) if inst.kind in ('lds_load','lds_store') else {'factor':1}
                 if inst.kind in ('lds_load','lds_store') and bank_geometry is not None:
-                    geometry.append({'opcode':inst.opcode,'geometry':bank_geometry,'lds_phase':bank,'native_geometry_matching':{'method':'native_instruction_integer_cfg_address_slice','bank_address_only':True,'fixed_point_proof':native_bank_proof} if use_native_bank else match_evidence})
+                    if collect_evidence: geometry.append({'opcode':inst.opcode,'geometry':bank_geometry,'lds_phase':bank,'native_geometry_matching':{'method':'native_instruction_integer_cfg_address_slice','bank_address_only':True,'fixed_point_proof':native_bank_proof} if use_native_bank else match_evidence})
                 atomic_unique=None;atomic_scene=None
                 if geom and inst.kind in ('atomic','lds_atomic'):
                     waves=geom.get('waves',[]);active=[(i,w) for i,w in enumerate(waves) if w['active_lanes']>0]
@@ -215,7 +217,7 @@ class NativeModel:
                     if active and not geom.get('unknown_control') and all(w['active_lanes']==64 for i,w in active) and known and all(n is not None for n in known) and len(set(known))==1:
                         atomic_unique=known[0]
                     atomic_scene={'known_full_wave_unique_addresses':atomic_unique,'default_uniform16_scene_used':atomic_unique is None,'partial_wave_curve_not_measured':any(w['active_lanes']!=64 for i,w in active)}
-                    geometry.append({'opcode':inst.opcode,'geometry':geom,'atomic_scene':atomic_scene,'native_geometry_matching':match_evidence})
+                    if collect_evidence: geometry.append({'opcode':inst.opcode,'geometry':geom,'atomic_scene':atomic_scene,'native_geometry_matching':match_evidence})
                 try:
                     p=self.cal.price(inst,cache=cache,conflict=bank['factor'],atomic_unique_addresses=atomic_unique) if atomic_unique is not None else self.cal.price(inst,cache=cache,conflict=bank['factor'])
                 except InputError as e:p=None;warning.append(str(e))
@@ -243,7 +245,7 @@ class NativeModel:
                 ready[inst.index]=arrival+(0 if inst.kind=='barrier' or inst.kind.startswith('vmem') and activewaves==0 else p.latency)
                 # Barrier residual is charged once as the region-boundary
                 # term, not again inside the critical dependency path.
-                lookups.append({'opcode':inst.opcode,'count_per_wave':mul,'active_waves':activewaves,'issued_waves':issued_waves,'price':p.as_dict(),'execution_scope_evidence':{'method':'static_compiler_cfg_source_scope','source_location':execution_scope['llvm_debug_location'],'unknown_control':execution_scope.get('unknown_control'),'possible_issued_waves':execution_scope['issued_waves']} if execution_scope is not None else None,'contributing_resource_capacity':contributing_capacity})
+                lookups.append({'opcode':inst.opcode,'count_per_wave':mul,'active_waves':activewaves,'issued_waves':issued_waves,'price':p.as_dict() if collect_evidence else p,'execution_scope_evidence':{'method':'static_compiler_cfg_source_scope','source_location':execution_scope['llvm_debug_location'],'unknown_control':execution_scope.get('unknown_control'),'possible_issued_waves':execution_scope['issued_waves']} if collect_evidence and execution_scope is not None else None,'contributing_resource_capacity':contributing_capacity})
             fingerprint=hashlib.sha256(json.dumps(tokens,separators=(',',':')).encode()).hexdigest()
             regions.append(Region(fingerprint,dict(counts),dict(demands),max(ready.values() or [0]),barrier,dict(unknown),lookups,geometry,warning))
         cfg=build_cfg(kernel.instructions)

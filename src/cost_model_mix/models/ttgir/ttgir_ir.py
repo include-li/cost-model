@@ -415,20 +415,13 @@ def _number(literal):
         except ValueError: return None
 
 
-@dataclass(frozen=True)
-class SSAValueBinding:
-    """Lazy SSA value in an immutable evaluation context, not tensor contents."""
-    evaluator: object
-    value: object
-
-    def resolve(self,coordinate):
-        return self.evaluator.evaluate(self.value,coordinate)
+from .runtime_facts import Bindings, SSAValueBinding
 
 
 class Evaluator:
     def __init__(self,program,sizes=None,pid=(0,0,0),grid=(1,1,1),bindings=None,symbolic_runtime=False,evaluation_epoch=()):
-        self.program = program; self.sizes = sizes or {}; self.pid = tuple(pid); self.grid = tuple(grid)+(1,)*(3-len(grid))
-        self.bindings = dict(bindings or {}); self.evaluation_epoch=tuple(evaluation_epoch); self.cache = {}; self.visiting = set(); self.symbolic_runtime = symbolic_runtime
+        self.program = program; self.sizes = Bindings(sizes or {}); self.pid = tuple(pid); self.grid = tuple(grid)+(1,)*(3-len(grid))
+        self.bindings = Bindings(bindings or {}); self.evaluation_epoch=tuple(evaluation_epoch); self.cache = {}; self.visiting = set(); self.symbolic_runtime = symbolic_runtime
         from .ttgir_facts import CompilerIntegerFacts
         if not hasattr(program,'compile_integer_facts'):
             program.compile_integer_facts=CompilerIntegerFacts(program)
@@ -450,8 +443,10 @@ class Evaluator:
     def fork(self,bindings=None,evaluation_epoch=None):
         merged=dict(self.bindings)
         if bindings:merged.update(bindings)
-        return Evaluator(self.program,self.sizes,self.pid,self.grid,merged,self.symbolic_runtime,
-                         self.evaluation_epoch if evaluation_epoch is None else evaluation_epoch)
+        child = Evaluator(self.program,self.sizes,self.pid,self.grid,merged,self.symbolic_runtime,
+                          self.evaluation_epoch if evaluation_epoch is None else evaluation_epoch)
+        child.runtime_facts = getattr(self, 'runtime_facts', None)
+        return child
 
     def snapshot_binding(self,value):
         """Freeze only the reachable SSA environment, never the whole cache.
@@ -465,6 +460,9 @@ class Evaluator:
             return self.evaluate(value)
         if value.uid in self.bindings:
             return self.bindings[value.uid]
+        from .runtime_facts import affine_snapshot
+        affine = affine_snapshot(self, value)
+        if affine is not None: return affine
         required={};seen=set();pending=[value]
         while pending:
             current=pending.pop()
@@ -483,6 +481,7 @@ class Evaluator:
                         if terminator.opcode in ('scf.yield','scf.condition','tt.reduce.return','tt.scan.return'):
                             pending.extend(terminator.operands)
         snapshot=Evaluator(self.program,self.sizes,self.pid,self.grid,required,self.symbolic_runtime,self.evaluation_epoch)
+        snapshot.runtime_facts = getattr(self, 'runtime_facts', None)
         if self.evaluation_epoch and len(self.cache) <= 65536:
             # Preserve already evaluated values from THIS frozen SSA frame,
             # rather than replaying the complete carried pointer chain at each
@@ -506,11 +505,18 @@ class Evaluator:
         if shared is not None and key in shared:
             self.expression_facts.hits += 1
             return shared[key]
+        facts = getattr(self, 'runtime_facts', None)
+        fact_key = (facts.frame(self), key) if facts is not None and facts.share_values and facts.certified(self, value) else None
+        if fact_key is not None and fact_key in facts.values:
+            facts.hits += 1
+            return facts.values[fact_key]
         if key in self.visiting: return Expr.symbol('recurrence:'+str(value.uid))
         self.visiting.add(key)
         try: out = self._value(value,coordinate)
         finally: self.visiting.remove(key)
         self.cache[key] = out
+        if fact_key is not None and len(facts.values) < facts.MAX_VALUES:
+            facts.values[fact_key] = out
         if shared is not None and len(shared) < self.expression_facts.MAX_VALUES:
             shared[key] = out
             self.expression_facts.misses += 1

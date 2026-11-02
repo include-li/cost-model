@@ -24,6 +24,12 @@ class Expr:
         const=self.const*n;terms=tuple((k,v*n) for k,v in self.terms if v*n)
         return _constant_expr(const) if type(const) is int and not terms else Expr(const,terms)
     def known(self):return self.const if not self.terms else None
+    def __hash__(self):
+        # Exact immutable DAG operands are hashed repeatedly by interning.
+        value=self.__dict__.get('_exact_hash')
+        if value is None:
+            value=hash((self.const,self.terms));object.__setattr__(self,'_exact_hash',value)
+        return value
     def key(self):
         # Cache the EXACT old representation, not a new symbolic naming
         # scheme: bank/group identities and proof strings stay unchanged.
@@ -43,6 +49,18 @@ def _symbol_expr(name):
 def _constant_expr(value):return Expr(value)
 
 def expression(value):return value if isinstance(value,Expr) else _constant_expr(int(value))
+
+def _opaque_expression(opcode, operands):
+    # Expr equality intentionally treats 1 == 1.0. Opaque source identities
+    # do not: preserve the EXACT old operand representations, including signed
+    # zero and rational constants, before interning. Expr.key() is memoized.
+    return _intern_opaque(opcode,tuple(v.key() if isinstance(v,Expr) else v for v in operands))
+
+
+@lru_cache(maxsize=65536)
+def _intern_opaque(opcode, keys):
+    return Expr.symbol('opaque:'+opcode+':'+repr(keys))
+
 
 def size_of(typ):
     typ=typ.strip()
@@ -143,6 +161,7 @@ def buffer_arguments(text):
     return form,operation,typ,args,desc_i,offset_i
 
 
+@lru_cache(maxsize=16)
 def memory_value_slice(text,with_control=False):
     """Demand-driven data/control SSA closure, including implicit LDS edges.
 
@@ -205,6 +224,8 @@ def memory_value_slice(text,with_control=False):
         elif not match and ('call ' in rhs or rhs.startswith('ret ')):
             data_roots.update(refs)
     data=set();control=set();pending_data=list(data_roots);pending_control=list(control_roots)
+    from .parsed_ir import shared_reaching_payloads
+    reaching_payloads = shared_reaching_payloads(text)
     shared_required=False
     while pending_data or pending_control:
         while pending_data:
@@ -212,8 +233,10 @@ def memory_value_slice(text,with_control=False):
             if value in data:continue
             data.add(value);pending_data.extend(data_definitions.get(value,()))
             if value in selectors:pending_control.append(selectors[value])
-            if value in shared_loads and not shared_required:
-                shared_required=True;pending_data.extend(shared_payloads)
+            if value in shared_loads:
+                payloads = shared_payloads if reaching_payloads is None else reaching_payloads.get(value, shared_payloads)
+                shared_required |= bool(payloads)
+                pending_data.extend(payloads)
         while pending_control:
             value=pending_control.pop()
             if value in control:continue
@@ -237,16 +260,10 @@ class LaneAnalyzer:
         self.current_block='entry';self.current_mask=[True]*self.n;self.incoming={}
         self.collect_execution=collect_execution;self.execution_scopes={};self.last_scope_mask=None;self.last_scope_bits=None
         self.predecessors=defaultdict(set);self.edge_masks={};self.visited_blocks=set();self.control_values={}
-        block='entry';first_label=None;in_switch=False
-        for raw in self.text.splitlines():
-            line=raw.strip();label=re.match(r'^([-\w.$]+):',line)
-            if label:
-                block=label[1];first_label=first_label or block;in_switch=False;continue
-            if line.startswith(('br ','switch ','indirectbr ')) or in_switch:
-                for target in re.findall(r'label\s+%([-\w.$]+)',line):self.predecessors[target].add(block)
-                in_switch=line.startswith('switch ') or in_switch and not line.startswith(']')
-        self.entry_block=first_label or 'entry'
-        self.arg_names=[];self._parse_signature();self.debug_metadata={m[1]:m[2] for m in re.finditer(r'^!(\d+)\s*=\s*(.+)$',self.text,re.M)};self.debug_cache={}
+        from .parsed_ir import structure
+        self.lines, predecessors, self.entry_block, self.debug_metadata = structure(text)
+        self.predecessors = predecessors
+        self.arg_names=[];self._parse_signature();self.debug_cache={}
 
     def broadcast(self,v):return _UniformValues([v]*self.n)
     def map_values(self,values,function):
@@ -493,8 +510,8 @@ class LaneAnalyzer:
         return True
 
     def run(self):
-        for raw in self.text.splitlines():
-            line=raw.strip();label=re.match(r'^([-\w.$]+):',line)
+        for line in self.lines:
+            label=re.match(r'^([-\w.$]+):',line)
             if label:
                 self.current_block=label.group(1)
                 if self.current_block==self.entry_block:self.current_mask=[True]*self.n
@@ -609,7 +626,7 @@ class LaneAnalyzer:
             # Equal operand tuples imply equal outputs for ordinary pure
             # lane-wise operations, but nonuniform inputs stay nonuniform.
             def opaque(i):
-                return (Expr.symbol('opaque:'+rhs.split(' ',1)[0]+':'+repr(tuple(expression(v[i]).key() if v[i] is not None else 'unknown:'+self.definitions[dst][j]+':lane='+str(i) for j,v in enumerate(dependencies))))
+                return (_opaque_expression(rhs.split(' ',1)[0], tuple(expression(v[i]) if v[i] is not None else 'unknown:'+self.definitions[dst][j]+':lane='+str(i) for j,v in enumerate(dependencies)))
                         if dependencies else Expr.symbol('opaque:'+dst+':lane='+str(i)))
             uniform=bool(dependencies) and all(isinstance(v,_UniformValues) and v and v.scalar is not None for v in dependencies)
             self.values[dst]=self.broadcast(opaque(0)) if uniform else [opaque(i) for i in range(self.n)]

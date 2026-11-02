@@ -17,10 +17,13 @@ class StageScoreMemo:
         self.capacity = capacity
         self.max_entry_bytes = max_entry_bytes
         self.entries = OrderedDict()
+        self.shared_store = None
+        self.evidence_handles = {}
         self.stats = dict(hits=0, misses=0, unscorable_hits=0, evictions=0)
 
     def clear(self):
         self.entries.clear()
+        self.evidence_handles.clear()
         for key in self.stats: self.stats[key] = 0
 
     @contextmanager
@@ -34,32 +37,37 @@ class StageScoreMemo:
 
     def resolve(self, key, compute):
         from .scoring import Unscorable
-        if key in self.entries:
+        def compute_entry():
+            try: return ('scored', compute())
+            except Unscorable as error:
+                return ('unscorable', (str(error), error.code, error.details))
+        local_hit = key in self.entries
+        shared_hit = False
+        if local_hit:
             self.stats['hits'] += 1
             self.entries.move_to_end(key)
-            status, value = pickle.loads(self.entries[key])
-            if status == 'unscorable':
-                self.stats['unscorable_hits'] += 1
-                raise Unscorable(*value)
-            return value
-        self.stats['misses'] += 1
-        try:
-            result = compute()
-            entry = ('scored', result)
-        except Unscorable as error:
-            # Do not retain the exception: callers append occurrence-specific
-            # failed_stage_index/completed_stages to its mutable details.
-            entry = ('unscorable', (str(error), error.code, error.details))
-            result = None
-        payload = pickle.dumps(entry, protocol=5)
-        if len(payload) <= self.max_entry_bytes:
-            self.entries[key] = payload
-            while len(self.entries) > self.capacity:
-                self.entries.popitem(last=False)
-                self.stats['evictions'] += 1
-        if entry[0] == 'unscorable':
-            raise Unscorable(*pickle.loads(payload)[1])
-        return result
+            entry = pickle.loads(self.entries[key])
+        else:
+            self.stats['misses'] += 1
+            if self.shared_store is None:
+                entry = compute_entry()
+                payload = pickle.dumps(entry, protocol=5)
+            else:
+                entry, payload, shared_hit = self.shared_store.resolve(key, compute_entry)
+                name = 'shared_hits' if shared_hit else 'shared_misses'
+                self.stats[name] = self.stats.get(name, 0) + 1
+            if len(payload) <= self.max_entry_bytes:
+                self.entries[key] = payload
+                while len(self.entries) > self.capacity:
+                    self.entries.popitem(last=False); self.stats['evictions'] += 1
+        status, value = entry
+        if status == 'unscorable':
+            if local_hit or shared_hit: self.stats['unscorable_hits'] += 1
+            # Occurrence-specific details are appended by the caller.
+            raise Unscorable(*pickle.loads(pickle.dumps(value, protocol=5)))
+        row = value[0] if isinstance(value, tuple) else value
+        if isinstance(row, dict): self.evidence_handles[id(row)] = (row, key)
+        return value
 
 
 def _record_closure(record, closure):
@@ -98,7 +106,8 @@ def score_stage(model, record, instance, grid, layer, compute):
     # evidence. An undeclared primary asset must still hit the normal firewall.
     if not inputs:
         return compute()
-    key = identity((layer, record, instance, grid, inputs, conditions,
+    from .execution import output_mode
+    key = identity((output_mode(), layer, record, instance, grid, inputs, conditions,
                     getattr(model, 'backend_scenario', None),
                     getattr(model, 'assess_backend', None)))
     return memo.resolve(key, compute)

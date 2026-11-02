@@ -18,8 +18,8 @@ def _audit(event, args):
     state['opened'].add(p)
 sys.addaudithook(_audit)
 @contextmanager
-def read_guard(files):
-    state = {'allowed': {str(Path(p).resolve()) for p in files}, 'opened': set()}
+def read_guard(files, *, canonical=False):
+    state = {'allowed': set(files) if canonical else {str(Path(p).resolve()) for p in files}, 'opened': set()}
     token = _state.set(state)
     previous_bytecode = sys.dont_write_bytecode
     # Lazy imports may read declared package files but may not create temporary
