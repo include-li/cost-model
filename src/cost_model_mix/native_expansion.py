@@ -93,7 +93,7 @@ def expanded_schedule(kernel, cfg, repetitions, regions):
     for inst, lookup in zip(kernel.instructions, region.lookups):
         if lookup['opcode'] != inst.opcode or lookup['count_per_wave'] != inst.loop_weight:
             raise RecurrenceNotProven('native lookup provenance no longer matches physical instructions')
-        prices[inst.index] = Price(**lookup['price'])
+        prices[inst.index] = (lookup['price'] if isinstance(lookup['price'],Price) else Price(**lookup['price']))
         issued[inst.index] = lookup['issued_waves']; requested[inst.index] = lookup['active_waves']
     loops = {loop['header']: loop for loop in cfg.loop_carried}
     membership = {node: loop['header'] for loop in cfg.loop_carried for node in loop['blocks']}

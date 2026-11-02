@@ -8,6 +8,7 @@ from .launch_projection import validate_ttgir_launch_projection
 from .native_ranking import native_regions, VERSION
 from .compiler_graph import stages as compiler_stages
 from .stage_scoring import score_stage
+from .execution import evidence_enabled
 
 class Unscorable(ValueError):
     """Missing model evidence, distinct from an execution failure."""
@@ -152,7 +153,9 @@ def _ttgir_stage(model, record, instance, grid):
         value, components = region_cost(model, region, context)
         cost += value
         dpp |= any((g.get('backend_choice', {}).get('kind') == 'dpp_combiner_fusion' and g['backend_choice'].get('eligible_steps', 0) > 0 for g in region.geometry))
-        region_rows.append(dict(components, score=value, lookups=region.lookups, geometry=region.geometry, warnings=region.warning))
+        region_rows.append(dict(components, score=value, lookups=region.lookups if evidence_enabled() else [], geometry=region.geometry if evidence_enabled() else [], warnings=region.warning))
+    if not evidence_enabled():
+        return ({'score':cost,'artifact_hashes':kernel.hashes,'scope':'complete uncut supplied stage'},dpp)
     return ({'score': cost, 'context': asdict(context), 'regions': region_rows, 'artifact_hashes': kernel.hashes, 'scope': 'complete uncut supplied stage', 'source_warnings': getattr(kernel, 'warnings', []), 'native_recurrence': None, 'native_recurrence_proofs': None, 'native_exact_expansion': expansion_trace}, dpp)
 
 def _ttgir_plan(model, spec, instance):
@@ -216,8 +219,10 @@ def _native_stage(model, record, instance, grid):
                  'diagnostic_is_not_selection_score': True})
         value, components = region_cost(model, region, context)
         cost += value
-        rows.append(dict(components, score=value, lookups=region.lookups,
-                         geometry=region.geometry, warnings=region.warning))
+        rows.append(dict(components, score=value, lookups=region.lookups if evidence_enabled() else [],
+                         geometry=region.geometry if evidence_enabled() else [], warnings=region.warning))
+    if not evidence_enabled():
+        return {'score':cost,'artifact_hashes':kernel.hashes,'scope':'uncut supplied native stage'}
     return {'score': cost, 'context': asdict(context), 'regions': rows,
             'artifact_hashes': kernel.hashes, 'source_warnings': kernel.warnings,
             'scope': 'uncut supplied stage, original ISA ranking applicability', 'native_ranking': trace}

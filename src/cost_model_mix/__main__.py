@@ -21,6 +21,8 @@ def main():
         if name == 'predict':
             command.add_argument('--mode', choices=MODES)
             command.add_argument('--diagnostics', choices=('full','minimal'), default='full')
+            command.add_argument('--output-mode', choices=('fast','evidence'), default='evidence')
+            command.add_argument('--ttgir-timeout', type=float, help='Positive TTGIR analysis wall budget in seconds (default 180)')
         if name == 'predict-suite-group':
             command.add_argument('--modes', required=True)
         if name in ('evaluate', 'run-suite'):
@@ -39,10 +41,13 @@ def main():
         result = build(config['data'], args.output, args.limit)
     elif args.command in ('predict', 'predict-suite-group'):
         from .api import Predictor
+        if getattr(args, 'ttgir_timeout', None) is not None:
+            if args.ttgir_timeout <= 0 or not __import__('math').isfinite(args.ttgir_timeout): parser.error('TTGIR timeout must be finite and positive')
+            config['prediction'].setdefault('analysis_timeouts_by_layer', {})['ttgir'] = args.ttgir_timeout
         predictor = Predictor(config['prediction'])
         request = read_json(args.request)
         if args.command == 'predict':
-            prediction = predictor.predict(request, args.mode, diagnostics=args.diagnostics)
+            prediction = predictor.predict(request, args.mode, diagnostics=args.diagnostics, output_mode=args.output_mode)
             write_json(args.output, prediction)
             result = {key: prediction[key] for key in
                       ('request_id', 'mode', 'selection_strategy', 'comparison_count', 'calls',

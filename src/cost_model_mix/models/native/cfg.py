@@ -30,7 +30,7 @@ class NativeCFG:
     warnings:list
 
 
-def build_cfg(instructions):
+def _build_cfg(instructions):
     if not instructions:return NativeCFG([],{}, {},{},[],[],{}, {},[],[])
     byindex={x.index:x for x in instructions};positions={x.index:j for j,x in enumerate(instructions)}
     leaders={0};labels={}
@@ -119,6 +119,33 @@ def build_cfg(instructions):
         carried.append({'header':head,'latch':latch,'blocks':sorted(loopnodes),'registers':regs,'definitions':{r:sorted(states.get(latch,{}).get(r,())) for r in regs}})
     return NativeCFG(blocks,instblocks,labelblocks,{k:sorted(v) for k,v in dom.items()},backedges,order,deps,block_dependencies,carried,warnings)
 
+
+
+# Rebinding is essential: recurrence proofs replace loop weights but not the
+# structural graph. Never return cached Instruction objects with old weights.
+from collections import OrderedDict
+_CFG_TEMPLATES = OrderedDict()
+
+
+def build_cfg(instructions):
+    key = tuple((x.index, x.opcode, x.operands, x.block, tuple(x.defs), tuple(x.uses), x.kind)
+                for x in instructions)
+    graph = _CFG_TEMPLATES.get(key)
+    if graph is None:
+        graph = _build_cfg(instructions)
+        _CFG_TEMPLATES[key] = graph
+        while len(_CFG_TEMPLATES) > 8: _CFG_TEMPLATES.popitem(last=False)
+    else:
+        _CFG_TEMPLATES.move_to_end(key)
+    byindex = {x.index: x for x in instructions}
+    return NativeCFG(
+        [Block(b.id, [byindex[x.index] for x in b.instructions], list(b.successors), list(b.predecessors)) for b in graph.blocks],
+        dict(graph.instruction_blocks), dict(graph.labels), {k: list(v) for k, v in graph.dominators.items()},
+        list(graph.backedges), list(graph.topological), dict(graph.dependencies),
+        {k: list(v) for k, v in graph.block_dependencies.items()},
+        [dict(v, blocks=list(v['blocks']), registers=list(v['registers']),
+              definitions={k: list(x) for k, x in v['definitions'].items()}) for v in graph.loop_carried],
+        list(graph.warnings))
 
 def path_critical_latency(cfg,latencies,selected=None):
     """Per-path RAW/issue-order latency envelope, with explicit CFG joins."""

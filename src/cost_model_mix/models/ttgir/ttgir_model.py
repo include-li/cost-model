@@ -626,7 +626,12 @@ class TTGIRModel(TTGIRBaseModel):
         for point,weight in points:
             hw = HardwareInference(program,self.cal,instance,coords(point),domain,backend_scenario=self.backend_scenario)
             from .expression_reuse import acyclic_fact_graph
-            hw.analysis_facts = getattr(self, 'analysis_facts', None) if acyclic_fact_graph(program) else None
+            scope = getattr(self, 'analysis_facts', None)
+            hw.analysis_facts = scope if acyclic_fact_graph(program) else None
+            if scope is not None:
+                from .runtime_facts import RuntimeFacts
+                hw.runtime_facts = scope.setdefault(('runtime', id(program)), RuntimeFacts(share_witnesses=any(op.opcode=='tt.reduce' for op in program.operations)))
+                hw.eval.runtime_facts = hw.runtime_facts
             scheduler = IRDependencyScheduler(hw)
             schedule = scheduler.schedule(program.root)
             profile = None
@@ -643,8 +648,13 @@ class TTGIRModel(TTGIRBaseModel):
             for key,value in schedule.unknown.items(): unknown[key] += value*weight
             # Each representative keeps its weight. Raw primitive rows must not
             # be mistaken for unweighted additional operator measurements.
-            lookups.extend({'program_domain_point':point,'domain_weight':weight,**item} for item in schedule.lookups)
-            geometry.extend({'program_domain_point':point,'domain_weight':weight,**item} for item in schedule.geometry)
+            from ...execution import evidence_enabled
+            if evidence_enabled():
+                lookups.extend({'program_domain_point':point,'domain_weight':weight,**item} for item in schedule.lookups)
+                geometry.extend({'program_domain_point':point,'domain_weight':weight,**item} for item in schedule.geometry)
+            else:
+                # DPP eligibility is a decision fact, not optional diagnostics.
+                geometry.extend(item for item in schedule.geometry if item.get('backend_choice'))
         fingerprint = hashlib.sha256(repr((program.semantic_key(),dict(demand))).encode()).hexdigest()
         region = CostRegion(fingerprint,{},dict(demand),critical,0.,dict(unknown),lookups,geometry,program.warnings)
         region.symbolic_schedulers = symbolic_schedulers

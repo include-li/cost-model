@@ -232,8 +232,12 @@ class HardwareInference:
         typ,pointer,mask,store,atomic = self._memory_spec(op)
         ll = self.layout(typ) if typ.shape else LinearLayout((),((),tuple(() for _ in range(6)),tuple(() for _ in range(max(0,self.p.warps.bit_length()-1))),()))
         waves = self.p.warps; registers = ll.extent('register'); ebytes = typ.bytes
-        from .memory_owners import owner_coordinates
+        from .memory_owners import owner_coordinates, owner_properties
         coordinates = owner_coordinates(ll, waves)
+        owner_flags = owner_properties(ll, waves, tuple(typ.shape))
+        def in_bounds(reg, lane, warp):
+            if owner_flags is not None: return owner_flags[0][reg][warp*64+lane]
+            return all(x<n for x,n in zip(coordinate(reg,lane,warp),typ.shape))
         def coordinate(reg=0, lane=0, warp=0):
             return coordinates[reg][warp * 64 + lane] if coordinates is not None else ll.apply(reg,lane,warp)
         # These caches live for ONE memory operation in ONE exact evaluator
@@ -241,6 +245,7 @@ class HardwareInference:
         # loop iterations nor dynamic bindings share addresses or masks.
         addresses = {}; bound_masks = {}; compile_masks = {}; canonical = {}
         def canonical_owner(reg,lane,warp):
+            if owner_flags is not None: return owner_flags[1][reg][warp*64+lane]
             key = reg,lane,warp
             if key not in canonical: canonical[key] = ll.canonical_owner(reg,lane,warp)
             return canonical[key]
@@ -271,7 +276,7 @@ class HardwareInference:
                 for warp in range(waves):
                     for lane in range(64):
                         coords = [coordinate(reg+j,lane,warp) for j in range(vector)]
-                        if any(any(x>=n for x,n in zip(c,typ.shape)) for c in coords): continue
+                        if any(not in_bounds(reg+j,lane,warp) for j in range(vector)): continue
                         first = address(coords[0]); active = enabled(coords[0],reg,lane,warp)
                         if not self.mask_constancy.same(mask,coords):valid=False;break
                         if not isinstance(first,Pointer): valid = False; break
@@ -308,9 +313,9 @@ class HardwareInference:
             offsets,active = [],[]; lds_lanes = []; mask_states=[];compile_mask_states=[]
             for warp in range(waves):
                 for lane in range(64):
-                    c = coordinate(reg,lane,warp); on = enabled(c,reg,lane,warp) and all(x<n for x,n in zip(c,typ.shape))
+                    c = coordinate(reg,lane,warp); on = enabled(c,reg,lane,warp) and in_bounds(reg,lane,warp)
                     from .ttgir_masks import status
-                    eligible=all(x<n for x,n in zip(c,typ.shape)) and (not (store or atomic) or canonical_owner(reg,lane,warp))
+                    eligible=in_bounds(reg,lane,warp) and (not (store or atomic) or canonical_owner(reg,lane,warp))
                     mask_states.append(status(self,mask,c,eligible))
                     compile_value=compile_mask(c)
                     compile_mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if compile_value is None else 'known_false' if compile_value==0 else 'known_true')
@@ -829,6 +834,22 @@ class HardwareInference:
                 summary, warnings, origin = cache[key]
                 self.warnings.extend(warnings)
                 return clone_summary(summary, translation[1]-origin if translation is not None else 0)
+        runtime = getattr(self, 'runtime_facts', None)
+        runtime_key = None; runtime_translation = None
+        if runtime is not None:
+            from .runtime_facts import translated_memory
+            runtime_translation = translated_memory(self, op, runtime)
+            if runtime_translation is not None:
+                context = ('translation', runtime_translation[0], repr(self.instance), self.eval.pid, self.eval.grid)
+                runtime_key = (op.uid, None, context)
+            elif runtime.share_witnesses and all(runtime.certified(self.eval, v) for v in op.operands):
+                runtime_key = (op.uid, self.backend_scenario if op.opcode == 'tt.reduce' else None,
+                               ('frame', runtime.frame(self.eval)))
+            if runtime_key is not None and runtime_key in runtime.plans:
+                summary, warnings, origin = runtime.plans[runtime_key]
+                runtime.plans.move_to_end(runtime_key)
+                self.warnings.extend(warnings)
+                return clone_summary(summary, runtime_translation[1]-origin if runtime_translation else 0)
         warning_start = len(self.warnings)
         plan = self._plan(op)
         from .ttgir_issue_scope import assign_work, ensure_scope
@@ -842,6 +863,9 @@ class HardwareInference:
         plan = ensure_scope(self,op,plan)
         if key is not None:
             cache[key] = (clone_summary(plan), tuple(self.warnings[warning_start:]), translation[1] if translation is not None else None)
+        if runtime_key is not None:
+            runtime.put_plan(runtime_key, (clone_summary(plan), tuple(self.warnings[warning_start:]),
+                                          runtime_translation[1] if runtime_translation else None))
         return plan
 
     def _plan(self,op):

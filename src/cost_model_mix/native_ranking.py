@@ -59,7 +59,7 @@ def lookup_maps(kernel, regions):
     for inst, row in zip(kernel.instructions, lookups):
         if row['opcode'] != inst.opcode or row['count_per_wave'] != inst.loop_weight:
             raise RefinementLimit('instruction/lookup correspondence differs')
-        prices[inst.index] = Price(**row['price'])
+        prices[inst.index] = (row['price'] if isinstance(row['price'],Price) else Price(**row['price']))
         issued[inst.index] = row['issued_waves']
         requested[inst.index] = row['active_waves']
     return prices, issued, requested
@@ -179,7 +179,7 @@ def instruction_services(model, kernel, instance, context, regions):
     result = {}
     memory_kinds = ('vmem_load', 'vmem_store', 'lds_load', 'lds_store', 'atomic', 'lds_atomic')
     for inst, row in zip(kernel.instructions, regions[0].lookups):
-        price = Price(**row['price'])
+        price = (row['price'] if isinstance(row['price'],Price) else Price(**row['price']))
         factor = 1.
         geom = index.match(inst)[0] if inst.kind in memory_kinds else None
         if geom is not None and inst.kind.startswith('vmem'):

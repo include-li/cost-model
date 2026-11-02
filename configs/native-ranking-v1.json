@@ -20,7 +20,7 @@
     "analysis_timeout_seconds": null,
     "analysis_timeouts_by_layer": {
       "isa": null,
-      "ttgir": 60
+      "ttgir": 180
     },
     "calibration_root": "data/microbench/gfx936",
     "mode": "mix",

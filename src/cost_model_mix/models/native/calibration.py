@@ -21,7 +21,15 @@ class Price:
     service_interval:float|None=None
     issue_batch_cycles:tuple=()
     service_resource:str|None=None
-    def as_dict(self):return asdict(self)
+    def as_dict(self):
+        # All measured contracts have scalar fields and an immutable numeric
+        # issue-batch tuple. Avoid recursive deepcopy per native instruction.
+        values=(self.latency,self.interval,self.resource,self.source,self.evidence,self.notes,
+                self.service_interval,self.issue_batch_cycles,self.service_resource)
+        if all(type(v) in (int,float,str,type(None)) for v in values[:7]+values[8:]) and type(self.issue_batch_cycles) is tuple and all(type(v) in (int,float) for v in self.issue_batch_cycles):
+            return dict(zip(('latency','interval','resource','source','evidence','notes','service_interval',
+                             'issue_batch_cycles','service_resource'),values))
+        return asdict(self)
 
 class Calibration:
     def __init__(self,root,device=None):
