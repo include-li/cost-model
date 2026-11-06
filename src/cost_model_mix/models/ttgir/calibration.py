@@ -3,6 +3,7 @@ Only microbenchmark data is loaded here; operator results are forbidden.
 """
 from ..._resources import reference_root, resource_path, prediction_config
 from ..calibration_lookup import rows as _calibration_rows
+from ..bank_conflicts import memoized_phase_conflict
 from pathlib import Path
 from dataclasses import dataclass,asdict
 from statistics import median
@@ -123,6 +124,7 @@ class Calibration:
         issue=self.number(r,'issue_steady_slope_cycles',self.number(r,'issue_low_load_slope_cycles',self.number(r,'issue_initial_interval_cycles',lat)))
         return Price(max(lat,0),max(issue,0),'LGKM',t+':'+r['instruction']+':conflict='+str(conflict),'measured' if r['instruction']==opcode else 'mechanism_derived')
 
+    @memoized_phase_conflict
     def phase_conflict(self,opcode,geometry):
         rows=self.rows('global_cache_lds/current/lds_phase_model.csv',instruction=opcode)
         lanes=geometry.get('lds_lane_offsets',[]) if geometry else []

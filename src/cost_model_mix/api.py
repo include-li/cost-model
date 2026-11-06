@@ -34,9 +34,14 @@ class Predictor:
             with read_guard(files) as opened:
                 cal=cal_class(config['calibration_root'],read_json(assets/'calibration/hardware_profile.json'))
                 model=(model_factories or {}).get(layer,model_class)(cal)
+                if 'runtime_analysis' in config:
+                    from .analysis_policy import validate_policy
+                    model.analysis_policy=validate_policy(config['runtime_analysis'])
             self.models[layer]=model; self.calibrations[layer]=cal
             self.initialization_reads[layer]=sorted(opened)
             self.calibration_files[layer]={str(Path(p).resolve()):digest(p) for p in files if str(Path(p).resolve()) in opened}
+        if 'runtime_analysis' in config and isinstance(self.models['isa'],NativeModel):
+            self.models['isa'].ttgir_model=self.models['ttgir']
         self.code_hash=identity({'src/cost_model_mix/'+p.relative_to(PACKAGE_ROOT).as_posix():digest(p) for p in code_files()})
         self.config_hash=identity(self.config)
         self._canonical_request=None;self._canonical_contracts={}
@@ -64,7 +69,8 @@ class Predictor:
         self._prepare_request(request)
         try:
             result=select(request,lambda candidate,layer:self._score_candidate(request,candidate,layer),
-                          mode,self.config.get('numeric_resolution',1e-9))
+                          mode,self.config.get('numeric_resolution',1e-9),
+                          prefer_runtime_estimates=self.config.get('runtime_analysis',{}).get('prefer_ttgir_runtime_estimates',False))
         finally:
             self._canonical_request,self._canonical_contracts=previous
         effective=dict(self.config,selection_strategy='independent-score',mode=mode)
@@ -226,6 +232,11 @@ class Predictor:
             if isinstance(model,TTGIRModel):
                 kwargs={'backend_scenario':model.backend_scenario,'assess_backend':model.assess_backend}
             self.models[layer]=type(model)(self.calibrations[layer],**kwargs)
+            if hasattr(model,'analysis_policy'):self.models[layer].analysis_policy=dict(model.analysis_policy)
+            if isinstance(self.models[layer],NativeModel) and hasattr(model,'ttgir_model'):
+                self.models[layer].ttgir_model=self.models.get('ttgir')
+            elif layer=='ttgir' and isinstance(self.models.get('isa'),NativeModel) and hasattr(self.models['isa'],'ttgir_model'):
+                self.models['isa'].ttgir_model=self.models[layer]
         except Exception as exc:
             self.models[layer]=None
             diagnostic['model_reset_error']=str(exc)

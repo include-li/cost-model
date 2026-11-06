@@ -12,7 +12,7 @@ def validate_modes(modes):
 
 def validate_prediction_config(config):
     """Reject retired runtime settings rather than silently ignoring them."""
-    allowed={'calibration_root','mode','numeric_resolution','analysis_timeout_seconds','analysis_timeouts_by_layer','selection_strategy','independent_score_policy'}
+    allowed={'calibration_root','mode','numeric_resolution','analysis_timeout_seconds','analysis_timeouts_by_layer','selection_strategy','independent_score_policy','runtime_analysis'}
     if set(config)-allowed:
         raise ValueError('Unknown native prediction configuration: '+', '.join(sorted(set(config)-allowed)))
     if config.get('selection_strategy','independent-score')!='independent-score':
@@ -21,4 +21,7 @@ def validate_prediction_config(config):
         raise ValueError('Only native-ranking.v1 is supported')
     if config.get('mode','mix') not in MODES:
         raise ValueError('Unsupported native inference mode')
+    if 'runtime_analysis' in config:
+        from .analysis_policy import validate_policy
+        validate_policy(config['runtime_analysis'])
     return config

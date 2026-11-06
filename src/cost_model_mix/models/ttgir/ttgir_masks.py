@@ -26,7 +26,19 @@ class MaskConstancy:
         self.cache[key]=answer;return answer
 
     def _same(self,value,coordinates):
-        values=[self.hw.symbolic.evaluate(value,c) for c in coordinates]
+        from .abstract_addresses import evaluate as structural_value
+        if self.hw.eval.analysis_policy.get('runtime_data_estimates'):
+            from .predicate_estimates import compile_identity,mapped_coordinate,VIEWS
+            from .runtime_estimates import runtime_dependent
+            identities=[compile_identity(self.hw.symbolic,value,c) for c in coordinates]
+            if all(identity==identities[0] for identity in identities[1:]):return True
+            op=value.producer
+            if runtime_dependent(value) and op:
+                if op.opcode in ('arith.andi','arith.ori','arith.xori'):
+                    return all(self.same(arg,coordinates) for arg in op.operands)
+                if op.opcode in VIEWS and op.operands:
+                    return self.same(op.operands[0],[mapped_coordinate(value,c) for c in coordinates])
+        values=[structural_value(self.hw.symbolic,value,c) for c in coordinates]
         if all(v==values[0] for v in values[1:]):return True
         op=value.producer
         if op is None:return False
@@ -61,8 +73,8 @@ class MaskConstancy:
             return self.same(args[0],mapped)
         if code!='arith.cmpi' or len(args)!=2:return False
         predicate=op.attrs.get('predicate','eq')
-        left=[self.hw.symbolic.evaluate(args[0],c) for c in coordinates]
-        right=[self.hw.symbolic.evaluate(args[1],c) for c in coordinates]
+        left=[structural_value(self.hw.symbolic,args[0],c) for c in coordinates]
+        right=[structural_value(self.hw.symbolic,args[1],c) for c in coordinates]
         if all(v==left[0] for v in left) and not all(v==right[0] for v in right):
             left,right=right,left;args=list(reversed(args))
             predicate={'slt':'sgt','sle':'sge','sgt':'slt','sge':'sle','ult':'ugt','ule':'uge','ugt':'ult','uge':'ule','eq':'eq','ne':'ne'}.get(predicate,'unsupported')

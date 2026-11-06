@@ -5,6 +5,7 @@ so gather coalescing need not assume that every runtime address is unknowable.
 from dataclasses import dataclass,field
 from collections import defaultdict
 from fractions import Fraction
+from functools import lru_cache
 import re,math,hashlib
 @dataclass(frozen=True)
 class Expr:
@@ -14,18 +15,38 @@ class Expr:
     def symbol(name):
         # Hash-cons opaque expressions: preserve equality without recursively
         # embedding entire SSA trees in every lane value (exponential growth).
-        if len(name)>160:
-            prefix=name.split(':',1)[0]
-            name=prefix+':sha256:'+hashlib.sha256(name.encode()).hexdigest()
-        return Expr(0,((name,1),))
+        return _symbol_expr(name)
     def plus(self,other):
         other=expression(other);d=defaultdict(int,self.terms)
         for k,v in other.terms:d[k]+=v
-        return Expr(self.const+other.const,tuple(sorted((k,v) for k,v in d.items() if v)))
-    def times(self,n):return Expr(self.const*n,tuple((k,v*n) for k,v in self.terms if v*n))
+        const=self.const+other.const;terms=tuple(sorted((k,v) for k,v in d.items() if v))
+        return _constant_expr(const) if type(const) is int and not terms else Expr(const,terms)
+    def times(self,n):
+        const=self.const*n;terms=tuple((k,v*n) for k,v in self.terms if v*n)
+        return _constant_expr(const) if type(const) is int and not terms else Expr(const,terms)
     def known(self):return self.const if not self.terms else None
-    def key(self):return repr((self.const,self.terms))
-def expression(value):return value if isinstance(value,Expr) else Expr(int(value))
+    def __hash__(self):
+        value=self.__dict__.get('_exact_hash')
+        if value is None:
+            value=hash((self.const,self.terms));object.__setattr__(self,'_exact_hash',value)
+        return value
+    def key(self):
+        value=self.__dict__.get('_exact_key')
+        if value is None:
+            value=repr((self.const,self.terms));object.__setattr__(self,'_exact_key',value)
+        return value
+
+@lru_cache(maxsize=65536)
+def _symbol_expr(name):
+    if len(name)>160:
+        prefix=name.split(':',1)[0]
+        name=prefix+':sha256:'+hashlib.sha256(name.encode()).hexdigest()
+    return Expr(0,((name,1),))
+
+@lru_cache(maxsize=16384,typed=True)
+def _constant_expr(value):return Expr(value)
+
+def expression(value):return value if isinstance(value,Expr) else _constant_expr(int(value))
 def size_of(typ):
     typ=typ.strip()
     compact=re.fullmatch(r'v(\d+)(i\d+|f\d+|bf16)',typ)
@@ -54,34 +75,47 @@ class Access:
     value:str
     provenance:str
     issued:list=field(default_factory=list)
-    def geometry(self,wave_size=64,line_size=64):
+    def geometry(self,wave_size=64,line_size=64,include_lds_offsets=True):
         waves=[]
         for start in range(0,len(self.offsets),wave_size):
-            groups=defaultdict(set);active=0;unknown=0
-            for lane,(off,enabled) in enumerate(zip(self.offsets[start:start+wave_size],self.active[start:start+wave_size])):
+            groups=defaultdict(set);active=0;unknown=0;minimum=None
+            phases=[defaultdict(set) for _ in range(0,wave_size,32)];phase_unknown=[0]*len(phases)
+            offsets=self.offsets[start:start+wave_size];enabled_lanes=self.active[start:start+wave_size]
+            for lane,(off,enabled) in enumerate(zip(offsets,enabled_lanes)):
+                e=expression(off) if off is not None else None
+                if e is not None:minimum=e.const if minimum is None else min(minimum,e.const)
                 if not enabled:continue
                 active+=1
-                if off is None:unknown+=1;continue
-                e=expression(off)
+                half=lane//32
+                if e is None:unknown+=1;phase_unknown[half]+=1;continue
                 # Symbolic groups are distinct unless static equality proves sharing.
                 group=e.terms
-                for byte in (e.const,e.const+self.width-1):groups[group].add(byte//line_size)
+                first=e.const//line_size;last=(e.const+self.width-1)//line_size
+                groups[group].add(first);phases[half][group].add(first)
+                if last!=first:groups[group].add(last);phases[half][group].add(last)
+            for off in offsets[len(enabled_lanes):]:
+                if off is not None:
+                    value=expression(off).const;minimum=value if minimum is None else min(minimum,value)
             lines=sum(len(x) for x in groups.values())+unknown
-            phase_lines=0
-            for half in range(0,wave_size,32):
-                phase=defaultdict(set);phase_unknown=0
-                for off,en in zip(self.offsets[start+half:start+half+32],self.active[start+half:start+half+32]):
-                    if not en:continue
-                    if off is None:phase_unknown+=1;continue
-                    e=expression(off)
-                    for byte in (e.const,e.const+self.width-1):phase[e.terms].add(byte//line_size)
-                phase_lines+=sum(len(v) for v in phase.values())+phase_unknown
-            waves.append({'active_lanes':active,'lines':lines,'phase32_lines':phase_lines,'groups':len(groups),'unknown_lanes':unknown,'offset_min':min([expression(x).const for x in self.offsets[start:start+wave_size] if x is not None] or [0])})
+            phase_lines=sum(sum(len(v) for v in phase.values())+count for phase,count in zip(phases,phase_unknown))
+            if wave_size%32:
+                # Preserve the legacy custom-wave API; gfx936 always takes
+                # the combined 64-lane pass above.
+                phase_lines=0
+                for half in range(0,wave_size,32):
+                    phase=defaultdict(set);missing=0
+                    for off,on in zip(self.offsets[start+half:start+half+32],self.active[start+half:start+half+32]):
+                        if not on:continue
+                        if off is None:missing+=1;continue
+                        value=expression(off)
+                        for byte in (value.const,value.const+self.width-1):phase[value.terms].add(byte//line_size)
+                    phase_lines+=sum(len(v) for v in phase.values())+missing
+            waves.append({'active_lanes':active,'lines':lines,'phase32_lines':phase_lines,'groups':len(groups),'unknown_lanes':unknown,'offset_min':minimum if minimum is not None else 0})
         result={'waves':waves,'base':self.base,'width':self.width,'kind':self.kind,'source':'LLVM SSA symbolic lane addresses','unknown_control':any(x is None for x in self.active)}
         if self.issued:
             result['issued_waves']=sum(any(self.issued[i:i+wave_size]) for i in range(0,len(self.issued),wave_size))
             result['out_of_bounds_lanes']=sum(bool(i) and not bool(a) for i,a in zip(self.issued,self.active))
-        if self.kind.startswith('lds'):
+        if self.kind.startswith('lds') and include_lds_offsets:
             result['lds_lane_offsets']=[{'constant':expression(x).const,'symbol_group':hashlib.sha256(repr(expression(x).terms).encode()).hexdigest()[:20],'symbolic':bool(expression(x).terms),'bank_terms':[(hashlib.sha256(k.encode()).hexdigest()[:20],v%128) for k,v in expression(x).terms if v%128], 'active':bool(en)} if x is not None else {'unknown':True,'active':bool(en)} for x,en in zip(self.offsets,self.active)]
         return result
 SSA=r'%[-\w.$]+'

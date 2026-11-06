@@ -55,15 +55,17 @@ class ReductionScratch:
                 else:raise ValueError('Unknown reduction scratch phase')
                 offsets.append(Expr(offset));active.append(on)
                 lanes.append({'active':on,'unknown':False,'constant':offset,'bank_terms':[],'symbol_group':'static'})
-        geometry=Access(kind,width,'ttgir reduction scratch',offsets,active,self.op.block,str(self.op.uid),'pinned ReduceOpToLLVM scratch').geometry()
+        geometry=Access(kind,width,'ttgir reduction scratch',offsets,active,self.op.block,str(self.op.uid),'pinned ReduceOpToLLVM scratch').geometry(include_lds_offsets=False)
         geometry['lds_lane_offsets']=lanes
         geometry.update(reduce_shared_phase=phase,scratch_shape=self.shape,scratch_order=list(self.order),register_group=register,
+                        logical_element_bits=getattr(plane,'bits',width*8),storage_bytes=width,
                         partial_round=round_index,source='ReduceOpToLLVM storeWarpReduceToSharedMemory/accumulatePartialReductions/loadReductionAndPackResult')
         issued=sum(w['active_lanes']>0 for w in geometry['waves'])
-        suffix={4:'b32',8:'b64'}.get(width)
+        store=kind=='lds_store'
+        suffix=({1:'b8',2:'b16',4:'b32',8:'b64'} if store else {1:'u8',2:'u16',4:'b32',8:'b64'}).get(width)
         from .ttgir_hardware import Plan
         if not suffix:return Plan(unknown={'unpriced_reduction_LDS_width:'+str(width):issued},geometry=[geometry])
-        primitive=('ds_write_' if kind=='lds_store' else 'ds_read_')+suffix
+        primitive=('ds_write_' if store else 'ds_read_')+suffix
         conflict=self.hw.cal.phase_conflict(primitive,geometry);geometry['bank_conflict']=conflict
         plan=self.hw.primitive(primitive,kind,1,width,waves=issued,conflict=conflict['factor'],notes='Source-pinned reduction scratch '+phase+'; actual active waves and LDS phase geometry.')
         plan.geometry.append(geometry);return plan
@@ -98,4 +100,4 @@ class ReductionScratch:
 
 
 class _Plane:
-    def __init__(self,typ,index):self.bytes=typ.bytes;self.result_index=index
+    def __init__(self,typ,index):self.bytes=typ.bytes;self.bits=typ.bits;self.result_index=index

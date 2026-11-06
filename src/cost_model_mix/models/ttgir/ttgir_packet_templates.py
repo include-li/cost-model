@@ -21,9 +21,21 @@ def plan_key(plan):
 
 def template_key(hw,region,plans):
     if any(plan.unknown for plan in plans.values()):return None
-    # A program-scoped cache already pins SSA/layout/compile-symbolic masks
-    # and ElementDemand. Primitive price changes invalidate this exact key.
-    return (hw.backend_scenario,tuple((op.uid,plan_key(plans[op.uid])) for op in region.operations))
+    local=(hw.backend_scenario,tuple((op.uid,plan_key(plans[op.uid])) for op in region.operations))
+    if not hw.eval.analysis_policy.get('runtime_data_estimates'):return local
+    from .expression_reuse import memory_fact_key,physical_type_key
+    keys=getattr(hw.p,'packet_ownership_keys',None)
+    if keys is None:keys={};hw.p.packet_ownership_keys=keys
+    arguments=getattr(region,'arguments',())
+    segment=(tuple(op.uid for op in region.operations),tuple(v.uid for v in arguments))
+    if segment not in keys:
+        values={v.uid:v for op in region.operations for v in (*op.operands,*op.results)}
+        values.update((v.uid,v) for v in arguments)
+        keys[segment]=(memory_fact_key(hw.p),segment,hw.p.target,hw.p.wave_size,hw.p.warps,
+            tuple((uid,physical_type_key(hw.p,value.typ)) for uid,value in sorted(values.items())))
+    # Identical logical IR and actual ownership permit cross-candidate reuse.
+    # Prices/work still bind the key; runtime readiness never does.
+    return keys[segment],tuple(sorted(hw.eval.analysis_policy.items())),local
 
 
 def save_template(engine,key):
@@ -35,16 +47,26 @@ def save_template(engine,key):
         event.path_roots=frozenset(event.path_roots);event.memory_reads=frozenset(event.memory_reads)
         events.append(event)
     writers={base:identity[0] if engine.execution_epoch else identity for base,identity in engine.memory_write_operations.items()}
-    engine.program.packet_template_cache[key]={'events':tuple(events),
-        'ends':{uid:dict(outputs) for uid,outputs in engine.ends.items()},'aliases':dict(engine.aliases),
+    template={'events':tuple(events),
+        'ends':{uid:dict(outputs) for uid,outputs in engine.ends.items()},'aliases':{uid:op.uid for uid,op in engine.aliases.items()},
         'last_writes':{base:frozenset(ids) for base,ids in engine.last_writes.items()},'writer_operations':writers}
+    engine.program.packet_template_cache[key]=template
+    if engine.reuse_dependency_recipes and engine.hw.eval.analysis_policy.get('runtime_data_estimates'):
+        from ...execution import packet_facts
+        shared=packet_facts()
+        if shared is not None:
+            shared[key]=template;shared.move_to_end(key)
+            while len(shared)>4096:shared.popitem(last=False)
     stats=getattr(engine.program,'packet_template_stats',None)
     if stats is None:stats={'builds':0,'restores':0};engine.program.packet_template_stats=stats
     stats['builds']+=1
 
 
 def restore_template(engine,template):
-    engine.ends=template['ends'];engine.aliases=template['aliases'];engine.last_writes=template['last_writes']
+    operations=getattr(engine.program,'packet_operation_ids',None)
+    if operations is None:
+        operations={op.uid:op for op in engine.program.operations};engine.program.packet_operation_ids=operations
+    engine.ends=template['ends'];engine.aliases={uid:operations[op_uid] for uid,op_uid in template['aliases'].items()};engine.last_writes=template['last_writes']
     engine.memory_write_operations={base:(uid,engine.execution_epoch) if engine.execution_epoch else uid
                                     for base,uid in template['writer_operations'].items()}
     values=engine.program.values

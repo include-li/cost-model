@@ -159,6 +159,49 @@ def _inverse_axes_solver(layout,axes):
     return _span_solver(layout.columns(axes))
 
 
+@lru_cache(maxsize=256)
+def projected_owner_pairs(layout, axes, waves):
+    """One (warp, lane) for EVERY distinct projected coordinate.
+
+    This enumerates the exact GF(2) image, rather than sampling thread IDs.
+    Register offsets are XOR translations of the same image, so the returned
+    representatives work for any fixed register. Replicated owners and axes
+    outside a value's proved coordinate dependence need no repeated proof.
+    """
+    if waves <= 0:
+        return ()
+    axes = frozenset(axes)
+    if waves & (waves - 1):
+        # Keep exact semantics for custom, non-power-of-two wave fixtures.
+        seen = set(); owners = []
+        for warp in range(waves):
+            for lane in range(64):
+                coordinate = layout.apply(lane=lane, warp=warp)
+                key = tuple(coordinate[d] for d in sorted(axes))
+                if key not in seen:
+                    seen.add(key); owners.append((warp, lane))
+        return tuple(owners)
+    columns = []
+    zero = (0,) * len(layout.shape)
+    for bases, width in ((layout.bases[1], 6), (layout.bases[2], waves.bit_length() - 1)):
+        for bit in range(width):
+            vector = bases[bit] if bit < len(bases) else zero
+            columns.append(layout.flatten(tuple(x if d in axes else 0 for d, x in enumerate(vector))))
+    witnesses = [0]
+    for _, witness in _span_solver(columns).values():
+        witnesses += [item ^ witness for item in tuple(witnesses)]
+    return tuple((item >> 6, item & 63) for item in witnesses)
+
+
+@lru_cache(maxsize=65536)
+def preferred_register_owner(layout,coordinate,warp,lane):
+    """Immutable coordinate-to-register proof; contains no event/readiness."""
+    owner=layout.inverse(coordinate,fixed={'warp':warp,'lane':lane})
+    if owner is None:owner=layout.inverse(coordinate,fixed={'warp':warp})
+    if owner is None:owner=layout.inverse(coordinate)
+    return owner[0] if owner else 0
+
+
 @dataclass(frozen=True)
 class LinearLayout:
     shape: tuple
@@ -176,6 +219,13 @@ class LinearLayout:
         object.__setattr__(self, '_free', free)
         object.__setattr__(self, '_free_masks', tuple(sum(1 << b for b in axis) for axis in free))
         object.__setattr__(self, '_cached_hash', hash((self.shape, self.bases)))
+        shifts=[];shift=0
+        for n in self.shape:
+            shifts.append(shift);shift+=bits(ceil_power2(n))
+        object.__setattr__(self,'_output_shifts',tuple(shifts))
+        object.__setattr__(self,'_flat_columns',tuple(tuple(self.flatten(v) for v in axis) for axis in self.bases))
+        object.__setattr__(self,'_flat_images',tuple(tuple(self.flatten(v) for v in rows) if rows is not None and axis else None
+                                                  for rows,axis in zip(self._images,self.bases)))
 
     def __hash__(self):
         return self._cached_hash
@@ -204,13 +254,12 @@ class LinearLayout:
         return tuple(out)
 
     def flatten(self, coordinate):
-        value, shift = 0, 0
-        for c, n in zip(coordinate, self.shape):
-            value |= c << shift; shift += bits(ceil_power2(n))
+        value=0
+        for c,shift in zip(coordinate,self._output_shifts):value|=c<<shift
         return value
 
     def columns(self, axes=AXES):
-        return tuple(self.flatten(v) for a in axes for v in self.bases[AXES.index(a)])
+        return tuple(v for a in axes for v in self._flat_columns[AXES.index(a)])
 
     def rank(self, axes=AXES): return len(_span_solver(self.columns(axes)))
 
@@ -224,7 +273,11 @@ class LinearLayout:
         target = self.flatten(coordinate)
         axes = tuple(a for a in AXES if a not in fixed)
         for a, value in fixed.items():
-            kwargs = {a: value}; target ^= self.flatten(self.apply(**kwargs))
+            index=AXES.index(a);images=self._flat_images[index]
+            if images is not None:target^=images[value&(len(images)-1)]
+            else:
+                for bit,column in enumerate(self._flat_columns[index]):
+                    if value&(1<<bit):target^=column
         witness = _solve(_inverse_axes_solver(self,axes), target)
         if witness is None: return None
         out, shift = dict(fixed), 0

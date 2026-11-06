@@ -47,7 +47,7 @@ def _frontier(ids, scores, resolution):
     return [sorted(winners)] + tiers, ambiguous
 
 
-def select(request, score, mode='mix', resolution=1e-9):
+def select(request, score, mode='mix', resolution=1e-9, *, prefer_runtime_estimates=False):
     """score(candidate, layer) is called at most once per candidate/layer."""
     if mode not in ('mix', 'ttgir-only', 'isa-only'):
         raise ValueError('native ranking supports only mix, ttgir-only, isa-only')
@@ -63,6 +63,7 @@ def select(request, score, mode='mix', resolution=1e-9):
     ranking = {}
     unresolved = set()
     eligibility_reasons = {'ttgir':{},'isa':{}}
+    runtime_decision=None;decision_scores={}
     def run(cid, layer):
         if cid not in scores[layer]:
             scores[layer][cid] = score(candidates[cid], layer)
@@ -107,7 +108,23 @@ def select(request, score, mode='mix', resolution=1e-9):
         tiers, unknown, local_edges = classify('ttgir', ids)
         ranking['ttgir'] = tiers
         edges += local_edges
-        if mode == 'ttgir-only' or (not unknown and tiers and len(tiers[0]) == 1):
+        all_valid=all(_valid(scores['ttgir'][cid]) for cid in ids)
+        domains={scores['ttgir'][cid].get('comparability_key') for cid in ids} if all_valid else set()
+        runtime_kinds={'runtime-data loop bound','runtime-data branch probability','runtime-data predicate prior',
+                       'runtime-data LDS atomic routing estimate','runtime-data nonlinear SSA abstraction'}
+        has_runtime_estimates=all_valid and all(any(item.get('kind') in runtime_kinds
+            for item in scores['ttgir'][cid].get('analysis_approximations',[])) for cid in ids)
+        if mode=='mix' and prefer_runtime_estimates and has_runtime_estimates and len(domains)==1:
+            # ISA cannot reveal the unavailable tensor values/loop extents.
+            # Keep this explicit estimated decision at the high level instead
+            # of paying for another interpreter with the same unknown inputs.
+            decision_scores={cid:max([scores['ttgir'][cid]['score']]+list(scores['ttgir'][cid].get('witness_scores',{}).values())) for cid in ids}
+            envelope={cid:{'score':value} for cid,value in decision_scores.items()}
+            tiers=_tiers(ids,envelope,resolution);ranking['ttgir']=tiers;unknown=[]
+            runtime_decision={'kind':'TTGIR runtime-estimate decision','unknown_input_source':'runtime data unavailable at compilation',
+                              'witness_reduction':'conservative maximum over retained backend witnesses',
+                              'isa_can_observe_runtime_inputs':False}
+        if mode == 'ttgir-only' or runtime_decision is not None or (not unknown and tiers and len(tiers[0]) == 1):
             best = tiers[0] if tiers else []
             unresolved.update(unknown)
             layer = 'ttgir'
@@ -166,4 +183,6 @@ def select(request, score, mode='mix', resolution=1e-9):
             'candidate_dispositions':dispositions,'analysis_counts':analysis_counts,
             'partial_order': {'edges': edges, 'same_level_does_not_mean_tied': True, 'complete_total_order_claimed': False},
             'promotions': promotions, 'ttgir_pruned_candidates': [cid for cid in ids if cid not in scores['isa'] and layer == 'isa'],
+            **({'runtime_estimate_policy':runtime_decision,'selection_cost':{'score':decision_scores[selected],
+                 'kind':'TTGIR backend-witness upper envelope'}} if runtime_decision is not None and selected is not None else {}),
             'candidate_count': len(ids), 'comparison_count': 0, 'calls': calls}

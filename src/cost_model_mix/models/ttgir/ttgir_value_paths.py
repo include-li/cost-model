@@ -7,19 +7,20 @@ The fixed HCU source's omitted-other default is zero; this module models the
 SSA join, not an additional unmeasured machine-instruction cost.
 """
 from .ttgir_ir import known
+from .predicate_estimates import compile_literal
 
 LOADS = frozenset(('tt.load', 'hcug.buffer_load'))
 
 
 def coordinate_operands(hw, op, coordinate, phase='issue'):
     if op.opcode == 'arith.select' and op.operands:
-        selected = known(hw.symbolic.evaluate(op.operands[0], coordinate))
+        selected = compile_literal(hw.symbolic,op.operands[0],coordinate)
         if selected is not None:
             return [] if phase == 'fallback' else [op.operands[1 if selected else 2]]
     if op.opcode in LOADS:
         index = 1 if op.opcode == 'tt.load' else 2
         mask = op.operands[index] if len(op.operands) > index else None
-        selected = known(hw.symbolic.evaluate(mask, coordinate)) if mask is not None else 1
+        selected = compile_literal(hw.symbolic,mask,coordinate) if mask is not None else 1
         if phase == 'fallback':
             return [] if selected == 1 else op.operands[index+1:index+2]
         if selected == 0:
@@ -43,7 +44,7 @@ def load_contract(hw, op):
     if mask is not None:
         support = set(); typ = op.results[0].typ
         if not typ.shape:
-            support.add(known(hw.symbolic.evaluate(mask)))
+            support.add(compile_literal(hw.symbolic,mask))
         else:
             layout = hw.layout(typ)
             for reg in range(layout.extent('register')):
@@ -51,7 +52,7 @@ def load_contract(hw, op):
                     for lane in range(hw.p.wave_size):
                         coord = layout.apply(reg, lane, wave)
                         if all(c < n for c, n in zip(coord, typ.shape)):
-                            support.add(known(hw.symbolic.evaluate(mask, coord)))
+                            support.add(compile_literal(hw.symbolic,mask,coord))
                         if None in support or 0 in support and 1 in support:
                             break
                     if None in support or 0 in support and 1 in support:

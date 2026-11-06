@@ -204,11 +204,23 @@ class IntegerSlice:
         return tuple(out)
 
     def join(self,states):
+        if not states:return {}
+        # Register tuples are immutable. A straight CFG edge does not require
+        # rebuilding every register for every work-item in the workgroup.
+        if len(states)==1:return {reg:value for reg,value in states[0].items() if value!=self.unknown}
         result={}
-        for reg in set().union(*(s.keys() for s in states)):
-            values=[s.get(reg,self.unknown) for s in states]
-            merged=tuple(v[0] if all(x==v[0] for x in v) else None for v in zip(*values))
-            if any(x is not None for x in merged):result[reg]=merged
+        common=set(states[0])
+        for state in states[1:]:common.intersection_update(state)
+        # Missing in one predecessor means unknown in every lane after the
+        # meet, so only the intersection can retain any proved integer fact.
+        for reg in common:
+            merged=states[0][reg]
+            for state in states[1:]:
+                other=state[reg]
+                if merged is other or merged==other:continue
+                merged=tuple(a if a==b else None for a,b in zip(merged,other))
+                if merged==self.unknown:break
+            if merged!=self.unknown:result[reg]=merged
         return result
 
 
@@ -227,6 +239,8 @@ def native_lds_geometry(assembly,instructions,waves,wave_size=64):
                    'analysis_not_required':'No eligible native LDS address obligation; not a computed CFG fixed point'}
     lanes=waves*64;slice=IntegerSlice(lanes);cfg=build_cfg(instructions)
     if not cfg.blocks:return {},{'supported':True,'fixed_point':True,'native_access_count':0}
+    from .lds_slice import address_instructions
+    relevant=address_instructions(cfg)
     seed={'v0':tuple(range(lanes)),'exec':(MASK64,)*lanes};incoming={};outgoing={};queue=deque([0]);queued={0};steps=0;limit=max(64,len(cfg.blocks)*(lanes+8))
     while queue:
         block=queue.popleft();queued.discard(block);parents=[outgoing[p] for p in cfg.blocks[block].predecessors if p in outgoing]
@@ -235,7 +249,8 @@ def native_lds_geometry(assembly,instructions,waves,wave_size=64):
         state=slice.join(parents)
         if incoming.get(block)==state:continue
         incoming[block]=dict(state)
-        for inst in cfg.blocks[block].instructions:slice.apply(state,inst)
+        for inst in cfg.blocks[block].instructions:
+            if inst.index in relevant:slice.apply(state,inst)
         if outgoing.get(block)!=state:
             outgoing[block]=dict(state)
             for successor in cfg.blocks[block].successors:
@@ -256,5 +271,7 @@ def native_lds_geometry(assembly,instructions,waves,wave_size=64):
                     access=Access(inst.kind,inst.width,'native_LDS',values,possible,inst.block,'','actual emitted native integer address slice',unknown_control=any(x is None for x in enabled),source_location=inst.source_location)
                     row=access.geometry();row.update(source='Emitted GFX9 native integer register/CFG address slice',native_instruction_index=inst.index,native_opcode=inst.opcode,native_exec_unknown_lanes=sum(x is None for x in enabled),bank_address_only=True,abi_evidence='amdhsa_system_vgpr_workitem_id=0; GFX9 Wave64',fixed_point_proven=True)
                     rows[inst.index]=row
-            slice.apply(state,inst)
-    return rows,{'supported':True,'fixed_point':True,'iterations':steps,'native_access_count':len(rows),'conditional_paths':'All native scalar branch successors possible; no operator-data branch outcomes assumed','dual_offset_accesses':'Not synthesized as contiguous LDS geometry'}
+            if inst.index in relevant:slice.apply(state,inst)
+    return rows,{'supported':True,'fixed_point':True,'iterations':steps,'native_access_count':len(rows),
+                 'address_slice_instructions':len(relevant),'native_instruction_count':len(instructions),
+                 'conditional_paths':'All native scalar branch successors possible; no operator-data branch outcomes assumed','dual_offset_accesses':'Not synthesized as contiguous LDS geometry'}

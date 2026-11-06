@@ -8,6 +8,7 @@ from dataclasses import dataclass,asdict
 from statistics import median
 from collections import defaultdict
 import csv,math,json,re,random
+from ..bank_conflicts import memoized_phase_conflict
 from .safety import allowed_path,sha256,InputError
 
 @dataclass(frozen=True)
@@ -220,6 +221,7 @@ class Calibration:
             return Price(max(lat,0),native['issue_interval'],'LGKM',native['source']+':native-immediate-burst:conflict='+str(conflict),'measured','Separate issue frontend and completion service; dependent RAW latency retained from '+t+'. Single-wave finite profiles; multiwave raw samples/limitations retained.',native['completion_service_interval'],tuple(tuple(x) for x in native['issue_batch_cycles']))
         return Price(max(lat,0),max(issue,0),'LGKM',t+':'+r['instruction']+':conflict='+str(conflict),'measured' if r['instruction']==opcode else 'mechanism_derived')
 
+    @memoized_phase_conflict
     def phase_conflict(self,opcode,geometry):
         rows=self.rows('global_cache_lds/current/lds_phase_model.csv',instruction=opcode)
         lanes=geometry.get('lds_lane_offsets',[]) if geometry else []

@@ -80,7 +80,7 @@ def translation_key(hw,op):
     return (address.base,offset.terms,base%64),base
 
 
-def clone_summary(plan, delta=0, geometry_memo=None):
+def clone_summary(plan, delta=0, geometry_memo=None, memory_base=None):
     """Rebind mutable mechanism containers, share read-only diagnostic DAGs.
 
     Internal plans never mutate primitive-price/proof rows after construction.
@@ -90,6 +90,7 @@ def clone_summary(plan, delta=0, geometry_memo=None):
     """
     from copy import copy
     out=copy(plan);geometry_memo={} if geometry_memo is None else geometry_memo
+    if memory_base is not None and plan.memory_base==memory_base[0]:out.memory_base=memory_base[1]
     for field in ('demand','unknown','issue_demand','wave_demand','wave_unknown_peak'):
         setattr(out,field,dict(getattr(plan,field)))
     out.wave_coverage=set(plan.wave_coverage);out.lookups=list(plan.lookups);out.geometry=[]
@@ -99,7 +100,9 @@ def clone_summary(plan, delta=0, geometry_memo=None):
             if delta and 'waves' in row:
                 bound=dict(row);bound['waves']=[dict(w,**({'offset_min':w['offset_min']+delta} if 'offset_min' in w else {})) for w in row['waves']]
             else:bound=row
+            if memory_base is not None and row.get('base')==memory_base[0]:
+                bound=dict(bound,base=memory_base[1])
             geometry_memo[key]=bound
         out.geometry.append(geometry_memo[key])
-    out.issue_packets=[dict(packet,plan=clone_summary(packet['plan'],delta,geometry_memo)) for packet in plan.issue_packets]
+    out.issue_packets=[dict(packet,plan=clone_summary(packet['plan'],delta,geometry_memo,memory_base)) for packet in plan.issue_packets]
     return out

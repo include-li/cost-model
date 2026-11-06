@@ -59,9 +59,32 @@ class AffineBinding(SSAValueBinding):
 
 
 def uniform_integer(evaluator, value, active=None):
+    if active is not None:return _uniform_integer(evaluator,value,active)
+    version=(evaluator.bindings.version,evaluator.sizes.version,evaluator.evaluation_epoch,
+             evaluator.symbolic_runtime,evaluator.pid,evaluator.grid)
+    cached=getattr(evaluator,'uniform_integer_facts',None)
+    if cached is None or cached[0]!=version:
+        cached=version,{};evaluator.uniform_integer_facts=cached
+    key=value.uid if value is not None else None
+    if key not in cached[1]:cached[1][key]=_uniform_integer(evaluator,value)
+    return cached[1][key]
+
+
+def _uniform_integer(evaluator, value, active=None):
     from .ttgir_ir import known
     active = set() if active is None else active
     if value is None or value.uid in active: return None
+    if not evaluator.symbolic_runtime and evaluator.analysis_policy.get('runtime_data_estimates'):
+        from .runtime_estimates import runtime_dependent,coordinate_axes
+        if runtime_dependent(value):
+            if value.typ.element.startswith('i') and not evaluator.compile_facts.fact_axes(value):
+                exact=evaluator.compile_facts.get(value,(0,)*len(value.typ.shape)).exact
+                if type(exact) is int:return exact
+            if value.typ.shape and coordinate_axes(value,evaluator.program):return None
+            from .predicate_estimates import estimates
+            from types import SimpleNamespace
+            literal=estimates(SimpleNamespace(eval=evaluator)).literal(value,(0,)*len(value.typ.shape))
+            return literal if type(literal) is int else None
     if not value.typ.shape:
         out = known(evaluator.evaluate(value))
         return out if type(out) is int else None
@@ -176,7 +199,13 @@ class RuntimeFacts:
 def interval(evaluator, value, memo=None):
     """Conservative integer bounds in this exact SSA frame, not sampled values."""
     from .ttgir_ir import SSAValueBinding
-    memo = {} if memo is None else memo
+    if memo is None:
+        version=(evaluator.bindings.version,evaluator.sizes.version,evaluator.evaluation_epoch,
+                 evaluator.symbolic_runtime,evaluator.pid,evaluator.grid)
+        cached=getattr(evaluator,'interval_facts',None)
+        if cached is None or cached[0]!=version:
+            cached=(version,{});evaluator.interval_facts=cached
+        memo=cached[1]
     key = (id(evaluator), value.uid)
     if key in memo: return memo[key]
     memo[key] = None
@@ -229,6 +258,17 @@ def interval(evaluator, value, memo=None):
 
 
 def address_form(evaluator, value, facts, active=None):
+    if active is not None:return _address_form(evaluator,value,facts,active)
+    version=(evaluator.bindings.version,evaluator.sizes.version,evaluator.evaluation_epoch,
+             evaluator.symbolic_runtime,evaluator.pid,evaluator.grid)
+    cached=getattr(evaluator,'address_form_facts',None)
+    if cached is None or cached[0]!=version:
+        cached=version,{};evaluator.address_form_facts=cached
+    if value.uid not in cached[1]:cached[1][value.uid]=_address_form(evaluator,value,facts)
+    return cached[1][value.uid]
+
+
+def _address_form(evaluator, value, facts, active=None):
     """Coordinate function plus uniform integer translation; unknowns reject."""
     from .ttgir_ir import SSAValueBinding
     active = set() if active is None else active
@@ -277,7 +317,11 @@ def translated_memory(hw, op, facts):
     if op.opcode not in ('tt.load', 'tt.store', 'hcug.buffer_load', 'hcug.buffer_store'): return None
     typ, pointers, mask, _, _ = hw._memory_spec(op)
     mask_bound = interval(hw.eval, mask) if mask is not None else (1, 1)
-    if mask_bound not in ((0, 0), (1, 1)): return None
+    if mask_bound not in ((0, 0), (1, 1)):
+        from .mask_templates import mask_signature
+        signature=mask_signature(hw,mask,facts)
+        if signature is None:return None
+        mask_bound=('coordinate-mask',signature)
     forms = [address_form(hw.eval, v, facts) for v in pointers if v is not None]
     if not forms or any(v is None for v in forms): return None
     address = hw.eval.evaluate(pointers[0], (0,)*len(typ.shape))

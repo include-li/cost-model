@@ -17,6 +17,15 @@
     "relative_tolerance": 0.03
   },
   "prediction": {
+    "runtime_analysis": {
+      "runtime_data_estimates": true,
+      "unknown_predicate_probability": 0.5,
+      "sample_loop_geometry": true,
+      "loop_exact_iterations": 3,
+      "loop_cost_tolerance": 0.02,
+      "prefer_ttgir_runtime_estimates": true,
+      "nonlinear_runtime_value_atoms": true
+    },
     "analysis_timeout_seconds": null,
     "analysis_timeouts_by_layer": {
       "isa": null,

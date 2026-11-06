@@ -1,10 +1,43 @@
 import unittest
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
 from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_mix.models.ttgir.ttgir_ir import Evaluator
+from cost_model_mix.models.ttgir.ttgir_demand import ElementDemand
 from test_ttgir_hardware import PrimitiveFixture,ir,blocked
 
 
 class StaticComponentDemandTests(unittest.TestCase):
+    def long_chain(self,live):
+        body=['    %r = tt.make_range {start = 0 : i32, end = 64 : i32} : tensor<64xi32, #b>',
+              '    %input = hcug.buffer_load %p[%r] : tensor<64xbf16, #b>']
+        previous='%input'
+        for index in range(4096):
+            name='%v'+str(index)
+            body.append('    '+name+' = math.exp2 '+previous+' : tensor<64xbf16, #b>')
+            previous=name
+        if live:body.append('    hcug.buffer_store '+previous+', %out[%r] : tensor<64xbf16, #b>')
+        body.append('    tt.return')
+        program=Reader(ir('\n'.join(body),blocked())).read()
+        return program,ElementDemand(program,Evaluator(program,symbolic_runtime=True))
+
+    def test_thousands_of_live_ssa_uses_do_not_require_python_recursion(self):
+        program,demand=self.long_chain(True)
+        source=next(v for v in program.values.values() if v.name=='%input')
+        self.assertTrue(demand.needed(source,(17,)))
+
+    def test_thousands_of_dead_ssa_uses_remain_unused(self):
+        program,demand=self.long_chain(False)
+        source=next(v for v in program.values.values() if v.name=='%input')
+        self.assertFalse(demand.needed(source,(17,)))
+
+    def test_use_cycle_keeps_conservative_carried_demand(self):
+        program,_=self.long_chain(False)
+        first=next(op for op in program.operations if op.opcode=='math.exp2')
+        last=next(v for v in program.values.values() if v.name=='%v4095')
+        first.operands=[last]
+        demand=ElementDemand(program,Evaluator(program,symbolic_runtime=True))
+        self.assertTrue(demand.needed(first.results[0],(17,)))
+
     def text(self,size,runtime=False):
         condition = '%n' if runtime else '%limit'
         scalar = ', %n: i32' if runtime else ''

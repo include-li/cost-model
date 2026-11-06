@@ -12,7 +12,7 @@ import re
 
 from .calibration import Price
 from .geometry import Access, Expr, expression
-from .linear_layout import AXES, LinearLayout, _span_solver, _solve, ceil_power2
+from .linear_layout import AXES, LinearLayout, _span_solver, _solve, ceil_power2, projected_owner_pairs
 from .ttgir_ir import IRType, Pointer, MemDesc, Evaluator, known
 from .safety import InputError
 from .ttgir_demand import ElementDemand
@@ -87,6 +87,9 @@ def _intersection(a,b):
 class HardwareInference:
     def __init__(self,program,calibration,instance=None,pid=(0,0,0),grid=(1,1,1),backend_scenario='separate_dpp'):
         self.p = program; self.cal = calibration; self.instance = instance or {}
+        if getattr(program,'analysis_policy',{}).get('runtime_data_estimates'):
+            from .runtime_estimates import prepare_dependencies
+            prepare_dependencies(program)
         if backend_scenario not in ('separate_dpp','fused_dpp'):raise ValueError('Unknown backend witness')
         self.backend_scenario=backend_scenario
         self.eval = Evaluator(program,self.instance.get('sizes',{}),pid,grid)
@@ -94,9 +97,15 @@ class HardwareInference:
         # Do not rebuild them for resources, grid representatives, finite-loop
         # contexts or the alternative backend witness. No runtime evaluator,
         # prices, memory epochs or scheduling result belongs in this cache.
-        from .expression_reuse import acyclic_fact_graph
-        share_compile = acyclic_fact_graph(program)
-        facts = getattr(program, 'compile_analysis', None) if share_compile else None
+        from .expression_reuse import share_compile_analysis
+        share_compile = share_compile_analysis(program)
+        policy_key=tuple(sorted(getattr(program,'analysis_policy',{}).items()))
+        compile_cache=getattr(program,'compile_analyses',None)
+        if compile_cache is None:compile_cache={};program.compile_analyses=compile_cache
+        facts=compile_cache.get(policy_key) if share_compile else None
+        stats=getattr(program,'compile_analysis_stats',None)
+        if stats is None:stats={'builds':0,'reuses':0};program.compile_analysis_stats=stats
+        stats['reuses' if facts is not None else 'builds']+=1
         if facts is None:
             symbolic = Evaluator(program, symbolic_runtime=True)
             facts = SimpleNamespace(symbolic=symbolic,
@@ -107,13 +116,17 @@ class HardwareInference:
             family = getattr(program, 'expression_facts', None)
             if family is not None:
                 facts.demand.cache = family.demand
-            if share_compile: program.compile_analysis = facts
+            logical=getattr(program,'logical_facts',None)
+            if logical is not None:facts.demand.cache=logical.demand
+            if share_compile:compile_cache[policy_key]=facts;program.compile_analysis=facts
         self.symbolic = facts.symbolic
         self.demand = facts.demand
         self.uniform_cache = facts.uniform; self.component_group_cache = facts.groups
         self.uses = facts.uses; self.arguments = facts.arguments
         self.compile_load_value_paths = facts.load_paths
         self.warnings = []; self.issue_arithmetic_groups = {}
+        if not hasattr(program,'compile_proof_stats'):program.compile_proof_stats={}
+        self.compile_proof_stats=program.compile_proof_stats
         from .ttgir_masks import MaskConstancy
         self.mask_constancy=MaskConstancy(self)
         self.mask_constancy.cache = facts.masks
@@ -244,30 +257,56 @@ class HardwareInference:
         # epoch. Vector-width probes and final geometry share values; neither
         # loop iterations nor dynamic bindings share addresses or masks.
         addresses = {}; bound_masks = {}; compile_masks = {}; canonical = {}
+        template=None;predicate_estimator=None;runtime_mask=False
+        from .abstract_addresses import evaluate as address_value
+        if self.eval.analysis_policy.get('runtime_data_estimates'):
+            from .address_templates import address_template
+            template=address_template(self,op,typ,pointer)
+            if mask is not None:
+                from .runtime_estimates import runtime_dependent
+                runtime_mask=runtime_dependent(mask)
+                if runtime_mask:
+                    from .predicate_estimates import estimates
+                    predicate_estimator=estimates(self)
         def canonical_owner(reg,lane,warp):
             if owner_flags is not None: return owner_flags[1][reg][warp*64+lane]
             key = reg,lane,warp
             if key not in canonical: canonical[key] = ll.canonical_owner(reg,lane,warp)
             return canonical[key]
         def compile_mask(c):
-            if c not in compile_masks: compile_masks[c] = known(self.symbolic.evaluate(mask,c)) if mask is not None else 1
+            if c not in compile_masks:
+                compile_masks[c]=(self.symbolic.compile_facts.get(mask,c).exact if runtime_mask else known(self.symbolic.evaluate(mask,c))) if mask is not None else 1
             return compile_masks[c]
         def address(c):
             if c in addresses: return addresses[c]
-            value = self.eval.evaluate(pointer[0],c)
+            if template is not None:
+                from .address_templates import lookup
+                cached=lookup(template,c)
+                if cached is not None:addresses[c]=cached;return cached
+            value = address_value(self.eval,pointer[0],c)
             if isinstance(value,Pointer) and pointer[1] is not None:
-                value = Pointer(value.base,value.offset.plus(self.eval.evaluate(pointer[1],c)),ebytes,value.address_space)
+                value = Pointer(value.base,value.offset.plus(address_value(self.eval,pointer[1],c)),ebytes,value.address_space)
             addresses[c] = value
+            if template is not None:
+                from .address_templates import remember
+                remember(template,c,value)
             return value
         def enabled(c,reg,lane,warp):
             # Stores/atomics must suppress duplicate owners. Loads remain
             # available in replicated waves, since consumers still execute.
             if (store or atomic) and not canonical_owner(reg,lane,warp): return False
-            if c not in bound_masks: bound_masks[c] = known(self.eval.evaluate(mask,c)) if mask is not None else 1
+            if c not in bound_masks:
+                estimate=predicate_estimator.estimate(mask,c) if predicate_estimator is not None else None
+                if estimate is not None:bound_masks[c]=int(estimate[0]) if estimate[0] in (0.,1.) else None
+                else:bound_masks[c]=known(self.eval.evaluate(mask,c)) if mask is not None else 1
             return bound_masks[c] != 0
         sample = address(coordinate())
         is_lds = isinstance(sample,Pointer) and sample.address_space == 3
         base = sample.base if isinstance(sample,Pointer) else ''
+        if is_lds and atomic and hasattr(self.cal,'atomic_burst_contract'):
+            from .runtime_atomics import summarized_atomic
+            summary=summarized_atomic(self,op,typ,pointer,mask,sample,registers,coordinate,in_bounds,canonical_owner)
+            if summary is not None:return summary
         maximum = 1 if atomic else max(1,16//ebytes)
         vector = min(maximum,registers)
         while vector > 1:
@@ -310,13 +349,17 @@ class HardwareInference:
         cohort_capable=is_lds and atomic and hasattr(self.cal,'atomic_burst_contract')
         support=self.atomic_address_support(pointer,typ) if cohort_capable else None
         for reg in range(0,registers,vector):
-            offsets,active = [],[]; lds_lanes = []; mask_states=[];compile_mask_states=[]
+            offsets,active = [],[]; lds_lanes = []; mask_states=[];compile_mask_states=[];request_coordinates=[]
             for warp in range(waves):
                 for lane in range(64):
                     c = coordinate(reg,lane,warp); on = enabled(c,reg,lane,warp) and in_bounds(reg,lane,warp)
+                    request_coordinates.append(c)
                     from .ttgir_masks import status
                     eligible=in_bounds(reg,lane,warp) and (not (store or atomic) or canonical_owner(reg,lane,warp))
-                    mask_states.append(status(self,mask,c,eligible))
+                    if predicate_estimator is not None:
+                        bound=bound_masks.get(c)
+                        mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if bound is None else 'known_false' if bound==0 else 'known_true')
+                    else:mask_states.append(status(self,mask,c,eligible))
                     compile_value=compile_mask(c)
                     compile_mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if compile_value is None else 'known_false' if compile_value==0 else 'known_true')
                     addr = address(c); offset = addr.offset.times(ebytes) if isinstance(addr,Pointer) else None
@@ -326,12 +369,26 @@ class HardwareInference:
             request_key = (tuple(offsets),tuple(active))
             if not atomic and request_key in seen_requests: continue
             seen_requests.add(request_key)
-            geom = Access(kind,width,base,offsets,active,op.block,str(op.uid),'TTGIR symbolic ownership').geometry()
+            # TTGIR already has the complete bank-term rows below. Avoid
+            # building and hashing the legacy LLVM rows only to overwrite them.
+            geom = Access(kind,width,base,offsets,active,op.block,str(op.uid),'TTGIR symbolic ownership').geometry(include_lds_offsets=False)
+            if not atomic or self.eval.analysis_policy.get('runtime_data_estimates'):
+                from .mask_templates import expected_geometry
+                geom=expected_geometry(self,mask,request_coordinates,offsets,active,width,geom)
             geom['source'] = 'TTGIR SSA + LinearLayout hardware coordinates'; geom['register_group'] = reg; geom['vector_elements'] = vector
+            if (self.eval.analysis_policy.get('runtime_data_estimates') and self.eval.analysis_policy.get('nonlinear_runtime_value_atoms') and
+                    any(getattr(v,'runtime_data_dependent',False) for v in pointer if v is not None)):
+                geom['runtime_address_estimate']={'kind':'structural address with unavailable SSA coordinate classes',
+                    'affine_offsets_retained':True,'broadcast_identity_retained':True,'compiler_integer_congruence_retained':True,
+                    'distinct_unproved_coordinates_assumed_independent':True,'tensor_contents_observed':False}
             from .ttgir_masks import evidence
             geom['mask_evidence']=evidence(mask_states,compile_mask_states)
             geom['unknown_control']=geom['mask_evidence']['bound_context_counts']['unresolved']>0
-            if is_lds: geom['lds_lane_offsets'] = lds_lanes
+            if is_lds:
+                geom['lds_lane_offsets'] = lds_lanes
+                if self.eval.analysis_policy.get('runtime_data_estimates'):
+                    from .runtime_estimates import runtime_dependent
+                    geom['runtime_data_address_unknown']=any(runtime_dependent(value) for value in pointer if value is not None)
             issued = sum(w['active_lanes'] > 0 for w in geom['waves'])
             if not issued: continue
             if atomic:
@@ -379,6 +436,12 @@ class HardwareInference:
             eligible=(self.p.target=='hip:gfx936' and self.p.wave_size==64 and op.attrs.get('predicate')=='add' and typ.element=='i32' and len(shapes)==1 and
                       all(n in (0,64) for n in atomic_requests[0][1]) and support is not None)
             cohort=self.cal.atomic_burst_contract(primitive,count,issued,support['unique'],scene=support['scene']) if eligible else None
+            if cohort is None:
+                from .runtime_atomics import estimate_cohort
+                cohort=estimate_cohort(self,op,typ,pointer,mask,primitive,atomic_requests)
+                if cohort is not None:
+                    out.geometry.append({'analysis_approximation':cohort.proof})
+                    support={'runtime_routing_estimate':True,'allocation_elements':cohort.proof['allocation_elements']}
             if cohort is None:
                 signature=(op.attrs.get('predicate'),typ.element,tuple(sorted(shapes)),count,support['unique'] if support else None)
                 out.unknown['unmatched_LDS_atomic_completion:'+repr(signature)]=1
@@ -464,7 +527,8 @@ class HardwareInference:
             layout = remove_register_broadcasts(layout)
             for register,vector,repetition in exchange.register_groups(layout):
                 width = vector*max(1,exchange.bitwidth//8)
-                primitive = ('ds_write_' if is_store else 'ds_read_')+('b128' if width>=16 else 'b64' if width==8 else 'b32' if width>=4 else 'u16' if width==2 else 'u8')
+                suffix='b128' if width>=16 else 'b64' if width==8 else 'b32' if width>=4 else ('b16' if is_store else 'u16') if width==2 else ('b8' if is_store else 'u8')
+                primitive = ('ds_write_' if is_store else 'ds_read_')+suffix
                 geometry=exchange.geometry(layout,register,vector,self.p.warps,is_store)
                 conflict=self.cal.phase_conflict(primitive,geometry)
                 directions[is_store][repetition].append((primitive,width,conflict))
@@ -685,6 +749,65 @@ class HardwareInference:
                              'input_format':element,'price_family':'measured HCU same-shape MMAC family'})
         return out
 
+    def _select_registers(self,op,layout):
+        """Keep a select unless ALL owners prove one identical literal arm."""
+        from .predicate_estimates import compile_literal,uniform_compile_literal
+        from .runtime_estimates import coordinate_axes
+        predicate=op.operands[0];stats=self.compile_proof_stats
+        free=sum(1<<bit for bit in layout.free_bits('register'))
+        registers=tuple(r for r in range(layout.extent('register')) if not r&free)
+        uniform,literal=uniform_compile_literal(self.symbolic,predicate)
+        if uniform:
+            key='select_uniform_known' if literal in (0,1) else 'select_uniform_unavailable'
+            stats[key]=stats.get(key,0)+1
+            return () if literal in (0,1) else registers
+        axes=tuple(sorted(coordinate_axes(predicate,self.p)))
+        owners=projected_owner_pairs(layout,axes,self.p.warps)
+        remaining=[];decisions={}
+        for register in registers:
+            origin=layout.apply(register)
+            key=tuple(origin[d] for d in axes)
+            if key not in decisions:
+                selected=None;runtime=False
+                for warp,lane in owners:
+                    literal=compile_literal(self.symbolic,predicate,layout.apply(register,lane,warp))
+                    stats['select_owner_queries']=stats.get('select_owner_queries',0)+1
+                    # None already invalidates the all-constant proof. A
+                    # second distinct arm also invalidates it immediately.
+                    if literal not in (0,1) or selected is not None and literal!=selected:
+                        runtime=True;break
+                    selected=literal
+                decisions[key]=runtime
+            if decisions[key]:remaining.append(register)
+        return tuple(remaining)
+
+    def _demanded_literal(self,value,layout):
+        """Prove one literal across demanded coordinates, with exact cuts."""
+        from .predicate_estimates import compile_literal,uniform_compile_literal
+        uniform,literal=uniform_compile_literal(self.symbolic,value)
+        stats=self.compile_proof_stats
+        if uniform:
+            key='literal_uniform_known' if literal is not None else 'literal_uniform_unavailable'
+            stats[key]=stats.get(key,0)+1
+            return literal is not None and literal==literal
+        # Demand may distinguish coordinates even if value proofs do not.
+        # Keep complete coordinates here, eliminating only duplicate owners.
+        owners=projected_owner_pairs(layout,tuple(range(len(value.typ.shape))),self.p.warps)
+        seen=set();first=None
+        free=sum(1<<bit for bit in layout.free_bits('register'))
+        for register in range(layout.extent('register')):
+            if register&free:continue
+            for warp,lane in owners:
+                coordinate=layout.apply(register,lane,warp)
+                if coordinate in seen:continue
+                seen.add(coordinate)
+                if not self.demand.needed(value,coordinate):continue
+                literal=compile_literal(self.symbolic,value,coordinate)
+                stats['literal_owner_queries']=stats.get('literal_owner_queries',0)+1
+                if literal is None or first is not None and literal!=first:return False
+                first=literal
+        return first is not None
+
     def arithmetic(self,op):
         if not op.results: return Plan()
         typ = op.results[0].typ; count = self.layout(typ).unique_extent('register') if typ.shape else 1
@@ -698,14 +821,7 @@ class HardwareInference:
             count = max(groups or [0])
             if not count: return out
             if code=='arith.select' and op.operands:
-                layout=self.layout(typ);remaining=[]
-                for register in range(layout.extent('register')):
-                    if any(register&(1<<bit) for bit in layout.free_bits('register')):continue
-                    selected={known(self.symbolic.evaluate(op.operands[0],layout.apply(register,lane,warp))) for warp in range(self.p.warps) for lane in range(64)}
-                    # Only a single compile-proven arm across all hardware
-                    # owners removes an instruction. Per-lane/wave choices do
-                    # not justify specializing GPU thread IDs at compile time.
-                    if selected not in ({0},{1}):remaining.append(register)
+                layout=self.layout(typ);remaining=self._select_registers(op,layout)
                 if not remaining:return Plan(reason='Every register select has a compile-proven single arm; no runtime select instruction.')
                 if len(remaining)<count:
                     groups=[sum(any(self.demand.needed(op.results[0],layout.apply(register,lane,warp)) for lane in range(64)) for register in remaining) for warp in range(self.p.warps)]
@@ -718,20 +834,7 @@ class HardwareInference:
             # evaluator keeps runtime formals/pids/induction values opaque.
             # A single literal shared by every demanded lane/register can be
             # materialized once instead of emitting a whole elementwise ALU.
-            literal = None; all_literal = True
-            result_value = op.results[0]; layout = self.layout(typ)
-            for warp in range(self.p.warps):
-                for register in range(layout.extent('register')):
-                    if not all_literal: break
-                    for lane in range(64):
-                        coord = layout.apply(register,lane,warp)
-                        if not self.demand.needed(result_value,coord): continue
-                        value = known(self.symbolic.evaluate(result_value,coord))
-                        if value is None or literal is not None and value != literal:
-                            all_literal = False; break
-                        literal = value
-                if not all_literal: break
-            if all_literal and literal is not None and code not in ('tt.make_range','tt.get_program_id','tt.get_num_programs'):
+            if code not in ('tt.make_range','tt.get_program_id','tt.get_num_programs') and self._demanded_literal(op.results[0],self.layout(typ)):
                 return out
             if typ.pointer or typ.element.startswith('i'): count = min(count,self.physical_groups(op.results[0]))
             else: count = min(count,self.compiler_component_groups(op.results[0]))
@@ -754,7 +857,8 @@ class HardwareInference:
                 out.add(self.primitive(key,'sfu',count,waves=waves)); return out
             return self.primitive('v_and_b32' if code == 'math.absf' else 'v_ceil_f32','valu',count,waves=waves)
         if code in ('arith.divsi','arith.divui','arith.remsi','arith.remui'):
-            divisor = known(self.symbolic.evaluate(op.operands[1])) if len(op.operands)>1 else None
+            from .predicate_estimates import compile_literal
+            divisor = compile_literal(self.symbolic,op.operands[1]) if len(op.operands)>1 else None
             if isinstance(divisor,int) and divisor > 0 and divisor & (divisor-1) == 0:
                 return self.primitive('s_lshr_b32' if scalar_integer else 'v_lshrrev_b32','salu' if scalar_integer else 'valu',0 if divisor == 1 and 'div' in code else count,waves=waves,notes='Power-of-two integer division/remainder is strength-reduced; uniform integer arguments use scalar ALU.')
             out.add(self.primitive('v_rcp_iflag_f32','sfu',count,waves=waves))
@@ -817,6 +921,85 @@ class HardwareInference:
         # is rerun with the current state; no elapsed-time result is reused.
         from .geometry_reuse import clone_summary
         cache = getattr(self, 'analysis_facts', None)
+        mechanisms=getattr(self,'mechanism_facts',cache)
+        static_key=None;physical_key=None;physical_cache=None;mechanism_stats=None
+        compile_mechanism = (op.opcode in ('ttg.convert_layout','tt.reduce','tt.scan','tt.dot','tle.exclusive_cumsum','gpu.barrier',
+                'tt.addptr','tle.local_pointers','tt.make_range','tt.get_program_id','tt.get_num_programs','tt.fp_to_fp','tt.clampf') or
+                op.opcode.startswith(('arith.','math.')))
+        if self.eval.analysis_policy.get('sample_loop_geometry') and compile_mechanism:
+            # These complete mechanisms never inspect SSA values, use counts,
+            # caller sizes or incoming clocks. Equivalent encodings can share
+            # their price even when the surrounding SSA graph differs.
+            common=(self.p.target,self.p.wave_size,self.p.warps)
+            if op.opcode=='ttg.convert_layout' and op.operands and op.results:
+                source,dest=op.operands[0].typ,op.results[0].typ
+                physical_key=('conversion',common,source.element,dest.element,self.layout(source),self.layout(dest))
+            elif op.opcode=='tle.exclusive_cumsum' and op.operands:
+                typ=op.operands[0].typ
+                if len(typ.shape)==1 and typ.shape[0]>0 and typ.element in ('i32','f32') and op.attrs.get('axis',0)==0:
+                    physical_key=('exclusive_cumsum',common,typ.element,self.layout(typ),op.attrs.get('reverse',False),
+                                  tuple((v.typ.shape,v.typ.element,v.typ.storage) for v in op.results))
+            elif op.opcode=='gpu.barrier':physical_key=('barrier',common)
+            elif op.opcode=='tt.reduce' and op.operands and op.results:
+                from .expression_reuse import physical_type_key
+                combiner=tuple((inner.opcode,tuple(v.typ.element for v in inner.operands),
+                                tuple(v.typ.element for v in inner.results),repr(sorted(inner.attrs.items())))
+                               for region in op.regions for inner in region.operations)
+                physical_key=('reduction',common,self.backend_scenario,op.attrs.get('axis',0),
+                              tuple(physical_type_key(self.p,v.typ) for v in (*op.operands,*op.results)),combiner)
+            if physical_key is not None:
+                from ...execution import mechanism_facts
+                physical_cache=mechanism_facts()
+                if physical_cache is not None:
+                    # The owner itself pins calibration lifetime and identity.
+                    # Unhashable custom fixture calibrations use local reuse.
+                    try:hash(self.cal)
+                    except TypeError:physical_cache=None
+                    physical_key=(self.cal,physical_key) if physical_cache is not None else physical_key
+                mechanism_stats=getattr(self.p,'physical_mechanism_stats',None)
+                if mechanism_stats is None:
+                    mechanism_stats={'hits':0,'misses':0};self.p.physical_mechanism_stats=mechanism_stats
+                if physical_cache is not None and physical_key in physical_cache:
+                    summary,warnings=physical_cache[physical_key];physical_cache.move_to_end(physical_key)
+                    mechanism_stats['hits']+=1;self.warnings.extend(warnings)
+                    return clone_summary(summary)
+        if mechanisms is not None and self.eval.analysis_policy.get('sample_loop_geometry') and compile_mechanism:
+            # These mechanisms depend on encoded types/layouts, the combiner
+            # and the backend witness, not payloads, pids or SSA epochs.
+            local_identity=physical_key if physical_key is not None else op.uid
+            static_key=('compile-mechanism',id(self.p),local_identity,self.backend_scenario if op.opcode=='tt.reduce' else None)
+            if static_key in mechanisms:
+                summary,warnings=mechanisms[static_key];self.warnings.extend(warnings)
+                if mechanism_stats is not None:mechanism_stats['hits']+=1
+                return clone_summary(summary)
+        if mechanism_stats is not None:mechanism_stats['misses']+=1
+        prior_key=None;prior_cache=None;prior_origin=None
+        if mechanisms is not None and not compile_mechanism:
+            from collections import OrderedDict
+            from .runtime_geometry import memory_prior
+            prior_key,prior_origin=memory_prior(self,op)
+            if prior_key is not None:
+                stats=getattr(self.p,'runtime_geometry_stats',None)
+                if stats is None:
+                    stats={'hits':0,'misses':0,'evictions':0};self.p.runtime_geometry_stats=stats
+                from ...execution import memory_facts
+                prior_cache=memory_facts()
+                try:hash(self.cal)
+                except TypeError:prior_cache=None
+                if prior_cache is not None:prior_key=(self.cal,prior_key)
+                else:prior_cache=mechanisms.setdefault(('runtime-memory-priors',),OrderedDict())
+                if prior_key in prior_cache:
+                    stats['hits']+=1
+                    summary,warnings,origin=prior_cache[prior_key];prior_cache.move_to_end(prior_key)
+                    self.warnings.extend(warnings)
+                    base=getattr(self,'memory_prior_base',summary.memory_base)
+                    rebound=(summary.memory_base,base) if summary.memory_base is not None and base!=summary.memory_base else None
+                    reused=clone_summary(summary,prior_origin-origin if prior_origin is not None else 0,memory_base=rebound)
+                    typ=self._memory_spec(op)[0]
+                    reused.geometry=[dict(row,runtime_atomic_summary=dict(row['runtime_atomic_summary'],layout=typ.layout))
+                        if 'runtime_atomic_summary' in row else row for row in reused.geometry]
+                    return reused
+                stats['misses']+=1
         key = None; translation = None
         if cache is not None and not self.eval.bindings and not self.eval.evaluation_epoch:
             dynamic = op.opcode in ('tt.load','tt.store','tt.atomic_rmw',
@@ -834,13 +1017,13 @@ class HardwareInference:
                 summary, warnings, origin = cache[key]
                 self.warnings.extend(warnings)
                 return clone_summary(summary, translation[1]-origin if translation is not None else 0)
-        runtime = getattr(self, 'runtime_facts', None)
+        runtime = getattr(self, 'runtime_facts', None) if static_key is None else None
         runtime_key = None; runtime_translation = None
         if runtime is not None:
             from .runtime_facts import translated_memory
             runtime_translation = translated_memory(self, op, runtime)
             if runtime_translation is not None:
-                context = ('translation', runtime_translation[0], repr(self.instance), self.eval.pid, self.eval.grid)
+                context = ('translation', runtime_translation[0], repr(self.instance), self.eval.grid)
                 runtime_key = (op.uid, None, context)
             elif runtime.share_witnesses and all(runtime.certified(self.eval, v) for v in op.operands):
                 runtime_key = (op.uid, self.backend_scenario if op.opcode == 'tt.reduce' else None,
@@ -861,6 +1044,25 @@ class HardwareInference:
             if groups is None:groups = self.demand.register_groups(value,self.layout(value.typ),self.p.warps)
             assign_work(plan,{wave: count for wave,count in enumerate(groups) if count})
         plan = ensure_scope(self,op,plan)
+        if physical_cache is not None and physical_key is not None and not plan.unknown:
+            physical_cache[physical_key]=(clone_summary(plan),tuple(self.warnings[warning_start:]))
+            while len(physical_cache)>1024:physical_cache.popitem(last=False)
+        if prior_key is not None:
+            original_key=prior_key[1] if prior_cache is memory_facts() else prior_key
+            summary_only=original_key[0]=='runtime-atomic-summary-only'
+            certified_summary=any('runtime_atomic_summary' in row for row in plan.geometry)
+            if original_key[0] in ('runtime-memory-prior','runtime-atomic-summary-only'):
+                plan.geometry.append({'analysis_approximation':{'kind':'structural runtime-memory prior',
+                    'known_parameters_and_masks_in_key':True,'unknown_variable_incidence_retained':True,
+                    'aligned_uniform_address_translation':prior_origin is not None,
+                    'complete_memory_SSA_slice_or_certified_prior_law_in_key':True,
+                    'payload_values_and_execution_times_reused':False,'fresh_dependencies_and_memory_effects':True}})
+            if not summary_only or certified_summary:
+                prior_cache[prior_key]=(clone_summary(plan),tuple(self.warnings[warning_start:]),prior_origin)
+                while len(prior_cache)>2048:
+                    prior_cache.popitem(last=False);self.p.runtime_geometry_stats['evictions']+=1
+                self.p.runtime_geometry_stats['peak_entries']=max(self.p.runtime_geometry_stats.get('peak_entries',0),len(prior_cache))
+        if static_key is not None:mechanisms[static_key]=(clone_summary(plan),tuple(self.warnings[warning_start:]))
         if key is not None:
             cache[key] = (clone_summary(plan), tuple(self.warnings[warning_start:]), translation[1] if translation is not None else None)
         if runtime_key is not None:
@@ -870,12 +1072,22 @@ class HardwareInference:
 
     def _plan(self,op):
         code = op.opcode
-        if code == 'arith.constant' or free_alias(op) or code in CONTROL: return Plan()
+        if code in ('scf.for','scf.while','scf.if'):
+            # These regions are expanded/priced by IRDependencyScheduler.
+            # Treating an if-result tensor as an ordinary ALU would perform
+            # speculative value/liveness work on both arms before the known
+            # branch is selected, even though that unused Plan is discarded.
+            return Plan(reason='Structured control is priced by its scheduled regions.')
+        if code in ('arith.constant','ub.poison') or free_alias(op) or code in CONTROL: return Plan()
         if code in ('tt.load','tt.store','tt.atomic_rmw','hcug.buffer_load','hcug.buffer_store','hcug.buffer_atomic_rmw'): return self.memory(op)
         if code in ('ttg.local_load','ttg.local_store','ttg.local_alloc'): return self.local_memory(op)
         if code == 'ttg.convert_layout': return self.conversion(op)
         if code == 'tt.reduce': return self.reduction(op)
         if code == 'tt.scan': return self.scan(op)
+        if code == 'tle.exclusive_cumsum':
+            from .ttgir_cumsum import exclusive_cumsum
+            return exclusive_cumsum(self,op)
+        if code == 'gpu.barrier':return self.primitive('s_barrier','barrier')
         if code == 'tt.dot': return self.matrix(op)
         if code in ('cf.br','cf.cond_br'): return self.primitive('s_branch','control',1,waves=self.p.warps,notes='Scalar control instructions execute in each wave.')
         return self.arithmetic(op)
@@ -911,7 +1123,22 @@ class HardwareInference:
             self.component_group_cache[cache_key] = 1
             return 1
         ll=self.layout(value.typ)
+        if self.eval.analysis_policy.get('runtime_data_estimates'):
+            from .runtime_estimates import coordinate_axes
+            axes=coordinate_axes(value,self.p)
+            if all(not any(basis[axis] for axis in axes) for basis in ll.bases[0]):
+                # Register contributions vanish in every coordinate on which
+                # this value depends. This is an all-lane/all-wave equality
+                # certificate even when the value varies between lanes.
+                self.component_group_cache[cache_key]=1
+                return 1
         registers=list(dict((ll.apply(register),register) for register in range(ll.extent('register'))).values())
+        if self.eval.analysis_policy.get('runtime_data_estimates'):
+            # Equal projections imply equal coordinates at EVERY lane/warp:
+            # LinearLayout adds the same GF(2) lane/warp contribution. Keep
+            # one representative of each proved-equal register class before
+            # refining the remaining classes with symbolic value facts.
+            registers=list({tuple(ll.apply(r)[axis] for axis in sorted(axes)):r for r in registers}.values())
         partitions=[registers]
         def key(item):
             if ignore_affine_constants:
@@ -919,18 +1146,18 @@ class HardwareInference:
                 if isinstance(item,Expr):return ('expression',item.terms)
                 return ('compile_coordinate',)
             return item
-        for warp in range(self.p.warps):
-            for lane in range(64):
-                refined=[]
-                for group in partitions:
-                    if len(group)==1:refined.append(group);continue
-                    classes=defaultdict(list)
-                    for register in group:
-                        item=self.symbolic.evaluate(value,ll.apply(register,lane,warp))
-                        classes[key(item)].append(register)
-                    refined.extend(classes.values())
-                partitions=refined
-                if len(partitions)==len(registers):break
+        axes=tuple(sorted(axes)) if self.eval.analysis_policy.get('runtime_data_estimates') else tuple(range(len(value.typ.shape)))
+        for warp,lane in projected_owner_pairs(ll,axes,self.p.warps):
+            refined=[]
+            for group in partitions:
+                if len(group)==1:refined.append(group);continue
+                classes=defaultdict(list)
+                for register in group:
+                    from .abstract_addresses import evaluate as structural_value
+                    item=structural_value(self.symbolic,value,ll.apply(register,lane,warp))
+                    classes[key(item)].append(register)
+                refined.extend(classes.values())
+            partitions=refined
             if len(partitions)==len(registers):break
         count=len(partitions)
         self.component_group_cache[cache_key]=count
@@ -974,7 +1201,7 @@ class HardwareInference:
             for value in op.operands:
                 key = root(value.uid); remaining[key] -= 1
                 if remaining[key] <= 0: live.pop(key,None)
-            if not free_alias(op) and op.opcode != 'arith.constant':
+            if not free_alias(op) and op.opcode not in ('arith.constant','ub.poison'):
                 for value in op.results:
                     key = root(value.uid)
                     if value.typ.storage == 'register' and (value.typ.shape or not value.typ.pointer) and remaining[key] > 0:
@@ -984,6 +1211,11 @@ class HardwareInference:
                 v = op.results[0]; shared[v.uid] = v.typ.size*v.typ.bytes
             if op.opcode == 'ttg.local_dealloc' and op.operands: shared.pop(op.operands[0].uid,None)
             shared_peak = max(shared_peak,sum(shared.values()))
+            if op.opcode=='tle.exclusive_cumsum' and op.operands:
+                value=op.operands[0]
+                scratch=(value.typ.size+self.p.warps+1)*value.typ.bytes
+                scratch_peak=max(scratch_peak,scratch)
+                shared_peak=max(shared_peak,sum(shared.values())+scratch)
             if op.opcode == 'ttg.convert_layout':
                 a,b = self.layout(op.operands[0].typ),self.layout(op.results[0].typ)
                 kind=a.conversion_to(b)['kind'];needs_shared=kind=='workgroup'

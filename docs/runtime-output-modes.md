@@ -1,6 +1,30 @@
 # 原生 Layout 评分：快速输出、完整证据与运行复用
 
-更新：2026-11-01。两种输出模式使用同一套 native-ranking.v1 公式、原语价表、候选集、backend witnesses 和分层选择规则。`fast` 不是近似模型、top-k 筛选器或第二种选择策略。
+更新：2026-11-06。两种输出模式使用相同定价和候选选择路径。单进程优化的 iteration 23（冻结 v43）已完成：六池 330 候选全部 TTGIR 评分并正常退出，GDN/hc_head/RWKV/TopK prefill 的五个 case 低于 600 秒，decode 为 876.115 秒。当前工作区为未验证的 v44；v43 本轮仅运行 fast，尚无同版本 fast/evidence 一致性结论。详见 [当前交接](../HANDOFF/README.md) 与 [本轮报告](../../../validation/cost-model-runtime-20261106/REPORT.md)。2026-11-01 效率和输出一致性结果仅适用于其独立旧快照。
+
+## 开发中的运行时分析策略
+
+发布配置新增`prediction.runtime_analysis`，普通模型对象或不含该配置的显式Predictor配置仍可使用严格路径：
+
+```json
+{
+  "runtime_data_estimates": true,
+  "unknown_predicate_probability": 0.5,
+  "sample_loop_geometry": true,
+  "loop_exact_iterations": 3,
+  "loop_cost_tolerance": 0.02,
+  "prefer_ttgir_runtime_estimates": true,
+  "nonlinear_runtime_value_atoms": true
+}
+```
+
+运行时数据依赖由SSA和循环回边计算，不把缺失的普通参数或不支持的静态操作当成数据先验。已知尺寸保持真实计数；运行时未知循环上界使用caller尺寸、TTGIR算术和显式cap建立区间估计。不可观测谓词使用显式概率先验，并保留SSA view/broadcast相关性；未知非线性数据用坐标类别原子表示，编译器已证明的精确整数事实不被覆盖。未知路由的LDS add原子保留编码owner/request数量，以独立测量cohort作路由和服务量拟合，不读取输入payload或算子性能记录。
+
+`prefer_ttgir_runtime_estimates`只有在全部候选均已完成TTGIR评分、具有同一可比域且包含运行时数据估计时才生效：在TTGIR按保留backend witnesses的最大成本选择，返回`runtime_estimate_policy`和`selection_cost`。这避免ISA对同一不可观测输入重新作庞大分析。其他未知/不支持工作保持原来的ISA分层处理；不把部分评分作为完整候选池的最优结果。
+
+此时`selected_score`仍包含原始nominal和witness分数，`selection_cost`说明实际决策用的保守包络。fast和evidence使用同一策略；`analysis_approximations`保留假设及出现次数。模型内完整选优不等于已知真实运行时输入或GPU实测最优。
+
+当前新增机制还包括：独立于mask的规则地址模板；跨SSA epoch的静态layout机制复用；按官方三种下降路径定价的TLE exclusive-cumsum；显式workgroup barrier发布；native紧凑uniform值、重复操作数复用和最后SSA使用后的释放。TTGIR到native的访存指导要求完整source/kind/width匹配，覆盖不足仍分析LLVM。
 
 ## 直接模型 API / CLI
 
@@ -73,7 +97,7 @@ full_row = load_score(row, candidate_id=candidate_id, layer=layer,
 ## 复用与取消边界
 
 - SSA frame 绑定完整参数、pid/grid、epoch 和 carried bindings；地址平移复用须有 mask、整数范围、对齐与64字节相位证明。不跨不明 SSA 周期共享近似值。
-- 动态 issue、RAW、memory visibility 和循环迭代顺序始终重新调度。没有“首轮成本×次数”的未经证明替代。
+- 严格路径保留逐轮动态issue、RAW和memory visibility。开启循环摘要时，对首/中/末帧的资源量作一致性检查，小幅差异在配置容差内时使用显式recurrence/resource/publication包络；保持已知trip count，记录`not_exact_dynamic_unroll`。差异较大时回到完整传递，不能将首轮零工作复制为整段零工作。
 - 精确 frame 复用只对可能有第二 witness 的程序启用；逐坐标的额外全局缓存默认关闭，避免比局部 evaluator cache 更贵。
 - Native CFG 复用结构但重新绑定当前 instruction/loop weights；LLVM 静态事实与保守 LDS reaching-payload 闭包可复用；整数表达式身份/哈希不改变原数值语义；opaque interning 保留旧表达式精确表示，不能把 `1`/`1.0`、正负零或有理数表示误合并。
 - fast 的 native 分析保留用于数值计算的不可变原语价格，不为每条指令复制完整解释记录；evidence 输出仍保留完整价表来源。
@@ -87,4 +111,4 @@ full_row = load_score(row, candidate_id=candidate_id, layer=layer,
 
 消除 TTGIR 超时可能让原本没有分数的候选变得可评分，进而改变最终选择，即使价表和公式不变。验收应检查新覆盖、共同有效分数、全部 witnesses、数值正确性和两种输出模式的一致性，而不是强迫保留旧的超时/ISA 路由结果。
 
-当前实现与实测结果以 `HANDOFF/README.md` 及父仓 `HANDOFF/COST_MODEL_RUNTIME.md` 指向的最终验收为准；不能把不同阶段/机器的耗时拼成一份冷编译实测。
+当前实现与实测结果以 [当前交接](../HANDOFF/README.md) 和 [本轮报告](../../../validation/cost-model-runtime-20261106/REPORT.md) 为准；不能把不同快照、阶段或机器的耗时拼成一份冷编译实测。

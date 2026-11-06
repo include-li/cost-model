@@ -6,6 +6,9 @@ from dataclasses import dataclass,field
 from collections import defaultdict
 from fractions import Fraction
 from functools import lru_cache
+from collections.abc import Sequence
+from itertools import repeat
+from operator import index as integer_index
 import re,math,hashlib
 
 @dataclass(frozen=True)
@@ -246,14 +249,27 @@ def memory_value_slice(text,with_control=False):
     reachable=data|control
     return (reachable,control,data,shared_required) if with_control else reachable
 
-class _UniformValues(list):
+class _UniformValues(Sequence):
     """A proven lane-uniform SSA value; never a sampled lane approximation."""
-    @property
-    def scalar(self):return self[0]
+    __slots__=('scalar','count')
+    def __init__(self,scalar,count):self.scalar=scalar;self.count=count
+    def __len__(self):return self.count
+    def __iter__(self):return repeat(self.scalar,self.count)
+    def __getitem__(self,index):
+        if isinstance(index,slice):return _UniformValues(self.scalar,len(range(*index.indices(self.count))))
+        index=integer_index(index)
+        if not -self.count<=index<self.count:raise IndexError('lane index out of range')
+        return self.scalar
+    def __eq__(self,other):
+        if not isinstance(other,Sequence):return NotImplemented
+        if len(other)!=self.count:return False
+        if isinstance(other,_UniformValues):return not self.count or self.scalar==other.scalar
+        return all(value==self.scalar for value in other)
+    __hash__=None
 
 
 class LaneAnalyzer:
-    def __init__(self,text,num_waves=1,sizes=None,program_ids=None,collect_execution=False,slice_values=False):
+    def __init__(self,text,num_waves=1,sizes=None,program_ids=None,collect_execution=False,slice_values=False,retain_values=True):
         self.text=text;self.n=num_waves*64;self.sizes=sizes or {};self.pid=program_ids or (0,0,0)
         self.relevant_values,self.control_needed,self.data_needed,self.track_shared_data = memory_value_slice(text,with_control=True) if slice_values else (None,None,None,True)
         self.values={};self.definitions={};self.roots={};self.accesses=[];self.memory={};self.buffer_descriptors={};self.warnings=[]
@@ -264,14 +280,40 @@ class LaneAnalyzer:
         self.lines, predecessors, self.entry_block, self.debug_metadata = structure(text)
         self.predecessors = predecessors
         self.arg_names=[];self._parse_signature();self.debug_cache={}
+        from .parsed_ir import value_lifetimes
+        self.dead_values={} if retain_values else value_lifetimes(text)
 
-    def broadcast(self,v):return _UniformValues([v]*self.n)
+    def execution_lines(self):
+        for index,line in enumerate(self.lines):
+            yield line
+            # Run after all dispatch paths, including their early continues.
+            for value in self.dead_values.get(index,()):
+                self.values.pop(value,None);self.control_values.pop(value,None)
+
+    def broadcast(self,v):return _UniformValues(v,self.n)
     def map_values(self,values,function):
         if isinstance(values,_UniformValues) and values:return self.broadcast(function(values.scalar))
         return [function(v) for v in values]
     def compact_values(self,values):
+        if isinstance(values,_UniformValues):return values
         if values and all(v==values[0] for v in values):return self.broadcast(values[0])
         return values
+
+    @staticmethod
+    def repeated_pairs(a,b,operation):
+        count=min(len(a),len(b))
+        if count<128:return None
+        indices=range(0,count,max(1,count//32))
+        # This sample chooses a CPU implementation, never a lane value or a
+        # geometry approximation. Every actual pair is still evaluated.
+        keys={(id(a[i]),id(b[i])) for i in indices}
+        if len(keys)>len(indices)//2:return None
+        memo={};out=[]
+        for x,y in zip(a,b):
+            key=id(x),id(y)
+            if key not in memo:memo[key]=operation(x,y)
+            out.append(memo[key])
+        return out
     def _parse_signature(self):
         m=re.search(r'define\b.*?@[-\w.$]+\((.*?)\)\s*(?:local_unnamed_addr|#\d+|\{)',self.text,re.S)
         if not m:return
@@ -325,6 +367,8 @@ class LaneAnalyzer:
     def binary(self,op,a,b):
         if isinstance(a,_UniformValues) and isinstance(b,_UniformValues) and a and b:
             return self.broadcast(self.binary(op,[a.scalar],[b.scalar])[0])
+        reused=self.repeated_pairs(a,b,lambda x,y:self.binary(op,[x],[y])[0])
+        if reused is not None:return self.compact_values(reused)
         out=[]
         for x,y in zip(a,b):
             x=expression(x) if x is not None else Expr.symbol('unknown-x');y=expression(y) if y is not None else Expr.symbol('unknown-y')
@@ -350,6 +394,8 @@ class LaneAnalyzer:
     def compare(self,pred,a,b):
         if isinstance(a,_UniformValues) and isinstance(b,_UniformValues) and a and b:
             return self.broadcast(self.compare(pred,[a.scalar],[b.scalar])[0])
+        reused=self.repeated_pairs(a,b,lambda x,y:self.compare(pred,[x],[y])[0])
+        if reused is not None:return self.compact_values(reused)
         out=[]
         for x,y in zip(a,b):
             if isinstance(x,Expr) and isinstance(y,Expr):
@@ -510,7 +556,7 @@ class LaneAnalyzer:
         return True
 
     def run(self):
-        for line in self.lines:
+        for line in self.execution_lines():
             label=re.match(r'^([-\w.$]+):',line)
             if label:
                 self.current_block=label.group(1)
@@ -633,6 +679,6 @@ class LaneAnalyzer:
         return self.accesses
 
 
-def analyze_memory(llir,num_waves,sizes=None,program_ids=None,include_execution=False,use_value_slice=True):
-    a=LaneAnalyzer(llir,num_waves,sizes,program_ids,collect_execution=include_execution,slice_values=use_value_slice);rows=a.run()
+def analyze_memory(llir,num_waves,sizes=None,program_ids=None,include_execution=False,use_value_slice=True,retain_values=False):
+    a=LaneAnalyzer(llir,num_waves,sizes,program_ids,collect_execution=include_execution,slice_values=use_value_slice,retain_values=retain_values);rows=a.run()
     return [x.geometry() for x in rows]+(a.execution_geometry() if include_execution else [])

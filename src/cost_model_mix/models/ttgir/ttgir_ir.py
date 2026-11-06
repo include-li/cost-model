@@ -422,16 +422,23 @@ class Evaluator:
     def __init__(self,program,sizes=None,pid=(0,0,0),grid=(1,1,1),bindings=None,symbolic_runtime=False,evaluation_epoch=()):
         self.program = program; self.sizes = Bindings(sizes or {}); self.pid = tuple(pid); self.grid = tuple(grid)+(1,)*(3-len(grid))
         self.bindings = Bindings(bindings or {}); self.evaluation_epoch=tuple(evaluation_epoch); self.cache = {}; self.visiting = set(); self.symbolic_runtime = symbolic_runtime
+        self._cache_frame=(self.bindings.version,self.sizes.version,self.evaluation_epoch,self.pid,self.grid)
+        self.entry_argument_ids={value.uid for value in program.arguments}
         from .ttgir_facts import CompilerIntegerFacts
         if not hasattr(program,'compile_integer_facts'):
             program.compile_integer_facts=CompilerIntegerFacts(program)
         self.compile_facts = program.compile_integer_facts
         self.expression_facts = getattr(program, 'expression_facts', None)
         self.family_cache = None
+        self.analysis_policy=getattr(program,'analysis_policy',{})
+        self.tensor_shapes={}
+        self.runtime_value_approximations=set()
         if self.expression_facts is not None and not self.bindings and not self.evaluation_epoch:
             self.compile_facts.cache = self.expression_facts.integer
             self.family_cache = self.expression_facts.context(
                 self.symbolic_runtime, self.sizes, self.pid, self.grid)
+        logical=getattr(program,'logical_facts',None)
+        if logical is not None:self.compile_facts.cache=logical.integer
 
     def opaque(self,kind,fields):
         # Compact content-addressed symbolic DAG nodes. Raw recursively nested
@@ -446,6 +453,8 @@ class Evaluator:
         child = Evaluator(self.program,self.sizes,self.pid,self.grid,merged,self.symbolic_runtime,
                           self.evaluation_epoch if evaluation_epoch is None else evaluation_epoch)
         child.runtime_facts = getattr(self, 'runtime_facts', None)
+        child.tensor_shapes=self.tensor_shapes
+        child.runtime_value_approximations=self.runtime_value_approximations
         return child
 
     def snapshot_binding(self,value):
@@ -457,7 +466,8 @@ class Evaluator:
         with only reachable already-evaluated scalar facts; no tensor contents are observed or enumerated.
         """
         if not value.typ.shape:
-            return self.evaluate(value)
+            from .abstract_addresses import evaluate as structural_value
+            return structural_value(self,value)
         if value.uid in self.bindings:
             return self.bindings[value.uid]
         from .runtime_facts import affine_snapshot
@@ -482,6 +492,7 @@ class Evaluator:
                             pending.extend(terminator.operands)
         snapshot=Evaluator(self.program,self.sizes,self.pid,self.grid,required,self.symbolic_runtime,self.evaluation_epoch)
         snapshot.runtime_facts = getattr(self, 'runtime_facts', None)
+        snapshot.runtime_value_approximations=self.runtime_value_approximations
         if self.evaluation_epoch and len(self.cache) <= 65536:
             # Preserve already evaluated values from THIS frozen SSA frame,
             # rather than replaying the complete carried pointer chain at each
@@ -493,6 +504,14 @@ class Evaluator:
         return SSAValueBinding(snapshot,value)
 
     def evaluate(self,value,coordinate=()):
+        frame=(self.bindings.version,self.sizes.version,self.evaluation_epoch,self.pid,self.grid)
+        if getattr(self,'_cache_frame',None)!=frame:
+            # Bindings are versioned even when a caller changes a known
+            # scalar in place. A new abstract-address context must not read
+            # an old exact numeric leaf from this evaluator's local cache.
+            self.cache.clear();self._cache_frame=frame
+            if self.expression_facts is not None and not self.bindings and not self.evaluation_epoch:
+                self.family_cache=self.expression_facts.context(self.symbolic_runtime,self.sizes,self.pid,self.grid)
         if value is None: return Expr.symbol('unbound')
         coordinate = tuple(coordinate)
         if value.typ.shape and len(coordinate) != len(value.typ.shape):
@@ -532,18 +551,44 @@ class Evaluator:
                 if proven is not None:return proven
             if v.initial is not None and not self.symbolic_runtime: return self.evaluate(v.initial,c)
             name = v.name.lstrip('%')
+            entry=v.uid in self.entry_argument_ids
+            symbol_name=name if entry else name+':block-ssa:'+str(v.uid)
             if v.typ.pointer:
                 pointee = IRType((),v.typ.pointee)
                 space = re.search(r',\s*(\d+)\s*>',v.typ.element)
-                return Pointer(name,Expr(),pointee.bytes,int(space.group(1)) if space else 1)
-            if not self.symbolic_runtime and name in self.sizes and isinstance(self.sizes[name],(int,float)): return self.sizes[name]
+                return Pointer(symbol_name,Expr(),pointee.bytes,int(space.group(1)) if space else 1)
+            if entry and not self.symbolic_runtime and name in self.sizes and isinstance(self.sizes[name],(int,float)): return self.sizes[name]
             aliases = {k.lower():val for k,val in self.sizes.items()}
-            if not self.symbolic_runtime and name.lower() in aliases and isinstance(aliases[name.lower()],(int,float)): return aliases[name.lower()]
-            return Expr.symbol('formal:'+name+(':'+str(c) if v.typ.shape else ''))
+            if entry and not self.symbolic_runtime and name.lower() in aliases and isinstance(aliases[name.lower()],(int,float)): return aliases[name.lower()]
+            return Expr.symbol('formal:'+symbol_name+(':'+str(c) if v.typ.shape else ''))
         if self.symbolic_runtime and not v.typ.pointer and v.typ.element.startswith('i'):
             proven=self.compile_facts.get(v,c).exact
             if proven is not None:return proven
         op = v.producer; code = op.opcode; a = op.operands
+        if code in ('arith.andi','arith.ori','arith.xori') and len(a)==2 and a[0].uid==a[1].uid:
+            return 0 if code=='arith.xori' else self.evaluate(a[0],c)
+        nonlinear={'arith.andi','arith.ori','arith.xori','arith.shli','arith.shrui','arith.shrsi',
+                   'arith.divsi','arith.divui','arith.remsi','arith.remui'}
+        if (not self.symbolic_runtime and v.typ.element!='i1' and code in nonlinear and
+                self.analysis_policy.get('runtime_data_estimates') and self.analysis_policy.get('nonlinear_runtime_value_atoms')):
+            from .runtime_estimates import runtime_dependent,coordinate_axes
+            if runtime_dependent(v):
+                exact=self.compile_facts.get(v,c).exact
+                if exact is not None:return exact
+                from .predicate_estimates import estimates
+                from types import SimpleNamespace
+                literal=estimates(SimpleNamespace(eval=self))
+                available=[literal.literal(value,c) for value in a]
+                preserve_congruence=False
+                if code in ('arith.divsi','arith.divui','arith.shrsi','arith.shrui') and len(a)>1 and type(available[1]) is int:
+                    divisor=(1<<available[1]) if 'shr' in code and 0<=available[1]<a[0].typ.bits else available[1] if 'shr' not in code else 0
+                    preserve_congruence=divisor>0 and divisor&(divisor-1)==0 and self.compile_facts.get(a[0],c).modulus>=divisor
+                if any(value is None for value in available) and not preserve_congruence:
+                    axes=coordinate_axes(v,self.program)
+                    self.runtime_value_approximations.add(op.uid)
+                    return self.opaque('runtime-data-value',(op.uid,code,v.typ.element,v.typ.shape,v.result_index,
+                        tuple(c[axis] for axis in sorted(axes)),self.pid,self.grid,self.evaluation_epoch,
+                        tuple(sorted(self.sizes.items())),tuple(available)))
         def ev(index,coord=None): return self.evaluate(a[index],c if coord is None else coord) if index < len(a) else Expr.symbol('missing:'+str(op.uid)+':'+str(index))
         if code == 'arith.constant':
             s = op.attrs.get('literal',''); dense = re.match(r'dense<(.*)>',s)
@@ -626,15 +671,20 @@ class Evaluator:
         if code.startswith('arith.cmp'):
             x,y = known(ev(0)),known(ev(1))
             if x is None or y is None: return self.opaque('predicate',(code,op.attrs.get('predicate','eq'),a[0].typ.element,ev(0),ev(1)))
-            pred = op.attrs.get('predicate','eq')
-            if pred in ('eq','oeq','ueq'): return int(x == y)
-            if pred in ('ne','one','une'): return int(x != y)
-            if pred.endswith('lt'): return int(x < y)
-            if pred.endswith('le'): return int(x <= y)
-            if pred.endswith('gt'): return int(x > y)
-            if pred.endswith('ge'): return int(x >= y)
+            from .scalar_literals import comparison_literal
+            result=comparison_literal(op.attrs.get('predicate','eq'),x,y)
+            if result is not None:return result
         if code.startswith('arith.') and len(a) >= 2:
             x,y = ev(0),ev(1); kx,ky = known(x),known(y); op_name = code[6:]
+            if v.typ.element=='i1':
+                if op_name=='andi':
+                    if kx==0 or ky==0:return 0
+                    if kx==1:return y
+                    if ky==1:return x
+                elif op_name=='ori':
+                    if kx==1 or ky==1:return 1
+                    if kx==0:return y
+                    if ky==0:return x
             if op_name in ('addi','subi'):
                 if isinstance(x,(Expr,int)) and isinstance(y,(Expr,int)):
                     return expression(x).plus(expression(y).times(-1 if op_name == 'subi' else 1))
@@ -642,10 +692,9 @@ class Evaluator:
                 if isinstance(kx,int) and isinstance(y,(Expr,int)): return expression(y).times(kx)
                 if isinstance(ky,int) and isinstance(x,(Expr,int)): return expression(x).times(ky)
             if kx is not None and ky is not None:
-                try:
-                    functions = {'addi':lambda:kx+ky,'subi':lambda:kx-ky,'muli':lambda:kx*ky,'divsi':lambda:math.trunc(kx/ky),'divui':lambda:kx//ky,'ceildivsi':lambda:-(-kx//ky),'ceildivui':lambda:-(-kx//ky),'remsi':lambda:kx-math.trunc(kx/ky)*ky,'remui':lambda:kx%ky,'andi':lambda:int(kx)&int(ky),'ori':lambda:int(kx)|int(ky),'xori':lambda:int(kx)^int(ky),'shli':lambda:int(kx)<<int(ky),'shrui':lambda:int(kx)>>int(ky),'shrsi':lambda:int(kx)>>int(ky),'minsi':lambda:min(kx,ky),'minui':lambda:min(kx,ky),'maxsi':lambda:max(kx,ky),'maxui':lambda:max(kx,ky),'addf':lambda:kx+ky,'subf':lambda:kx-ky,'mulf':lambda:kx*ky,'divf':lambda:kx/ky,'maxnumf':lambda:max(kx,ky),'minnumf':lambda:min(kx,ky)}
-                    if op_name in functions: return functions[op_name]()
-                except (ZeroDivisionError,OverflowError,ValueError): pass
+                from .scalar_literals import binary_literal
+                result=binary_literal(op_name,kx,ky)
+                if result is not None:return result
             # Compiler-visible congruence can prove quotient equivalence
             # without knowing a runtime/induction value. For example, for an
             # IV divisible by 32, (IV+0)/32 == (IV+16)/32. This is not folding
@@ -663,10 +712,14 @@ class Evaluator:
         return self.opaque(code,(op.uid,self.evaluation_epoch,v.result_index,c))
 
     def loop_count(self,op):
+        from .abstract_addresses import evaluate as structural_value
         if op.opcode == 'scf.for' and len(op.bounds) == 3:
-            vals = [known(self.evaluate(v)) for v in op.bounds]
+            vals = [known(structural_value(self,v)) for v in op.bounds]
             if all(isinstance(v,(int,float)) for v in vals) and vals[2] > 0:
                 return max(0,math.ceil((vals[1]-vals[0])/vals[2])), {'bounds':vals,'source':'TTGIR scalar expressions + explicitly bound instance/caller dimensions'}
+            from .runtime_estimates import estimate_loop
+            estimated=estimate_loop(self,op)
+            if estimated is not None:return estimated
             return None, {'bounds':vals,'source':'unresolved TTGIR loop bounds'}
         if op.opcode == 'scf.while' and op.regions:
             condition = next((o for o in op.regions[0].operations if o.opcode == 'scf.condition'),None)
@@ -674,8 +727,8 @@ class Evaluator:
             body = op.regions[-1]
             yield_op = next((o for o in reversed(body.operations) if o.opcode == 'scf.yield'),None)
             if pred and pred.opcode == 'arith.cmpi' and yield_op and len(pred.operands) == 2 and pred.attrs.get('predicate','').endswith('lt'):
-                start = known(self.evaluate(pred.operands[0])); bound = known(self.evaluate(pred.operands[1]))
-                last = known(self.evaluate(yield_op.operands[0])) if yield_op.operands else None
+                start = known(structural_value(self,pred.operands[0])); bound = known(structural_value(self,pred.operands[1]))
+                last = known(structural_value(self,yield_op.operands[0])) if yield_op.operands else None
                 if all(isinstance(v,(int,float)) for v in (start,bound,last)) and last > start:
                     return max(0,math.ceil((bound-start)/(last-start))), {'bounds':[start,bound,last-start],'source':'TTGIR while predicate and yielded induction recurrence'}
         return None, {'source':'non-affine/dynamic loop retained as a mechanism gap'}

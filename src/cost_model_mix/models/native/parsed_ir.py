@@ -1,5 +1,5 @@
 """Bounded immutable LLVM text/CFG facts, independent of lane/pid bindings."""
-from collections import defaultdict
+from collections import defaultdict,deque
 from functools import lru_cache
 import re
 
@@ -17,6 +17,24 @@ def structure(text):
             in_switch = line.startswith('switch ') or in_switch and not line.startswith(']')
     debug = {m[1]: m[2] for m in re.finditer(r'^!(\d+)\s*=\s*(.+)$', text, re.M)}
     return lines, {k: frozenset(v) for k, v in predecessors.items()}, first or 'entry', debug
+
+
+@lru_cache(maxsize=8)
+def value_lifetimes(text):
+    """Last textual SSA use for this forward symbolic interpreter.
+
+    Include definitions, branch/phi operands and all otherwise ignored lines.
+    Backward definitions already have the interpreter's original opaque value;
+    freeing a value only after its final textual reference does not strengthen
+    that approximation. Pointer-root/descriptor/shared-memory facts have their
+    own lifetime and are deliberately not freed here.
+    """
+    last={}
+    for index,line in enumerate(structure(text)[0]):
+        for value in re.findall(r'%[-\w.$]+',line):last[value]=index
+    dead=defaultdict(list)
+    for value,index in last.items():dead[index].append(value)
+    return {index:tuple(values) for index,values in dead.items()}
 
 
 @lru_cache(maxsize=8)
@@ -52,12 +70,14 @@ def shared_reaching_payloads(text):
         for v in values: parents[v].add(n)
     generated = {n: {x for kind, payload in blocks[n] if kind == 'store' for x in payload} for n in nodes}
     outgoing = {n: set(generated[n]) for n in nodes}
-    changed = True
-    while changed:
-        changed = False
-        for n in nodes:
-            value = generated[n] | set().union(*(outgoing[p] for p in parents[n]))
-            if value != outgoing[n]: outgoing[n] = value; changed = True
+    pending=deque(nodes);queued=set(nodes)
+    while pending:
+        n=pending.popleft();queued.discard(n)
+        value = generated[n] | set().union(*(outgoing[p] for p in parents[n]))
+        if value != outgoing[n]:
+            outgoing[n]=value
+            for successor in edges[n]:
+                if successor not in queued:pending.append(successor);queued.add(successor)
     result = {}
     for n in nodes:
         reaching = set().union(*(outgoing[p] for p in parents[n]))

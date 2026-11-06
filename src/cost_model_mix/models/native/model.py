@@ -95,6 +95,13 @@ class NativeModel:
             domain=context.grid_shape if context is not None else ()
             geometry_key=(kernel.hashes.get('llir') or hashlib.sha256(text.encode()).hexdigest(),kernel.resources['num_waves'],json.dumps(sizes,sort_keys=True),tuple(domain))
             if geometry_key in self.geometry_cache:return self.geometry_cache[geometry_key]
+            if getattr(self,'analysis_policy',{}).get('runtime_data_estimates') and hasattr(self,'ttgir_model'):
+                from .ttgir_guidance import geometry_from_ttgir
+                inferred=geometry_from_ttgir(self,kernel,instance,context)
+                if inferred is not None:
+                    self.geometry_cache[geometry_key]=inferred
+                    while len(self.geometry_cache)>2:self.geometry_cache.pop(next(iter(self.geometry_cache)))
+                    return inferred
             grid=max(1,int(math.prod(domain))) if domain else 1
             points=[(0,1.)] if grid==1 else [(0,1./grid),(grid-1,1./grid)]+([(grid//2,(grid-2.)/grid)] if grid>2 else [])
             def coordinates(flat):
@@ -160,7 +167,15 @@ class NativeModel:
         if context.grid_shape and math.prod(context.grid_shape)==0:return []
         geoms=self.memory_geometry(kernel,instance,context);geometry_index=MemoryGeometryIndex(geoms)
         assembly=Path(kernel.paths['amdgcn']).read_text() if kernel.paths.get('amdgcn') else ''
-        native_banks,native_bank_proof=native_lds_geometry(assembly,kernel.instructions,kernel.resources['num_waves'],kernel.resources['wavefront_size']) if assembly else ({},{'supported':False,'reason':'No emitted native code object'})
+        if assembly:
+            bank_cache=getattr(self,'native_bank_cache',None)
+            if bank_cache is None:bank_cache={};self.native_bank_cache=bank_cache
+            bank_key=(hashlib.sha256(assembly.encode()).digest(),kernel.resources['num_waves'],kernel.resources['wavefront_size'])
+            if bank_key not in bank_cache:
+                bank_cache[bank_key]=native_lds_geometry(assembly,kernel.instructions,kernel.resources['num_waves'],kernel.resources['wavefront_size'])
+                while len(bank_cache)>8:bank_cache.pop(next(iter(bank_cache)))
+            native_banks,native_bank_proof=bank_cache[bank_key]
+        else:native_banks,native_bank_proof={},{'supported':False,'reason':'No emitted native code object'}
         analysis_warnings=[str(g) for g in geoms if g.get('analysis_error') or g.get('analysis_warning')]
         groups=[];current=[]
         for inst in kernel.instructions:
