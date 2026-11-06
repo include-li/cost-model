@@ -10,6 +10,10 @@ from cost_model_mix.models.ttgir.ttgir_packets import RegisterPacketScheduler
 from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler
 from test_ttgir_hardware import PrimitiveFixture,blocked,ir,copy_ir
 from test_ttgir_finite_loops import example
+from cost_model_mix.analysis_policy import DEFAULT_POLICY
+from cost_model_mix.execution import execution_scope
+from types import SimpleNamespace
+import test_runtime_frame_reuse as frame_fixtures
 
 
 def result_identity(result):
@@ -19,6 +23,53 @@ def result_identity(result):
 
 
 class PacketTemplateStateTests(unittest.TestCase):
+    def test_portable_region_template_rebinds_aliases_and_all_incoming_state(self):
+        fixture=frame_fixtures.RuntimeFrameTests();a,b=fixture.candidate(1),fixture.candidate(8)
+        calibration=PrimitiveFixture()
+        with execution_scope('fast'):
+            for index,p in enumerate((a,b)):
+                h=HardwareInference(p,calibration)
+                # The first segment is unchanged; a later segment changes
+                # ownership. Real scheduling splits regions at effects too.
+                operations=p.root.operations[:4]
+                region=SimpleNamespace(uid=900,arguments=[],operations=operations)
+                plans={op.uid:h.plan(op) for op in operations}
+                args={'initial':{p.arguments[0].uid:97+index*83},'control_ready':19+index*41,
+                      'issue_clock':{'VMEM':37+index*13},'seed_paths':{p.arguments[0].uid:{777:31+index}},
+                      'execution_epoch':((17,index),)}
+                engine=RegisterPacketScheduler(h).build(region,plans,**args)
+                if index:self.assertTrue(engine.template_reused)
+                full=RegisterPacketScheduler(h,use_templates=False).build(region,plans,**args)
+                self.assertEqual(result_identity(engine.run()),result_identity(full.run()))
+                current={id(op) for op in p.operations}
+                self.assertTrue(engine.aliases)
+                self.assertTrue(all(id(op) in current for op in engine.aliases.values()))
+
+    def test_recipe_scope_eviction_never_aliases_a_new_topology(self):
+        p,h=self.hardware();plans={op.uid:h.plan(op) for op in p.root.operations}
+        load=next(op for op in p.operations if op.opcode=='hcug.buffer_load')
+        with mock.patch('cost_model_mix.models.ttgir.ttgir_packets.MAX_DEPENDENCY_RECIPES',2),mock.patch('cost_model_mix.models.ttgir.ttgir_packets.MAX_DEPENDENCY_SCOPES',2):
+            for index in range(4):
+                changed=copy.deepcopy(plans);changed[load.uid].latency+=index+1
+                args={'initial':{p.arguments[0].uid:index*71},'control_ready':index*29,
+                      'seed_paths':{p.arguments[0].uid:{777:index*13}},'execution_epoch':((17,index),)}
+                engine=RegisterPacketScheduler(h).build(p.root,changed,**args)
+                full=RegisterPacketScheduler(h,use_templates=False).build(p.root,changed,**args)
+                self.assertEqual(result_identity(engine.run()),result_identity(full.run()))
+        self.assertGreater(p.coordinate_dependency_stats['evictions'],0)
+        self.assertGreater(p.coordinate_dependency_next_scope,2)
+
+    def test_loop_recipe_reuse_rebinds_current_control_and_raw_paths(self):
+        p=example(carry=True);p.analysis_policy=dict(DEFAULT_POLICY)
+        h=HardwareInference(p,PrimitiveFixture())
+        cached=IRDependencyScheduler(h).schedule(p.root)
+        constructor=RegisterPacketScheduler
+        with mock.patch('cost_model_mix.models.ttgir.ttgir_model.RegisterPacketScheduler',side_effect=lambda hw:constructor(hw,use_templates=False)):
+            full=IRDependencyScheduler(HardwareInference(p,PrimitiveFixture())).schedule(p.root)
+        for field in ('critical','demand','ready','seed_paths','issue_clock','wave_clock','memory_store','memory_store_paths','loops'):
+            self.assertEqual(getattr(cached,field),getattr(full,field))
+        self.assertGreater(p.coordinate_dependency_stats['hits'],0)
+
     def hardware(self):
         p=Reader(copy_ir(1)).read();return p,HardwareInference(p,PrimitiveFixture())
 

@@ -41,12 +41,91 @@ def _parse_integer(text):
 class CompilerIntegerFacts:
     def __init__(self,program):
         self.program=program;self.cache={};self.active=set()
+        self.axes={}
+        self.unbounded_coordinates={}
         self.induction={op.induction.uid:op for op in program.operations if op.induction is not None}
+
+    def no_coordinate_bounds(self,value,active=None):
+        """Prove lower AND upper are unavailable at every coordinate.
+
+        This concerns the existing compiler-fact lattice, not unbounded GPU
+        integers or a guessed runtime range. Adding a varying range to an
+        opaque induction can change congruence without supplying either bound.
+        Signed order comparisons then cannot become exact at any coordinate.
+        """
+        if value.uid in self.unbounded_coordinates:return self.unbounded_coordinates[value.uid]
+        if value.typ.pointer or not value.typ.element.startswith('i'):return False
+        active=set() if active is None else active
+        if value.uid in active:return False
+        active.add(value.uid);answer=False
+        try:
+            if not self.fact_axes(value):
+                coordinate=(0,)*len(value.typ.shape)
+                if (value.uid,coordinate) not in self.active:
+                    fact=self.get(value,coordinate);answer=fact.lower is None and fact.upper is None
+            elif value.producer is not None:
+                op=value.producer;code=op.opcode;args=op.operands
+                if code in ('tt.splat','tt.broadcast','tt.expand_dims','tt.reshape','tt.trans','ttg.convert_layout') and args:
+                    answer=self.no_coordinate_bounds(args[0],active)
+                elif code in ('arith.addi','arith.subi') and len(args)==2:
+                    if code!='arith.subi' or args[0].uid!=args[1].uid:
+                        answer=any(self.no_coordinate_bounds(v,active) for v in args)
+                elif code=='arith.muli' and len(args)==2:
+                    for source,constant in (args,args[::-1]):
+                        if self.fact_axes(constant):continue
+                        exact=self.get(constant,(0,)*len(constant.typ.shape)).exact
+                        if exact is not None and exact!=0 and self.no_coordinate_bounds(source,active):answer=True;break
+            self.unbounded_coordinates[value.uid]=answer;return answer
+        finally:active.remove(value.uid)
+
+    def fact_axes(self,value,active=None):
+        """Coordinates changing the proof, rather than the unknown payload.
+
+        An integer load has the SAME unknown range/congruence at every lane.
+        Its address varying by lane does not justify proving that fact again.
+        Static ranges and their view/arithmetical transforms remain varying.
+        """
+        if value.uid in self.axes:return self.axes[value.uid]
+        rank=len(value.typ.shape);op=value.producer
+        if not rank or value.typ.pointer or not value.typ.element.startswith('i') or op is None:
+            answer=frozenset()
+        else:
+            active=set() if active is None else active
+            if value.uid in active:return frozenset(range(rank))
+            active.add(value.uid);code=op.opcode
+            if code=='tt.make_range':answer=frozenset({0})
+            elif code in ('tt.splat','tt.broadcast'):
+                source=op.operands[0]
+                answer=frozenset(i for i in self.fact_axes(source,active) if i<len(source.typ.shape) and source.typ.shape[i]>1)
+            elif code=='tt.expand_dims':
+                axis=op.attrs.get('axis',0)
+                answer=frozenset(i+(i>=axis) for i in self.fact_axes(op.operands[0],active))
+            elif code=='tt.reshape':
+                answer=frozenset(range(rank)) if self.fact_axes(op.operands[0],active) else frozenset()
+            elif code=='tt.trans':
+                order=op.attrs.get('order',list(reversed(range(rank))));source=self.fact_axes(op.operands[0],active)
+                answer=frozenset(i for i,j in enumerate(order) if j in source)
+            elif code=='tt.join':
+                answer=frozenset({rank-1}.union(*(self.fact_axes(v,active) for v in op.operands)))
+            elif code=='tt.split':answer=frozenset(i for i in self.fact_axes(op.operands[0],active) if i<rank)
+            elif code in ('ttg.convert_layout','arith.extsi','arith.extui','arith.trunci','arith.index_cast'):
+                answer=self.fact_axes(op.operands[0],active)
+            elif code.startswith('arith.') and op.operands:
+                answer=frozenset().union(*(self.fact_axes(v,active) for v in op.operands))
+            else:answer=frozenset()
+            active.remove(value.uid)
+        self.axes[value.uid]=answer
+        return answer
 
     def get(self,value,coordinate=()):
         if value is None:return IntegerFact()
         coordinate=tuple(coordinate) if value.typ.shape else ()
         if len(coordinate)!=len(value.typ.shape):coordinate=(0,)*len(value.typ.shape)
+        if getattr(self.program,'analysis_policy',{}).get('runtime_data_estimates'):
+            axes=self.fact_axes(value)
+            # Compile facts are coordinate functions too. A scalar/broadcast
+            # bound is proved once, rather than once per consumer lane.
+            coordinate=tuple(x if i in axes else 0 for i,x in enumerate(coordinate))
         key=value.uid,coordinate
         if key in self.cache:return self.cache[key]
         if key in self.active:return IntegerFact()
@@ -132,6 +211,10 @@ class CompilerIntegerFacts:
             modulus=math.gcd(a.modulus,b.modulus,_two_factor(a.residue-b.residue))
             return self.bounded(lower,upper,modulus,a.residue,typ.bits)
         if code=='arith.cmpi':
+            if len(args)==2 and args[0].uid==args[1].uid:
+                predicate=op.attrs.get('predicate','eq')
+                if predicate in ('eq','sle','sge','ule','uge'):return literal(1)
+                if predicate in ('ne','slt','sgt','ult','ugt'):return literal(0)
             a,b=f(0),f(1);predicate=op.attrs.get('predicate','eq')
             if a.exact is not None and b.exact is not None:
                 x,y=a.exact,b.exact
@@ -160,6 +243,9 @@ class CompilerIntegerFacts:
             return literal(int(always)) if always is not None else IntegerFact(0,1)
         if not code.startswith('arith.') or len(args)<2:return IntegerFact()
         a,b=f(0),f(1);operation=code[6:];x,y=a.exact,b.exact
+        if args[0].uid==args[1].uid:
+            if operation in ('subi','xori'):return literal(0)
+            if operation in ('andi','ori'):return a
         if operation in ('addi','subi'):
             sign=1 if operation=='addi' else -1
             lower=(a.lower+b.lower if sign==1 else a.lower-b.upper) if a.lower is not None and (b.lower if sign==1 else b.upper) is not None else None

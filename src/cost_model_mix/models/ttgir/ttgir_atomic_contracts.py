@@ -80,6 +80,39 @@ class AtomicContracts:
         price=Price(completion,rate,ATOMIC_RESOURCE,self.source+':'+opcode+':finite cohort','measured_finite_atomic_cohort',proof['contract'])
         return AtomicCohort(price,completion,work,proof)
 
+    def routing_anchor(self,opcode,count,waves,unique,active_lanes=64,scene='shared_wave_addresses'):
+        """Condition-matched point for an explicit runtime routing estimate.
+
+        Wide-address cohorts have valid completion measurements even though
+        their one-wave and many-wave normalized rates differ. Use the slope
+        for THIS measured wave count; never manufacture a wave-invariant
+        certificate or weaken the strict cohort() contract.
+        """
+        exact=self.cohort(opcode,count,waves,unique,active_lanes,scene)
+        if exact is not None:return exact
+        if opcode not in ('ds_add_u32','ds_add_rtn_u32') or count<=0 or active_lanes!=64:return None
+        row=self.curves.get((opcode=='ds_add_rtn_u32',waves,unique,scene))
+        if row is None:return None
+        done=interpolate(row['completion_medians'],count)
+        issue=interpolate(row['issue_medians'],count)
+        slope=row.get('completion_service_cycles_per_iteration')
+        if done is None or issue is None or type(slope) not in (int,float) or not math.isfinite(slope) or slope<=0:return None
+        completion,interpolated=done;work=slope*count
+        proof={'contract':'Condition-matched finite LDS cohort anchor for an explicitly estimated runtime routing scene.',
+            'source':self.source,'instruction':opcode,'returning':opcode=='ds_add_rtn_u32',
+            'requests_per_issued_wave':count,'issued_waves':waves,'active_lanes_per_wave':64,
+            'unique_addresses_per_wave':unique,'address_scene':scene,
+            'measured_completion_delta_ticks':completion,'measured_last_issue_delta_ticks':issue[0],
+            'completion_interpolated':interpolated,'completion_extrapolated':False,
+            'service_basis':'completion slope conditioned on the measured anchor wave count',
+            'service_cycles_per_anchor_iteration':slope,'CU_shared_service_work':work,
+            'completion_fit_max_residual_ticks':row.get('completion_line_max_residual_ticks'),
+            'exact_wave_scaling_certificate':False,'runtime_prior_anchor_only':True,
+            'resource_capacity':1,'no_double_count':'Completion includes issue/backpressure and drain; issue endpoint is diagnostic only.'}
+        price=Price(completion,slope/max(waves,1),ATOMIC_RESOURCE,self.source+':'+opcode+':wave-conditioned anchor',
+                    'condition_matched_runtime_atomic_anchor',proof['contract'])
+        return AtomicCohort(price,completion,work,proof)
+
 
 class TTGIRCalibrationView:
     """Read once before the prediction firewall, share immutable data in witnesses."""
@@ -92,6 +125,8 @@ class TTGIRCalibrationView:
     def __getattr__(self,key):return getattr(self.base,key)
 
     def atomic_burst_contract(self,*args,**kwargs):return self.atomic_contracts.cohort(*args,**kwargs)
+
+    def atomic_routing_anchor(self,*args,**kwargs):return self.atomic_contracts.routing_anchor(*args,**kwargs)
 
     def manifest(self):
         result={**self.base.manifest(),'tables':dict(self.hashes)}

@@ -4,7 +4,7 @@ Each event consumes particular logical tensor components. Zero-copy views map
 coordinates, rather than impose a fictitious whole-tensor completion barrier.
 Resource issue intervals and true dependent latency remain distinct.
 """
-from collections import defaultdict
+from collections import defaultdict,OrderedDict
 from dataclasses import dataclass,field
 import heapq
 import math
@@ -14,6 +14,9 @@ from .ttgir_atomic_contracts import resource_capacity
 from .ttgir_dependency_paths import merge_paths, delay_paths, path_depth
 from .ttgir_issue_scope import ensure_scope, merge_work, issue_capacity, work_rows
 from types import SimpleNamespace
+
+MAX_DEPENDENCY_RECIPES=16384
+MAX_DEPENDENCY_SCOPES=32768
 
 @dataclass
 class Event:
@@ -54,6 +57,29 @@ class RegisterPacketScheduler:
         self.use_templates=use_templates;self.template_reused=False
         self.hw=inference;self.program=inference.p;self.events=[];self.ends={};self.aliases={};self.initial={};self.seed_values=set()
         self.external_seed={};self.resolved_cache={}
+        from .expression_reuse import share_compile_analysis
+        self.reuse_dependency_recipes=use_templates and share_compile_analysis(self.program)
+        self.dependency_policy_key=tuple(sorted(getattr(self.program,'analysis_policy',{}).items()))
+
+    def dependency_scope(self,description):
+        """Intern a compact immutable topology token, never runtime state."""
+        if not self.reuse_dependency_recipes:return None
+        scopes=getattr(self.program,'coordinate_dependency_scopes',None)
+        if scopes is None:scopes={};self.program.coordinate_dependency_scopes=scopes
+        token=scopes.get(description)
+        if token is not None:return token
+        if len(scopes)>=MAX_DEPENDENCY_SCOPES:scopes.clear()
+        # Tokens are never recycled, including after eviction. A live prefix
+        # may still refer to an evicted parent token without colliding with a
+        # different topology built later.
+        token=getattr(self.program,'coordinate_dependency_next_scope',0)
+        self.program.coordinate_dependency_next_scope=token+1
+        scopes[description]=token
+        return token
+
+    def extend_dependency_scope(self,parent,kind,changes):
+        if not self.reuse_dependency_recipes or not changes:return parent
+        return self.dependency_scope(('prefix',parent,kind,changes))
 
     def new_event(self,operation,dependencies,demand,latency,external=0.,wave_demand=None,wave_unknown_peak=None,capacities=None):
         event=Event(len(self.events),operation,set(dependencies),dict(demand),float(latency),float(external),
@@ -92,10 +118,8 @@ class RegisterPacketScheduler:
             result=(set(self.ends[value.uid].values()),0.,set())
         else:
             layout=self.hw.layout(value.typ)
-            owner=layout.inverse(coordinate,fixed={'warp':warp,'lane':lane})
-            if owner is None:owner=layout.inverse(coordinate,fixed={'warp':warp})
-            if owner is None:owner=layout.inverse(coordinate)
-            reg=owner[0] if owner else 0
+            from .linear_layout import preferred_register_owner
+            reg=preferred_register_owner(layout,coordinate,warp,lane)
             event=self.ends[value.uid].get(reg)
             if event is None:result=(set(self.ends[value.uid].values()),0.,set())
             else:result=({event},0.,set())
@@ -234,33 +258,36 @@ class RegisterPacketScheduler:
                     roots.add(value.uid); imported=merge_paths(imported,self.external_paths(value))
         return deps, external, imported, refs, roots
 
-    def dependencies(self,op,registers,typ,phase='issue'):
+    def dependencies(self,op,registers,typ,phase='issue',scope_token=None):
         # Compile a dependency RECIPE, not a priced schedule. Bind event IDs
         # only when their complete current endpoint/alias topology is equal.
         # External readiness, imported paths and loop/memory state are always
         # rebound below (and memory ordering is applied separately in build).
-        cache = getattr(self.program, 'coordinate_dependency_recipes', None)
-        if cache is None:
-            cache = {}; self.program.coordinate_dependency_recipes = cache
-        scope = (tuple((uid, tuple(outputs.items())) for uid, outputs in self.ends.items()),
-                 tuple((uid, alias.uid) for uid, alias in self.aliases.items()))
-        scopes = getattr(self.program, 'coordinate_dependency_scopes', None)
-        if scopes is None:
-            scopes = {}; self.program.coordinate_dependency_scopes = scopes
-        # Intern scope prefixes: every register packet of an operation shares
-        # one immutable endpoint map, rather than retaining quadratic copies.
-        scope = scopes.setdefault(scope, scope)
-        key = (op.uid, tuple(registers), typ, phase, scope)
-        from .expression_reuse import acyclic_fact_graph
-        reuse_recipe = self.use_templates and acyclic_fact_graph(self.program)
-        recipe = cache.get(key) if reuse_recipe else None
+        cache=None;key=None;stats=None
+        reuse_recipe=self.reuse_dependency_recipes
+        if reuse_recipe:
+            cache=getattr(self.program,'coordinate_dependency_recipes',None)
+            if cache is None:cache=OrderedDict();self.program.coordinate_dependency_recipes=cache
+            if scope_token is None:
+                # Standalone callers may mutate endpoint maps themselves.
+                # Only build() supplies a certified incremental prefix.
+                scope_token=self.dependency_scope(('snapshot',self.dependency_policy_key,
+                    tuple((uid,tuple(outputs.items())) for uid,outputs in self.ends.items()),
+                    tuple((uid,alias.uid) for uid,alias in self.aliases.items())))
+            key=op.uid,tuple(registers),typ,phase,scope_token
+            stats=getattr(self.program,'coordinate_dependency_stats',None)
+            if stats is None:
+                stats={'hits':0,'misses':0,'evictions':0};self.program.coordinate_dependency_stats=stats
+        recipe=cache.get(key) if reuse_recipe else None
         if recipe is not None:
+            cache.move_to_end(key);stats['hits']+=1
             deps, refs, roots = recipe
             external = max((self.initial.get(uid, self.initial.get(initial, 0.)
                            if initial is not None else 0.) for uid, initial in refs), default=0.)
             imported = merge_paths(*(self.external_paths(self.program.values[uid]) for uid in roots))
             self.last_dependency_refs = set(refs); self.last_dependency_roots = set(roots)
             return set(deps), external, imported
+        if stats is not None:stats['misses']+=1
         deps=set();external=0.; imported={};refs=set();roots=set()
 
         direct = self.direct_dependencies(op, registers, typ, phase) if self.use_templates else None
@@ -292,9 +319,9 @@ class RegisterPacketScheduler:
                         roots.add(value.uid);imported=merge_paths(imported,self.external_paths(value))
         self.last_dependency_refs=refs;self.last_dependency_roots=roots
         if reuse_recipe:
-            if len(cache) >= 4096:
-                cache.clear(); scopes.clear()
             cache[key] = (frozenset(deps), frozenset(refs), frozenset(roots))
+            while len(cache)>MAX_DEPENDENCY_RECIPES:
+                cache.popitem(last=False);stats['evictions']+=1
         return deps,external,imported
 
     def build(self,region,plans,initial=None,seeds=None,issue_clock=None,seed_paths=None,wave_clock=None,memory_store=None,memory_store_paths=None,memory_fence_ready=None,execution_epoch=(),control_ready=0.):
@@ -315,15 +342,27 @@ class RegisterPacketScheduler:
                 cache=getattr(self.program,'packet_template_cache',None)
                 if cache is None:cache={};self.program.packet_template_cache=cache
                 template=cache.get(key)
+                if template is None and self.reuse_dependency_recipes and self.hw.eval.analysis_policy.get('runtime_data_estimates'):
+                    from ...execution import packet_facts
+                    shared=packet_facts()
+                    if shared is not None:
+                        template=shared.get(key)
+                        if template is not None:
+                            shared.move_to_end(key);cache[key]=template
+                            stats=getattr(self.program,'packet_template_stats',None)
+                            if stats is None:stats={'builds':0,'restores':0};self.program.packet_template_stats=stats
+                            stats['cross_candidate_restores']=stats.get('cross_candidate_restores',0)+1
                 if template is not None:
                     restore_template(self,template)
                     self.template_reused=True;return self
+        dependency_scope=self.dependency_scope(('root',self.dependency_policy_key))
         for op in region.operations:
             plan=ensure_scope(self.hw,op,plans[op.uid])
             from .ttgir_value_paths import load_contract
             _,_,can_read=load_contract(self.hw,op)
             if (op.opcode in ALIASES or op.opcode=='ttg.convert_layout') and not plan.demand and not plan.latency and not plan.unknown:
                 for value in op.results:self.aliases[value.uid]=op
+                dependency_scope=self.extend_dependency_scope(dependency_scope,'aliases',tuple((v.uid,op.uid) for v in op.results))
                 continue
             if op.opcode in CONTROL or op.opcode=='arith.constant':continue
             value=op.results[0] if op.results else None
@@ -352,7 +391,7 @@ class RegisterPacketScheduler:
             weight_total=sum(sum(weights.values()) for weights in group_weights)
             per_wave_total={wave:sum(weights[wave] for weights in group_weights) for wave in range(self.program.warps)}
             for group_index,registers in enumerate(packet_groups):
-                deps,external,imported=self.dependencies(op,registers,typ) if typ is not None else (set(),0.,{})
+                deps,external,imported=self.dependencies(op,registers,typ,scope_token=dependency_scope) if typ is not None else (set(),0.,{})
                 input_refs=set(self.last_dependency_refs) if typ is not None else set()
                 path_roots=set(self.last_dependency_roots) if typ is not None else set()
                 memory_reads=set()
@@ -395,7 +434,7 @@ class RegisterPacketScheduler:
                 new_events.append(event)
                 endpoint=event
                 if op.opcode in ('tt.load','hcug.buffer_load'):
-                    fdeps,ftime,fpaths=self.dependencies(op,registers,typ,phase='fallback')
+                    fdeps,ftime,fpaths=self.dependencies(op,registers,typ,phase='fallback',scope_token=dependency_scope)
                     fallback_refs=set(self.last_dependency_refs);fallback_roots=set(self.last_dependency_roots)
                     if fdeps or ftime or fpaths or fallback_refs or fallback_roots:
                         # This is an SSA value-path join, not an extra priced
@@ -407,6 +446,7 @@ class RegisterPacketScheduler:
                         self.events[endpoint].seeded=bool(fpaths)
                 for register in registers:out_events[register]=endpoint
             for result in op.results:self.ends[result.uid]=out_events
+            dependency_scope=self.extend_dependency_scope(dependency_scope,'ends',tuple((v.uid,tuple(out_events.items())) for v in op.results))
             if plan.writes and plan.memory_base:
                 last_writes[plan.memory_base]=set(new_events);self.memory_write_operations[plan.memory_base]=(op.uid,self.execution_epoch) if self.execution_epoch else op.uid
         if self.use_templates and key is not None:save_template(self,key)

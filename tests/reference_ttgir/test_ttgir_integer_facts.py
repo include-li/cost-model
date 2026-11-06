@@ -2,8 +2,43 @@ import unittest
 from cost_model_mix.models.ttgir.ttgir_ir import Reader,Evaluator,known
 from cost_model_mix.models.ttgir.ttgir_facts import CompilerIntegerFacts
 from test_ttgir_hardware import ir,blocked
+from cost_model_mix.analysis_policy import DEFAULT_POLICY
+from cost_model_mix.models.ttgir.runtime_estimates import prepare_dependencies
+from cost_model_mix.models.ttgir.predicate_estimates import compile_literal,uniform_compile_literal
 
 class CompileVisibleIntegerFactTests(unittest.TestCase):
+    def test_unavailable_bounds_are_coordinate_invariant_even_when_congruence_varies(self):
+        extra='''      %zeroes = arith.constant dense<0> : tensor<8xi32, #b>
+      %payload = hcug.buffer_load %p[%r] : tensor<8xi32, #b>
+      %unknown = arith.addi %idx, %payload : tensor<8xi32, #b>
+      %signed = arith.cmpi slt, %unknown, %bound : tensor<8xi32, #b>
+      %unsigned = arith.cmpi ult, %unknown, %zeroes : tensor<8xi32, #b>
+      %cancel = arith.subi %unknown, %unknown : tensor<8xi32, #b>
+      %annihilated = arith.muli %unknown, %zeroes : tensor<8xi32, #b>
+'''
+        p,v=self.loop(end='%n',body_extra=extra);p.analysis_policy=dict(DEFAULT_POLICY);prepare_dependencies(p)
+        e=Evaluator(p,symbolic_runtime=True);facts=e.compile_facts
+        self.assertTrue(facts.fact_axes(v['%idx']))
+        self.assertTrue(facts.no_coordinate_bounds(v['%idx']))
+        self.assertTrue(facts.no_coordinate_bounds(v['%unknown']))
+        self.assertEqual(uniform_compile_literal(e,v['%signed']),(True,None))
+        # An ordinary missing loop endpoint does not become a data prior.
+        self.assertEqual(uniform_compile_literal(e,v['%mask']),(False,None))
+        self.assertFalse(facts.no_coordinate_bounds(v['%cancel']))
+        self.assertFalse(facts.no_coordinate_bounds(v['%annihilated']))
+        for c in range(8):
+            fact=facts.get(v['%unknown'],(c,))
+            self.assertIsNone(fact.lower);self.assertIsNone(fact.upper)
+            self.assertIsNone(facts.get(v['%signed'],(c,)).exact)
+            self.assertIsNone(compile_literal(e,v['%signed'],(c,)))
+            # Preserve the existing unsigned proof's conservatism when the
+            # signed interval crosses or lacks a known sign boundary.
+            self.assertIsNone(compile_literal(e,v['%unsigned'],(c,)))
+            self.assertEqual(compile_literal(e,v['%cancel'],(c,)),0)
+            self.assertEqual(compile_literal(e,v['%annihilated'],(c,)),0)
+        known,values=self.loop();known.analysis_policy=dict(DEFAULT_POLICY)
+        self.assertFalse(Evaluator(known).compile_facts.no_coordinate_bounds(values['%idx']))
+
     def loop(self,end='%end',limit=64,step=8,args_extra='',body_extra=''):
         body='''    %zero = arith.constant 0 : i32
     %step = arith.constant '''+str(step)+''' : i32

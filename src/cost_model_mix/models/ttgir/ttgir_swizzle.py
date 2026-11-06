@@ -6,6 +6,7 @@ as GF(2) coordinates; the shared vector/bank/segment/repetition axes determine
 real byte offsets, not assumed row-major tensor contiguity.
 """
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 from .linear_layout import _span_solver,_solve,ceil_power2,LinearLayout
 from .safety import InputError
@@ -50,6 +51,7 @@ def segment_basis(source,destination,dimension,count):
     return segment[:count]
 
 
+@lru_cache(maxsize=1024)
 def remove_register_broadcasts(layout):
     return LinearLayout(layout.shape,(tuple(v for v in layout.bases[0] if any(v)),)+layout.bases[1:])
 
@@ -114,6 +116,7 @@ class SharedExchangeMap:
                 'scratch_bytes':self.scratch_bytes,'source':'pinned HCU GenericSwizzling.cpp; exact GF(2) offset map'}
 
 
+@lru_cache(maxsize=256)
 def shared_exchange_map(source,destination,bitwidth):
     if source.shape!=destination.shape:raise InputError('Shared exchange must preserve shape')
     source=remove_register_broadcasts(source);destination=remove_register_broadcasts(destination)
