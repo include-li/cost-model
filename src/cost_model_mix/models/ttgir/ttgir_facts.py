@@ -121,11 +121,10 @@ class CompilerIntegerFacts:
         if value is None:return IntegerFact()
         coordinate=tuple(coordinate) if value.typ.shape else ()
         if len(coordinate)!=len(value.typ.shape):coordinate=(0,)*len(value.typ.shape)
-        if getattr(self.program,'analysis_policy',{}).get('runtime_data_estimates'):
-            axes=self.fact_axes(value)
-            # Compile facts are coordinate functions too. A scalar/broadcast
-            # bound is proved once, rather than once per consumer lane.
-            coordinate=tuple(x if i in axes else 0 for i,x in enumerate(coordinate))
+        axes=self.fact_axes(value)
+        # Compile facts are coordinate functions too. A scalar/broadcast
+        # bound is proved once, rather than once per consumer lane.
+        coordinate=tuple(x if i in axes else 0 for i,x in enumerate(coordinate))
         key=value.uid,coordinate
         if key in self.cache:return self.cache[key]
         if key in self.active:return IntegerFact()

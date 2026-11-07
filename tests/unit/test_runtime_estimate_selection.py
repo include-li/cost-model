@@ -26,6 +26,17 @@ class RuntimeEstimateSelection(unittest.TestCase):
         self.assertEqual(result['selected_candidate'],'a')
         self.assertEqual(result['calls']['isa'],2)
 
+    def test_structural_address_estimate_uses_the_same_explicit_policy(self):
+        def score(candidate,layer):
+            row=self.score(candidate,layer)
+            if layer=='ttgir':
+                row['analysis_approximations']=[]
+                row['analysis_semantics']={'runtime_data_estimates':True}
+            return row
+        result=select(self.request(),score,prefer_runtime_estimates=True)
+        self.assertEqual(result['selected_candidate'],'b')
+        self.assertEqual(result['calls']['isa'],0)
+
     def test_unsupported_work_is_not_hidden_by_other_runtime_estimates(self):
         result=select(self.request(),lambda c,l:self.score(c,l,unsupported=True),prefer_runtime_estimates=True)
         self.assertEqual(result['calls']['isa'],2)

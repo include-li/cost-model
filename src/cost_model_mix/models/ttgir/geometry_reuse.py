@@ -12,6 +12,7 @@ from .expression_reuse import coordinate_constancy
 
 
 def interval(hw, value, memo=None):
+    """Compile-symbolic interval over the complete grid, not a bound frame/prior."""
     memo={} if memo is None else memo
     if value.uid in memo:return memo[value.uid]
     memo[value.uid]=None

@@ -154,12 +154,21 @@ def _ttgir_stage(model, record, instance, grid):
     cost = 0.0
     region_rows = []
     dpp = False
+    from .decision_facts import DecisionFacts
+    decisions=DecisionFacts()
     approximations=[]
     for region in regions:
-        approximations.extend(dict(g['analysis_approximation'],ttgir_line=g.get('ttgir_line')) for g in region.geometry if 'analysis_approximation' in g)
-        approximations.extend({'kind':'runtime-data predicate prior',**g['runtime_mask_estimate'],'ttgir_line':g.get('ttgir_line')} for g in region.geometry if 'runtime_mask_estimate' in g)
-        approximations.extend({'kind':'runtime-data loop bound',**item['bound_evidence']} for point in trace for item in point.get('loops',[])
-                              if item.get('bound_evidence',{}).get('runtime_estimate'))
+        from .decision_facts import DecisionFacts
+        facts=getattr(region,'decision_facts',None)
+        if facts is None:
+            # Compatibility with explicit model factories and saved fixtures.
+            facts=DecisionFacts().collect(region.geometry)
+            for point in trace:
+                for item in point.get('loops',[]):
+                    if item.get('bound_evidence',{}).get('runtime_estimate'):
+                        facts.add({'kind':'runtime-data loop bound',**item['bound_evidence']},item.get('ttgir_line'))
+        decisions.merge(facts)
+        approximations.extend(facts.approximations)
         if any((not isinstance(v, (int, float)) or isinstance(v, bool) or (not math.isfinite(v)) for v in region.unknown.values())):
             raise Unscorable('invalid unknown-work multiplicity', 'invalid_cost_domain')
         unknown = {k: v for k, v in region.unknown.items() if abs(v) > 1e-09}
@@ -167,12 +176,12 @@ def _ttgir_stage(model, record, instance, grid):
             raise Unscorable('unpriced or uninstantiated single-candidate work: ' + repr(unknown), 'unpriced_or_unbound_work', {'unknown_work': unknown, 'diagnostic_priced_regions': region_rows, 'diagnostic_score': cost, 'diagnostic_is_not_selection_score': True})
         value, components = region_cost(model, region, context)
         cost += value
-        dpp |= any((g.get('backend_choice', {}).get('kind') == 'dpp_combiner_fusion' and g['backend_choice'].get('eligible_steps', 0) > 0 for g in region.geometry))
+        dpp |= facts.dpp_eligible
         region_rows.append(dict(components, score=value, lookups=region.lookups if evidence_enabled() else [], geometry=region.geometry if evidence_enabled() else [], warnings=region.warning))
     approximations=approximation_summary(approximations)
     if not evidence_enabled():
-        return ({'score':cost,'artifact_hashes':kernel.hashes,'scope':'complete uncut supplied stage','analysis_approximations':approximations},dpp)
-    return ({'score': cost, 'context': asdict(context), 'regions': region_rows, 'artifact_hashes': kernel.hashes, 'scope': 'complete uncut supplied stage', 'analysis_approximations':approximations, 'source_warnings': getattr(kernel, 'warnings', []), 'native_recurrence': None, 'native_recurrence_proofs': None, 'native_exact_expansion': expansion_trace}, dpp)
+        return ({'score':cost,'artifact_hashes':kernel.hashes,'scope':'complete uncut supplied stage','analysis_approximations':approximations,'analysis_semantics':decisions.semantics()},dpp)
+    return ({'score': cost, 'context': asdict(context), 'regions': region_rows, 'artifact_hashes': kernel.hashes, 'scope': 'complete uncut supplied stage', 'analysis_approximations':approximations,'analysis_semantics':decisions.semantics(), 'source_warnings': getattr(kernel, 'warnings', []), 'native_recurrence': None, 'native_recurrence_proofs': None, 'native_exact_expansion': expansion_trace}, dpp)
 
 def _ttgir_plan(model, spec, instance):
     """Original single-sided arithmetic; never a weighted proxy or pair delta.
@@ -202,8 +211,10 @@ def _ttgir_plan(model, spec, instance):
     if executed:
         common_terms.append({'kind': 'uncalibrated_serial_launch', 'count': executed,
                              'interpretation': 'shared offset only for equal launch contracts'})
+    from .decision_facts import merge_semantics
     return {'score': total, 'unit': 'normalized primitive cycles', 'stages': rows,
             'analysis_approximations':[item for row in rows for item in row.get('analysis_approximations',[])],
+            'analysis_semantics':merge_semantics(rows),
             'common_terms': common_terms, 'comparability_key': comparison_domain(common_terms),
             'assumptions': assumptions, 'dpp_eligible': dpp, 'scope': 'complete supplied execution plan',
             'score_kind': 'known hardware cost with explicit common-offset contract',

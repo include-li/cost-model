@@ -1,6 +1,7 @@
 """Local resources of the source Git checkout; no installer or Git subprocess."""
 from functools import lru_cache
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,11 @@ def code_files(*, include_bytecode=False):
             path = Path(directory)/name
             if path.suffix == '.py' or (include_bytecode and path.suffix == '.pyc'):
                 yield path
+                if include_bytecode and path.suffix == '.py':
+                    # Import checks this exact sidecar even with -B and when
+                    # it does not exist. Authorize the declared module's cache
+                    # probe so a clean source deployment can reach its .py.
+                    yield Path(importlib.util.cache_from_source(str(path)))
 
 
 def prediction_config(config=None):

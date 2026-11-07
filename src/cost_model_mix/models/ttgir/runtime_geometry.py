@@ -259,6 +259,8 @@ class PriorSignature:
                     if result is None:
                         opaque=self.value(evaluator,value)
                         if opaque is not None:result=token('opaque',opaque),0
+            from .address_forms import AffineAddressForm
+            result=AffineAddressForm(*result) if result is not None else None
             self.affine_memo[key]=result
             return result
         finally:self.active.remove(('affine',key))
@@ -315,3 +317,19 @@ def memory_prior(hw, op):
 
 def memory_key(hw,op):
     return memory_prior(hw,op)[0]
+
+
+# Certificates carry the admission domain separately from the opaque cache key.
+# This keeps exact geometry and disclosed priors from sharing implicit tuple tags.
+from collections import namedtuple
+
+
+MemoryCertificate = namedtuple('MemoryCertificate', 'key origin base approximate atomic_summary_only')
+
+def memory_certificate(hw,op):
+    key,origin=memory_prior(hw,op)
+    if key is None:return None
+    domain=key[0]
+    return MemoryCertificate(key,origin,hw.memory_prior_base,
+        domain in ('runtime-memory-prior','runtime-atomic-summary-only'),
+        domain=='runtime-atomic-summary-only')

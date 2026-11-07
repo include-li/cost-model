@@ -200,12 +200,8 @@ def interval(evaluator, value, memo=None):
     """Conservative integer bounds in this exact SSA frame, not sampled values."""
     from .ttgir_ir import SSAValueBinding
     if memo is None:
-        version=(evaluator.bindings.version,evaluator.sizes.version,evaluator.evaluation_epoch,
-                 evaluator.symbolic_runtime,evaluator.pid,evaluator.grid)
-        cached=getattr(evaluator,'interval_facts',None)
-        if cached is None or cached[0]!=version:
-            cached=(version,{});evaluator.interval_facts=cached
-        memo=cached[1]
+        from .analysis_context import frame_facts
+        memo=frame_facts(evaluator).intervals
     key = (id(evaluator), value.uid)
     if key in memo: return memo[key]
     memo[key] = None
@@ -259,13 +255,13 @@ def interval(evaluator, value, memo=None):
 
 def address_form(evaluator, value, facts, active=None):
     if active is not None:return _address_form(evaluator,value,facts,active)
-    version=(evaluator.bindings.version,evaluator.sizes.version,evaluator.evaluation_epoch,
-             evaluator.symbolic_runtime,evaluator.pid,evaluator.grid)
-    cached=getattr(evaluator,'address_form_facts',None)
-    if cached is None or cached[0]!=version:
-        cached=version,{};evaluator.address_form_facts=cached
-    if value.uid not in cached[1]:cached[1][value.uid]=_address_form(evaluator,value,facts)
-    return cached[1][value.uid]
+    from .analysis_context import frame_facts
+    cache=frame_facts(evaluator).address_forms
+    if value.uid not in cache:
+        from .address_forms import AffineAddressForm
+        form=_address_form(evaluator,value,facts)
+        cache[value.uid]=AffineAddressForm(*form) if form is not None else None
+    return cache[value.uid]
 
 
 def _address_form(evaluator, value, facts, active=None):
@@ -281,7 +277,8 @@ def _address_form(evaluator, value, facts, active=None):
             src = bound.source
             if not isinstance(src, SSAValueBinding): return None
             out = address_form(src.evaluator, src.value, facts, active)
-            return (out[0], out[1] + bound.delta) if out else None
+            from .address_forms import translate
+            return translate(out,bound.delta)
         if isinstance(bound, SSAValueBinding): return address_form(bound.evaluator, bound.value, facts, active)
         exact = uniform_integer(evaluator, value)
         if exact is not None: return ('constant',), exact
