@@ -1,24 +1,26 @@
 # cost-model-mix
 
+当前结构版本为 `ttgir-request-facts-and-reuse-v45`（2026-11-07）。735 项集中检查通过；21 个完整代表池、1287 个候选全部正常完成选优，最长外层 816.963 秒。实现职责见 [design.md](docs/design.md)，当前约束见 [HANDOFF](HANDOFF/README.md)，逐算子数据见 [本轮报告](../../validation/cost-model-structure-20261107/REPORT.md)。
+
 ## FlagTree 源码子模块
 
-本分支以最新源提交 `2821c1fc2c9e52bdb26ed53c51fcd9ad5d9b832a` 为基准。父编译器通过 Git submodule 使用同一份源码，不新增模型安装包或打包流程。
+历史源码集成基准为 `2821c1fc2c9e52bdb26ed53c51fcd9ad5d9b832a`；当前实现与验证以 HANDOFF 为准。父编译器通过 Git submodule 使用同一份源码，不新增模型安装包或打包流程。
 
 - 独立使用：在本目录运行原有 `PYTHONPATH=src python3 -m cost_model_mix ...`，支持 mix/ttgir-only/isa-only。
-- 编译器从子模块源码加载同一 Predictor，只增加真实 compiler graph 输入适配，不改价格、选择规则或最新分析优化。
+- 编译器和独立 API 从子模块源码使用同一 Predictor；适配层负责真实 compiler graph 输入、请求生命周期和进程边界。
 - 校准及原始证明保留在 `data/`，默认配置用相对路径 `data/microbench/gfx936`；无需原模型目录或原 microbench 目录。
-- 修改后测试、在本仓库提交，再在父仓库更新 gitlink。内容身份自动计算，不生成清单、不刷新父绑定；活动进程使用固定快照，修改后重启。
+- 修改后验证源码和内容身份；Git 提交及父仓库 gitlink 更新须用户明确授权。内容身份自动计算，不生成绑定文件；活动进程使用固定快照，修改后重启。
 - 未授权不推送远端。保留原始来源与许可；冻结测试输入不是在线模型资源。
 
-海光 gfx936 上的原生多 Layout 独立评分与分层选优。当前只有 **native-ranking.v1**：TTGIR 优先、必要时 ISA；没有旧双 Layout 比较器、reference 模式或模型策略切换。
+海光 gfx936 上的原生多 Layout 独立评分与分层选优。当前只有 **native-ranking.v1**：TTGIR 优先、必要时 ISA；不恢复旧双 Layout 比较器或 reference 模式。`runtime_analysis` 明确控制不可见数据估计及对应的分层选择行为。
 
-## 输出模式与分析预算（2026-11-01）
+## 输出模式与分析预算
 
-新增 `output_mode="fast" / "evidence"`，两者使用同一模型与完整候选规则；不是新增选优策略。自动编译器搜索默认 fast，独立 API/CLI 默认 evidence 兼容旧调用。TTGIR 默认180秒；可显式覆盖，超时/执行错误不做否定缓存。
+`output_mode="fast" / "evidence"` 使用同一模型、定价和决策事实，输出策略与请求分析会话独立。自动编译器搜索默认 fast，独立 API/CLI 默认 evidence 兼容旧调用。TTGIR 默认180秒；可显式覆盖，超时/执行错误不做否定缓存。
 
 使用、缓存/取消边界及无损 stage-DAG 证据读取见 [运行与输出模式](docs/runtime-output-modes.md)。下方2026-10-30的数字保留为带日期的历史结果，不能代替本轮验收；最新状态见 `HANDOFF/README.md`。
 
-## 当前交付
+## 历史交付：2026-10-30
 
 2026-10-30 已完成首次选优提速：真实 26/32/60/108 候选池，同机单查询顺序 CPU，端到端观测 **4.47×–21.89×**，六池选择均不变。真实 60 候选由 **1631.537 s → 74.533 s**；108 候选 **186.685 s → 39.733 s**。这是常驻通用模型/校准面对新候选集的首次查询，不是热缓存重复查询或 GPU kernel 提速。
 
@@ -40,13 +42,13 @@ from cost_model_mix.api import Predictor
 from cost_model_mix.storage import read_json
 
 predictor = Predictor(read_json("configs/native-ranking-v1.json")["prediction"])
-result = predictor.predict(read_json(request_path), mode="mix", diagnostics="minimal")
+result = predictor.predict(read_json(request_path), mode="mix", output_mode="fast")
 ```
 
 ```bash
 PYTHONPATH=src python3 -m cost_model_mix predict \
   --config configs/native-ranking-v1.json --request REQUEST.json \
-  --output NEW_OUTPUT.json --mode mix --diagnostics minimal
+  --output NEW_OUTPUT.json --mode mix --output-mode fast
 ```
 
 - 模式仅 `mix`、`isa-only`、`ttgir-only`。

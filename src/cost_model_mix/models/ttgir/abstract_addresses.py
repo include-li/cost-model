@@ -14,7 +14,7 @@ from .geometry import Expr, expression
 from .ttgir_ir import MemDesc, Pointer, known
 from .runtime_facts import AffineBinding, SSAValueBinding, RuntimeFacts
 from .runtime_estimates import LOADS, coordinate_axes, runtime_dependent
-from .predicate_estimates import VIEWS, mapped_coordinate
+from .coordinate_maps import VIEWS, coordinate_map
 from .scalar_literals import binary_literal, comparison_literal
 
 
@@ -138,9 +138,10 @@ class AddressAnalysis:
             return lambda c: start + c[0]
         if code in VIEWS and op.operands:
             source = self.node(op.operands[0])
+            project = coordinate_map(value)
             # The strict evaluator already treats these casts as aliases.
             # Known integer facts still win before any opaque data is used.
-            return lambda c: source(mapped_coordinate(value, c))
+            return lambda c: source(project(c))
         if code == 'tt.join':
             sources = [self.node(v) for v in op.operands]
             return lambda c: sources[c[-1]](c[:-1])
@@ -289,13 +290,11 @@ class AddressAnalysis:
 
 
 def analysis(evaluator):
-    frame = (evaluator.bindings.version, evaluator.sizes.version, evaluator.evaluation_epoch,
-             evaluator.pid, evaluator.grid, evaluator.symbolic_runtime)
-    cached = getattr(evaluator, 'address_analysis', None)
-    if cached is None or cached[0] != frame:
-        cached = frame, AddressAnalysis(evaluator)
-        evaluator.address_analysis = cached
-    return cached[1]
+    from .analysis_context import frame_facts
+    facts=frame_facts(evaluator)
+    if facts.addresses is None:
+        facts.addresses=AddressAnalysis(evaluator)
+    return facts.addresses
 
 
 def evaluate(evaluator, value, coordinate=()):

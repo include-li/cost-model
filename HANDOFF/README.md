@@ -1,92 +1,40 @@
-# cost_model 当前交接
+# Cost Model 当前交接
 
-更新：2026-11-06。**iteration 23 已完成并回收审计：五种算子、六个代表 case、330 个候选全部评分且正常退出。四种算子的五个 case 低于 600 秒，TopK decode 仍为 876.115 秒，优化目标尚未全部完成。** 当前工作区已是未验证的 v44；本轮性能只属于冻结 v43。本次按用户要求交付文档和汇报，没有继续运行模型。
+更新：2026-11-07。用户要求的结构整理和 21 算子代表 case 选优已完成。当前版本 `ttgir-request-facts-and-reuse-v45`，最终证据为 `cost-model-structure-20261107/iteration-04`。735 项集中检查通过；21 个完整冻结池、1287 个候选均正常完成选优，0 超时、0 执行失败、0 未评候选。最长 decode 外层 816.963 秒，低于本次 1200 秒上限。
 
-## 最新报告、结果与指纹
+[最终报告](../../../validation/cost-model-structure-20261107/REPORT.md)、[CSV](../../../validation/cost-model-structure-20261107/results.csv)、[JSON](../../../validation/cost-model-structure-20261107/results.json)、[最终审计](../../../validation/cost-model-structure-20261107/final-evidence/final-audit.json)、[本地回收审计](../../../validation/cost-model-structure-20261107/collection-audit.json)。JSON 保留输入实例、全部 best set/并列标记、nominal/witness/实际决策成本、模型身份和本地布局文件定位。
 
-详细原因、各算子方案与剩余问题见 [本轮报告](../../../validation/cost-model-runtime-20261106/REPORT.md)，运行约束与证据位置见 [本轮实验交接](../../../validation/cost-model-runtime-20261106/HANDOFF/README.md)。机器可读入口为 [results.csv](../../../validation/cost-model-runtime-20261106/results.csv)、[results.json](../../../validation/cost-model-runtime-20261106/results.json)、[final-audit.json](../../../validation/cost-model-runtime-20261106/final-audit.json)。
-
-| case | 完整候选数 | 选优秒数 | 外层秒数 | 600 秒目标 |
-|---|---:|---:|---:|---|
-| gdn_m45 | 39 | 31.232 | 33.158 | 达到 |
-| hc_head_s09 | 51 | 103.522 | 106.102 | 达到 |
-| rwkv_k4096 | 88 | 260.201 | 263.720 | 达到 |
-| rwkv_k16384 | 88 | 198.805 | 201.575 | 达到 |
-| prefill_full32 | 3 | 68.202 | 70.203 | 达到 |
-| decode_full4 | 61 | 876.115 | 888.746 | 未达到 |
-
-选优秒数为 worker 内完整模型调用；外层秒数包含启动、初始化、诊断收尾及退出等开销。全部六池 TTGIR scored/completed、ISA0、无未评项，完整池最优性标记为 true；所有 worker/driver exit0，队列终态 completed。这里指模型评分最优，没有新 GPU 计时证明真实最优。
-
-冻结 iteration 23：
+当前冻结身份：
 
 ```text
-version     ttgir-coordinate-proof-bounds-v43
-code_hash   52cd5d2a76df52cf4229fb0c2405642040f22ac283a198de243812b5875aba24
-config_hash 0d2f9552e11aca06c01efa3b0289ed36d7f36794473c21709f0e7856b95f05e5
+code_hash   c403f3fb5b4c9fede85b9a21974fdec03b014cb6ed8de46e9f2da835bf83341f
+config_hash 322f64d349aaf3adb637c54ace67b91c76f926ca8fa72373f411dc60fb50f4a0
 ```
 
-[源码包](../../../validation/cost-model-runtime-20261106/iteration-23-overlay.tar.gz) 与 [241 文件 SHA 清单](../../../validation/cost-model-runtime-20261106/iteration-23-source-sha256.json) 对应远端快照。14 模块、170 项集中检查通过，runner 7.157 秒、gate 外层 7.474 秒；**仅代表冻结 v43**。72 文件证据回收 SHA 全通过，见 [回收审计](../../../validation/cost-model-runtime-20261106/iteration-23-collection-audit.json) 和 [完整证据](../../../validation/cost-model-runtime-20261106/iteration-23-final-evidence/)。
+源码与测试 304 文件清单、源码包见验证目录 `iteration-04-source-sha256.json` / `iteration-04-source.tar.gz`；`before-source.tar.gz` 保留开始时相关实现。1836 份证据文件的回收 SHA 全通过，22 份选中 TTGIR 和 130 份选中工件已在 `final-evidence/selected-artifacts/` 回收。原始输入和校准仍保持只读。
 
-原始 request 与 scores 已独立核对：330 个候选恰好覆盖一次，保留全部 stage occurrence；与 iteration 20 相比，全部 score/witness_scores 逐值 0 差异，六池选中候选相同，见 [比较文件](../../../validation/cost-model-runtime-20261106/iteration-20-to-23-score-comparison.json)。该比较不代表与原始旧模型或 GPU 标签一致。
+本轮结构职责已明确：
 
-## 当前工作区：v44，未验证
+| 位置 | 职责与边界 |
+|---|---|
+| `execution.py` / 编译器 `model_worker.py` | `RequestAnalysisSession` 管理三类请求缓存；输出模式独立。任务间激活同一会话，每次请求使用新 token，同路径也重建；失败清理。 |
+| `models/ttgir/analysis_context.py` | `ProgramFacts` 持有静态证明与身份，`FrameFacts` 按 bindings/sizes/epoch/pid/grid/symbolic 版本统一失效。 |
+| `models/ttgir/plan_reuse.py` | 归拢复用资格、优先级、缓存管理和模板物化；硬件模块负责定价和 issue scope，调度每次重新计算。 |
+| `address_forms.py` / `runtime_geometry.py` | 统一地址平移表示，保留精确证明与 prior 的域及准入证书。 |
+| `coordinate_maps.py` / `predicate_reference.py` | 预编译 view 投影；保留 compiled/event/activity 专门路径和独立参考回退。 |
+| `models/memory_geometry.py` | TTGIR/Native 共用 wave/phase32 精确扫描，保留各自 IR/atomic/debug 附加事实。 |
+| `decision_facts.py` / `scoring.py` / `selection.py` | 独立聚合 `analysis_semantics`、DPP 资格及估计假设；兼容旧 kind；修复结构化地址估计名称漏识别和来源位置覆盖。 |
 
-当前 VERSION 为 `ttgir-geometry-activity-pass-v44`，Python 内容 code hash 为 `e83d72e8aafaf9a389252b93de756c1337c2acaed7e7bc9e9b92e5bd7e6d178a`。相对冻结有以下变化：
+精确机制、整数证明和 packet 复用不再由循环采样/数据先验开关控制。硬件下降分支、完整物理布局 key、canonical writer、未知事件相关性、精确循环/采样回退及 single-witness 低开销路径保留。没有新增算子/布局赢家查表，没有修改原语 CSV、未知数据 prior 参数或成本公式。源码部署允许已声明模块的合法 bytecode sidecar 探测，未知文件仍受 read guard 约束。
 
-- `src/cost_model_mix/models/ttgir/geometry.py` 合并 wave/phase32/offset_min 扫描，保留特殊 wave 与短 active 列表行为。
-- 同目录 `mask_templates.py` 合并整波/半波的期望 cache-line 统计；`predicate_estimates.py` 新增仅求概率的 activity 路径，混合未知 boolean 仍保留事件身份；`runtime_atomics.py` 改用 activity 计数；`ttgir_model.py` 更新版本。
-- `tests/reference_ttgir/test_runtime_data_facts.py`、`test_ttgir_fact_reuse.py` 已增加相应检查，尚未运行。
+验证为 unit 179、integration 8、native 105、reference_ttgir 412、编译器相关集成 31，共 735 项。GDN/RWKV 各两候选和一个真实 decode 候选通过单 scorer fast/evidence 分数、全部 witnesses 及选择一致性。正式 21 池仅运行一次 fast：1287 次 TTGIR 请求中 1165 有效评分，122 个层内不可评分结果保留；137 次 ISA 评分完成，全池选择均有模型证据。不能把层内不适用当执行失败，也不能把全池模型最优称为 GPU 实测最优。
 
-[逐文件 SHA 与差异清单](../../../validation/cost-model-runtime-20261106/workspace-v44-unvalidated.json) 共 5 个代码文件、2 个测试文件。v44 没有正确性或性能结论，不得沿用 v43 的通过结果。packet 几何寄存器 union 的新路径尚未实现。
+与冻结 v43 重叠的 GDN、hc_head、RWKV sparsity、decode、prefill 共 242 个候选，nominal/witness 分数逐值零差异；5 池选中候选也相同。该比较支持既有数值机制得到保留；v43 为直接 API，本轮为编译器单 scorer worker，历史时间不作为同入口重复 A/B。当前正式矩阵未新增 GPU 计时，未覆盖所有 shape 或 671 个历史池。
 
-v43 本轮也只运行了 fast，**尚未做同快照 fast/evidence 一致性验证**；不得用 2026-11-01 的旧结果补足。尚未重新评估新模型的 GPU 选优精度，未重跑 671 池矩阵。
+代表池延续 2026-11-05 的冻结输入，GDN 使用 chain，mean_pooling 使用 forward。每池候选全部保留。最慢 decode worker 815.543 秒、外层 816.963 秒；其余全部外层低于 255 秒。外层总计 2160.349 秒，中位 67.006 秒。两个池存在并列最佳，交付保留完整 best set 和执行代表。
 
-## 已实现机制与正确性边界
+远端根 `/work/cost-model-structure-20261107/iteration-04`，宿主 `/root/lihaide/tle-dev/cost-model-structure-20261107/iteration-04`；容器 `tle-dev-lihaide-20261023`，Python `/work/upstream/venv/bin/python`。SSH 配置 `/home/li/dcu/flagos/tle-dev/ssh_config`，凭据仅在 flagos/LOGIN.md，不能输出密码或关闭其他任务的连接。代码/配置/校准变化后重启模型进程。复现需新建私有 epoch，不能覆盖当前冻结源码、结果或原始池。评估工具和逐项 1200 秒进程组看门狗已随验证目录保存，失败项会记录并继续后续项。
 
-- **循环与未知数据分开处理。** 已知 trip/规模保留；首/中/末循环摘要在 2% 资源变化容差内使用 recurrence/resource/publication 包络，变化过大仍拒绝摘要。只有真实不可见运行时数据/规模才可使用显式 prior，普通缺失 formal 不猜。runtime 数据由 SSA/回边识别。
-- **尽量在 TTGIR 完成。** 全池均评分、可比且含运行时估计时，使用保留 backend witnesses 的最大成本包络，避免 ISA 重复分析相同不可见输入。GDN/hc_head 本轮保持已有完整池模型证据选择路径，RWKV/TopK 使用显式 runtime-estimate 策略。未评分候选不被忽略。
-- **结构化值与纯编译证明复用。** 不展开 payload 数值 DAG，保留已知整数、范围/同余、affine/view/broadcast、变量关系及已知 mask。`fact_axes` 区分数值坐标与证明坐标。静态需求使用显式栈；GF(2) owner 投影、寄存器组需求、坐标反解仅复用纯几何事实。共享 symbolic 图在把 block/loop formal 设为 opaque 边界后先证明无环，同名跨 scope formal 保留 UID。
-- **访存缓存保留完整上下文。** 请求级有界缓存使用完整依赖 SSA 切片、opcode/attrs/类型、共享编码、formal/已知绑定、未知变量 incidence、runtime/编译 mask、真实 ownership、target/waves、策略和校准。纯 layout conversion 可去除，无关 SSA 编号不破坏命中。命中时重绑 allocation base 和合法绝对地址平移，不复用旧 memory identity。不可见 load/非线性节点按 evaluator frame 与 SSA incidence 识别；未知 carried tensor 未获可用绑定时拒绝复用。
-- **机制与执行时序分开。** 按完整物理类型/layout/target/waves/calibration/combiner 复用 conversion、cumsum、barrier、reduction。packet topology 命中后重绑当前别名、RAW、seed、输入就绪和 issue/wave/memory/control clocks，不缓存执行时间。请求结束清理共享状态。
-- **谓词保持相关性。** 每 SSA/frame 编译一次，保留参考解释器。整数事实先于 unavailable；全坐标 literal proof 失败且确为 runtime data 后，才能压缩为概率与 SSA/view/broadcast 事件类。boolean 组合、已知 mask、编译域分开约束。`no_coordinate_bounds` 仅证明上下界在编译事实格中不可用，仍保留同余；signed-order 失败证明不放松 unsigned/eq/ne 语义。
-- **原子先验有入口约束。** 只有成功生成显式 routing summary 的计划可进入相应缓存，域、allocation、owner、wave、活动计数、return-used、校准等入键。独立测量 routing anchor 仅用于显式 prior，不放松严格 cohort 证书。
-- **补齐真实下降机制。** TLE exclusive-cumsum 对应官方三条下降路径，gpu.barrier 显式发布，窄 conversion/reduction LDS 使用 b8/b16/u8/u16 等对应机制，ub.poison 无定义指令成本但值仍 unknown。[源码身份](../../../validation/cost-model-runtime-20261106/iteration-02-collected/upstream-source-identity.json) 和 [reduction 身份](../../../validation/cost-model-runtime-20261106/reduction-source-identity.json) 保留只读核对。官方本地 worktree 元数据异常未修复，以实际源码 SHA 为准。
-- **Native 路径。** 已有 LDS liveness slice、稀疏 reaching-payload meet、增量传播、uniform lane、重复操作数及最后使用释放；借用 TTGIR guidance 要求完整 source/kind/width 覆盖。此次六池全部留在 TTGIR，ISA0 不能作为 Native 全面性能验证。
+本次所有评分进程均已退出，driver exit0，队列终态 completed；不要按旧 active.json/PID 重新启动。较早 iteration-02 是中断诊断，不计正式矩阵。当前没有用户授权的新待办。后续继续遵循：实际代码只在 flagtree-layout 修改；本地阅读/编辑/整理证据，实际运行与测试在智源；不执行 Git 写操作、不初始化 LLVM、不改官方安装/原始输入/校准；集中修改后定向验证，日志完整保存并记录原退出码。
 
-## 剩余问题与已知运行故障边界
-
-decode 全池仍需减少约 31.5% 的选优时间才到 600 秒。已有 v43 单候选函数级诊断约 2516 万次调用：memory 累计 11.618 秒，packet dependencies 5.664 秒，predicate estimate 4.491 秒，integer facts 2.951 秒；geometry 0.410 秒、expected_lines 0.239 秒。累计时间相互包含，不能相加或直接外推全池。主证据指向访存/谓词与依赖解析，见 [诊断摘要](../../../validation/cost-model-runtime-20261106/decode-profile-summary.json)。v44 是否显著改善仍未知。
-
-iteration 20 虽已导出六池 330 条评分，但 decode 清理期被 SIGUSR1 终止（-10），队列 execution_failed，不能称为干净完成。工具随后先设 SIGUSR1 为 ignore 再注册 faulthandler，避免 unregister 后迟到采样信号杀死 worker。21 的 decode 855.581 秒、prefill 67.771 秒均 exit0；其余队列已停止并有记录。23 六池均正常返回，但不能凭单次 876.115 秒断言比 21 更快。14 的 SIGSEGV(-11) 根因不由该信号修复证明。旧迭代诊断保留在实验目录，不恢复旧队列。
-
-## 当前用户要求与操作约束
-
-- 目标是优化 GDN、hc_head、RWKV、TopK decode/prefill 的完整池选优，优先每 case 低于 600 秒；先不考虑并行化、不删候选。每 case 外层最多 1800 秒，超时停止并重新分析。
-- 用户要求深入分析、积累实质代码修改后才集中验证代表 case，不得小改即测。本次要求为更新文档并汇报，不自动启动 v44 验证或恢复队列。
-- 本地阅读/修改/整理证据；实际运行与测试在智源。实际编译器代码只改 `compiler/flagtree-layout`；原始输入/校准、官方编译器只读，Git 只读，不用子 Agent，不操作其他任务。
-- 证据根 `/home/li/dcu/compiler/validation/cost-model-runtime-20261106/`；SSH `/home/li/dcu/random-layout/attn/tools/ssh_attn.py`；容器 `tle-dev-lihaide-20261023`；Python `/work/upstream/venv/bin/python`。本轮快照 `/work/cost-model-runtime-20261106/iteration-23/`，原始输入 `/work/random-layout-cost-model-20261105/`，宿主前缀 `/root/lihaide/tle-dev/`。
-- 所有本轮进程已有终态；不用残留 active.json/PID/watcher 会话重启。本地只读审计入口为 [audit_iteration23.py](../../../validation/cost-model-runtime-20261106/audit_iteration23.py)，不导入/执行模型。旧 `/tmp/audit_cost_model_final.py` 要求当前不存在的 evidence 和工作区等于冻结，不适用于本轮。
-
-## 模型 API 与编译器集成
-
-仍为 FlagTree 的源码子模块和同一 Predictor，保留 mix/ttgir-only/isa-only，不改原语 CSV，不用候选 GPU 计时选优。`predict(..., output_mode='fast'|'evidence')`：独立 API/CLI 和显式 adapter 默认 evidence，自动编译器搜索默认 fast。fast 保留选择、覆盖和强身份；完整 evidence 可经 v1/v2 loader 恢复。
-
-TTGIR 默认预算 180 秒，可由 CLI `--ttgir-timeout`、adapter 或 `HCU_LAYOUT_TTGIR_TIMEOUT` 覆盖。输出模式和预算绑定 prepared/live operator 生命周期，超时/执行错误不做否定缓存；代码、配置或校准改变后重启进程。请求级 stage store、single-flight 和常驻校准服务保留精确 caller/内容哈希、原调用次数及求和顺序；既有 scorer≤8 上限不代表本轮用了并行评分。详细 API 与复用边界见 [runtime-output-modes.md](../docs/runtime-output-modes.md)。
-
-## 历史独立选优评估：2026-11-05
-
-原评估采用 21 算子各 1 个代表 case、每池 fast/evidence 各 1 次，共 42 调用，600 秒外层看门狗。其他 59 个已测 case 单列，总计 80 个；没有完成原 671 池矩阵，没有新增 GPU 计时。
-
-主结果为 3% 近优 8/21（38.10%，超时保留分母），返回 16/21；返回池中近优 8/16（50%），严格 Top-1 为 4/21。五个代表池两模式均超时；其余 16 对全部逐值评分/选择一致。已返回首次选优中位 86.300 秒，初始化中位 0.583 秒。该冻结 code hash 为 `1c5ff75182e9fad3b2b9748734238643a2f5034f31ef2262818aea4a1c06b1a4`，config hash 为 `2ee3d6c3555d90f887df6dbe98baf06524c06cf824707e12061a1c9e880d3a68`；**不代表 v43/v44 精度**。
-
-入口：[实验交接](../../../validation/random-layout-cost-model-20261105/HANDOFF/README.md)、[原报告](../../../validation/random-layout-cost-model-20261105/REPORT.md)、[全部 80 case 明细](../../../validation/random-layout-cost-model-20261105/OPERATOR_CASE_DETAILS.md)、[CSV](../../../validation/random-layout-cost-model-20261105/all-tested-case-details.csv)、[实际 layout 编码与源码 JSON](../../../validation/random-layout-cost-model-20261105/all-tested-case-details.json)。原始结果与标签保持原样。
-
-## 旧运行效率与输出模式验证：2026-11-01
-
-以下仅适用于旧独立快照，不作本轮 v43/v44 验收：
-
-- CPU 本任务 841 项通过（模型 596 + 隔离规则基线集成 245）；8 固定 case 冷编译/GPU 数值通过，另一个修复后 conv 冷 case 通过，Marlin 完整 8-call。
-- 8 个完整真实候选池 fast/evidence 共 16 调用通过，1064 条 score/witness 逐值一致；code hash 为 `1c5ff75182e9fad3b2b9748734238643a2f5034f31ef2262818aea4a1c06b1a4`。
-- 首轮 8 例编译准备 3324.511→2026.221 秒；conv 第二轮冷测 128.870 秒不能混入首轮总数。MV 84 个 TTGIR 完成，ISA43→0；不外推所有算子或 shape。
-
-[旧最终报告](../../../validation/layout-fast-evidence-20261101/FINAL-REPORT.md)、[旧汇总](../../../validation/layout-fast-evidence-20261101/FINAL-SUMMARY.json)、[旧回收证据](../../../validation/layout-fast-evidence-20261101/remote-evidence-final/) 为权威。远端旧快照 `/work/layout-fast-evidence-20261101/runtime-final/src`，native SHA 为 `2908d34eb67adda9f0df81fc18982a9edba17ad9121fbb90f3063fa18b4dc5d8`，本次未覆盖部署。20261031 compile-speed 报告也仅作历史基线。
+候选构建侧有独立 v25 工作，见主仓库 [CANDIDATE_OPTIMIZATION.md](../../HANDOFF/CANDIDATE_OPTIMIZATION.md)。本轮只验收 Cost Model 和评分 worker，候选数量/构建性能及其 native 变更使用其独立验收口径。[结构说明](../docs/design.md)、[源码入口](../docs/source-map.md)、[输出与复用 API](../docs/runtime-output-modes.md) 已同步。

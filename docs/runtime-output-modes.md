@@ -1,10 +1,10 @@
 # 原生 Layout 评分：快速输出、完整证据与运行复用
 
-更新：2026-11-06。两种输出模式使用相同定价和候选选择路径。单进程优化的 iteration 23（冻结 v43）已完成：六池 330 候选全部 TTGIR 评分并正常退出，GDN/hc_head/RWKV/TopK prefill 的五个 case 低于 600 秒，decode 为 876.115 秒。当前工作区为未验证的 v44；v43 本轮仅运行 fast，尚无同版本 fast/evidence 一致性结论。详见 [当前交接](../HANDOFF/README.md) 与 [本轮报告](../../../validation/cost-model-runtime-20261106/REPORT.md)。2026-11-01 效率和输出一致性结果仅适用于其独立旧快照。
+更新：2026-11-07。当前 v45 已完成结构整理、735 项集中检查，以及 GDN/RWKV/decode 三组单 scorer fast/evidence 对照。正式 21 个完整代表池共 1287 个候选，均使用 fast、单 scorer、逐算子串行运行并正常退出；最长 decode 外层 816.963 秒，没有触发 1200 秒限制。完整数据见 [当前报告](../../../validation/cost-model-structure-20261107/REPORT.md) 与 [交接](../HANDOFF/README.md)。本轮正式矩阵不是全 21 池的双模式重放，也没有新增 GPU 计时。
 
-## 开发中的运行时分析策略
+## 显式运行时分析策略
 
-发布配置新增`prediction.runtime_analysis`，普通模型对象或不含该配置的显式Predictor配置仍可使用严格路径：
+发布配置中的 `prediction.runtime_analysis`，普通模型对象或不含该配置的显式Predictor配置仍可使用严格路径：
 
 ```json
 {
@@ -21,6 +21,8 @@
 运行时数据依赖由SSA和循环回边计算，不把缺失的普通参数或不支持的静态操作当成数据先验。已知尺寸保持真实计数；运行时未知循环上界使用caller尺寸、TTGIR算术和显式cap建立区间估计。不可观测谓词使用显式概率先验，并保留SSA view/broadcast相关性；未知非线性数据用坐标类别原子表示，编译器已证明的精确整数事实不被覆盖。未知路由的LDS add原子保留编码owner/request数量，以独立测量cohort作路由和服务量拟合，不读取输入payload或算子性能记录。
 
 `prefer_ttgir_runtime_estimates`只有在全部候选均已完成TTGIR评分、具有同一可比域且包含运行时数据估计时才生效：在TTGIR按保留backend witnesses的最大成本选择，返回`runtime_estimate_policy`和`selection_cost`。这避免ISA对同一不可观测输入重新作庞大分析。其他未知/不支持工作保持原来的ISA分层处理；不把部分评分作为完整候选池的最优结果。
+
+机器字段 `analysis_semantics` 独立记录 runtime-data estimate 与 loop summary；选择器读取明确语义，旧 kind 名称只在兼容边界解释。
 
 此时`selected_score`仍包含原始nominal和witness分数，`selection_cost`说明实际决策用的保守包络。fast和evidence使用同一策略；`analysis_approximations`保留假设及出现次数。模型内完整选优不等于已知真实运行时输入或GPU实测最优。
 
@@ -67,7 +69,7 @@ export HCU_LAYOUT_TTGIR_TIMEOUT=180      # 可增大；必须为有限正数
 或显式构造：
 
 ```python
-OperatorModelAdapter(output_mode='evidence', ttgir_timeout=360, model_jobs=8)
+OperatorModelAdapter(output_mode='evidence', ttgir_timeout=360, model_jobs=1)
 ```
 
 显式 adapter 默认 evidence 以兼容旧有工具；自动 OperatorSearch 才默认 fast。输出模式与 timeout 都绑定 prepared-selection 缓存身份；对已准备 operator 修改这些环境参数会要求重新 prepare，不能静默复用旧预算/旧输出模式的选择。
@@ -95,6 +97,8 @@ full_row = load_score(row, candidate_id=candidate_id, layer=layer,
 `full_row` 无损恢复原来的 JSON 形式记录。fast 模式没有这份完整证据，不能把 fast JSON 当作完整审计档案；需要时从冻结请求用 evidence 模式重放。
 
 ## 复用与取消边界
+
+`RequestAnalysisSession` 管理请求内 mechanism/memory/packet 缓存，`output_scope()` 只管理输出。直接 API 由整个 predict 拥有会话；编译器 scorer 的同请求任务激活同一会话。每次请求都有新 token，同路径的后续请求也重新加载并清理；异常和超时清除部分事实。会话及 ProgramFacts/FrameFacts 的详细边界见 [结构说明](design.md)。精确机制和证明复用不再受循环采样/数据先验开关控制。
 
 - SSA frame 绑定完整参数、pid/grid、epoch 和 carried bindings；地址平移复用须有 mask、整数范围、对齐与64字节相位证明。不跨不明 SSA 周期共享近似值。
 - 严格路径保留逐轮动态issue、RAW和memory visibility。开启循环摘要时，对首/中/末帧的资源量作一致性检查，小幅差异在配置容差内时使用显式recurrence/resource/publication包络；保持已知trip count，记录`not_exact_dynamic_unroll`。差异较大时回到完整传递，不能将首轮零工作复制为整段零工作。

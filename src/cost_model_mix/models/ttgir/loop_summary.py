@@ -136,7 +136,9 @@ def sample_transfer(scheduler,loop,count,incoming,origin,bounds,classification):
               'control_publication_recurrence':publication_step,
               'memory_read_before_write_recurrence':memory_step,
               'not_exact_dynamic_unroll':True}
-    aggregate.geometry.append({'analysis_approximation':evidence})
+    aggregate.decisions.add(evidence,loop.source_line)
+    from ...execution import evidence_enabled
+    if evidence_enabled():aggregate.geometry.append({'analysis_approximation':evidence})
     return {'schedule':aggregate,'result_bindings':{value.uid:last_hw.eval.snapshot_binding(source) for value,source in zip(loop.results,yielded.operands)},
             'result_ready':result_ready,'result_paths':result_paths,'first_iteration':samples[0],
             'iteration_profiles':profiles,'classification':classification,'approximation':evidence}

@@ -1,11 +1,23 @@
-# 当前源码来源与审计边界
+# 当前实现入口与来源边界
 
-2026-10-30：原生数值排序机制延续，适用性/几何/查询索引/纯事实缓存已有本轮修改；最新源码身份、560 测试及完整 live 证据见 `../HANDOFF/README.md`。下文保存版逐函数迁移审计是历史来源证明，不是对本轮全部优化函数的新字节相同承诺。
+更新：2026-11-07。当前结构见 [design.md](design.md)，验证状态见 [HANDOFF](../HANDOFF/README.md)。源码内容身份与校准身份决定评分缓存有效性，历史迁移清单不作为当前优化等价性的证明。
 
-- `models/native/` 保留保存版 ISA 的解析、校准、CFG、内存几何、LDS 与资源原语；来源为保存版 `models/isa_reference/` 的必要子集，删除比较、差分、切片与输出 API。旧实验 `models/isa/` 已删除。
-- `models/ttgir/` 保留单候选 TTGIR 语义、布局与调度原语；差分比较、公共循环差分区间和旧 LLVM 比较分支已移除。工件 freezer 移入 `benchmark/ttgir_freezer.py`，数据记录校验移入 `benchmark/source_record.py`。
-- 唯一评分位于 `scoring.py`，唯一预测器位于 `api.py`。`ranking_api.py` 仅保留保存版入口别名，不包含第二模型实现。
-- `native_ranking.py`、`native_expansion.py`、`native_recurrence.py` 的数值内核保持保存版行为；当前逐函数及常量审计位于 `../validation/native-only-final-v3-native-only.json`。审计工具读取并校验不可变小型源码归档，不导入旧代码。
-- 校准与工件资产仍位于 `data/prepared/reference/{ttgir,isa}/`，不随 Python 包重命名；参考项目不作为运行时 import 或 symlink 依赖。
-- `source-map.json`、`isa-reference-manifest.json`、`reference-test-map.json` 是**历史迁移记录**，其中被删除的路径不再是当前源码/测试清单。它们仅用于来源溯源，不能用来恢复旧预测器或要求新的活动代码逐文件等同旧比较器。
-- 当前回归为 unit / integration / native / reference_ttgir 四组。原重复 ISA 快照测试与比较专有测试已删除或改写；保留原语、调度、几何、调用证明、firewall、缓存、超时及新入口拒绝旧版本的测试。不能把这些测试称为完整上游私有 fixture 回归。
+| 位置 | 当前职责 |
+|---|---|
+| `api.py` / `scoring.py` / `selection.py` | 输入验证、独立 stage/plan 评分、分层选择 |
+| `execution.py` | 请求分析会话与独立输出策略 |
+| `decision_facts.py` | 选择所需机器语义、假设与旧记录兼容 |
+| `stage_scoring.py` / `shared_stages.py` | 完整输入闭包下的 stage memo 和 single-flight |
+| `models/ttgir/analysis_context.py` | 程序级证明与版本化 frame 事实 |
+| `models/ttgir/plan_reuse.py` | 复用资格、查找、模板物化及发布 |
+| `models/ttgir/address_forms.py` / `runtime_geometry.py` | 不同证明域的地址形式、访存签名及 prior 证书 |
+| `models/ttgir/coordinate_maps.py` | 预编译逻辑 view 坐标映射 |
+| `models/ttgir/predicate_estimates.py` / `predicate_reference.py` | compiled 谓词节点、activity 和独立参考解释器 |
+| `models/memory_geometry.py` | Native/TTGIR 共用的整 wave 与 phase32 几何 |
+| `models/ttgir/ttgir_hardware.py` / `ttgir_model.py` | 硬件机制价格、当前执行调度与 Region 聚合 |
+| `models/native/` | Native CFG、实际资源/指令、LLVM 地址及 LDS 分析 |
+| 编译器 `backend/layout_search/model_worker.py` | 请求 token、单 scorer 生命周期、阶段执行与证据运输 |
+
+`ranking_api.py` 仍是入口兼容别名。TTGIR 和 Native 保留不同数值与物理事实域，共用明确相同的基础几何及缓存基础设施。工件准备和真实性能评估继续独立于预测，不恢复旧 pair comparator。
+
+`source-map.json`、`isa-reference-manifest.json`、`reference-test-map.json` 和旧 native 迁移审计保留历史来源意义；部分旧路径已被删除。当前正确性依据为冻结源码、现行回归、原始评分及输入身份。原生价格和机制迁移的历史字节一致性不能替代本轮结构修改的验收。

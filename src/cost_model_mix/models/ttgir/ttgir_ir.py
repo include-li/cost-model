@@ -425,9 +425,10 @@ class Evaluator:
         self._cache_frame=(self.bindings.version,self.sizes.version,self.evaluation_epoch,self.pid,self.grid)
         self.entry_argument_ids={value.uid for value in program.arguments}
         from .ttgir_facts import CompilerIntegerFacts
-        if not hasattr(program,'compile_integer_facts'):
-            program.compile_integer_facts=CompilerIntegerFacts(program)
-        self.compile_facts = program.compile_integer_facts
+        from .analysis_context import program_facts
+        facts=program_facts(program)
+        if facts.integer is None:facts.integer=CompilerIntegerFacts(program)
+        self.compile_facts=facts.integer
         self.expression_facts = getattr(program, 'expression_facts', None)
         self.family_cache = None
         self.analysis_policy=getattr(program,'analysis_policy',{})

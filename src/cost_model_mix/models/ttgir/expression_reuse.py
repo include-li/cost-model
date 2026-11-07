@@ -57,9 +57,9 @@ def pure_compile_graph(program):
 
 
 def share_compile_analysis(program):
-    policy=getattr(program,'analysis_policy',{})
-    admitted=acyclic_fact_graph(program) or (policy.get('runtime_data_estimates') and policy.get('nonlinear_runtime_value_atoms'))
-    return bool(admitted and pure_compile_graph(program))
+    # Compile formals and structured loop results are opaque boundaries.
+    # This proof has no dependency on the runtime-data or loop-sampling policy.
+    return pure_compile_graph(program)
 
 
 def expression_key(program):
@@ -159,7 +159,9 @@ def memory_fact_key(program):
     control/region structure, argument alignment and allocation identity stay
     in the proof. Different programs cannot match by shape or name alone.
     """
-    cached=getattr(program,'memory_fact_identity',None)
+    from .analysis_context import program_facts
+    identities=program_facts(program).identities
+    cached=identities.get('memory')
     if cached is None:
         logical=getattr(program,'logical_fact_identity',None) or logical_fact_key(program)
         shared=tuple((v.uid,physical_type_key(program,v.typ)) for v in program.values.values() if v.typ.storage!='register')
@@ -173,7 +175,7 @@ def memory_fact_key(program):
                 for child in op.regions:visit(child)
         visit(program.root)
         cached=hashlib.sha256(repr((logical,shared,tuple(regions))).encode()).hexdigest()
-        program.memory_fact_identity=cached
+        identities['memory']=cached
     return cached
 
 
@@ -186,9 +188,8 @@ def coordinate_constancy(hw, value, active=None):
     structural proof, e.g. addptr(base, range + scalar). No sampling is used.
     """
     from .ttgir_ir import known, _number
-    cache = getattr(hw.p, 'coordinate_constancy_proofs', None)
-    if cache is None:
-        cache = {}; hw.p.coordinate_constancy_proofs = cache
+    from .analysis_context import program_facts
+    cache=program_facts(hw.p).constancy
     if value.uid in cache:
         return cache[value.uid]
     if getattr(hw.p,'analysis_policy',{}).get('runtime_data_estimates'):
@@ -248,8 +249,8 @@ def coordinate_selection(hw, value, active=None):
     from .ttgir_ir import known
     from .geometry import Expr
     if value is None:return True,1
-    cache=getattr(hw.p,'coordinate_selection_proofs',None)
-    if cache is None:cache={};hw.p.coordinate_selection_proofs=cache
+    from .analysis_context import program_facts
+    cache=program_facts(hw.p).selection
     if value.uid in cache:return cache[value.uid]
     active=set() if active is None else set(active)
     if value.uid in active:return False,None

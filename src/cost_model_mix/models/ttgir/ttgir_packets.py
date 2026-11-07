@@ -342,7 +342,7 @@ class RegisterPacketScheduler:
                 cache=getattr(self.program,'packet_template_cache',None)
                 if cache is None:cache={};self.program.packet_template_cache=cache
                 template=cache.get(key)
-                if template is None and self.reuse_dependency_recipes and self.hw.eval.analysis_policy.get('runtime_data_estimates'):
+                if template is None and self.reuse_dependency_recipes:
                     from ...execution import packet_facts
                     shared=packet_facts()
                     if shared is not None:

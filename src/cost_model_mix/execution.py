@@ -1,27 +1,50 @@
-"""Request-local output policy and exact facts, with identical mode pricing."""
+"""Independent output policy and explicit request-local analysis ownership."""
 from contextlib import contextmanager
 from contextvars import ContextVar
 from collections import OrderedDict
 
 _mode = ContextVar('cost_model_output_mode', default='evidence')
-_mechanisms = ContextVar('cost_model_exact_mechanisms', default=None)
-_memory_facts = ContextVar('cost_model_memory_facts', default=None)
-_packet_facts = ContextVar('cost_model_packet_facts', default=None)
+_session = ContextVar('cost_model_analysis_session', default=None)
+
+
+class RequestAnalysisSession:
+    """One request in one scorer, including all of its candidate assessments.
+
+    Activation is deliberately shorter than ownership: isolated scorers activate
+    the same session for successive tasks. No evaluator or execution clock lives
+    here. Keys still certify the complete physical/SSA/calibration context.
+    """
+    def __init__(self):
+        self.mechanisms = OrderedDict()
+        self.memory = OrderedDict()
+        self.packets = OrderedDict()
+
+    def clear(self):
+        self.mechanisms.clear()
+        self.memory.clear()
+        self.packets.clear()
+
+    def sizes(self):
+        return {'mechanisms': len(self.mechanisms), 'memory': len(self.memory),
+                'packets': len(self.packets)}
 
 
 def mechanism_facts():
     """Exact type/layout mechanisms only; never values or schedules."""
-    return _mechanisms.get()
+    session = _session.get()
+    return session.mechanisms if session is not None else None
 
 
 def memory_facts():
     """Request-local geometry facts, with complete graph/owner/context keys."""
-    return _memory_facts.get()
+    session = _session.get()
+    return session.memory if session is not None else None
 
 
 def packet_facts():
     """Request-local immutable topology; incoming execution state is rebound."""
-    return _packet_facts.get()
+    session = _session.get()
+    return session.packets if session is not None else None
 
 
 def output_mode():
@@ -33,20 +56,30 @@ def evidence_enabled():
 
 
 @contextmanager
-def execution_scope(mode):
+def output_scope(mode):
     if mode not in ('fast', 'evidence'):
         raise ValueError('output_mode must be fast or evidence')
     token = _mode.set(mode)
-    mechanism_token=_mechanisms.set(OrderedDict())
-    memory_token=_memory_facts.set(OrderedDict())
-    packet_token=_packet_facts.set(OrderedDict())
     try:
         yield
     finally:
-        _packet_facts.reset(packet_token)
-        _memory_facts.reset(memory_token)
-        _mechanisms.reset(mechanism_token)
         _mode.reset(token)
+
+
+@contextmanager
+def execution_scope(mode, *, session=None):
+    """Activate output and analysis independently; own a session by default."""
+    owned = session is None
+    if owned:
+        session = RequestAnalysisSession()
+    token = _session.set(session)
+    try:
+        with output_scope(mode):
+            yield session
+    finally:
+        _session.reset(token)
+        if owned:
+            session.clear()
 
 
 def fast_prediction(result):
@@ -63,7 +96,7 @@ def fast_prediction(result):
     selected=result.get('selected_candidate')
     row=result.get('candidate_scores', {}).get(result.get('selection_layer'), {}).get(selected, {})
     if row:
-        out['selected_score']={k:row[k] for k in ('score','layer','witness_scores','comparability_key') if k in row}
+        out['selected_score']={k:row[k] for k in ('score','layer','witness_scores','comparability_key','analysis_semantics') if k in row}
         estimates=row.get('analysis_approximations',[])
         if estimates:
             out['selected_score']['analysis_approximations']={'count':len(estimates),

@@ -99,28 +99,8 @@ class Access:
     unknown_control:bool=False
     source_location:tuple=()
     def geometry(self,wave_size=64,line_size=64):
-        waves=[]
-        for start in range(0,len(self.offsets),wave_size):
-            groups=defaultdict(set);active=0;unknown=0
-            for lane,(off,enabled) in enumerate(zip(self.offsets[start:start+wave_size],self.active[start:start+wave_size])):
-                if not enabled:continue
-                active+=1
-                if off is None:unknown+=1;continue
-                e=expression(off)
-                # Symbolic groups are distinct unless static equality proves sharing.
-                group=e.terms
-                for byte in (e.const,e.const+self.width-1):groups[group].add(byte//line_size)
-            lines=sum(len(x) for x in groups.values())+unknown
-            phase_lines=0
-            for half in range(0,wave_size,32):
-                phase=defaultdict(set);phase_unknown=0
-                for off,en in zip(self.offsets[start+half:start+half+32],self.active[start+half:start+half+32]):
-                    if not en:continue
-                    if off is None:phase_unknown+=1;continue
-                    e=expression(off)
-                    for byte in (e.const,e.const+self.width-1):phase[e.terms].add(byte//line_size)
-                phase_lines+=sum(len(v) for v in phase.values())+phase_unknown
-            waves.append({'active_lanes':active,'lines':lines,'phase32_lines':phase_lines,'groups':len(groups),'unknown_lanes':unknown,'offset_min':min([expression(x).const for x in self.offsets[start:start+wave_size] if x is not None] or [0])})
+        from ..memory_geometry import wave_geometry
+        waves=wave_geometry(self.offsets,self.active,self.width,wave_size,line_size,expression)
         result={'waves':waves,'base':self.base,'width':self.width,'kind':self.kind,'source':'LLVM SSA symbolic lane addresses','unknown_control':self.unknown_control or any(x is None for x in self.active),'llvm_debug_location':list(self.source_location)}
         if self.issued:
             result['issued_waves']=sum(any(self.issued[i:i+wave_size]) for i in range(0,len(self.issued),wave_size))

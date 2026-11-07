@@ -100,11 +100,11 @@ class HardwareInference:
         from .expression_reuse import share_compile_analysis
         share_compile = share_compile_analysis(program)
         policy_key=tuple(sorted(getattr(program,'analysis_policy',{}).items()))
-        compile_cache=getattr(program,'compile_analyses',None)
-        if compile_cache is None:compile_cache={};program.compile_analyses=compile_cache
+        from .analysis_context import program_facts
+        owner=program_facts(program)
+        compile_cache=owner.compile_analyses
         facts=compile_cache.get(policy_key) if share_compile else None
-        stats=getattr(program,'compile_analysis_stats',None)
-        if stats is None:stats={'builds':0,'reuses':0};program.compile_analysis_stats=stats
+        stats=owner.compile_stats
         stats['reuses' if facts is not None else 'builds']+=1
         if facts is None:
             symbolic = Evaluator(program, symbolic_runtime=True)
@@ -125,8 +125,7 @@ class HardwareInference:
         self.uses = facts.uses; self.arguments = facts.arguments
         self.compile_load_value_paths = facts.load_paths
         self.warnings = []; self.issue_arithmetic_groups = {}
-        if not hasattr(program,'compile_proof_stats'):program.compile_proof_stats={}
-        self.compile_proof_stats=program.compile_proof_stats
+        self.compile_proof_stats=owner.proof_stats
         from .ttgir_masks import MaskConstancy
         self.mask_constancy=MaskConstancy(self)
         self.mask_constancy.cache = facts.masks
@@ -916,159 +915,19 @@ class HardwareInference:
         out.unknown['unmodeled_ttgir_operation:'+code] = count*waves; return out
 
     def plan(self,op):
-        # Separate compile-visible mechanism summaries from context-sensitive
-        # address/mask facts. Even on a hit the dependency/issue/memory schedule
-        # is rerun with the current state; no elapsed-time result is reused.
-        from .geometry_reuse import clone_summary
-        cache = getattr(self, 'analysis_facts', None)
-        mechanisms=getattr(self,'mechanism_facts',cache)
-        static_key=None;physical_key=None;physical_cache=None;mechanism_stats=None
-        compile_mechanism = (op.opcode in ('ttg.convert_layout','tt.reduce','tt.scan','tt.dot','tle.exclusive_cumsum','gpu.barrier',
-                'tt.addptr','tle.local_pointers','tt.make_range','tt.get_program_id','tt.get_num_programs','tt.fp_to_fp','tt.clampf') or
-                op.opcode.startswith(('arith.','math.')))
-        if self.eval.analysis_policy.get('sample_loop_geometry') and compile_mechanism:
-            # These complete mechanisms never inspect SSA values, use counts,
-            # caller sizes or incoming clocks. Equivalent encodings can share
-            # their price even when the surrounding SSA graph differs.
-            common=(self.p.target,self.p.wave_size,self.p.warps)
-            if op.opcode=='ttg.convert_layout' and op.operands and op.results:
-                source,dest=op.operands[0].typ,op.results[0].typ
-                physical_key=('conversion',common,source.element,dest.element,self.layout(source),self.layout(dest))
-            elif op.opcode=='tle.exclusive_cumsum' and op.operands:
-                typ=op.operands[0].typ
-                if len(typ.shape)==1 and typ.shape[0]>0 and typ.element in ('i32','f32') and op.attrs.get('axis',0)==0:
-                    physical_key=('exclusive_cumsum',common,typ.element,self.layout(typ),op.attrs.get('reverse',False),
-                                  tuple((v.typ.shape,v.typ.element,v.typ.storage) for v in op.results))
-            elif op.opcode=='gpu.barrier':physical_key=('barrier',common)
-            elif op.opcode=='tt.reduce' and op.operands and op.results:
-                from .expression_reuse import physical_type_key
-                combiner=tuple((inner.opcode,tuple(v.typ.element for v in inner.operands),
-                                tuple(v.typ.element for v in inner.results),repr(sorted(inner.attrs.items())))
-                               for region in op.regions for inner in region.operations)
-                physical_key=('reduction',common,self.backend_scenario,op.attrs.get('axis',0),
-                              tuple(physical_type_key(self.p,v.typ) for v in (*op.operands,*op.results)),combiner)
-            if physical_key is not None:
-                from ...execution import mechanism_facts
-                physical_cache=mechanism_facts()
-                if physical_cache is not None:
-                    # The owner itself pins calibration lifetime and identity.
-                    # Unhashable custom fixture calibrations use local reuse.
-                    try:hash(self.cal)
-                    except TypeError:physical_cache=None
-                    physical_key=(self.cal,physical_key) if physical_cache is not None else physical_key
-                mechanism_stats=getattr(self.p,'physical_mechanism_stats',None)
-                if mechanism_stats is None:
-                    mechanism_stats={'hits':0,'misses':0};self.p.physical_mechanism_stats=mechanism_stats
-                if physical_cache is not None and physical_key in physical_cache:
-                    summary,warnings=physical_cache[physical_key];physical_cache.move_to_end(physical_key)
-                    mechanism_stats['hits']+=1;self.warnings.extend(warnings)
-                    return clone_summary(summary)
-        if mechanisms is not None and self.eval.analysis_policy.get('sample_loop_geometry') and compile_mechanism:
-            # These mechanisms depend on encoded types/layouts, the combiner
-            # and the backend witness, not payloads, pids or SSA epochs.
-            local_identity=physical_key if physical_key is not None else op.uid
-            static_key=('compile-mechanism',id(self.p),local_identity,self.backend_scenario if op.opcode=='tt.reduce' else None)
-            if static_key in mechanisms:
-                summary,warnings=mechanisms[static_key];self.warnings.extend(warnings)
-                if mechanism_stats is not None:mechanism_stats['hits']+=1
-                return clone_summary(summary)
-        if mechanism_stats is not None:mechanism_stats['misses']+=1
-        prior_key=None;prior_cache=None;prior_origin=None
-        if mechanisms is not None and not compile_mechanism:
-            from collections import OrderedDict
-            from .runtime_geometry import memory_prior
-            prior_key,prior_origin=memory_prior(self,op)
-            if prior_key is not None:
-                stats=getattr(self.p,'runtime_geometry_stats',None)
-                if stats is None:
-                    stats={'hits':0,'misses':0,'evictions':0};self.p.runtime_geometry_stats=stats
-                from ...execution import memory_facts
-                prior_cache=memory_facts()
-                try:hash(self.cal)
-                except TypeError:prior_cache=None
-                if prior_cache is not None:prior_key=(self.cal,prior_key)
-                else:prior_cache=mechanisms.setdefault(('runtime-memory-priors',),OrderedDict())
-                if prior_key in prior_cache:
-                    stats['hits']+=1
-                    summary,warnings,origin=prior_cache[prior_key];prior_cache.move_to_end(prior_key)
-                    self.warnings.extend(warnings)
-                    base=getattr(self,'memory_prior_base',summary.memory_base)
-                    rebound=(summary.memory_base,base) if summary.memory_base is not None and base!=summary.memory_base else None
-                    reused=clone_summary(summary,prior_origin-origin if prior_origin is not None else 0,memory_base=rebound)
-                    typ=self._memory_spec(op)[0]
-                    reused.geometry=[dict(row,runtime_atomic_summary=dict(row['runtime_atomic_summary'],layout=typ.layout))
-                        if 'runtime_atomic_summary' in row else row for row in reused.geometry]
-                    return reused
-                stats['misses']+=1
-        key = None; translation = None
-        if cache is not None and not self.eval.bindings and not self.eval.evaluation_epoch:
-            dynamic = op.opcode in ('tt.load','tt.store','tt.atomic_rmw',
-                'hcug.buffer_load','hcug.buffer_store','hcug.buffer_atomic_rmw',
-                'ttg.local_load','ttg.local_store','ttg.local_alloc')
-            context = (repr(self.instance), self.eval.pid, self.eval.grid) if dynamic else None
-            if dynamic:
-                from .geometry_reuse import translation_key
-                translation = translation_key(self, op)
-                if translation is not None:
-                    context = ('aligned-vmem-translation', repr(self.instance), self.eval.grid, translation[0])
-            witness = self.backend_scenario if op.opcode == 'tt.reduce' else None
-            key = (id(self.p), op.uid, witness, context)
-            if key in cache:
-                summary, warnings, origin = cache[key]
-                self.warnings.extend(warnings)
-                return clone_summary(summary, translation[1]-origin if translation is not None else 0)
-        runtime = getattr(self, 'runtime_facts', None) if static_key is None else None
-        runtime_key = None; runtime_translation = None
-        if runtime is not None:
-            from .runtime_facts import translated_memory
-            runtime_translation = translated_memory(self, op, runtime)
-            if runtime_translation is not None:
-                context = ('translation', runtime_translation[0], repr(self.instance), self.eval.grid)
-                runtime_key = (op.uid, None, context)
-            elif runtime.share_witnesses and all(runtime.certified(self.eval, v) for v in op.operands):
-                runtime_key = (op.uid, self.backend_scenario if op.opcode == 'tt.reduce' else None,
-                               ('frame', runtime.frame(self.eval)))
-            if runtime_key is not None and runtime_key in runtime.plans:
-                summary, warnings, origin = runtime.plans[runtime_key]
-                runtime.plans.move_to_end(runtime_key)
-                self.warnings.extend(warnings)
-                return clone_summary(summary, runtime_translation[1]-origin if runtime_translation else 0)
-        warning_start = len(self.warnings)
-        plan = self._plan(op)
-        from .ttgir_issue_scope import assign_work, ensure_scope
-        # Arithmetic's demand pruning can leave different register counts in
-        # different waves. Reuse the existing requested-component work budget.
+        from .plan_reuse import PlanReuse
+        return PlanReuse(self,op).resolve()
+
+    def _build_plan(self,op):
+        """Price the mechanism and attach physical issue scope exactly once."""
+        plan=self._plan(op)
+        from .ttgir_issue_scope import assign_work,ensure_scope
         if plan.demand and op.results and op.results[0].typ.shape and (op.opcode.startswith(('arith.','math.')) or op.opcode in ('tt.fp_to_fp','tt.clampf','tt.addptr','tle.local_pointers','tt.make_range')):
-            value = op.results[0]
-            groups = self.issue_arithmetic_groups.get(op.uid)
-            if groups is None:groups = self.demand.register_groups(value,self.layout(value.typ),self.p.warps)
-            assign_work(plan,{wave: count for wave,count in enumerate(groups) if count})
-        plan = ensure_scope(self,op,plan)
-        if physical_cache is not None and physical_key is not None and not plan.unknown:
-            physical_cache[physical_key]=(clone_summary(plan),tuple(self.warnings[warning_start:]))
-            while len(physical_cache)>1024:physical_cache.popitem(last=False)
-        if prior_key is not None:
-            original_key=prior_key[1] if prior_cache is memory_facts() else prior_key
-            summary_only=original_key[0]=='runtime-atomic-summary-only'
-            certified_summary=any('runtime_atomic_summary' in row for row in plan.geometry)
-            if original_key[0] in ('runtime-memory-prior','runtime-atomic-summary-only'):
-                plan.geometry.append({'analysis_approximation':{'kind':'structural runtime-memory prior',
-                    'known_parameters_and_masks_in_key':True,'unknown_variable_incidence_retained':True,
-                    'aligned_uniform_address_translation':prior_origin is not None,
-                    'complete_memory_SSA_slice_or_certified_prior_law_in_key':True,
-                    'payload_values_and_execution_times_reused':False,'fresh_dependencies_and_memory_effects':True}})
-            if not summary_only or certified_summary:
-                prior_cache[prior_key]=(clone_summary(plan),tuple(self.warnings[warning_start:]),prior_origin)
-                while len(prior_cache)>2048:
-                    prior_cache.popitem(last=False);self.p.runtime_geometry_stats['evictions']+=1
-                self.p.runtime_geometry_stats['peak_entries']=max(self.p.runtime_geometry_stats.get('peak_entries',0),len(prior_cache))
-        if static_key is not None:mechanisms[static_key]=(clone_summary(plan),tuple(self.warnings[warning_start:]))
-        if key is not None:
-            cache[key] = (clone_summary(plan), tuple(self.warnings[warning_start:]), translation[1] if translation is not None else None)
-        if runtime_key is not None:
-            runtime.put_plan(runtime_key, (clone_summary(plan), tuple(self.warnings[warning_start:]),
-                                          runtime_translation[1] if runtime_translation else None))
-        return plan
+            value=op.results[0]
+            groups=self.issue_arithmetic_groups.get(op.uid)
+            if groups is None:groups=self.demand.register_groups(value,self.layout(value.typ),self.p.warps)
+            assign_work(plan,{wave:count for wave,count in enumerate(groups) if count})
+        return ensure_scope(self,op,plan)
 
     def _plan(self,op):
         code = op.opcode

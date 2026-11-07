@@ -110,10 +110,8 @@ def select(request, score, mode='mix', resolution=1e-9, *, prefer_runtime_estima
         edges += local_edges
         all_valid=all(_valid(scores['ttgir'][cid]) for cid in ids)
         domains={scores['ttgir'][cid].get('comparability_key') for cid in ids} if all_valid else set()
-        runtime_kinds={'runtime-data loop bound','runtime-data branch probability','runtime-data predicate prior',
-                       'runtime-data LDS atomic routing estimate','runtime-data nonlinear SSA abstraction'}
-        has_runtime_estimates=all_valid and all(any(item.get('kind') in runtime_kinds
-            for item in scores['ttgir'][cid].get('analysis_approximations',[])) for cid in ids)
+        from .decision_facts import uses_runtime_estimates
+        has_runtime_estimates=all_valid and all(uses_runtime_estimates(scores['ttgir'][cid]) for cid in ids)
         if mode=='mix' and prefer_runtime_estimates and has_runtime_estimates and len(domains)==1:
             # ISA cannot reveal the unavailable tensor values/loop extents.
             # Keep this explicit estimated decision at the high level instead

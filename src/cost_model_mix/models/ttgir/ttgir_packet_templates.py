@@ -22,10 +22,9 @@ def plan_key(plan):
 def template_key(hw,region,plans):
     if any(plan.unknown for plan in plans.values()):return None
     local=(hw.backend_scenario,tuple((op.uid,plan_key(plans[op.uid])) for op in region.operations))
-    if not hw.eval.analysis_policy.get('runtime_data_estimates'):return local
     from .expression_reuse import memory_fact_key,physical_type_key
-    keys=getattr(hw.p,'packet_ownership_keys',None)
-    if keys is None:keys={};hw.p.packet_ownership_keys=keys
+    from .analysis_context import program_facts
+    keys=program_facts(hw.p).packet_ownership
     arguments=getattr(region,'arguments',())
     segment=(tuple(op.uid for op in region.operations),tuple(v.uid for v in arguments))
     if segment not in keys:
@@ -51,7 +50,7 @@ def save_template(engine,key):
         'ends':{uid:dict(outputs) for uid,outputs in engine.ends.items()},'aliases':{uid:op.uid for uid,op in engine.aliases.items()},
         'last_writes':{base:frozenset(ids) for base,ids in engine.last_writes.items()},'writer_operations':writers}
     engine.program.packet_template_cache[key]=template
-    if engine.reuse_dependency_recipes and engine.hw.eval.analysis_policy.get('runtime_data_estimates'):
+    if engine.reuse_dependency_recipes:
         from ...execution import packet_facts
         shared=packet_facts()
         if shared is not None:

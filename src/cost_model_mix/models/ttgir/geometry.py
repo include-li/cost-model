@@ -76,41 +76,8 @@ class Access:
     provenance:str
     issued:list=field(default_factory=list)
     def geometry(self,wave_size=64,line_size=64,include_lds_offsets=True):
-        waves=[]
-        for start in range(0,len(self.offsets),wave_size):
-            groups=defaultdict(set);active=0;unknown=0;minimum=None
-            phases=[defaultdict(set) for _ in range(0,wave_size,32)];phase_unknown=[0]*len(phases)
-            offsets=self.offsets[start:start+wave_size];enabled_lanes=self.active[start:start+wave_size]
-            for lane,(off,enabled) in enumerate(zip(offsets,enabled_lanes)):
-                e=expression(off) if off is not None else None
-                if e is not None:minimum=e.const if minimum is None else min(minimum,e.const)
-                if not enabled:continue
-                active+=1
-                half=lane//32
-                if e is None:unknown+=1;phase_unknown[half]+=1;continue
-                # Symbolic groups are distinct unless static equality proves sharing.
-                group=e.terms
-                first=e.const//line_size;last=(e.const+self.width-1)//line_size
-                groups[group].add(first);phases[half][group].add(first)
-                if last!=first:groups[group].add(last);phases[half][group].add(last)
-            for off in offsets[len(enabled_lanes):]:
-                if off is not None:
-                    value=expression(off).const;minimum=value if minimum is None else min(minimum,value)
-            lines=sum(len(x) for x in groups.values())+unknown
-            phase_lines=sum(sum(len(v) for v in phase.values())+count for phase,count in zip(phases,phase_unknown))
-            if wave_size%32:
-                # Preserve the legacy custom-wave API; gfx936 always takes
-                # the combined 64-lane pass above.
-                phase_lines=0
-                for half in range(0,wave_size,32):
-                    phase=defaultdict(set);missing=0
-                    for off,on in zip(self.offsets[start+half:start+half+32],self.active[start+half:start+half+32]):
-                        if not on:continue
-                        if off is None:missing+=1;continue
-                        value=expression(off)
-                        for byte in (value.const,value.const+self.width-1):phase[value.terms].add(byte//line_size)
-                    phase_lines+=sum(len(v) for v in phase.values())+missing
-            waves.append({'active_lanes':active,'lines':lines,'phase32_lines':phase_lines,'groups':len(groups),'unknown_lanes':unknown,'offset_min':minimum if minimum is not None else 0})
+        from ..memory_geometry import wave_geometry
+        waves=wave_geometry(self.offsets,self.active,self.width,wave_size,line_size,expression)
         result={'waves':waves,'base':self.base,'width':self.width,'kind':self.kind,'source':'LLVM SSA symbolic lane addresses','unknown_control':any(x is None for x in self.active)}
         if self.issued:
             result['issued_waves']=sum(any(self.issued[i:i+wave_size]) for i in range(0,len(self.issued),wave_size))
