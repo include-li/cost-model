@@ -97,14 +97,23 @@ class Access:
     atomic_operation:str=''
     returns_value:bool=False
     unknown_control:bool=False
+    known_active:list=field(default_factory=list)
     source_location:tuple=()
     def geometry(self,wave_size=64,line_size=64):
         from ..memory_geometry import wave_geometry
         waves=wave_geometry(self.offsets,self.active,self.width,wave_size,line_size,expression)
-        result={'waves':waves,'base':self.base,'width':self.width,'kind':self.kind,'source':'LLVM SSA symbolic lane addresses','unknown_control':self.unknown_control or any(x is None for x in self.active),'llvm_debug_location':list(self.source_location)}
+        result={'waves':waves,'base':self.base,'width':self.width,'kind':self.kind,'source':'LLVM SSA symbolic lane addresses','unknown_control':self.unknown_control or any(x is None for x in self.active),'llvm_debug_location':list(self.source_location),
+                'static_access_id':(self.block,self.value,self.provenance)}
+        if any(wave.get('symbolic_phase_bound') for wave in waves):
+            result['analysis_approximation']={'kind':'runtime-data structural address/value abstraction',
+                'contract':'Affine unknown common translations retain their feasible byte phases; no numeric residue is assumed.'}
         if self.issued:
             result['issued_waves']=sum(any(self.issued[i:i+wave_size]) for i in range(0,len(self.issued),wave_size))
             result['out_of_bounds_lanes']=sum(bool(i) and not bool(a) for i,a in zip(self.issued,self.active))
+        if self.known_active:
+            # Runtime-data-dependent lanes stay feasible in `waves`; the
+            # compile-proven lane set is the knowable service point.
+            result['known_waves']=wave_geometry(self.offsets,self.known_active,self.width,wave_size,line_size,expression)
         if self.atomic_operation:
             result['atomic_operation']=self.atomic_operation;result['returns_value']=self.returns_value
             # Distinct symbolic values do not prove distinct runtime addresses.
@@ -467,7 +476,10 @@ class LaneAnalyzer:
         for x in offsets:
             if x is None:cleaned.append(None);continue
             e=expression(x);cleaned.append(Expr(e.const,tuple((k,v) for k,v in e.terms if not k.startswith('ptr:'))))
-        a=Access(kind,width,base,cleaned,self.active(),self.current_block,value,source,unknown_control=any(x is None for x in self.current_mask),source_location=self.debug_location(source));self.accesses.append(a);return a
+        a=Access(kind,width,base,cleaned,self.active(),self.current_block,value,source,
+                 unknown_control=any(x is None for x in self.current_mask),
+                 known_active=[x is True for x in self.current_mask] if any(x is None for x in self.current_mask) else [],
+                 source_location=self.debug_location(source));self.accesses.append(a);return a
 
     def pointer_operand(self,text):
         text=text.strip()
@@ -589,7 +601,10 @@ class LaneAnalyzer:
             if self.atomic_call(rhs,dst):continue
             if '@llvm.amdgcn.workitem.id.x' in rhs:self.values[dst]=[Expr(i) for i in range(self.n)];continue
             gid=re.search(r'@llvm.amdgcn.workgroup.id.([xyz])',rhs)
-            if gid:self.values[dst]=self.broadcast(Expr(self.pid['xyz'.index(gid.group(1))]));continue
+            if gid:
+                axis='xyz'.index(gid.group(1));point=self.pid[axis]
+                value=Expr(point) if type(point) is int else Expr.symbol('program_id:'+str(axis))
+                self.values[dst]=self.broadcast(value);continue
             if '@llvm.amdgcn.wavefrontsize' in rhs:self.values[dst]=self.broadcast(Expr(64));continue
             if '@llvm.amdgcn.make.buffer.rsrc' in rhs:
                 match=re.search(r'@llvm\.amdgcn\.make\.buffer\.rsrc[^\(]*\((.*)\)',rhs)

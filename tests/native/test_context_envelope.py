@@ -20,7 +20,7 @@ if __name__=='__main__':unittest.main()
 class ActiveCUOccupancyTests(unittest.TestCase):
     def setUp(self):
         from cost_model_mix.models.native.model import NativeModel
-        self.model=NativeModel(SimpleNamespace(device={'compute_units':80,'wave_size':64,'vgpr_words_per_cu':196608,'lds_bytes_per_cu':65536,'max_waves_per_cu':40,'max_blocks_per_cu':16}))
+        self.model=NativeModel(SimpleNamespace(device={'compute_units':80,'wave_size':64,'vgpr_words_per_cu':196608,'lds_bytes_per_cu':65536,'max_waves_per_cu':40,'max_blocks_per_cu':16,'allocation_granule_vgpr':4}))
         self.kernel=SimpleNamespace(resources={'num_waves':4,'wavefront_size':64,'vgpr':32,'shared_bytes':0})
     def test_one_cta_has_four_whole_waves_on_one_active_cu(self):
         c=self.model.context(self.kernel,{},(1,));self.assertEqual(c.effective_waves,4);self.assertEqual(c.active_compute_units_estimate,1);self.assertEqual(c.incoming_blocks,1/80)

@@ -75,37 +75,34 @@ def estimate_cohort(hw,op,typ,pointers,mask,primitive,requests):
     buckets=(1,2,4,8,16,32,64)
     anchor=getattr(hw.cal,'atomic_routing_anchor',hw.cal.atomic_burst_contract)
     for (issued,counts),count in groups.items():
-        active=sum(counts)/max(issued,1)
+        active=max(counts,default=0.)
         if active<=0:continue
-        unique=1. if domain==1 else min(active,domain*(-math.expm1(active*math.log1p(-1./domain))))
-        lower=max((b for b in buckets if b<=unique),default=1)
-        upper=min((b for b in buckets if b>=unique),default=64)
-        anchor_waves=max(w for w in (1,2,4,8) if w<=max(1,issued))
-        anchor_count=max(c for c in (1,2,4,8,16) if c<=max(1,count))
-        lo=anchor(primitive,anchor_count,anchor_waves,lower,scene='shared_wave_addresses')
-        hi=anchor(primitive,anchor_count,anchor_waves,upper,scene='shared_wave_addresses')
-        if lo is None or hi is None:return None
-        weight=0. if lower==upper else (unique-lower)/(upper-lower)
-        service=lo.service_work*(1-weight)+hi.service_work*weight
-        endpoint=lo.completion*(1-weight)+hi.completion*weight
-        tail=max(0.,endpoint-service)
-        # Request and wave counts are actual inferred work, not a guessed
-        # extent. Partial EXEC scales physical RMW work, not the fixed tail.
-        work=service*(count/anchor_count)*(issued/anchor_waves)*(active/64.)
-        total+=work;completion=max(completion,tail+total);price=lo.price
-        anchors.append({'known_requests_per_wave':count,'encoded_owner_waves':issued,'expected_active_lanes_per_owner_wave':active,
-            'expected_unique_addresses':unique,'measured_unique_bracket':[lower,upper],
-            'anchor_requests_per_wave':anchor_count,'anchor_issued_waves':anchor_waves,
-            'service_work':work,'anchor_completion':endpoint,'anchor_tail':tail,
-            'anchor_service_basis':[lo.proof.get('service_basis','exact wave-scaling certificate'),hi.proof.get('service_basis','exact wave-scaling certificate')],
-            'request_wave_scaling_is_an_estimate':count!=anchor_count or issued!=anchor_waves,
-            'anchor_source':lo.proof.get('source',lo.price.source)})
+        support=min(64,max(1,domain))
+        unique_conditions=[n for n in buckets if n<=support]
+        remaining_requests=count
+        while remaining_requests:
+            batch=max(n for n in (1,2,4,8,16) if n<=remaining_requests)
+            remaining_waves=issued
+            while remaining_waves:
+                waves=max(n for n in (1,2,4,8) if n<=remaining_waves)
+                conditions=[anchor(primitive,batch,waves,n,scene='shared_wave_addresses') for n in unique_conditions]
+                if any(value is None for value in conditions):return None
+                service=max(value.service_work for value in conditions)
+                endpoint=max(value.completion for value in conditions)
+                total+=service;completion+=max(endpoint,service);price=conditions[0].price
+                anchors.append({'known_requests_per_wave':batch,'encoded_owner_waves':waves,
+                    'active_lane_support_upper':active,'unique_address_support':[1,support],
+                    'measured_unique_conditions':unique_conditions,'service_work':service,
+                    'completion_bound':max(endpoint,service),
+                    'anchor_source':conditions[0].proof.get('source',price.source)})
+                remaining_waves-=waves
+            remaining_requests-=batch
     if price is None:return None
-    proof={'kind':'runtime-data LDS atomic routing estimate','allocation_elements':allocation,
+    proof={'kind':'runtime-data LDS atomic service bound','allocation_elements':allocation,
         'routing_domain_elements':domain,'routing_domain_evidence':domain_proof,
-        'routing_prior':'uniform within the finalized shared allocation; conservative shared-wave address scene',
-        'known_work_counts_preserved':True,'tensor_contents_observed':False,'anchors':anchors,
-        'contract':'Measured finite LDS cohort anchors plus CU-shared service-work extrapolation for runtime-unknown routing/control.'}
+        'routing_distribution_assumed':False,'known_work_counts_preserved':True,
+        'tensor_contents_observed':False,'anchors':anchors,
+        'contract':'Envelope of measured feasible contention conditions; larger cohorts are serialized measured cohorts, with every completion tail retained.'}
     return AtomicCohort(price,completion,total,proof)
 
 
@@ -136,10 +133,10 @@ def summarized_atomic(hw,op,typ,pointers,mask,sample,registers,coordinate,in_bou
     out.latency=cohort.completion;out.demand[cohort.price.resource]=cohort.service_work
     out.lookups.append({'primitive':primitive,'kind':'lds_atomic','inferred_instructions_per_wave':len(requests),
         'issued_waves':max(issued for issued,_ in requests),'price':cohort.price.as_dict(),
-        'inference':'Runtime-unknown routing, exact encoded owners and expected predicate activity',
+        'inference':'Runtime-unknown routing, exact encoded owners and feasible predicate support',
         'atomic_burst_contract':cohort.proof})
     out.geometry.append({'runtime_atomic_summary':{'register_requests':len(requests),'layout':typ.layout,
-        'shape':typ.shape,'expected_active_lanes_by_request':[list(counts) for _,counts in requests]},
+        'shape':typ.shape,'possible_active_lanes_by_request':[list(counts) for _,counts in requests]},
         'analysis_approximation':cohort.proof})
     out.reason=cohort.proof['contract']
     return out

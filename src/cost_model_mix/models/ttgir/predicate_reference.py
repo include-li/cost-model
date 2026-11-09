@@ -107,9 +107,9 @@ class PredicateReference:
         if len(coordinate)!=len(value.typ.shape):coordinate=(0,)*len(value.typ.shape)
         axes=coordinate_axes(value,self.hw.eval.program)
         key=value.uid,tuple(coordinate[i] for i in sorted(axes))
-        if key in self.probabilities:return self.probabilities[key]
-        if ('probability',key) in self.active:return None
-        self.active.add(('probability',key));answer=None
+        if key in self.supports:return self.supports[key]
+        if ('support',key) in self.active:return None
+        self.active.add(('support',key));answer=None
         try:
             literal=self.literal(value,coordinate)
             if literal is not None:answer=float(bool(literal)),('constant',bool(literal))
@@ -118,25 +118,13 @@ class PredicateReference:
                 if op and op.opcode in VIEWS and op.operands:
                     answer=self.estimate(op.operands[0],mapped_coordinate(value,coordinate))
                 elif op and op.opcode in ('arith.andi','arith.ori','arith.xori') and len(op.operands)==2:
-                    a=self.estimate(op.operands[0],coordinate)
-                    # Avoid even visiting a data DAG on an excluded shape lane.
-                    if a is not None and op.opcode=='arith.andi' and a[0]==0.:answer=a
-                    elif a is not None and op.opcode=='arith.ori' and a[0]==1.:answer=a
-                    else:
-                        b=self.estimate(op.operands[1],coordinate)
-                        if a is not None and b is not None:
-                            if a[1]==b[1]:answer=(0.,('constant',False)) if op.opcode=='arith.xori' else a
-                            elif op.opcode=='arith.andi':
-                                answer=b if a[0]==1. else a if b[0]==1. or a[0]==0. else b if b[0]==0. else (a[0]*b[0],('and',a[1],b[1]))
-                            elif op.opcode=='arith.ori':
-                                answer=b if a[0]==0. else a if b[0]==0. or a[0]==1. else b if b[0]==1. else (a[0]+b[0]-a[0]*b[0],('or',a[1],b[1]))
-                            else:answer=(a[0]*(1-b[0])+(1-a[0])*b[0],('xor',a[1],b[1]))
+                    from ..predicate_support import binary
+                    answer=binary(op.opcode,self.estimate(op.operands[0],coordinate),
+                                  self.estimate(op.operands[1],coordinate))
                 elif self.hw.eval.analysis_policy.get('runtime_data_estimates') and runtime_dependent(value):
-                    # Comparison operands use view-normalized identities, so
-                    # broadcasting one loaded k to many columns is one event.
                     operands=tuple(self.identity(v,coordinate) for v in op.operands) if op else (self.identity(value,coordinate),)
-                    token=('runtime-predicate',op.opcode if op else 'binding',repr(op.attrs) if op else '',operands)
-                    answer=float(self.hw.eval.analysis_policy.get('unknown_predicate_probability',0.5)),token
-            self.probabilities[key]=answer;return answer
-        finally:self.active.remove(('probability',key))
+                    token=('unavailable-predicate',op.opcode if op else 'binding',repr(op.attrs) if op else '',operands)
+                    answer=1.,token
+            self.supports[key]=answer;return answer
+        finally:self.active.remove(('support',key))
 

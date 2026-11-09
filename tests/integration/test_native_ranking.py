@@ -40,7 +40,7 @@ class NativeRankingIntegration(unittest.TestCase):
             candidates.append({'id': str(i), 'layout_identity': digest(asm), 'layers': {'isa': spec}})
             contract.update({str(p): digest(p) for p in (asm, tt, md)})
         return {'schema': 'mix-request.v1', 'id': 'native-rank-test',
-                'instance': {'sizes': {'N': 64}}, 'candidates': candidates,
+                'instance': {'sizes': {'N': 64, 'total_items': 1}}, 'candidates': candidates,
                 'read_contract': {'isa': contract, 'ttgir': {}}}
 
     def test_sixty_actual_independent_scores_cache_and_pool_invariance(self):
@@ -75,9 +75,10 @@ class NativeRankingIntegration(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             req = self.make_request(directory, count=2, loop=True)
             result = self.predictor.predict(req, 'isa-only')
-            self.assertEqual(result['selected_candidate'], '0')
+            self.assertIsNone(result['selected_candidate'])
             for row in result['candidate_scores']['isa'].values():
-                self.assertTrue(row['stages'][0]['native_ranking']['approximations'])
+                self.assertEqual(row['status'],'unscorable')
+                self.assertEqual(row['reason_code'],'unproved_native_iteration_count')
             with self.assertRaises(ValueError):
                 RankingPredictor(dict(self.config, independent_score_policy='strict-complete'))
 
@@ -97,7 +98,7 @@ class NativeRankingIntegration(unittest.TestCase):
         default = Predictor(config)
         self.assertIs(RankingPredictor, Predictor)
         with tempfile.TemporaryDirectory() as directory:
-            request = self.make_request(directory, count=2, loop=True)
+            request = self.make_request(directory, count=2)
             result = default.predict(request, 'isa-only')
         self.assertEqual(result['selected_candidate'], '0')
         self.assertEqual(result['comparison_count'], 0)

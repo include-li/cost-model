@@ -25,7 +25,7 @@ class CompilerDebugAttributionTests(unittest.TestCase):
  def test_location_absence_is_disclosed_not_pretended_exact(self):
   index=MemoryGeometryIndex([self.geometry(11)])
   value,proof=index.match(Instruction(0,'ds_write_b32','v0,v1','entry',kind='lds_store',width=4))
-  self.assertIsNotNone(value);self.assertEqual(proof['method'],'unproven_order_fallback')
+  self.assertIsNotNone(value);self.assertEqual(proof['method'],'unattributed_geometry_bound')
  def test_actual_llvm_location_scopes_resolve_to_file_line_column(self):
   ir='''define void @k(ptr %out) {
 entry:
@@ -41,4 +41,5 @@ entry:
  def test_repeated_source_site_keeps_ambiguity_visible(self):
   index=MemoryGeometryIndex([self.geometry(11,base='A'),self.geometry(11,base='B')])
   _,proof=index.match(Instruction(0,'ds_write_b32','v0,v1','entry',kind='lds_store',width=4,source_location=('/actual/kernel.py',11,7)))
-  self.assertTrue(proof['occurrence_cycle_assumption']);self.assertEqual(proof['compatible_source_access_count'],2)
+  self.assertFalse(proof['occurrence_cycle_assumption']);self.assertEqual(proof['compatible_source_access_count'],2)
+  self.assertEqual(proof['method'],'compiler_source_compatible_geometry_bound')

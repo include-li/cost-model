@@ -1,48 +1,63 @@
 # Cost Model 当前结构
 
-更新：2026-11-07。当前 TTGIR 版本为 `ttgir-request-facts-and-reuse-v45`。本轮完成请求生命周期、复用编排、程序/frame 事实、逻辑坐标映射和决策事实的整理。最新验证与 21 个代表池选优见 [当前交接](../HANDOFF/README.md) 和 [结果报告](../../../validation/cost-model-structure-20261107/REPORT.md)。
+更新：2026-11-09。当前实现 `ttgir-bw1000-bounded-selection-v53`。775 项机制检查通过；固定九池三轮已终态，最终8返回/1 timeout。性能误判未全部解决，不能以机制检查代替性能验收。当前结果见[交接](../HANDOFF/README.md)和[完整逐算子报告](../../reports/ttgir-bw1000-20261109/REPORT.md)。
 
-唯一预测入口仍是 `api.Predictor`，独立评分位于 `scoring.py`，分层选择位于 `selection.py`。模型使用硬件原语校准和冻结的真实编译工件；输入 payload、算子标签和 GPU 赢家不进入预测。mix、ttgir-only、isa-only 及 fast/evidence 接口保持兼容。
+唯一预测入口为 `api.Predictor`，独立 stage/plan 评分位于 `scoring.py`，分层选择位于 `selection.py`。输入为冻结编译工件、真实实例及独立硬件原语；运行时 tensor payload 和 GPU 性能标签不进入预测。mix、ttgir-only、isa-only 与 fast/evidence 接口保持。
 
-```mermaid
-flowchart LR
-    A[冻结请求与输入哈希] --> B[ProgramFacts 与 SSA 证明]
-    B --> C[FrameFacts 与当前绑定]
-    C --> D[机制和几何 Plan]
-    D --> E[当前 RAW、issue、wave、memory 调度]
-    E --> F[独立评分与 DecisionFacts]
-    F --> G[分层选择]
-    G --> H[fast 或 evidence 输出]
-    R[RequestAnalysisSession] -.事实和模板复用.-> D
-```
+## 共享分析与两层事实边界
 
-请求级分析由 `execution.RequestAnalysisSession` 持有 mechanism、memory、packet 三个有界缓存。`output_scope()` 只改变输出策略；`execution_scope()` 负责激活分析会话，默认自行创建并在退出时清理。直接 `Predictor.predict()` 覆盖整个候选池；编译器 scorer 在同一请求的不同任务间激活同一对象。worker 的每次请求都有独立 token，同一路径的后续请求也会重新加载、清理并重建会话。分析失败或超时后清理共享事实；进程退出释放其所有状态。闲置 worker 只保留当前请求的有界状态，下一请求不能沿用。
+| 模块 | 职责 |
+|---|---|
+| `iterations.py` | 请求协调层；在 TTGIR/ISA 各自 read guard 中核查同源循环，只在两层均未知且依赖不可见 runtime payload 时授予迭代估算权限 |
+| `models/grid_domain.py` | 从 SSA 推导 affine/congruence launch 类及准确基数；无法证明时保留显式符号域上界，不展开所有 CTA 或用几个数值点代替整个域 |
+| `models/predicate_support.py` | Boolean 可行性、同一性及反条件；未知事件不赋予 0.5 等概率 |
+| `models/resources.py` | 两层共用目标资源与已验证 launch 上下文 |
+| `models/memory_service.py` | 匹配 opcode/缓存条件及明确缺测的字节通道参考，与 issue、依赖完成、有限 drain 分开 |
+| `models/selection_bounds.py` | 固定推断 SSA/原语条件下的有限 CTA 资源/依赖包络；不是真实 GPU 置信区间 |
+| `models/stream_cost.py` | 有限驻留 CTA 阶段资源日历，包含依赖尾部、服务约束及驻留释放 |
+| `models/memory_geometry.py` / `bank_conflicts.py` | 共用 wave/phase 几何、未知共同地址平移的可行相位、affine bank 旋转范围与测量 cohort |
 
-程序与 frame 的边界在 `models/ttgir/analysis_context.py` 中显式维护：
+两层分别保留自己的 SSA/ISA 地址、布局、指令及资源提取。TTGIR 评分不读取候选 ISA 成本/资源。协调层核查的循环知识与评分读取域分开；缺源、普通未知参数或分析预算耗尽不能代替“两层同源次数均未知”的条件。
 
-| 对象 | 可持有的事实 | 不应放入的状态 |
+`runtime_analysis` 仍使用四个布尔配置，见 [运行与输出](runtime-output-modes.md)。历史名称 `sample_loop_geometry` 现在控制可证明的 affine/congruence 类摘要，不表示首/中/末采样或容差拟合。已知迭代次数优先使用精确证明；无法证明的工作保留机制缺口或显式范围。
+
+## 请求、程序与 frame 复用
+
+`execution.RequestAnalysisSession` 持有 mechanism、memory、packet 有界缓存；`output_scope()` 改变输出策略，`execution_scope()` 激活分析会话。直接 predict 覆盖整个候选池，编译器 scorer 在同一请求中共享会话。不同请求不沿用旧 token 的状态；失败、超时和取消不发布可复用的部分结论。
+
+| 对象 | 可复用内容 | 绑定边界 |
 |---|---|---|
-| `ProgramFacts` | 编译整数引擎、按策略绑定的静态分析、坐标常性/选择证明、静态身份及 packet ownership key | 当前输入就绪、执行时钟、真实运行时 tensor 值 |
-| `FrameFacts` | 当前绑定下的 interval、address form、predicate identity 和编译节点 | 其他 binding/epoch/pid/grid 的结果 |
-| `ExpressionFacts` | 严格相同 SSA 图及上下文下的纯值事实 | 不同 ownership 的几何或调度结果 |
-| `LogicalFacts` | 不依赖 layout 的整数证明和 demand | numerical payload、物理 owner 或内存效果 |
+| `ProgramFacts` | 编译整数、静态分析、坐标常性、选择证明和 packet ownership key | 编译图及分析策略 |
+| `FrameFacts` | interval、address form、predicate identity 和节点事实 | bindings/sizes 版本、epoch、pid/grid 和 symbolic 标记 |
+| `ExpressionFacts` / `LogicalFacts` | 严格相同逻辑 SSA 下的纯值、整数和 demand 事实 | 不包含不同 ownership 的几何、调度或数值 payload |
+| `StageScoreMemo` | 输入闭包及调用合同相同的完整 stage | 代码/配置/校准、实际文件哈希及本 stage 的迭代合同 |
 
-`FrameFacts` 的版本包含 bindings/sizes 版本、执行 epoch、pid、grid 和 symbolic 标记。改变绑定会使这组缓存一起失效。已解析程序的结构及模型配置在生命周期内保持不变。数值变化的 `coordinate_axes` 与证明变化的 `fact_axes` 是不同事实域，不能互相替代。
+`plan_reuse.PlanReuse` 与 `PlanTemplate` 统一复用资格、查找、模板物化、地址平移及 allocation/位置重绑。`coordinate_maps.py` 编译 view 坐标映射；`predicate_estimates.py` 保留 literal 证明与可行 activity，独立参考解释器用于差分检查。代码中的历史 prior 命名不代表当前仍有概率先验。
 
-`HardwareInference` 负责硬件定价与 issue scope。`plan_reuse.PlanReuse` 按明确顺序尝试物理机制、局部机制、访存证书、未绑定程序上下文和精确 runtime frame。`Probe` 统一查找、容量及统计；`PlanTemplate` 统一复制可变容器、平移地址、重绑 allocation 与诊断位置。物理机制 key、memory prior key、候选上下文 key 和 frame key 各自保留原准入条件。相同价格模板只保存一次，不缓存已完成的执行时间。
+地址平移仍需要 mask、范围、对齐、相位、地址空间及 allocation 证明。packet 模板复用后重新绑定 alias、RAW、seed、输入就绪和 issue/wave/memory/control 状态。每个真实 stage occurrence 按原调用顺序计费；不复制跨 layout 的完整调度结果。
 
-`address_forms.AffineAddressForm` 与 `GeometryTranslation` 归拢地址形式及平移表示。完整 grid 的编译符号证明、当前 frame 的精确区间、以及不可见数据的 prior 签名保留不同域。地址平移还需 mask、对齐、相位、地址空间及 allocation 的证书。原子路由摘要必须实际构建成功才能写入相应缓存。
+## Layout 下降与物理调度
 
-`coordinate_maps.py` 一次编译 broadcast、expand_dims、reshape、trans 等单输入 view 的逻辑坐标投影；地址和谓词节点绑定后直接调用专门函数。owner 映射、join/split 等不同职责仍由对应分析处理。`predicate_estimates.py` 维护 compiled literal、event probability 和 activity 路径；混合未知 boolean 的 activity 仍回到有事件身份的处理。`predicate_reference.py` 保留独立的慢解释器，用于差分检查和递归保守回退。
+显式 LinearLayout 的 codomain 按最高置位求2次幂，保留 XOR basis 的完整覆盖。ushort load/byte store 使用真实 opcode 匹配同路径/宽度有限 burst。严格 FP32 divide 用源支持的 scale/refine/fixup DAG，与 arcp/fast 分开；不读取候选 ISA。
 
-`models/memory_geometry.py` 是 TTGIR 与 Native 共用的精确整 wave/phase32 几何扫描。两种 IR 保留各自的符号类型、atomic 语义、debug location 和 LDS 附加信息；特殊 wave 大小及短 active 列表仍保留既有行为。
+TTGIR 依据实际 ownership 和下降机制定价。pure-lane layout conversion 使用 shuffle；跨 wave、scratch、窄类型、DPP 及 scan/reduction 下降分别保留其语义。资源估计区分已证明 packing、物理 VGPR 寿命范围和软件转换临时值，不添加固定 reserve；未证明的 backend 选择通过 witnesses 保留。
 
-精确机制复用、纯编译图证明、整数事实坐标投影及 packet topology 复用不再借用循环采样或 runtime-data estimate 开关。是否允许共享由实际证明决定。运行时估计策略仍由 `analysis_policy.py` 和已有配置控制；本轮没有增加一组按算子或按优化点调节的开关，也没有改动原语 CSV。
+Native CFG 使用 immediate-dominator 树和区间包含判断支配关系，避免为每个 block 保存完整祖先集合。循环证明按需物化前驱视图；仅查询 kernel 名称时读取 compiler metadata，避免解析整份 ISA。
 
-`decision_facts.DecisionFacts` 在分析阶段捕获 DPP 资格、估计假设及机器语义，并随 Schedule/Region 独立聚合。`scoring.py` 导出 `analysis_semantics`，`selection.py` 通过该字段判断估计策略；对旧记录的 kind 映射集中在兼容边界。结构化地址抽象与旧命名均可识别。诊断裁剪不负责决定是否晋级 ISA；内部 source line 也不会再被缺失的外层位置覆盖。
+Native 调度使用同一物理状态 transfer，跟踪 RAW、端口、服务日历及有序 counter queue，在 join 处以单调支配合并可行状态。分析预算耗尽与粗控制上界显式披露，不以 128 条路径截断代替完整控制分析。
 
-以下特化必须保留其语义：global/LDS/atomic 和 returned-value 差异、实际 gfx936/DPP 下降、cumsum 三条下降路径、窄类型 LDS、canonical writer、编译期 mask 与 runtime prior、精确循环与采样摘要、single-witness 的低开销路径。循环的 2% 参数检查采样帧间的资源变化，不是整个循环或最终分数的误差上界。未知静态参数或不支持操作不能获得运行时数据先验。
+effect 分段传递累计 demand 与完成时刻；CFG 保留共同阶段前缀，提前返回不抹掉唯一支配工作路径的阶段，互斥分支不串加。
 
-packet 模板复用后仍重新绑定当前 alias、RAW、seed、输入就绪和 issue/wave/memory/control 状态。完整 stage 复用仍由 `StageScoreMemo` 在调用者和输入哈希验证后执行；每个真实调用 occurrence 按原顺序计费。强身份、超时/失败隔离和 read guard 保留。源码模块的合法 bytecode sidecar 探测允许在不存在缓存文件的部署中回退到源码，未知文件仍由防火墙拒绝。
+有有限 launch 时，`stream_cost` 调度驻留 CTA 的阶段链；TTGIR 阶段资源工作量按 launch 类基数加权，依赖尾部保留上界。没有有限 grid_shape 的上下文分支仍保留 `tail+(L-1)*service`，不能将它描述为当前所有 launch 的统一公式。模型分数不承诺 GPU 绝对耗时。
 
-本轮验证为 703 项模型检查、31 项编译器集成检查，以及 GDN/RWKV/decode 三组单 scorer fast/evidence 定向对照。21 个正式代表池只执行一次 fast，全部完整返回；未声称完成所有 shape、全部历史候选池或新的 GPU 精度/计时评估。冻结源码、逐候选评分与选中 TTGIR 均由新报告定位。
+## 决策事实与证据
+
+`DecisionFacts` 独立聚合迭代估算、runtime 数据范围、循环摘要和 backend 不确定性，`analysis_semantics` 在 fast/evidence 中保留相同决策信息。未知谓词使用可行性，未知 bank/原子路由使用结构或实测条件范围，不作随机 residue、uniform16 分布或利用率拟合。
+
+single-use 同类型/布局 FP32 mul→add 保留原成本，并记录源支持的可消除资源/依赖端点。TTGIR `score_bounds` 汇总 DPP、packing 与这些固定模型端点；范围重叠按需进入 ISA，分离仍可直接返回，不默认全池 ISA。最快实测带宽不是已证明的芯片理论上限，typed liveness 也不是真实 allocator，因此这些范围不是实际 GPU 时间的严格界。
+
+`selection_proof_obligations` 在 fast/evidence 中保留 runtime 可行界和缺测 opcode 带宽义务；存在义务时 `full_pool_optimality_supported=false`，返回布局只表示条件执行代表。
+
+两层分数不混排，未知与并列分开。backend 歧义仍参与分层精化，不能用 runtime estimate 开关屏蔽 ISA。读取受声明闭包与文件哈希保护，候选工件与校准变化后重启模型进程。
+
+775 项机制检查通过只证明已执行的机制合同。最终九池严格 Top-1/近优计数未整体改善，普通 reshape 的真实最佳仍被 TTGIR 排除，Qwen 在 ISA 超时。没有新 GPU 计时或完整78/83入口验收；旧版本完整报告只保留各自历史意义。

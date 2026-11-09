@@ -22,10 +22,11 @@ DEFAULT_ASSET=reference_root('ttgir')/'calibration/ttgir_atomic_burst_887246_v2.
 def resource_capacity(resource,waves):
     """Same resource scope in SCF, packets and the inherited stream envelope.
 
-    The existing four-stream frontend assumptions are preserved, not tuned.
-    New CU-shared atomic work (and pre-existing SFU) is not frontend work.
+    CU-shared atomic work is never divided by independent SIMD issue domains.
+    Single-wave arithmetic/SFU intervals keep their measured execution rate.
     """
-    return max(1.,min(float(waves),4.)) if resource in ('VALU','SALU','MATRIX','VMEM','LGKM') else 1.
+    from ..resource_scopes import service_capacity
+    return service_capacity(resource,waves)
 
 
 def interpolate(points,count):
@@ -107,7 +108,7 @@ class AtomicContracts:
             'service_basis':'completion slope conditioned on the measured anchor wave count',
             'service_cycles_per_anchor_iteration':slope,'CU_shared_service_work':work,
             'completion_fit_max_residual_ticks':row.get('completion_line_max_residual_ticks'),
-            'exact_wave_scaling_certificate':False,'runtime_prior_anchor_only':True,
+            'exact_wave_scaling_certificate':False,'condition_anchor_only':True,
             'resource_capacity':1,'no_double_count':'Completion includes issue/backpressure and drain; issue endpoint is diagnostic only.'}
         price=Price(completion,slope/max(waves,1),ATOMIC_RESOURCE,self.source+':'+opcode+':wave-conditioned anchor',
                     'condition_matched_runtime_atomic_anchor',proof['contract'])

@@ -109,6 +109,51 @@ class MaskedLoadValuePathTests(unittest.TestCase):
 
 
 class EffectIslandTests(unittest.TestCase):
+    def test_return_only_path_does_not_erase_dominating_work_path_barriers(self):
+        work=Schedule(critical=100,demand={'VALU':8,'SALU':2},phase_cuts=[
+            dict(source=('publication',1),finish=40,demand={'VALU':3,'SALU':1}),
+            dict(source=('publication',2),finish=100,demand={'VALU':8,'SALU':2})])
+        early=Schedule(critical=2,demand={'SALU':1})
+        result=IRDependencyScheduler.merge_states([early,work])
+        self.assertEqual([c['source'] for c in result.phase_cuts],[('publication',1),('publication',2)])
+        self.assertEqual(result.demand,work.demand)
+        self.assertEqual(result.critical,100)
+
+    def test_cross_wave_collective_keeps_its_phase_boundary(self):
+        text=ir('''    %r = tt.make_range {start = 0 : i32, end = 256 : i32} : tensor<256xi32, #b>
+    %x = hcug.buffer_load %p[%r] : tensor<256xf32, #b>
+    %sum = tt.reduce %x {axis = 0 : i32} ({
+    ^bb0(%a: f32, %b0: f32):
+      %added = arith.addf %a, %b0 : f32
+      tt.reduce.return %added : f32
+    }) : (tensor<256xf32, #b>) -> f32
+    tt.store %out, %sum : !tt.ptr<f32>
+    tt.return''',blocked(w=4),4,args='%p: !tt.ptr<f32>, %out: !tt.ptr<f32>')
+        p=Reader(text).read();hw=SegmentFixture(p,PrimitiveFixture())
+        result=IRDependencyScheduler(hw).schedule(p.root)
+        self.assertTrue(result.phase_cuts)
+        reduction=next(o for o in p.operations if o.opcode=='tt.reduce')
+        self.assertIn(('publication',reduction.uid),[c['source'] for c in result.phase_cuts])
+        from cost_model_mix.models.stream_cost import from_schedules
+        phases=from_schedules([(result,1.,0)])
+        self.assertGreater(len(phases),1)
+        self.assertAlmostEqual(sum(c['tail'] for c in phases),result.critical)
+        for family,work in result.demand.items():
+            self.assertAlmostEqual(sum(c['resource_demand'].get(family,0.) for c in phases),work)
+
+    def test_mutually_exclusive_phase_suffixes_are_not_concatenated(self):
+        a=Schedule(critical=30,phase_cuts=[
+            dict(source=('publication',1),finish=10,demand={'VALU':2}),
+            dict(source=('publication',2),finish=30,demand={'VALU':6})])
+        b=Schedule(critical=40,phase_cuts=[
+            dict(source=('publication',1),finish=12,demand={'VALU':3}),
+            dict(source=('publication',3),finish=40,demand={'VALU':8})])
+        joined=IRDependencyScheduler.merge_states([a,b])
+        self.assertEqual(len(joined.phase_cuts),1)
+        self.assertEqual(joined.phase_cuts[0]['finish'],12)
+        self.assertEqual(joined.phase_cuts[0]['demand'],{'VALU':3})
+        self.assertEqual(joined.critical,40)
+
     def program(self,inside_loop=False):
         body='''    %r = tt.make_range {start = 0 : i32, end = 256 : i32} : tensor<256xi32, #b>
     %x = hcug.buffer_load %p[%r] : tensor<256xbf16, #b>

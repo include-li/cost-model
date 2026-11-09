@@ -1,23 +1,27 @@
 # 当前实现入口与来源边界
 
-更新：2026-11-07。当前结构见 [design.md](design.md)，验证状态见 [HANDOFF](../HANDOFF/README.md)。源码内容身份与校准身份决定评分缓存有效性，历史迁移清单不作为当前优化等价性的证明。
+更新：2026-11-09，版本 `ttgir-structural-contracts-v50`。结构见 [design.md](design.md)，验证与停止状态见 [HANDOFF](../HANDOFF/README.md)。代码、配置、校准和工件身份共同决定缓存有效性；历史迁移清单不能代替本轮验收。
+
+以下路径均相对于 `src/cost_model_mix/`：
 
 | 位置 | 当前职责 |
 |---|---|
-| `api.py` / `scoring.py` / `selection.py` | 输入验证、独立 stage/plan 评分、分层选择 |
-| `execution.py` | 请求分析会话与独立输出策略 |
-| `decision_facts.py` | 选择所需机器语义、假设与旧记录兼容 |
+| `api.py` / `scoring.py` / `selection.py` | 输入闭包保护、独立 stage/plan 评分与分层选择 |
+| `iterations.py` | 同源双层循环知识、迭代估算权限和 stage 合同 |
+| `execution.py` / `decision_facts.py` | 请求分析会话、输出策略及估算/范围/backend 机器语义 |
 | `stage_scoring.py` / `shared_stages.py` | 完整输入闭包下的 stage memo 和 single-flight |
-| `models/ttgir/analysis_context.py` | 程序级证明与版本化 frame 事实 |
-| `models/ttgir/plan_reuse.py` | 复用资格、查找、模板物化及发布 |
-| `models/ttgir/address_forms.py` / `runtime_geometry.py` | 不同证明域的地址形式、访存签名及 prior 证书 |
-| `models/ttgir/coordinate_maps.py` | 预编译逻辑 view 坐标映射 |
-| `models/ttgir/predicate_estimates.py` / `predicate_reference.py` | compiled 谓词节点、activity 和独立参考解释器 |
-| `models/memory_geometry.py` | Native/TTGIR 共用的整 wave 与 phase32 几何 |
-| `models/ttgir/ttgir_hardware.py` / `ttgir_model.py` | 硬件机制价格、当前执行调度与 Region 聚合 |
-| `models/native/` | Native CFG、实际资源/指令、LLVM 地址及 LDS 分析 |
-| 编译器 `backend/layout_search/model_worker.py` | 请求 token、单 scorer 生命周期、阶段执行与证据运输 |
+| `models/grid_domain.py` / `predicate_support.py` | Launch 类基数、符号域上界及 Boolean 可行性 |
+| `models/resources.py` / `memory_service.py` / `stream_cost.py` | 共享资源、独立带宽服务量及有限驻留 CTA 阶段模型 |
+| `models/memory_geometry.py` / `bank_conflicts.py` | wave/phase 几何、可行字节相位及 affine bank 范围 |
+| `models/ttgir/analysis_context.py` / `plan_reuse.py` | ProgramFacts/FrameFacts 与机制模板复用 |
+| `models/ttgir/address_forms.py` / `runtime_geometry.py` | 地址形式、结构签名与平移证书；历史 prior 名称不表示概率先验 |
+| `models/ttgir/coordinate_maps.py` / `predicate_estimates.py` / `predicate_reference.py` | view 坐标、literal 证明、可行 activity 与参考解释 |
+| `models/ttgir/loop_summary.py` / `ttgir_finite_loops.py` | 类基数驱动的循环摘要、精确 frame 传递及适用性证明 |
+| `models/ttgir/ttgir_exchange.py` / `ttgir_hardware.py` / `ttgir_model.py` | Layout 下降、资源/临时值、硬件机制与调度 |
+| `models/native/extract.py` / `cfg.py` / `scheduling.py` | Metadata/ISA 提取、immediate-dominator 树、物理状态传递与支配合并 |
+| `models/native/geometry.py` / `memory_alignment.py` / `ttgir_guidance.py` | 符号 LLVM 地址、静态访问站点匹配及有证明的 TTGIR guidance |
+| `native_recurrence.py` / `native_expansion.py` | 物理循环次数证明及有界精确控制展开 |
 
-`ranking_api.py` 仍是入口兼容别名。TTGIR 和 Native 保留不同数值与物理事实域，共用明确相同的基础几何及缓存基础设施。工件准备和真实性能评估继续独立于预测，不恢复旧 pair comparator。
+编译器的 `backend/layout_search/model_worker.py` 继续负责请求 token、scorer 生命周期、阶段执行和证据运输，本轮未修改该模块。`ranking_api.py` 是同一 Predictor 的兼容别名；工件准备和真实性能评估独立于预测。
 
-`source-map.json`、`isa-reference-manifest.json`、`reference-test-map.json` 和旧 native 迁移审计保留历史来源意义；部分旧路径已被删除。当前正确性依据为冻结源码、现行回归、原始评分及输入身份。原生价格和机制迁移的历史字节一致性不能替代本轮结构修改的验收。
+最新冻结文件身份见 [run-05/source-sha256.json](../../../validation/cost-model-structural-20261108/run-05/source-sha256.json)。当前 756 项机制检查通过、2/78 池完成后停止；历史 source-map、迁移审计及旧结果只用于来源追溯。

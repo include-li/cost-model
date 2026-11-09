@@ -1,18 +1,17 @@
 # 原生多候选评分与选优：当前契约
 
-Q1–Q18 已确认并实施；当前仍是唯一 native-ranking.v1 机制，2026-10-30 已加入首次选优提速。保存版 `native-ranking-v1-20261026-89p0243` 是不可变历史基线，不是本轮源码身份。2026-10-26 用户最新指令删除原双 Layout 版本，已取代此前“保留旧默认/策略开关/strict-complete”的兼容约定。当前实现与证据见 `../HANDOFF/README.md`，架构见 `design.md`。
+更新：2026-11-09。当前实现 `ttgir-structural-contracts-v50`，继续使用唯一 native-ranking.v1 机制。756 项机制检查通过；完整回归只完成 2/78 池，已按用户要求停止。当前证据及授权见 [HANDOFF](../HANDOFF/README.md)，结构见 [design.md](design.md)。
 
-- 请求包含同一实例的一个或任意 k 个不同 Layout；ID 与工件身份唯一，没有旧五候选上限。完整执行方案可以包含必要预处理、中间 kernel 与后处理，不能以主 kernel 冒充完整方案。
-- 每个候选在固定层独立评分。成本来自原语校准、依赖、资源、occupancy 和流式公式，不来自对手差分、不引入经验混合权重，也不承诺精确绝对耗时。
-- TTGIR 最佳集合 W 与未判断集合 U 全部晋级 ISA；若 W 在 ISA 全部失败，才按 TTGIR 排名逐层补入后继候选。每候选每层最多一次分析，不能恢复全 pair。
-- 最终并列保留全部证据支持的候选，按中性 layout identity / ID 选择稳定执行代表。未知与并列分开，不把可判断子集最优宣称为全池已证最优。
-- 两层分数不混排。未定价的公共阶段或 launch 偏移必须有相同公共工作契约，不能凭缺失成本制造胜者。
-- 主评估是 macro 全池 3% 近优成功率，另报返回率、严格命中和相对损失；不因无法评分或未晋级而移除合法实测候选。3% 是评估容差，不是预测器可读取的门控标签。
-- 原生循环/CFG 近似、缺价/缺工件、后端见证、执行失败与超时分别披露。不得用执行超时伪造模型证据不足。
-- 预测入口不读取算子实测性能；候选准备可性能知情，但必须标注，不能宣称盲测。
+- 请求可包含同一实例的一个或任意 k 个不同 layout；ID 与工件身份唯一。完整执行方案包括必要预处理、中间 kernel 与后处理。
+- 每候选在固定层独立评分。成本依据独立原语、依赖、地址、布局和资源；有限 launch 使用驻留 CTA 阶段日历。模型分数不承诺准确绝对 GPU 耗时。
+- 未知数据以可行范围及显式不确定性保留，不设置谓词概率、随机 bank residue、路由分布或利用率权重。迭代估算仅在两层对同源循环均未知并满足读取和 runtime 依赖证明时允许。
+- TTGIR 的可行最优前沿与未判定候选按分层规则进入 ISA；必要时沿 TTGIR 后继层补入候选。两层分数不混排，backend witnesses 不因运行时估算开关被跳过。
+- 最终并列保留证据支持的候选，以中性 layout identity/ID 选择稳定执行代表。未知与并列分开，未判定和缺证据不能被描述为全池已证最优。
+- 未定价的公共 stage 或 launch 偏移必须有相同公共工作合同，不能凭缺失成本制造胜者。完整输入、代码、配置、校准及本 stage 迭代合同绑定复用身份。
+- 模型缺口、粗控制上界、backend 歧义、执行失败和超时分别披露；超时不是模型证明。预测入口不读取算子实测性能或冻结标签。
 
-公开入口：`cost_model_mix.api.Predictor`；保存版入口 `cost_model_mix.ranking_api.RankingPredictor` 仅为同一类的别名。`selection_strategy=independent-score` 和 `independent_score_policy=native-ranking` 只是固定身份字段，不提供另一模型分支。旧比较基线只读已有冻结 JSON，不支持重新生成。
+公开入口为 `cost_model_mix.api.Predictor`，`ranking_api.RankingPredictor` 是同一类的别名。`selection_strategy=independent-score` 与 `independent_score_policy=native-ranking` 是固定身份字段；`diagnostics=full|minimal` 和 `output_mode=fast|evidence` 改变输出范围。旧双 layout 比较器及策略切换不恢复。
 
-## 2026-10-30 当前补充
+本轮原验收口径是 78 个可信冻结池：77 个多候选池作质量分母，1 个单候选池单列，另披露 5 个缺可信输入的入口。3%近优按实际返回代表的冻结 GPU 中位时间计算，同时报告严格 Top-1、1%/5%、regret、返回/未判定及 best set；不得在 best set 中按标签另选赢家，也不得移除未返回或未评分池来提高指标。
 
-`Predictor.predict` 新增 keyword-only `diagnostics="full"|"minimal"`，只是输出级别；原模式/独立评分语义与唯一入口不变。质量/设备授权以 `../HANDOFF/requirements.md` 为准：本轮最低成功率为同池保存版的 95%，并保持返回率与 P95/最大损失保护；不能用旧 90% 或“不低于旧 Pair”文字替换本轮合同。完整新 live 结果与非零准确率代价必须同时披露。
+历史保存版、2026-10-30 提速结果及 v49 完整回归均使用各自冻结身份，不是 v50 的质量结果。当前没有继续验证的执行任务，也没有完整 v50 准确率结论。

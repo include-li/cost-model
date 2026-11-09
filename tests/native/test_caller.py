@@ -3,7 +3,6 @@ from pathlib import Path
 from types import SimpleNamespace
 import tempfile
 import unittest
-from unittest.mock import patch
 
 from cost_model_mix.models.native.model import NativeModel
 from cost_model_mix.models.ttgir.ttgir_model import TTGIRModel
@@ -52,12 +51,12 @@ class SingleCallerTests(unittest.TestCase):
             # this fixture checks ordinary caller/source identity only.
             ir.pop('automatic_scope_projection')
             write_json(spec['upper_ir'], ir)
-            with patch('cost_model_mix.models.native.model.extract_kernel',
-                       return_value=SimpleNamespace(metadata={'name':'work_123'})):
-                self.assertIsNone(model.check_caller(spec, {}))
-            with patch('cost_model_mix.models.native.model.extract_kernel',
-                       return_value=SimpleNamespace(metadata={'name':'unrelated'})):
-                self.assertIn('identity', model.check_caller(spec, {}))
+            metadata=Path(directory)/'metadata.json'
+            spec['kernels'][0]['metadata']=str(metadata)
+            write_json(metadata,{'name':'work_123'})
+            self.assertIsNone(model.check_caller(spec, {}))
+            write_json(metadata,{'name':'unrelated'})
+            self.assertIn('identity', model.check_caller(spec, {}))
 
     def test_source_tamper_is_a_caller_refusal_not_cross_candidate_data(self):
         with tempfile.TemporaryDirectory() as directory:

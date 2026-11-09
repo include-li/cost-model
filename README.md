@@ -1,6 +1,8 @@
 # cost-model-mix
 
-当前结构版本为 `ttgir-request-facts-and-reuse-v45`（2026-11-07）。735 项集中检查通过；21 个完整代表池、1287 个候选全部正常完成选优，最长外层 816.963 秒。实现职责见 [design.md](docs/design.md)，当前约束见 [HANDOFF](HANDOFF/README.md)，逐算子数据见 [本轮报告](../../validation/cost-model-structure-20261107/REPORT.md)。
+当前实现为 `ttgir-bw1000-bounded-selection-v53`（状态更新：2026-11-09）。修正 layout codomain、访存 opcode/条件、严格 FP32 divide 和阶段传递；使用固定 SSA/原语模型包络细化重叠前沿，保留条件推断义务。同源循环双层未知迭代例外保持。
+
+最新固定九池三轮已全部到终态：**775 项机制检查通过，最终 8 返回/1 timeout，性能误判未全部解决**。严格 Top-1 3/9、3%/5%近优4/9、5/9，与原结果相同；判断累计881.624→3265.079秒。状态见 [HANDOFF](HANDOFF/README.md)，逐项原因和全部退化见[完整报告](../reports/ttgir-bw1000-20261109/REPORT.md)。没有恢复旧78池或进行新GPU测速。
 
 ## FlagTree 源码子模块
 
@@ -8,17 +10,17 @@
 
 - 独立使用：在本目录运行原有 `PYTHONPATH=src python3 -m cost_model_mix ...`，支持 mix/ttgir-only/isa-only。
 - 编译器和独立 API 从子模块源码使用同一 Predictor；适配层负责真实 compiler graph 输入、请求生命周期和进程边界。
-- 校准及原始证明保留在 `data/`，默认配置用相对路径 `data/microbench/gfx936`；无需原模型目录或原 microbench 目录。
+- 校准及原始证明保留在 `data/`，默认配置用相对路径 `data/microbench/gfx936-zhiyuan-20261026`（旧 `gfx936` 保留）；无需原模型目录或原 microbench 目录。
 - 修改后验证源码和内容身份；Git 提交及父仓库 gitlink 更新须用户明确授权。内容身份自动计算，不生成绑定文件；活动进程使用固定快照，修改后重启。
 - 未授权不推送远端。保留原始来源与许可；冻结测试输入不是在线模型资源。
 
-海光 gfx936 上的原生多 Layout 独立评分与分层选优。当前只有 **native-ranking.v1**：TTGIR 优先、必要时 ISA；不恢复旧双 Layout 比较器或 reference 模式。`runtime_analysis` 明确控制不可见数据估计及对应的分层选择行为。
+海光 gfx936 上的原生多 Layout 独立评分与分层选优。当前只有 **native-ranking.v1**：TTGIR 优先、必要时 ISA；不恢复旧双 Layout 比较器或 reference 模式。`runtime_analysis` 控制结构范围和同源双层未知迭代例外；普通未知数据没有概率参数，backend 歧义不会因此跳过 ISA。
 
 ## 输出模式与分析预算
 
 `output_mode="fast" / "evidence"` 使用同一模型、定价和决策事实，输出策略与请求分析会话独立。自动编译器搜索默认 fast，独立 API/CLI 默认 evidence 兼容旧调用。TTGIR 默认180秒；可显式覆盖，超时/执行错误不做否定缓存。
 
-使用、缓存/取消边界及无损 stage-DAG 证据读取见 [运行与输出模式](docs/runtime-output-modes.md)。下方2026-10-30的数字保留为带日期的历史结果，不能代替本轮验收；最新状态见 `HANDOFF/README.md`。
+使用、缓存/取消边界及无损 stage-DAG 证据读取见 [运行与输出模式](docs/runtime-output-modes.md)。下方 2026-10-30 的数字保留为带日期的历史结果，当前 v53 的验证状态以 [HANDOFF](HANDOFF/README.md) 为准。
 
 ## 历史交付：2026-10-30
 
@@ -59,9 +61,9 @@ PYTHONPATH=src python3 -m cost_model_mix predict \
 
 ## 模型与提速边界
 
-每候选独立计算同实例可比的原生排序分；保留独立原语价格、依赖、资源、occupancy、`F=T+(L-1)*S` 与原有 CFG/循环适用性近似，不承诺准确绝对 elapsed time，不新增经验混合权重/算子特例或标签拟合。
+每候选独立计算同实例可比的原生排序分，依据独立原语价格、依赖、地址、布局和资源。已实例化 launch 使用共享的有限驻留 CTA 资源日历，区分依赖尾部、资源服务和驻留释放；`tail+(L-1)*service` 仅保留在没有有限 grid_shape 的上下文分支中。未知谓词、地址和 bank 相位保留显式范围，迭代估算受同源双层证明约束。模型不承诺准确绝对 elapsed time，不加入算子特例或标签拟合。
 
-本轮通过源程序适用性前置检查、编译/逻辑事实复用、GF(2) 所有权编译、依赖配方与视图证明、条件受限的 VMEM 平移复用、ISA 按需数据/控制解释、固定校准查询索引减少实际工作。未证明的情形保留完整分析；时钟/内存 epoch 重新绑定，不复制跨 Layout 完整调度结果，不以上层资源估计替代后端事实。
+实现保留源程序适用性前置检查、编译/逻辑事实复用、GF(2) 所有权编译、依赖配方与视图证明、条件受限的 VMEM 平移复用、ISA 按需数据/控制解释及校准查询索引。循环证明按需读取 CFG block，编译身份查询只读取 metadata；native CFG 使用 immediate-dominator 树和精确区间查询，避免物化全祖先集合。未证明的情形保留完整分析；时钟/内存 epoch 重新绑定，不复制跨 Layout 完整调度结果，不以上层资源估计替代后端事实。
 
 两层分数不混排，未知不当持平，正常情况下不为全池补 ISA。缺工件/价格、非法成本、未展开调用图仍拒绝；超时/执行失败不伪装成模型证据。读取仅限声明且 hash 绑定的工件闭包，不读 timing/winner/gap。原始标签只由数据准备与独立评估读取。
 
@@ -72,7 +74,10 @@ PYTHONPATH=src python3 -m cost_model_mix predict \
 | `api.py` / `scoring.py` | 唯一预测器、闭包保护、单候选成本 |
 | `models/ttgir/{preflight,expression_reuse,geometry_reuse}.py` | 适用性证明与纯事实/机制复用 |
 | `models/ttgir/{linear_layout,ttgir_packets}.py` | 精确所有权与可重绑定依赖 |
-| `models/native/` | 必需 ISA/LLVM/原生 LDS 解析、几何、校准和资源机制 |
+| `iterations.py` | 在两层独立读取保护下核查同源循环与迭代例外权限 |
+| `models/{grid_domain,predicate_support,resources,memory_service,stream_cost}.py` | Launch 类、谓词可行性、资源、带宽与有限驻留阶段模型 |
+| `models/native/{cfg,scheduling}.py` | 支配树、CFG 物理状态传递与分支支配合并 |
+| `models/native/` | ISA/LLVM/原生 LDS 解析、几何、校准与资源机制 |
 | `selection.py` | 层内选优、晋级、部分排名 |
 | `evidence.py` | 精简可审计输出 |
 | `benchmark/` | 中性工件准备、独立真值/选优/关系评估 |
@@ -87,4 +92,4 @@ PYTHONPATH=src python3 tools/benchmark_first_selection.py \
   --output NEW_BENCHMARK_DIRECTORY
 ```
 
-正式原始证据见交接索引。主质量运行评分已完成，评估器兼容 minimal 校准身份后的复评有独立恢复凭据，不将复评冒称再次 live 评分。历史迁移 JSON 和源码快照只作溯源，不作为活动旧模型导入。
+当前冻结快照、已通过检查及停止状态见 [交接索引](HANDOFF/README.md)。本轮没有完成完整质量回归及最终审计，不自动执行上面的测试示例。历史迁移 JSON、旧报告和源码快照只作溯源。

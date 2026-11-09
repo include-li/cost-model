@@ -7,6 +7,30 @@ class GeometryTests(unittest.TestCase):
     def test_contiguous_offsets(self):
         a=Access('vmem_load',4,'%a',[Expr(i*4) for i in range(64)],[True]*64,'entry','%v','test')
         self.assertEqual(a.geometry()['waves'][0]['lines'],4)
+    def test_symbolic_common_translation_covers_exact_affine_byte_phases(self):
+        for stride in (1,4,64,128):
+            offsets=[Expr.symbol('index').times(stride).plus(Expr(lane*4)) for lane in range(64)]
+            access=Access('vmem_load',4,'%a',offsets,[True]*64,'entry','%v','test')
+            result=access.geometry()['waves'][0]
+            exact=max(len({byte//64 for lane in range(64)
+                           for byte in range(value*stride+lane*4,value*stride+lane*4+4)})
+                      for value in range(64))
+            self.assertEqual(result['lines'],exact)
+            self.assertTrue(result['symbolic_phase_bound'])
+
+    def test_symbolic_launch_coordinate_remains_a_native_symbol(self):
+        from cost_model_mix.models.grid_domain import coordinates
+        text='''define void @k(ptr addrspace(1) %a) {
+entry:
+%pid = call i32 @llvm.amdgcn.workgroup.id.x()
+%tid = call i32 @llvm.amdgcn.workitem.id.x()
+%offset = add i32 %pid, %tid
+%p = getelementptr i32, ptr addrspace(1) %a, i32 %offset
+%v = load i32, ptr addrspace(1) %p
+ret void
+}'''
+        access=LaneAnalyzer(text,program_ids=coordinates(None,(8,))).run()[0]
+        self.assertTrue(access.geometry()['waves'][0]['symbolic_phase_bound'])
     def test_broadcast_loaded_index_group(self):
         ir='''define void @k(ptr addrspace(1) %a, ptr addrspace(1) %idx) {
 entry:

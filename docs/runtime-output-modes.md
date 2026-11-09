@@ -1,32 +1,29 @@
 # 原生 Layout 评分：快速输出、完整证据与运行复用
 
-更新：2026-11-07。当前 v45 已完成结构整理、735 项集中检查，以及 GDN/RWKV/decode 三组单 scorer fast/evidence 对照。正式 21 个完整代表池共 1287 个候选，均使用 fast、单 scorer、逐算子串行运行并正常退出；最长 decode 外层 816.963 秒，没有触发 1200 秒限制。完整数据见 [当前报告](../../../validation/cost-model-structure-20261107/REPORT.md) 与 [交接](../HANDOFF/README.md)。本轮正式矩阵不是全 21 池的双模式重放，也没有新增 GPU 计时。
+更新：2026-11-09。当前实现 `ttgir-structural-contracts-v50`。最新 756 项机制检查通过，78 池回归仅完成 2 池，已按用户要求停止；没有当前版本的完整质量或 GPU 计时结论。当前状态见 [HANDOFF](../HANDOFF/README.md)，已有证据见 [验证目录说明](../../../validation/cost-model-structural-20261108/README.md)。
 
 ## 显式运行时分析策略
 
-发布配置中的 `prediction.runtime_analysis`，普通模型对象或不含该配置的显式Predictor配置仍可使用严格路径：
+发布配置 `prediction.runtime_analysis` 当前仅接受四个布尔字段：
 
 ```json
 {
   "runtime_data_estimates": true,
-  "unknown_predicate_probability": 0.5,
   "sample_loop_geometry": true,
-  "loop_exact_iterations": 3,
-  "loop_cost_tolerance": 0.02,
-  "prefer_ttgir_runtime_estimates": true,
-  "nonlinear_runtime_value_atoms": true
+  "nonlinear_runtime_value_atoms": true,
+  "allow_unknown_iteration_fallback": true
 }
 ```
 
-运行时数据依赖由SSA和循环回边计算，不把缺失的普通参数或不支持的静态操作当成数据先验。已知尺寸保持真实计数；运行时未知循环上界使用caller尺寸、TTGIR算术和显式cap建立区间估计。不可观测谓词使用显式概率先验，并保留SSA view/broadcast相关性；未知非线性数据用坐标类别原子表示，编译器已证明的精确整数事实不被覆盖。未知路由的LDS add原子保留编码owner/request数量，以独立测量cohort作路由和服务量拟合，不读取输入payload或算子性能记录。
+`runtime_data_estimates` 保留历史名称，普通不可见数据按可行范围处理，不赋予概率。`sample_loop_geometry` 控制可证明的 affine/congruence 迭代类摘要，使用准确类基数；它不再表示首/中/末取样或 2% 变化容差。`nonlinear_runtime_value_atoms` 保留不覆盖精确整数事实的结构原子。
 
-`prefer_ttgir_runtime_estimates`只有在全部候选均已完成TTGIR评分、具有同一可比域且包含运行时数据估计时才生效：在TTGIR按保留backend witnesses的最大成本选择，返回`runtime_estimate_policy`和`selection_cost`。这避免ISA对同一不可观测输入重新作庞大分析。其他未知/不支持工作保持原来的ISA分层处理；不把部分评分作为完整候选池的最优结果。
+`allow_unknown_iteration_fallback` 只有在请求协调层对同源循环分别核查 TTGIR 和 ISA、确认两层均无法确定次数且依赖不可见 runtime payload 时才允许迭代估算。普通未知参数、缺工件或预算耗尽不直接获得例外权限。TTGIR 评分不读取候选 ISA 成本或资源。
 
-机器字段 `analysis_semantics` 独立记录 runtime-data estimate 与 loop summary；选择器读取明确语义，旧 kind 名称只在兼容边界解释。
+旧字段 `unknown_predicate_probability`、`loop_exact_iterations`、`loop_cost_tolerance`、`prefer_ttgir_runtime_estimates` 已移除，配置校验会拒绝它们。运行时估算不再屏蔽 backend witnesses 或 ISA 精化。
 
-此时`selected_score`仍包含原始nominal和witness分数，`selection_cost`说明实际决策用的保守包络。fast和evidence使用同一策略；`analysis_approximations`保留假设及出现次数。模型内完整选优不等于已知真实运行时输入或GPU实测最优。
+`analysis_semantics` 独立保留 `runtime_data_estimates`、`runtime_data_bounds`、`loop_phase_summaries` 和 `backend_uncertainty`。`DecisionFacts` 在分析阶段聚合这些字段，fast/evidence 使用相同事实和选择规则；诊断裁剪不决定是否晋级 ISA。
 
-当前新增机制还包括：独立于mask的规则地址模板；跨SSA epoch的静态layout机制复用；按官方三种下降路径定价的TLE exclusive-cumsum；显式workgroup barrier发布；native紧凑uniform值、重复操作数复用和最后SSA使用后的释放。TTGIR到native的访存指导要求完整source/kind/width匹配，覆盖不足仍分析LLVM。
+未知谓词保留 SSA/view/broadcast 相关性及反条件；未知 LDS bank、原子和共同地址平移保留结构或独立测量条件的范围。TTGIR 到 native 的访存指导要求 source/kind/width 匹配；单个已知循环帧还需共享 SSA 几何不变性证明，覆盖不足使用 LLVM 分析。模型结果不表示已知真实 payload 或 GPU 实测最优。
 
 ## 直接模型 API / CLI
 
@@ -63,18 +60,18 @@ PYTHONPATH=src python3 -m cost_model_mix predict \
 
 ```bash
 export HCU_LAYOUT_OUTPUT_MODE=fast       # 或 evidence
-export HCU_LAYOUT_TTGIR_TIMEOUT=180      # 可增大；必须为有限正数
+export HCU_LAYOUT_TTGIR_TIMEOUT=180      # 默认；本轮回归固定为 180 秒
 ```
 
 或显式构造：
 
 ```python
-OperatorModelAdapter(output_mode='evidence', ttgir_timeout=360, model_jobs=1)
+OperatorModelAdapter(output_mode='evidence', ttgir_timeout=180, model_jobs=1)
 ```
 
 显式 adapter 默认 evidence 以兼容旧有工具；自动 OperatorSearch 才默认 fast。输出模式与 timeout 都绑定 prepared-selection 缓存身份；对已准备 operator 修改这些环境参数会要求重新 prepare，不能静默复用旧预算/旧输出模式的选择。
 
-TTGIR 默认预算从60秒改为180秒。一个候选的两种 backend witness 共用这一预算，外层整个搜索 deadline 仍生效。源码已证明不适用的 TTGIR 不会因为增大预算而变得适用；这类候选以及真正未完成/有歧义的候选，仍按原规则进入 ISA。超时与执行错误不作为可复用的否定结论缓存。
+TTGIR 默认预算为 180 秒，同一候选的 backend/resource witnesses 共用候选层预算，外层整个搜索 deadline 仍生效。本轮整池预算固定为 1200 秒。源码已证明不适用的 TTGIR 不会因为增大预算而变得适用；这类候选以及真正未完成/有歧义的候选，仍按原规则进入 ISA。超时与执行错误不作为可复用的否定结论缓存。
 
 ## 完整证据格式
 
@@ -98,10 +95,10 @@ full_row = load_score(row, candidate_id=candidate_id, layer=layer,
 
 ## 复用与取消边界
 
-`RequestAnalysisSession` 管理请求内 mechanism/memory/packet 缓存，`output_scope()` 只管理输出。直接 API 由整个 predict 拥有会话；编译器 scorer 的同请求任务激活同一会话。每次请求都有新 token，同路径的后续请求也重新加载并清理；异常和超时清除部分事实。会话及 ProgramFacts/FrameFacts 的详细边界见 [结构说明](design.md)。精确机制和证明复用不再受循环采样/数据先验开关控制。
+`RequestAnalysisSession` 管理请求内 mechanism/memory/packet 缓存，`output_scope()` 只管理输出。直接 API 由整个 predict 拥有会话；编译器 scorer 的同请求任务激活同一会话。每次请求都有新 token，同路径的后续请求也重新加载并清理；异常和超时清除部分事实。会话及 ProgramFacts/FrameFacts 的详细边界见 [结构说明](design.md)。精确机制和证明复用由其证明条件控制。
 
 - SSA frame 绑定完整参数、pid/grid、epoch 和 carried bindings；地址平移复用须有 mask、整数范围、对齐与64字节相位证明。不跨不明 SSA 周期共享近似值。
-- 严格路径保留逐轮动态issue、RAW和memory visibility。开启循环摘要时，对首/中/末帧的资源量作一致性检查，小幅差异在配置容差内时使用显式recurrence/resource/publication包络；保持已知trip count，记录`not_exact_dynamic_unroll`。差异较大时回到完整传递，不能将首轮零工作复制为整段零工作。
+- 循环分析保留动态 issue、RAW 和 memory visibility。摘要依据可证明的 affine/congruence 类及其准确基数，显式计算 recurrence/resource/publication 约束；不以少数帧相近代替不变性证明。不能证明摘要时保留完整传递或机制缺口，不能把首轮零工作复制为整个循环。
 - 精确 frame 复用只对可能有第二 witness 的程序启用；逐坐标的额外全局缓存默认关闭，避免比局部 evaluator cache 更贵。
 - Native CFG 复用结构但重新绑定当前 instruction/loop weights；LLVM 静态事实与保守 LDS reaching-payload 闭包可复用；整数表达式身份/哈希不改变原数值语义；opaque interning 保留旧表达式精确表示，不能把 `1`/`1.0`、正负零或有理数表示误合并。
 - fast 的 native 分析保留用于数值计算的不可变原语价格，不为每条指令复制完整解释记录；evidence 输出仍保留完整价表来源。
@@ -115,4 +112,4 @@ full_row = load_score(row, candidate_id=candidate_id, layer=layer,
 
 消除 TTGIR 超时可能让原本没有分数的候选变得可评分，进而改变最终选择，即使价表和公式不变。验收应检查新覆盖、共同有效分数、全部 witnesses、数值正确性和两种输出模式的一致性，而不是强迫保留旧的超时/ISA 路由结果。
 
-当前实现与实测结果以 [当前交接](../HANDOFF/README.md) 和 [本轮报告](../../../validation/cost-model-runtime-20261106/REPORT.md) 为准；不能把不同快照、阶段或机器的耗时拼成一份冷编译实测。
+当前实现、部分验证及停止状态以 [当前交接](../HANDOFF/README.md) 和 [本轮证据说明](../../../validation/cost-model-structural-20261108/README.md) 为准。本轮没有完整验收报告；历史结果保留其各自日期、快照和机器边界。文中的 API/命令是使用说明，不表示当前授权恢复验证。

@@ -9,6 +9,7 @@ from .native_ranking import native_regions, VERSION
 from .compiler_graph import stages as compiler_stages
 from .stage_scoring import score_stage
 from .execution import evidence_enabled
+from .decision_facts import merge_semantics
 
 class Unscorable(ValueError):
     """Missing model evidence, distinct from an execution failure."""
@@ -18,20 +19,16 @@ class Unscorable(ValueError):
         self.details = details or {}
 
 def region_cost(model, region, context):
-    """Exactly the single-sided components of the existing stream_delta."""
-    services = model._region_service(region, context) if hasattr(model, '_region_service') else {
-        k: v / model._service_capacity(k, context) for k, v in region.resource_demand.items()}
-    terms=list(services.values())+[region.critical_latency,region.barrier_cycles,context.incoming_blocks]
+    """The same finite phase/resource contract for both inference layers."""
+    from .models.stream_cost import cost
+    terms=list(region.resource_demand.values())+[region.critical_latency,region.barrier_cycles,context.incoming_blocks]
     if any(not isinstance(v,(int,float)) or isinstance(v,bool) or not math.isfinite(v) or v<0 for v in terms):
         raise Unscorable('nonfinite or negative primitive/context contribution','invalid_cost_domain')
-    service = max(services.values() or [0.])
-    tail = max(region.critical_latency, service) + region.barrier_cycles
-    length = max(context.incoming_blocks, 1.)
-    value = tail + (length - 1.) * service
-    if not all(math.isfinite(v) and v >= 0 for v in (service, tail, length, value)):
+    value,components=cost(model,region,context)
+    quantities=[value,components['tail'],components['service']]+list(components['resource_service'].values())
+    if any(not math.isfinite(quantity) or quantity<0 for quantity in quantities):
         raise Unscorable('nonfinite or negative single-sided hardware cost', 'invalid_cost_domain')
-    return value, {'tail': tail, 'service': service, 'stream_length_per_cu': length,
-                   'resource_service': services, 'formula': 'tail+(L-1)*service'}
+    return value,components
 
 def _caller(model, spec, instance):
     records = spec.get('kernels', [])
@@ -145,6 +142,7 @@ def _ttgir_stage(model, record, instance, grid):
             raise Unscorable('source-proven TTGIR applicability gap',
                              'unpriced_or_unbound_work', {'applicability_preflight':gap})
     program, kernel = model.kernel(record, instance)
+    resources=getattr(kernel,'resources',{})
     context = model.context(kernel, instance, grid)
     if grid is not None and math.prod(grid) == 0:
         return ({'score': 0.0, 'zero_grid': True, 'context': asdict(context)}, False)
@@ -152,6 +150,10 @@ def _ttgir_stage(model, record, instance, grid):
     region, trace = model.regions(program, instance, context)
     regions = [region] if region is not None else []
     cost = 0.0
+    resource_lower_cost=0.
+    envelope_lower=0.
+    envelope_upper=0.
+    bound_terms=[]
     region_rows = []
     dpp = False
     from .decision_facts import DecisionFacts
@@ -169,19 +171,40 @@ def _ttgir_stage(model, record, instance, grid):
                         facts.add({'kind':'runtime-data loop bound',**item['bound_evidence']},item.get('ttgir_line'))
         decisions.merge(facts)
         approximations.extend(facts.approximations)
-        if any((not isinstance(v, (int, float)) or isinstance(v, bool) or (not math.isfinite(v)) for v in region.unknown.values())):
+        if any((not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or v<0 for v in region.unknown.values())):
             raise Unscorable('invalid unknown-work multiplicity', 'invalid_cost_domain')
-        unknown = {k: v for k, v in region.unknown.items() if abs(v) > 1e-09}
+        unknown = {k: v for k, v in region.unknown.items() if v!=0}
         if unknown:
             raise Unscorable('unpriced or uninstantiated single-candidate work: ' + repr(unknown), 'unpriced_or_unbound_work', {'unknown_work': unknown, 'diagnostic_priced_regions': region_rows, 'diagnostic_score': cost, 'diagnostic_is_not_selection_score': True})
         value, components = region_cost(model, region, context)
+        lower_context=context
+        if resources.get('vgpr_lower') is not None and resources['vgpr_lower']!=resources.get('vgpr'):
+            from types import SimpleNamespace
+            lower_kernel=SimpleNamespace(resources=dict(resources,vgpr=resources['vgpr_lower']))
+            lower_context=model.context(lower_kernel,instance,grid)
+        alternative,_=region_cost(model,region,lower_context)
+        resource_lower_cost+=min(value,alternative)
+        from .models.selection_bounds import region_lower
+        lower,terms=region_lower(model,region,lower_context,min(value,alternative))
+        envelope_lower+=lower;envelope_upper+=max(value,alternative);bound_terms.append(terms)
+        # Runtime-conditional memory service is feasible execution but not a
+        # known cost: it widens the feasible upper side without entering the
+        # ranking point or the resource lower envelope.
+        conditional=sum(getattr(region,'conditional_demand',{}) or {}.values())
+        if conditional>0:
+            envelope_upper+=conditional
+            bound_terms.append({'scope':'runtime-conditional feasible memory service',
+                'conditional_service_ticks':conditional,'statistical_confidence_interval':False})
+        decisions.backend_uncertainty |= alternative!=value
         cost += value
         dpp |= facts.dpp_eligible
         region_rows.append(dict(components, score=value, lookups=region.lookups if evidence_enabled() else [], geometry=region.geometry if evidence_enabled() else [], warnings=region.warning))
     approximations=approximation_summary(approximations)
+    bounds=dict(lower=envelope_lower,upper=envelope_upper,terms=bound_terms,
+                scope='source-supported finite resource/dependency model envelope')
     if not evidence_enabled():
-        return ({'score':cost,'artifact_hashes':kernel.hashes,'scope':'complete uncut supplied stage','analysis_approximations':approximations,'analysis_semantics':decisions.semantics()},dpp)
-    return ({'score': cost, 'context': asdict(context), 'regions': region_rows, 'artifact_hashes': kernel.hashes, 'scope': 'complete uncut supplied stage', 'analysis_approximations':approximations,'analysis_semantics':decisions.semantics(), 'source_warnings': getattr(kernel, 'warnings', []), 'native_recurrence': None, 'native_recurrence_proofs': None, 'native_exact_expansion': expansion_trace}, dpp)
+        return ({'score':cost,'score_bounds':bounds,'resource_lower_score':resource_lower_cost,'artifact_hashes':kernel.hashes,'scope':'complete uncut supplied stage','analysis_approximations':approximations,'analysis_semantics':decisions.semantics()},dpp)
+    return ({'score': cost,'score_bounds':bounds,'resource_lower_score':resource_lower_cost, 'context': asdict(context),'inferred_resources':resources, 'regions': region_rows, 'artifact_hashes': kernel.hashes, 'scope': 'complete uncut supplied stage', 'analysis_approximations':approximations,'analysis_semantics':decisions.semantics(), 'source_warnings': getattr(kernel, 'warnings', []), 'native_recurrence': None, 'native_recurrence_proofs': None, 'native_exact_expansion': expansion_trace}, dpp)
 
 def _ttgir_plan(model, spec, instance):
     """Original single-sided arithmetic; never a weighted proxy or pair delta.
@@ -212,7 +235,11 @@ def _ttgir_plan(model, spec, instance):
         common_terms.append({'kind': 'uncalibrated_serial_launch', 'count': executed,
                              'interpretation': 'shared offset only for equal launch contracts'})
     from .decision_facts import merge_semantics
-    return {'score': total, 'unit': 'normalized primitive cycles', 'stages': rows,
+    return {'score': total, 'unit': 'normalized primitive timer-tick ranking units (not GPU core cycles)', 'stages': rows,
+            'score_bounds':{'lower':sum(row.get('score_bounds',{}).get('lower',row['score']) for row in rows),
+                            'upper':sum(row.get('score_bounds',{}).get('upper',row['score']) for row in rows),
+                            'scope':'complete supplied stages; fixed SSA/primitive model envelope'},
+            'resource_lower_score':sum(row.get('resource_lower_score',row['score']) for row in rows),
             'analysis_approximations':[item for row in rows for item in row.get('analysis_approximations',[])],
             'analysis_semantics':merge_semantics(rows),
             'common_terms': common_terms, 'comparability_key': comparison_domain(common_terms),
@@ -223,6 +250,8 @@ def _ttgir_plan(model, spec, instance):
 
 def _native_stage(model, record, instance, grid):
     kernel = extract_kernel(record, instance)
+    from .iterations import bind_native_counts
+    kernel=bind_native_counts(kernel,getattr(model,'iteration_resolution',None))
     context = model.context(kernel, instance, grid)
     if grid is not None and math.prod(grid) == 0:
         return {'score': 0., 'zero_grid': True, 'context': asdict(context)}
@@ -233,13 +262,21 @@ def _native_stage(model, record, instance, grid):
         raise Unscorable('native call requires callgraph-aware expansion', 'unsupported_native_callgraph',
                          {'warnings': kernel.warnings})
     kernel, regions, trace = native_regions(model, kernel, instance, context)
+    from .decision_facts import DecisionFacts
+    facts=DecisionFacts()
+    for region in regions:
+        current=getattr(region,'decision_facts',None)
+        if current is not None:facts.merge(current)
+    facts.runtime_estimates |= any(item.get('iteration_fallback_sources') for item in trace['approximations'])
+    facts.backend_uncertainty |= trace['scheduling'].get('refinement_status')=='conservative_control_bound'
+    semantics=facts.semantics()
     rows = []
     cost = 0.
     for region in regions:
         if any(not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v)
                or v < 0 for v in region.unknown.values()):
             raise Unscorable('invalid unknown-work multiplicity', 'invalid_cost_domain')
-        unknown = {k: v for k, v in region.unknown.items() if abs(v) > 1e-9}
+        unknown = {k: v for k, v in region.unknown.items() if v!=0}
         if unknown:
             raise Unscorable('unpriced native work: ' + repr(unknown), 'unpriced_or_unbound_work',
                 {'unknown_work': unknown, 'native_ranking': trace,
@@ -250,8 +287,8 @@ def _native_stage(model, record, instance, grid):
         rows.append(dict(components, score=value, lookups=region.lookups if evidence_enabled() else [],
                          geometry=region.geometry if evidence_enabled() else [], warnings=region.warning))
     if not evidence_enabled():
-        return {'score':cost,'artifact_hashes':kernel.hashes,'scope':'uncut supplied native stage'}
-    return {'score': cost, 'context': asdict(context), 'regions': rows,
+        return {'score':cost,'artifact_hashes':kernel.hashes,'analysis_semantics':semantics,'scope':'uncut supplied native stage'}
+    return {'score': cost, 'context': asdict(context),'analysis_semantics':semantics, 'regions': rows,
             'artifact_hashes': kernel.hashes, 'source_warnings': kernel.warnings,
             'scope': 'uncut supplied stage, original ISA ranking applicability', 'native_ranking': trace}
 
@@ -287,7 +324,8 @@ def score_plan(model, spec, instance, layer):
                              'interpretation': 'shared offset only for equal launch contracts'})
     assumptions += ['original ISA cache/topology/occupancy and per-resource service envelopes',
                     'native CFG/recurrence approximations are explicit per stage; relative ranking, not predicted elapsed time']
-    return {'score': total, 'unit': 'relative primitive-cycle ranking units (not elapsed time)',
+    return {'score': total, 'unit': 'relative primitive timer-tick ranking units (not elapsed time or GPU core cycles)',
+            'analysis_semantics':merge_semantics(rows),
             'stages': rows, 'common_terms': common_terms,
             'comparability_key': comparison_domain(common_terms), 'assumptions': assumptions,
             'dpp_eligible': False, 'scope': 'supplied execution plan under original ISA applicability assumptions',

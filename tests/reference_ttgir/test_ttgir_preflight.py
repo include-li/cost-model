@@ -42,7 +42,7 @@ class CFGApplicabilityTests(unittest.TestCase):
         self.assertEqual(unbound_root_loop(p,{},(1,))['kind'],'unmodeled_reachable_ttgir_cfg_cycle')
         self.assertIsNone(unbound_root_loop(p,{'sizes':{'flag':0}},(1,)))
 
-    def test_tiny_boundary_unknown_below_existing_resolution_is_not_rejected(self):
+    def test_tiny_boundary_unknown_cannot_be_dropped_by_a_weight_threshold(self):
         text=ir('''    %pid = tt.get_program_id x : i32
     %zero = arith.constant 0 : i32
     %step = arith.constant 1 : i32
@@ -55,7 +55,9 @@ class CFGApplicabilityTests(unittest.TestCase):
     tt.return''',blocked(),args='%n: i32')
         p=Reader(text).read()
         self.assertIsNotNone(unbound_root_loop(p,{},(4,)))
-        self.assertIsNone(unbound_root_loop(p,{},(10**12,)))
+        proof=unbound_root_loop(p,{},(10**12,))
+        self.assertIsNotNone(proof)
+        self.assertEqual(proof['domain_weight'],1e-12)
 
 
 class FirstIterationPreflightTests(unittest.TestCase):

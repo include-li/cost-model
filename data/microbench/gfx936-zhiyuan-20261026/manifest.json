@@ -1,0 +1,777 @@
+{
+  "schema": "zhiyuan-primitive-tables-v1",
+  "campaign": "20261026",
+  "unit": "clock64_timer_tick",
+  "gpu_execution_cycle_equivalence_proven": false,
+  "aggregation": "median_of_independent_batch_estimates; never pooled raw samples",
+  "independent_native_calibration": "retained; different measurement protocol",
+  "cache_contract": {
+    "stride_bytes": 64,
+    "plateau_relative_tolerance": 0.1,
+    "method": "first departure from successive latency plateaus; effective single-lane default Global path, not physical capacity"
+  },
+  "tables": {
+    "barrier_waitcnt/current/barrier_base.csv": {
+      "sha256": "e5498219efcf1a1545d2ed52c300efb9172c0253a66e31c298e581b0b18a422f",
+      "legacy_sha256": "a9bef8be919d30e03be6c976aab26c9628dea7830babc3adb0f4bd8fc59be47b",
+      "rows": 24,
+      "keys": [
+        "waves",
+        "inner_reps"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/barrier_waitcnt/current/barrier_base.csv",
+          "batch": 1,
+          "sha256": "3c20f76e3f91597d65f1395583e11c006b204f0332fa5e2e2eaa2f40a2eb17b5",
+          "tick_mhz_calibrated": 1497.8775730000002
+        },
+        {
+          "path": "batches/2/barrier_waitcnt/current/barrier_base.csv",
+          "batch": 2,
+          "sha256": "6e63f64a794e4dfd3b4e8a08f92e35b7532d5ec1612df9a3f85fc43ea86c65b4",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/barrier_waitcnt/current/barrier_base.csv",
+          "batch": 3,
+          "sha256": "2cd036b5bd52bf6f70b491ad4e9fd815c04959fa0afd0d062a136cf76b0c0edd",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "measured_min": "measured_min_ticks",
+        "measured_max": "measured_max_ticks",
+        "control_max": "control_max_ticks",
+        "control_min": "control_min_ticks",
+        "net_cycles_per_barrier": "net_ticks_per_barrier",
+        "control_median": "control_median_ticks",
+        "measured_median": "measured_median_ticks"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "buffer_global/active_lane_summary.csv": {
+      "sha256": "781d222672cf7a385d712145613762e6f44a63a7c125c7bebf488aa31c01184f",
+      "legacy_sha256": "618b625b0454b0fcaf5e006a46648fe2eeb89f1a5f18b8cf38eb670c6a5ff1de",
+      "rows": 180,
+      "keys": [
+        "path",
+        "op",
+        "width_bytes",
+        "state",
+        "pattern",
+        "lane_stride",
+        "group_size",
+        "group_gap",
+        "active_lanes",
+        "base_mod_64"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/buffer_global/active_lane_summary.csv",
+          "batch": 1,
+          "sha256": "546942b065e92cd0d2b469513c120357582093d0036e90875db98096916c0456",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/buffer_global/active_lane_summary.csv",
+          "batch": 2,
+          "sha256": "52265e650cb8c05076befbe3813e981a624167bed369702b1adda5a0aabe6934",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/buffer_global/active_lane_summary.csv",
+          "batch": 3,
+          "sha256": "1d8ebbfdfd5bd1b560c933abcc27d1d6a0ec29e170d420723fc56c940bb6b747",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "total_median": "total_median_ticks",
+        "total_min": "total_min_ticks",
+        "issue_median": "issue_median_ticks",
+        "drain_median": "drain_median_ticks",
+        "total_p5": "total_p5_ticks",
+        "total_p95": "total_p95_ticks",
+        "total_max": "total_max_ticks"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "buffer_global/alignment_summary.csv": {
+      "sha256": "b9e61b6473d9102dc3e0307ed7f54c4cbfe1507642a829f44816965bc9296f31",
+      "legacy_sha256": "bd6f2704d09556e0f1fa46ad9aedf0bc846c1278303571221190e5fe769bc3d9",
+      "rows": 104,
+      "keys": [
+        "path",
+        "op",
+        "width_bytes",
+        "state",
+        "pattern",
+        "lane_stride",
+        "group_size",
+        "group_gap",
+        "active_lanes",
+        "base_mod_64"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/buffer_global/alignment_summary.csv",
+          "batch": 1,
+          "sha256": "aa736fea81a4b4bc586dd0cea9cda0616864401b3dafde704f7e756c69a7fe76",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/buffer_global/alignment_summary.csv",
+          "batch": 2,
+          "sha256": "5f2205ac5175459ddf6bf64b782a602df5fb110f41e0a181f15784073fea90d7",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/buffer_global/alignment_summary.csv",
+          "batch": 3,
+          "sha256": "437b1d50a0921664430ddd72cf80d3b33dcc46850349bb83dabcb102fdfacf79",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "total_median": "total_median_ticks",
+        "total_min": "total_min_ticks",
+        "issue_median": "issue_median_ticks",
+        "drain_median": "drain_median_ticks",
+        "total_p5": "total_p5_ticks",
+        "total_p95": "total_p95_ticks",
+        "total_max": "total_max_ticks"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "buffer_global/issue_batches.csv": {
+      "sha256": "972ea5da57aa94c63639c2d0503ebef89a21ec7b419369082dfb4bed2ee855b4",
+      "legacy_sha256": "21a8bd3942c22e1284cb44fc33e5354bfb82627fcd7458a0c6dfae1264ad9a0d",
+      "rows": 144,
+      "keys": [
+        "path",
+        "op",
+        "instruction",
+        "width_bytes",
+        "n"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/buffer_global/issue_batches.csv",
+          "batch": 1,
+          "sha256": "5beb345d7f3f836500564d4cb69829a8ea9d43ce5a75cf5a20249e65bf93fd7c",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/buffer_global/issue_batches.csv",
+          "batch": 2,
+          "sha256": "480f1119a6784171f2daab7e6c7e5ad77c915053f31118bf3d7dcda30e6c5522",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/buffer_global/issue_batches.csv",
+          "batch": 3,
+          "sha256": "26d102a49dbd2abc57395a447faac72e7ac1ca5a39f18f76f133edde8ca505c0",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "total_min": "total_min_ticks",
+        "drain_median": "drain_median_ticks",
+        "issue_batch_median": "issue_batch_median_ticks",
+        "issue_min": "issue_min_ticks",
+        "issue_max": "issue_max_ticks",
+        "total_batch_median": "total_batch_median_ticks",
+        "total_cycles_per_request": "total_ticks_per_request",
+        "total_max": "total_max_ticks",
+        "issue_cycles_per_request": "issue_ticks_per_request"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "buffer_global/issue_summary.csv": {
+      "sha256": "d1502651f36d4cd9d39125d270071c3f775d9667ac6f3e4ebe71fa5628663212",
+      "legacy_sha256": "0696810c5b44daf0a1d1b4fbc6a7f3c294f150566060ad2a9304e31fcb5821d5",
+      "rows": 24,
+      "keys": [
+        "path",
+        "op",
+        "instruction",
+        "width_bytes",
+        "fit_n"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/buffer_global/issue_summary.csv",
+          "batch": 1,
+          "sha256": "473af63b3eae362dbe7b0f1b507e14855b2e7c625f5b9e8bdcd2e6af056d01f7",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/buffer_global/issue_summary.csv",
+          "batch": 2,
+          "sha256": "e3201dbb6da4f07d2a4eea74ee81b1848212e6708ea114ef23a2c671f0d9ceb7",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/buffer_global/issue_summary.csv",
+          "batch": 3,
+          "sha256": "eaba6dd4dc0a7afc1903510d796475e71a0d2d6124c7d1573e3e72511236784f",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "issue_interval_cycles": "issue_interval_ticks",
+        "n32_issue_cycles_per_request": "n32_issue_ticks_per_request",
+        "n32_total_cycles_per_request": "n32_total_ticks_per_request",
+        "fixed_cycles": "fixed_ticks"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "buffer_global/load_latency.csv": {
+      "sha256": "8adf6d578c162762f076840d60312ec588eb850f9fe7f6db2b2ee33615b01de2",
+      "legacy_sha256": "0dc42cdf1a3f962a23ae41f9275e54700cdc40f005db3dd252fa25a3ff2f2227",
+      "rows": 51,
+      "keys": [
+        "path",
+        "instruction",
+        "width_bytes",
+        "state",
+        "policy",
+        "address_mode",
+        "method"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/buffer_global/load_latency.csv",
+          "batch": 1,
+          "sha256": "dd6355f7dfcd4b7331bf72db8d8e5b3fb9e1ad86a9f1e5c5d655e9c58ff93465",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/buffer_global/load_latency.csv",
+          "batch": 2,
+          "sha256": "8c6dc8bad5462694f97e927082b12e896df4069711157574b4ae49d7703575b2",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/buffer_global/load_latency.csv",
+          "batch": 3,
+          "sha256": "216ba12895ccbd6292d22487fe6866b4886980081b7d51bfc286afbc94e572ef",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "p95": "p95_ticks",
+        "min": "min_ticks",
+        "mad": "mad_ticks",
+        "p5": "p5_ticks",
+        "max": "max_ticks",
+        "median": "median_ticks"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "buffer_global/multiwave_summary.csv": {
+      "sha256": "8daf2df80ddecd02c1c7dc6ebfa680d98de08b1c98591efe36b5ccac671c2ba6",
+      "legacy_sha256": "b751aa2d7b75176f71f647bdfc43200bdad32433952f08338bf2d60910537918",
+      "rows": 32,
+      "keys": [
+        "path",
+        "op",
+        "width_bytes",
+        "waves"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/buffer_global/multiwave_summary.csv",
+          "batch": 1,
+          "sha256": "4ad5532fe04a91c785422fbecc5cdfc61a4066af994dbb19f706cbfd2964b714",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/buffer_global/multiwave_summary.csv",
+          "batch": 2,
+          "sha256": "90ae88c037c745a620977fe56ffa3a07004268a7b51e22769abc7836184afeb6",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/buffer_global/multiwave_summary.csv",
+          "batch": 3,
+          "sha256": "a4831f0a71d53cdacf68dc1fe1357a1801610d691d5492f389ef80280ebe71ac",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "per_wave_total_cycles_per_request": "per_wave_total_ticks_per_request",
+        "per_wave_issue_cycles_per_request": "per_wave_issue_ticks_per_request"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "buffer_global/topology_summary.csv": {
+      "sha256": "bad9e874fbc3f849962ff02fe6b886101573e87cd2b9b6ed069b7e7144b1f9ec",
+      "legacy_sha256": "34a486dafd2bd9dee46bcad9188f095bd46684aab476f6833e903fd99e0c3d46",
+      "rows": 236,
+      "keys": [
+        "path",
+        "op",
+        "width_bytes",
+        "state",
+        "pattern",
+        "lane_stride",
+        "group_size",
+        "group_gap",
+        "active_lanes",
+        "base_mod_64"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/buffer_global/topology_summary.csv",
+          "batch": 1,
+          "sha256": "3f34550f677087689052c32c5fb464fe0c6ee06dbe383a12c0d0236464296bab",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/buffer_global/topology_summary.csv",
+          "batch": 2,
+          "sha256": "1d39d3ca4d0c6282db51bf4f944e2afa43a50852d02311c0b37761062bbbd8d5",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/buffer_global/topology_summary.csv",
+          "batch": 3,
+          "sha256": "6c5b2935e42c7ab375627db49150d0cd42da303cf953145880febc950b8b1e8f",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "total_median": "total_median_ticks",
+        "total_min": "total_min_ticks",
+        "issue_median": "issue_median_ticks",
+        "drain_median": "drain_median_ticks",
+        "total_p5": "total_p5_ticks",
+        "total_p95": "total_p95_ticks",
+        "total_max": "total_max_ticks"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "global_cache_lds/current/cache_capacity_curve.csv": {
+      "sha256": "a2f1261be7badfce632266169bf53c6dcd7f88df24d2ef34ee4f6b464eafdd34",
+      "legacy_sha256": "0f05f4627dad4052bb0e3e4cc67e038adce6773ba82ecfc7d568b485e6c81d4e",
+      "rows": 114,
+      "keys": [
+        "stride_bytes",
+        "working_set_bytes"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/global_cache_lds/current/cache_capacity_curve.csv",
+          "batch": 1,
+          "sha256": "211304f149ae01b971cff1e8588ed66bfba8394631850161a2f142b883cfa0ff",
+          "tick_mhz_calibrated": 1499.1722485
+        }
+      ],
+      "duration_column_mapping": {
+        "raw_max": "raw_max_ticks",
+        "adjusted_median_cycles": "adjusted_median_ticks",
+        "raw_min": "raw_min_ticks",
+        "raw_mad": "raw_mad_ticks",
+        "raw_median_cycles": "raw_median_ticks"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "global_cache_lds/current/global_bandwidth.csv": {
+      "sha256": "fdcfd395f90bcef55b459547494015537009b5184b1157dfe6681eb1b9e9a371",
+      "legacy_sha256": "07bcce232a52dadec911a4674390fe8ff7f1ab3b7e38b254d3e15cf3d508d972",
+      "rows": 12,
+      "keys": [
+        "op",
+        "level",
+        "instruction"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/global_cache_lds/current/global_bandwidth.csv",
+          "batch": 1,
+          "sha256": "0134ece5b735a8706c19dcd63a5a63d0dd9b7ca5a8a7557cfe004bc57dcba583",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/global_cache_lds/current/global_bandwidth.csv",
+          "batch": 2,
+          "sha256": "e14eb4f88f378f97b5febf85080499e35b56129bc7515d2edf4dce29a5273d19",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/global_cache_lds/current/global_bandwidth.csv",
+          "batch": 3,
+          "sha256": "e6f10f7769977257569655067c628cf6ab4e08a81f8617935ca87214d7e84e90",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {},
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "global_cache_lds/current/global_dependent_latency.csv": {
+      "sha256": "a3ec65f150d200a8f90eaf0ff7df337439afe24c6d9f6582ceb1533ebe959702",
+      "legacy_sha256": "f67efad4c8ac192480c119c1f5df9d95c81cb1568ecd80a52659131798dadb49",
+      "rows": 9,
+      "keys": [
+        "instruction",
+        "width_bytes",
+        "state",
+        "policy"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/global_cache_lds/current/global_dependent_latency.csv",
+          "batch": 1,
+          "sha256": "dcb4ac3a80e77199435f762b8ab8e72cedf0369112288df3a9c14c65adddb8a2",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/global_cache_lds/current/global_dependent_latency.csv",
+          "batch": 2,
+          "sha256": "d7663aae984d00f2f0618d04f24bea1659edaff80b113a443c50aad1a0f30a13",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/global_cache_lds/current/global_dependent_latency.csv",
+          "batch": 3,
+          "sha256": "62c40244116207500860ead586909aaf20b6a09bc268c9d18d69fa843be5ea68",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "adjusted_min": "adjusted_min_ticks",
+        "adjusted_median_cycles": "adjusted_median_ticks",
+        "adjusted_mad": "adjusted_mad_ticks",
+        "adjusted_max": "adjusted_max_ticks",
+        "raw_median_cycles": "raw_median_ticks"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "global_cache_lds/current/lds_core_performance.csv": {
+      "sha256": "1e3a06bfc4433ed4f57bb1ecf1efefdeac9d05a5213078fe5e6d6da5c5a5ae91",
+      "legacy_sha256": "f4df972640f6f64f31b808598c8fd5ce85c58f2f7cd934a3a8a44aa7d6cc1a0d",
+      "rows": 32,
+      "keys": [
+        "instruction",
+        "width_bytes",
+        "bank_conflict"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/global_cache_lds/current/lds_core_performance.csv",
+          "batch": 1,
+          "sha256": "be4a6b1476d4d2e6e2b7cd3dfb3e23ffc088360223507c9d79a6bb7895107918",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/global_cache_lds/current/lds_core_performance.csv",
+          "batch": 2,
+          "sha256": "03710212bfc226f0ea9ddacc5fbd70abc908c3acfb6a40e0314e8c7ac3a9c3f8",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/global_cache_lds/current/lds_core_performance.csv",
+          "batch": 3,
+          "sha256": "15e6c77c1656eb6606723df0523f5056fa5ab71d78d07de0255de171bec3083c",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "completion_min": "completion_min_ticks",
+        "dependent_p5": "dependent_p5_ticks",
+        "dependent_min": "dependent_min_ticks",
+        "issue_initial_interval_cycles": "issue_initial_interval_ticks",
+        "completion_p5": "completion_p5_ticks",
+        "issue_batch_medians": "issue_batch_medians_ticks",
+        "dependent_max": "dependent_max_ticks",
+        "completion_max": "completion_max_ticks",
+        "issue_steady_slope_cycles": "issue_steady_slope_ticks",
+        "issue_low_load_slope_cycles": "issue_low_load_slope_ticks",
+        "completion_adjusted_median_cycles": "completion_adjusted_median_ticks",
+        "completion_mad": "completion_mad_ticks",
+        "dependent_adjusted_median_cycles": "dependent_adjusted_median_ticks",
+        "completion_raw_median_cycles": "completion_raw_median_ticks",
+        "dependent_p95": "dependent_p95_ticks",
+        "dependent_mad": "dependent_mad_ticks",
+        "completion_p95": "completion_p95_ticks"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "global_cache_lds/current/lds_extended_performance.csv": {
+      "sha256": "505738731f9e4c61207f63c1fe3d6f2c84d3ebdd1dcc2be941f95c23102593bd",
+      "legacy_sha256": "7c506c592a8b0c209d7e78cdc2dc515b5acfb4e2bd9ccfae0c6b8164a7eca70c",
+      "rows": 56,
+      "keys": [
+        "instruction",
+        "width_bytes",
+        "bank_conflict"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/global_cache_lds/current/lds_extended_performance.csv",
+          "batch": 1,
+          "sha256": "c911bdefe6229ad44b672845773d8bfce10c9cdf7c44be8dc0d9dc6f5e1de7ce",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/global_cache_lds/current/lds_extended_performance.csv",
+          "batch": 2,
+          "sha256": "947420195cc810373425a6ce2ee69a998d90b3845bf6370ddb1eba5cb13d8afe",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/global_cache_lds/current/lds_extended_performance.csv",
+          "batch": 3,
+          "sha256": "3e27877a9c39f9ea3f6f1e137c82e587c629649ce9d92cbb4fa13a2a27038f3a",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "completion_min": "completion_min_ticks",
+        "issue_initial_interval_cycles": "issue_initial_interval_ticks",
+        "issue_batch_medians": "issue_batch_medians_ticks",
+        "completion_max": "completion_max_ticks",
+        "issue_steady_slope_cycles": "issue_steady_slope_ticks",
+        "issue_low_load_slope_cycles": "issue_low_load_slope_ticks",
+        "completion_adjusted_median_cycles": "completion_adjusted_median_ticks",
+        "completion_raw_median_cycles": "completion_raw_median_ticks"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "global_cache_lds/current/lds_phase_model.csv": {
+      "sha256": "ba4f5dea819ac1a86d8175865ce128eae46582baafaa1cef2f7c5621100e4833",
+      "legacy_sha256": "fbdf925411195e29919e9d2f97ca8d4510a4e89dc8424e327a95d1f6433e80ed",
+      "rows": 6,
+      "keys": [
+        "instruction",
+        "width_bytes"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/global_cache_lds/current/lds_phase_model.csv",
+          "batch": 1,
+          "sha256": "fb0b3ad8874000d4abc4285cdb8f2502dfe465bece8dccd74ba14f3aea0f188e",
+          "tick_mhz_calibrated": 1499.1722485
+        }
+      ],
+      "duration_column_mapping": {},
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "global_cache_lds/current/lds_throughput.csv": {
+      "sha256": "be629cf9a7aa2a518d5c18226f523ff3fc55dff389cab100d7d786da4290fb18",
+      "legacy_sha256": "c305d5d62547de8be5090b61ee96d7b8a2c7b0d04553d06d334dfe38b8fccf50",
+      "rows": 48,
+      "keys": [
+        "instruction",
+        "op",
+        "width_bytes",
+        "bank_conflict",
+        "blocks",
+        "threads"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/global_cache_lds/current/lds_throughput.csv",
+          "batch": 1,
+          "sha256": "bfe2884ff30b96243cc69f4f8cac9bd86a40b04d2793961b9091fb8b28ce5473",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/global_cache_lds/current/lds_throughput.csv",
+          "batch": 2,
+          "sha256": "f0776984e77012683e05cf946abd78c7f1abb4786e7350a8548684ebb8b8c77f",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/global_cache_lds/current/lds_throughput.csv",
+          "batch": 3,
+          "sha256": "1eb3cc481698dce6b2fc23d7799dd646b06c785ea63f332ba98e65ca2a636ab7",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {},
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "lane_local/lane_summary.csv": {
+      "sha256": "a805ca8c934c286a289fa1c6adfe3a593f6061bd0eac2e2f37574153ebfd3b6a",
+      "legacy_sha256": "8a9df764582b484c963c1d681e07d28d023b9ab17cefd5105ea7cf8214d5780c",
+      "rows": 108,
+      "keys": [
+        "category",
+        "instruction",
+        "operation",
+        "selector",
+        "streams",
+        "waves"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/lane_local/lane_summary.csv",
+          "batch": 1,
+          "sha256": "3e023b5ad367777b368da4cfa22e5dfded7830d6a1dff40b187a20aa92d5301f",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/lane_local/lane_summary.csv",
+          "batch": 2,
+          "sha256": "ed4cf6fe648c649731c51b36385ae5c1f7764d4b2ee2f8bce03ce7344a853d04",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/lane_local/lane_summary.csv",
+          "batch": 3,
+          "sha256": "a17af7426761af0c5fd206888bcad36815a06e7c8fc8ef09e1366f29f037f660",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "median_effective_ticks": "median_effective_ticks",
+        "ticks_per_element": "ticks_per_element",
+        "min_effective_ticks": "min_effective_ticks",
+        "p95_effective_ticks": "p95_effective_ticks",
+        "max_effective_ticks": "max_effective_ticks",
+        "aggregate_ticks_per_element_per_cu": "aggregate_ticks_per_element_per_cu",
+        "p5_effective_ticks": "p5_effective_ticks",
+        "ticks_per_instruction": "ticks_per_instruction"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "mma/stats.csv": {
+      "sha256": "93cc2ab12f93a4b3d3f6247d44cc66bfe6945c8806eccf6d0ad98b732deffd15",
+      "legacy_sha256": "5874bc17f73fd74d534977c96da45f68834945b756acf9813e7fe69a429bf304",
+      "rows": 8,
+      "keys": [
+        "config"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/mma/stats.csv",
+          "batch": 1,
+          "sha256": "647fc06eff9d179bd64ef68e8572dd46de37a3291aaabe6a641674dde39daef2",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/mma/stats.csv",
+          "batch": 2,
+          "sha256": "43e76d246efab051d6df2c5cf7eba4ead93608e65feb046fe0d4ecad63d2b709",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/mma/stats.csv",
+          "batch": 3,
+          "sha256": "d67270a290b392e4f5c92b84a9ae7a3651309818bb058f4df3c1ca5392641b54",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "effective_cycle_per_mmac_max": "effective_tick_per_mmac_max",
+        "effective_cycle_per_mmac_median": "effective_tick_per_mmac_median",
+        "effective_cycle_per_mmac_min": "effective_tick_per_mmac_min",
+        "raw_ticks_max": "raw_ticks_max",
+        "raw_ticks_median": "raw_ticks_median",
+        "raw_ticks_min": "raw_ticks_min"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    },
+    "wave_cross_lane/wave_summary.csv": {
+      "sha256": "0c7bae5559f841e3e42aa468d01aea4e225e1590f1ba536e175a1be7ff669f01",
+      "legacy_sha256": "14f813a2c3f49e9a894e435845d36e2eb490593b5888a8e089be251a61fe009f",
+      "rows": 141,
+      "keys": [
+        "category",
+        "instruction",
+        "pattern",
+        "streams",
+        "waves"
+      ],
+      "batches": [
+        {
+          "path": "batches/1/wave_cross_lane/wave_summary.csv",
+          "batch": 1,
+          "sha256": "31c0eb1c56fbda8ca3e0c796813a5461beb91ec410b2beb7383c31025ade5325",
+          "tick_mhz_calibrated": 1499.1722485
+        },
+        {
+          "path": "batches/2/wave_cross_lane/wave_summary.csv",
+          "batch": 2,
+          "sha256": "b5be275a22b5b666ea7efa2a6364e7cf8291b5b280d386673400e3fa18c5cc10",
+          "tick_mhz_calibrated": 1499.193378
+        },
+        {
+          "path": "batches/3/wave_cross_lane/wave_summary.csv",
+          "batch": 3,
+          "sha256": "f1db11008a81398239befd433cb427f6e2f9f3292bd2c8ee97f8ba4285b77e2f",
+          "tick_mhz_calibrated": 1499.169545
+        }
+      ],
+      "duration_column_mapping": {
+        "median_effective_ticks": "median_effective_ticks",
+        "min_effective_ticks": "min_effective_ticks",
+        "p95_effective_ticks": "p95_effective_ticks",
+        "aggregate_ticks_per_instruction_per_cu": "aggregate_ticks_per_instruction_per_cu",
+        "max_effective_ticks": "max_effective_ticks",
+        "p5_effective_ticks": "p5_effective_ticks",
+        "ticks_per_instruction": "ticks_per_instruction"
+      },
+      "units_note": "clock64 timer tick, NOT a proved GPU core execution cycle; *_ns_calibrated are scaled timer durations; bandwidth GB/s is decimal; no unsupported latency values invented"
+    }
+  },
+  "sources": {
+    "provenance/catalog.json": "c0345e6c2ef43025b85082ad217e278851690e760da36950b31c4aecf08d9585",
+    "batches/1/barrier_waitcnt/current/barrier_base.csv": "3c20f76e3f91597d65f1395583e11c006b204f0332fa5e2e2eaa2f40a2eb17b5",
+    "batches/2/barrier_waitcnt/current/barrier_base.csv": "6e63f64a794e4dfd3b4e8a08f92e35b7532d5ec1612df9a3f85fc43ea86c65b4",
+    "batches/3/barrier_waitcnt/current/barrier_base.csv": "2cd036b5bd52bf6f70b491ad4e9fd815c04959fa0afd0d062a136cf76b0c0edd",
+    "batches/1/buffer_global/active_lane_summary.csv": "546942b065e92cd0d2b469513c120357582093d0036e90875db98096916c0456",
+    "batches/2/buffer_global/active_lane_summary.csv": "52265e650cb8c05076befbe3813e981a624167bed369702b1adda5a0aabe6934",
+    "batches/3/buffer_global/active_lane_summary.csv": "1d8ebbfdfd5bd1b560c933abcc27d1d6a0ec29e170d420723fc56c940bb6b747",
+    "batches/1/buffer_global/alignment_summary.csv": "aa736fea81a4b4bc586dd0cea9cda0616864401b3dafde704f7e756c69a7fe76",
+    "batches/2/buffer_global/alignment_summary.csv": "5f2205ac5175459ddf6bf64b782a602df5fb110f41e0a181f15784073fea90d7",
+    "batches/3/buffer_global/alignment_summary.csv": "437b1d50a0921664430ddd72cf80d3b33dcc46850349bb83dabcb102fdfacf79",
+    "batches/1/buffer_global/issue_batches.csv": "5beb345d7f3f836500564d4cb69829a8ea9d43ce5a75cf5a20249e65bf93fd7c",
+    "batches/2/buffer_global/issue_batches.csv": "480f1119a6784171f2daab7e6c7e5ad77c915053f31118bf3d7dcda30e6c5522",
+    "batches/3/buffer_global/issue_batches.csv": "26d102a49dbd2abc57395a447faac72e7ac1ca5a39f18f76f133edde8ca505c0",
+    "batches/1/buffer_global/issue_summary.csv": "473af63b3eae362dbe7b0f1b507e14855b2e7c625f5b9e8bdcd2e6af056d01f7",
+    "batches/2/buffer_global/issue_summary.csv": "e3201dbb6da4f07d2a4eea74ee81b1848212e6708ea114ef23a2c671f0d9ceb7",
+    "batches/3/buffer_global/issue_summary.csv": "eaba6dd4dc0a7afc1903510d796475e71a0d2d6124c7d1573e3e72511236784f",
+    "batches/1/buffer_global/load_latency.csv": "dd6355f7dfcd4b7331bf72db8d8e5b3fb9e1ad86a9f1e5c5d655e9c58ff93465",
+    "batches/2/buffer_global/load_latency.csv": "8c6dc8bad5462694f97e927082b12e896df4069711157574b4ae49d7703575b2",
+    "batches/3/buffer_global/load_latency.csv": "216ba12895ccbd6292d22487fe6866b4886980081b7d51bfc286afbc94e572ef",
+    "batches/1/buffer_global/multiwave_summary.csv": "4ad5532fe04a91c785422fbecc5cdfc61a4066af994dbb19f706cbfd2964b714",
+    "batches/2/buffer_global/multiwave_summary.csv": "90ae88c037c745a620977fe56ffa3a07004268a7b51e22769abc7836184afeb6",
+    "batches/3/buffer_global/multiwave_summary.csv": "a4831f0a71d53cdacf68dc1fe1357a1801610d691d5492f389ef80280ebe71ac",
+    "batches/1/buffer_global/topology_summary.csv": "3f34550f677087689052c32c5fb464fe0c6ee06dbe383a12c0d0236464296bab",
+    "batches/2/buffer_global/topology_summary.csv": "1d39d3ca4d0c6282db51bf4f944e2afa43a50852d02311c0b37761062bbbd8d5",
+    "batches/3/buffer_global/topology_summary.csv": "6c5b2935e42c7ab375627db49150d0cd42da303cf953145880febc950b8b1e8f",
+    "batches/1/global_cache_lds/current/cache_capacity_curve.csv": "211304f149ae01b971cff1e8588ed66bfba8394631850161a2f142b883cfa0ff",
+    "batches/1/global_cache_lds/current/global_bandwidth.csv": "0134ece5b735a8706c19dcd63a5a63d0dd9b7ca5a8a7557cfe004bc57dcba583",
+    "batches/2/global_cache_lds/current/global_bandwidth.csv": "e14eb4f88f378f97b5febf85080499e35b56129bc7515d2edf4dce29a5273d19",
+    "batches/3/global_cache_lds/current/global_bandwidth.csv": "e6f10f7769977257569655067c628cf6ab4e08a81f8617935ca87214d7e84e90",
+    "batches/1/global_cache_lds/current/global_dependent_latency.csv": "dcb4ac3a80e77199435f762b8ab8e72cedf0369112288df3a9c14c65adddb8a2",
+    "batches/2/global_cache_lds/current/global_dependent_latency.csv": "d7663aae984d00f2f0618d04f24bea1659edaff80b113a443c50aad1a0f30a13",
+    "batches/3/global_cache_lds/current/global_dependent_latency.csv": "62c40244116207500860ead586909aaf20b6a09bc268c9d18d69fa843be5ea68",
+    "batches/1/global_cache_lds/current/lds_core_performance.csv": "be4a6b1476d4d2e6e2b7cd3dfb3e23ffc088360223507c9d79a6bb7895107918",
+    "batches/2/global_cache_lds/current/lds_core_performance.csv": "03710212bfc226f0ea9ddacc5fbd70abc908c3acfb6a40e0314e8c7ac3a9c3f8",
+    "batches/3/global_cache_lds/current/lds_core_performance.csv": "15e6c77c1656eb6606723df0523f5056fa5ab71d78d07de0255de171bec3083c",
+    "batches/1/global_cache_lds/current/lds_extended_performance.csv": "c911bdefe6229ad44b672845773d8bfce10c9cdf7c44be8dc0d9dc6f5e1de7ce",
+    "batches/2/global_cache_lds/current/lds_extended_performance.csv": "947420195cc810373425a6ce2ee69a998d90b3845bf6370ddb1eba5cb13d8afe",
+    "batches/3/global_cache_lds/current/lds_extended_performance.csv": "3e27877a9c39f9ea3f6f1e137c82e587c629649ce9d92cbb4fa13a2a27038f3a",
+    "batches/1/global_cache_lds/current/lds_phase_model.csv": "fb0b3ad8874000d4abc4285cdb8f2502dfe465bece8dccd74ba14f3aea0f188e",
+    "batches/1/global_cache_lds/current/lds_throughput.csv": "bfe2884ff30b96243cc69f4f8cac9bd86a40b04d2793961b9091fb8b28ce5473",
+    "batches/2/global_cache_lds/current/lds_throughput.csv": "f0776984e77012683e05cf946abd78c7f1abb4786e7350a8548684ebb8b8c77f",
+    "batches/3/global_cache_lds/current/lds_throughput.csv": "1eb3cc481698dce6b2fc23d7799dd646b06c785ea63f332ba98e65ca2a636ab7",
+    "batches/1/lane_local/lane_summary.csv": "3e023b5ad367777b368da4cfa22e5dfded7830d6a1dff40b187a20aa92d5301f",
+    "batches/2/lane_local/lane_summary.csv": "ed4cf6fe648c649731c51b36385ae5c1f7764d4b2ee2f8bce03ce7344a853d04",
+    "batches/3/lane_local/lane_summary.csv": "a17af7426761af0c5fd206888bcad36815a06e7c8fc8ef09e1366f29f037f660",
+    "batches/1/mma/stats.csv": "647fc06eff9d179bd64ef68e8572dd46de37a3291aaabe6a641674dde39daef2",
+    "batches/2/mma/stats.csv": "43e76d246efab051d6df2c5cf7eba4ead93608e65feb046fe0d4ecad63d2b709",
+    "batches/3/mma/stats.csv": "d67270a290b392e4f5c92b84a9ae7a3651309818bb058f4df3c1ca5392641b54",
+    "batches/1/wave_cross_lane/wave_summary.csv": "31c0eb1c56fbda8ca3e0c796813a5461beb91ec410b2beb7383c31025ade5325",
+    "batches/2/wave_cross_lane/wave_summary.csv": "b5be275a22b5b666ea7efa2a6364e7cf8291b5b280d386673400e3fa18c5cc10",
+    "batches/3/wave_cross_lane/wave_summary.csv": "f1db11008a81398239befd433cb427f6e2f9f3292bd2c8ee97f8ba4285b77e2f",
+    "provenance/legacy320-original-method.csv": "7e43398ab08506b8ee97bcf2e029baf99a5969406aaa817d70912577b6faa12f",
+    "provenance/bandwidth-launch-audit.json": "10679f73682351ca64759d766425fc7b9399ff25acfe21c48c10cbee2ef9a39b",
+    "provenance/campaign-comparison.md": "c89b791ce5b9c9358745c9577da3425f27820c5ef78742374e02c59561168478"
+  }
+}

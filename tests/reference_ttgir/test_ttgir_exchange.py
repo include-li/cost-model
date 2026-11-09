@@ -1,6 +1,18 @@
 import unittest
 from cost_model_mix.models.ttgir.linear_layout import LayoutRegistry
 from cost_model_mix.models.ttgir.ttgir_exchange import wave_decomposition
+from cost_model_mix.models.ttgir.linear_layout import LinearLayout
+
+
+class PureLaneContract(unittest.TestCase):
+    def test_local_lane_permutation_does_not_require_a_register_swap_or_lds(self):
+        source=LinearLayout((4,),((),((0,),(0,),(1,),(2,),(0,),(0,)),(),()))
+        target=LinearLayout((4,),((),((1,),(2,),(0,),(0,),(0,),(0,)),(),()))
+        plan=wave_decomposition(source,target,32)
+        self.assertEqual(plan['mixed_transpositions'],[])
+        self.assertEqual(plan['algorithm'],'swap')
+        self.assertEqual(plan['shuffle_words_per_lane'],1)
+        self.assertEqual(plan['select_words_per_lane'],0)
 from test_ttgir_hardware import blocked
 
 class LaneRegisterExchangeTests(unittest.TestCase):

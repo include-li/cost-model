@@ -5,8 +5,9 @@ software converted, unlike FNUZ on CDNA3 or OCP FP8 on CDNA4. These circuits
 preserve the conversion's actual NaN/subnormal/rounding mechanisms. They do
 not relabel OCP FP8 as a native FP16 conversion or fit any operator timings.
 """
-from collections import defaultdict
+from collections import defaultdict,Counter
 import heapq
+import math
 
 COMMIT='7a8d56c3376dcbbe804f414ce220594f974f471e'
 SOURCE='third_party/hcu/lib/TritonHCUGPUToLLVM/ElementwiseOpToLLVM.cpp'
@@ -21,7 +22,7 @@ class ScalarCircuit:
         primitive=self.hw.primitive(key,kind,1,waves=self.waves,notes=label)
         uid=len(self.nodes);self.nodes.append((primitive,tuple(p for p in parents if p is not None),label));return uid
 
-    def result(self,last,mechanism):
+    def result(self,last,mechanism,source=SOURCE,commit=COMMIT):
         from .ttgir_hardware import Plan
         out=Plan();finishes={};clocks=defaultdict(float);children=defaultdict(list)
         pending={i:len(parents) for i,(_,parents,_) in enumerate(self.nodes)};queue=[]
@@ -47,12 +48,58 @@ class ScalarCircuit:
         service=max((sum(plan.demand.get(family,0) for plan,_,_ in self.nodes)/max(self.waves,1) for family in out.demand),default=0.)
         out.component_latency=first
         out.latency=first+max(0,self.count-1)*service
-        out.geometry.append({'software_conversion':mechanism,'source_commit':COMMIT,'source':SOURCE,
+        uses=Counter(parent for _,parents,_ in self.nodes for parent in parents)
+        live=set();peak=0
+        for uid,(_,parents,_) in enumerate(self.nodes):
+            for parent in parents:
+                uses[parent]-=1
+                if not uses[parent]:live.discard(parent)
+            if uses[uid] or uid==last:live.add(uid)
+            peak=max(peak,len(live))
+        temporary=max(0,peak-1)
+        out.temporary_registers=(temporary,math.ceil(self.count)*temporary)
+        out.geometry.append({'software_conversion':mechanism,'source_commit':commit,'source':source,
                              'scalar_primitive_nodes':len(self.nodes),'elements_per_wave':self.count,'issued_waves':self.waves,
                              'one_component_dependency_tail':first,'per_component_resource_service':service,
+                             'temporary_register_word_range':list(out.temporary_registers),
                              'circuit':[{'node':i,'primitive':plan.lookups[0]['primitive'] if plan.lookups else 'unpriced','depends_on':list(parents),'role':label} for i,(plan,parents,label) in enumerate(self.nodes)],
                              'assumption':'Nominal source-operation circuit; instruction combining/physical byte packing is not observed ISA.'})
         return out
+
+
+def ieee_fdiv32(hardware,count,waves):
+    """LLVM LowerFDIV32's IEEE scale/refine/fixup DAG, without ISA reads.
+
+    Both scales depend on numerator AND denominator. In particular, sharing
+    an unscaled reciprocal across distinct numerators is not this circuit.
+    Sign changes and literal 1.0 are free source modifiers, not extra ops.
+    """
+    c=ScalarCircuit(hardware,count,waves)
+    denominator=c.add('v_div_scale_f32',kind='sfu',label='Scale denominator with both operands')
+    numerator=c.add('v_div_scale_f32',kind='sfu',label='Scale numerator and preserve scale predicate')
+    reciprocal=c.add('v_rcp_f32',denominator,kind='sfu')
+    error=c.add('v_fma_f32',denominator,reciprocal)
+    refined=c.add('v_fma_f32',error,reciprocal)
+    quotient=c.add('v_mul_f32',numerator,refined)
+    residual=c.add('v_fma_f32',denominator,quotient,numerator)
+    corrected=c.add('v_fma_f32',residual,refined,quotient)
+    final_residual=c.add('v_fma_f32',denominator,corrected,numerator)
+    scaled=c.add('v_div_fmas_f32',final_residual,refined,corrected,numerator,kind='sfu')
+    fixed=c.add('v_div_fixup_f32',scaled,kind='sfu')
+    return c.result(fixed,'IEEE FP32 division',
+        source='llvm/lib/Target/AMDGPU/SIISelLowering.cpp:SITargetLowering::LowerFDIV32',
+        commit='f6ded0be897e2878612dd903f7e8bb85448269e5')
+
+
+def bf16_narrow(hardware,count,waves):
+    """The NaN check runs beside, not ahead of, the rounding-bit chain."""
+    c=ScalarCircuit(hardware,count,waves)
+    nan=c.add('v_cmp_class_f32',label='Independent BF16 RTNE NaN classification')
+    lsb=c.add('v_bfe_u32',label='Retained upper-half LSB')
+    rounded=c.add('v_add3_u32',lsb,label='bits + retained LSB + 0x7fff')
+    value=c.add('v_cndmask_b32',nan,rounded,label='Preserve canonical BF16 NaN')
+    value=c.add('v_lshrrev_b32',value,label='Extract upper-half BF16 payload')
+    return c.result(value,'f32 -> bf16 source-pinned RTNE dependency circuit')
 
 
 def ocp_fp8_narrow(hardware,source_type,count,waves):

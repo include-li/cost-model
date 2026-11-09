@@ -92,7 +92,7 @@ def clone_summary(plan, delta=0, geometry_memo=None, memory_base=None):
     from copy import copy
     out=copy(plan);geometry_memo={} if geometry_memo is None else geometry_memo
     if memory_base is not None and plan.memory_base==memory_base[0]:out.memory_base=memory_base[1]
-    for field in ('demand','unknown','issue_demand','wave_demand','wave_unknown_peak'):
+    for field in ('demand','eliminable_demand','unknown','issue_demand','wave_demand','wave_unknown_peak'):
         setattr(out,field,dict(getattr(plan,field)))
     out.wave_coverage=set(plan.wave_coverage);out.lookups=list(plan.lookups);out.geometry=[]
     for row in plan.geometry:

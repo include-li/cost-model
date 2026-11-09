@@ -68,35 +68,37 @@ class ReductionScratch:
         primitive=('ds_write_' if store else 'ds_read_')+suffix
         conflict=self.hw.cal.phase_conflict(primitive,geometry);geometry['bank_conflict']=conflict
         plan=self.hw.primitive(primitive,kind,1,width,waves=issued,conflict=conflict['factor'],notes='Source-pinned reduction scratch '+phase+'; actual active waves and LDS phase geometry.')
+        from .ttgir_issue_scope import assign_work
+        assign_work(plan,{wave:1. for wave,row in enumerate(geometry['waves']) if row['active_lanes']>0})
+        plan._issue_scope_ready=True
         plan.geometry.append(geometry);return plan
 
     def initial_store(self):
-        from .ttgir_hardware import Plan
-        out=Plan();groups={}
+        from .ttgir_lds_requests import independent_phase
+        requests=[];groups={}
         for register in range(self.layout.extent('register')):
             coordinate=list(self.layout.apply(register));coordinate[self.axis]=0
             groups.setdefault(tuple(coordinate),register)
         for register in groups.values():
-            for plane in self.op.operands:out.add(self.phase(plane.typ,'lds_store','warp_partials',register))
-        return out
+            for plane in self.op.operands:requests.append(self.phase(plane.typ,'lds_store','warp_partials',register))
+        return independent_phase(self.hw,requests)
 
     def partial(self,kind,round_index):
-        from .ttgir_hardware import Plan
-        out=Plan();phase='partial_write' if kind=='lds_store' else 'partial_read'
-        for plane in self.op.operands:out.add(self.phase(plane.typ,kind,phase,round_index=round_index))
-        return out
+        from .ttgir_lds_requests import independent_phase
+        phase='partial_write' if kind=='lds_store' else 'partial_read'
+        return independent_phase(self.hw,[self.phase(plane.typ,kind,phase,round_index=round_index) for plane in self.op.operands])
 
     def broadcast_load(self):
-        from .ttgir_hardware import Plan
-        out=Plan()
+        from .ttgir_lds_requests import independent_phase
+        requests=[]
         for index,operand in enumerate(self.op.operands):
             typ=self.op.results[index].typ
             layout=self.hw.layout(typ) if typ.shape else None
             count=layout.extent('register') if layout else 1
             for register in range(count):
                 # Attach the plane index without altering the immutable IRType.
-                out.add(self.phase(_Plane(operand.typ,index),'lds_load','broadcast_result',register))
-        return out
+                requests.append(self.phase(_Plane(operand.typ,index),'lds_load','broadcast_result',register))
+        return independent_phase(self.hw,requests)
 
 
 class _Plane:

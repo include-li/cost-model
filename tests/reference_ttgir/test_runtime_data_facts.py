@@ -7,7 +7,7 @@ from cost_model_mix.models.ttgir.geometry import Expr
 from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
 from cost_model_mix.models.ttgir.runtime_facts import RuntimeFacts
 from cost_model_mix.models.ttgir.runtime_estimates import coordinate_axes,runtime_dependent
-from cost_model_mix.models.ttgir.predicate_estimates import compile_literal, uniform_compile_literal, evaluator_estimates,PredicateEstimates
+from cost_model_mix.models.ttgir.predicate_estimates import compile_literal, uniform_compile_literal, evaluator_estimates,PredicateFacts
 from cost_model_mix.models.ttgir.runtime_geometry import PriorSignature
 from cost_model_mix.models.ttgir.runtime_atomics import estimate_cohort
 from cost_model_mix.models.ttgir.ttgir_atomic_contracts import AtomicCohort
@@ -41,29 +41,29 @@ class RuntimeDataFacts(unittest.TestCase):
         self.assertEqual(scene('%cmp'),scene('%duplicate'))
         self.assertNotEqual(scene('%same'),scene('%different'))
         estimates=evaluator_estimates(h.eval)
-        self.assertEqual(estimates.estimate(values['%same'],(17,))[0],0.5)
-        self.assertEqual(estimates.estimate(values['%different'],(17,))[0],0.25)
-        self.assertEqual(estimates.activity(values['%same'],(17,)),0.5)
-        self.assertEqual(estimates.activity(values['%different'],(17,)),0.25)
+        self.assertEqual(estimates.estimate(values['%same'],(17,))[0],1.)
+        self.assertEqual(estimates.estimate(values['%different'],(17,))[0],1.)
+        self.assertEqual(estimates.activity(values['%same'],(17,)),1.)
+        self.assertEqual(estimates.activity(values['%different'],(17,)),1.)
         self.assertEqual(estimates.estimate(values['%shaped'],(900,))[0],0.)
         self.assertNotEqual(scene('%shaped'),scene('%cmp'))
 
     def test_compiled_predicate_program_matches_reference_at_every_known_and_unknown_lane(self):
         for masked in (False,True):
-            for probability in (0.,0.5,1.):
-                h=self.proof_hardware(mask=masked);h.p.analysis_policy['unknown_predicate_probability']=probability
+            for policy in (False,True):
+                h=self.proof_hardware(mask=masked);h.p.analysis_policy['runtime_data_estimates']=policy
                 for evaluator in (h.symbolic,h.eval):
                     hardware=SimpleNamespace(eval=evaluator)
-                    fast=PredicateEstimates(hardware);reference=PredicateEstimates(hardware);reference.compiled=False
+                    fast=PredicateFacts(hardware);reference=PredicateFacts(hardware);reference.compiled=False
                     for value in h.p.values.values():
                         if not value.typ.shape:continue
                         for i in range(value.typ.shape[0]):
                             coordinate=(i,)
-                            self.assertEqual(fast.literal(value,coordinate),reference.literal(value,coordinate),(masked,probability,value.name,i))
+                            self.assertEqual(fast.literal(value,coordinate),reference.literal(value,coordinate),(masked,policy,value.name,i))
                             if value.typ.element=='i1':
-                                self.assertEqual(fast.estimate(value,coordinate),reference.estimate(value,coordinate),(masked,probability,value.name,i))
+                                self.assertEqual(fast.estimate(value,coordinate),reference.estimate(value,coordinate),(masked,policy,value.name,i))
                                 event=reference.estimate(value,coordinate)
-                                self.assertEqual(fast.activity(value,coordinate),event[0] if event is not None else None,(masked,probability,value.name,i))
+                                self.assertEqual(fast.activity(value,coordinate),event[0] if event is not None else None,(masked,policy,value.name,i))
 
     def proof_hardware(self,mask=None):
         load='hcug.buffer_load %p[%r]'+(', %shape_mask, %zero' if mask else '')
@@ -90,14 +90,18 @@ class RuntimeDataFacts(unittest.TestCase):
             self.assertIsNone(compile_literal(h.symbolic,values['%cmp'],coordinate))
         self.assertEqual(uniform_compile_literal(h.symbolic,values['%remainder']),(True,0))
 
-    def test_uniform_unknown_does_not_erase_a_runtime_select_even_at_extreme_priors(self):
-        for probability in (0.,0.5,1.):
-            h=self.proof_hardware();h.p.analysis_policy['unknown_predicate_probability']=probability
+    def test_uniform_unknown_does_not_erase_a_runtime_select(self):
+        demands=[]
+        for policy in (False,True):
+            h=self.proof_hardware();h.p.analysis_policy['runtime_data_estimates']=policy
             op=next(o for o in h.p.operations if o.opcode=='arith.select')
             plan=h.arithmetic(op)
             self.assertTrue(plan.demand)
-            self.assertEqual(h.compile_proof_stats.get('select_owner_queries',0),0)
-            self.assertEqual(h.compile_proof_stats['select_uniform_unavailable'],1)
+            demands.append(plan.demand)
+            if policy:
+                self.assertEqual(h.compile_proof_stats.get('select_owner_queries',0),0)
+                self.assertEqual(h.compile_proof_stats['select_uniform_unavailable'],1)
+        self.assertEqual(*demands)
 
     def test_masked_load_preserves_coordinate_dependent_known_fallbacks(self):
         h=self.proof_hardware(mask=True);values={v.name:v for v in h.p.values.values()}
@@ -140,7 +144,7 @@ class RuntimeDataFacts(unittest.TestCase):
             self.assertEqual(point.completion,row['completion_medians']['2'])
             self.assertEqual(point.service_work,2*row['completion_service_cycles_per_iteration'])
             self.assertFalse(point.proof['exact_wave_scaling_certificate'])
-            self.assertTrue(point.proof['runtime_prior_anchor_only'])
+            self.assertTrue(point.proof['condition_anchor_only'])
 
     def test_runtime_routing_can_use_existing_wide_address_measurements(self):
         contracts=AtomicContracts(json.loads(DEFAULT_ASSET.read_text()),str(DEFAULT_ASSET))
@@ -155,9 +159,10 @@ class RuntimeDataFacts(unittest.TestCase):
         result=estimate_cohort(h,op,typ,(value,None),None,'ds_add_u32',[(16,tuple([64]*16))]*2)
         self.assertIsNotNone(result);self.assertGreater(result.service_work,0)
         anchor=result.proof['anchors'][0]
-        self.assertEqual(anchor['known_requests_per_wave'],2);self.assertEqual(anchor['encoded_owner_waves'],16)
-        self.assertEqual(anchor['measured_unique_bracket'],[32,64])
-        self.assertTrue(anchor['request_wave_scaling_is_an_estimate'])
+        self.assertEqual(anchor['known_requests_per_wave'],2);self.assertEqual(anchor['encoded_owner_waves'],8)
+        self.assertEqual(sum(row['encoded_owner_waves'] for row in result.proof['anchors']),16)
+        self.assertEqual(anchor['unique_address_support'],[1,64])
+        self.assertFalse(result.proof['routing_distribution_assumed'])
 
     def test_mask_prior_does_not_construct_loaded_payload_expressions(self):
         p=Reader(ir(MASK,blocked(),args='%p: !tt.ptr<bf16> {tt.divisibility = 16 : i32}, %flag: !tt.ptr<i32>')).read()
@@ -168,7 +173,7 @@ class RuntimeDataFacts(unittest.TestCase):
             return original(kind,fields)
         with mock.patch.object(h.eval,'opaque',side_effect=opaque):
             plan=h.plan(next(op for op in p.operations if op.opcode=='hcug.buffer_load'))
-        self.assertEqual(plan.geometry[0]['waves'][0]['active_lanes'],32.)
+        self.assertEqual(plan.geometry[0]['waves'][0]['active_lanes'],64.)
 
     def test_coordinate_invariance_is_preserved_through_broadcast_and_data_ops(self):
         body=MASK.replace('    %value =','    %shift = arith.constant dense<3> : tensor<64xi32, #b>\n    %broadcast = tt.splat %data : i32 -> tensor<64xi32, #b>\n    %bits = arith.xori %broadcast, %shift : tensor<64xi32, #b>\n    %value =')
@@ -193,6 +198,6 @@ class RuntimeDataFacts(unittest.TestCase):
         result=estimate_cohort(h,op,typ,(value,None),None,'ds_add_u32',[(16,tuple([64]*16))]*4)
         self.assertEqual(result.service_work,64.)
         self.assertEqual(result.proof['anchors'][0]['known_requests_per_wave'],4)
-        self.assertEqual(result.proof['anchors'][0]['encoded_owner_waves'],16)
+        self.assertEqual(sum(row['encoded_owner_waves'] for row in result.proof['anchors']),16)
         value.runtime_data_dependent=False
         self.assertIsNone(estimate_cohort(h,op,typ,(value,None),None,'ds_add_u32',[(16,tuple([64]*16))]*4))

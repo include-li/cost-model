@@ -11,7 +11,7 @@ from cost_model_mix.models.ttgir.ttgir_packets import RegisterPacketScheduler
 from test_ttgir_hardware import ir, blocked, PrimitiveFixture, copy_ir
 from test_ttgir_packet_templates import result_identity
 from cost_model_mix.models.ttgir.geometry import Access,Expr,expression
-from cost_model_mix.models.ttgir.mask_templates import expected_geometry
+from cost_model_mix.models.ttgir.mask_templates import bounded_geometry
 from types import SimpleNamespace
 import math
 
@@ -42,46 +42,42 @@ class FactReuseTests(unittest.TestCase):
                 for wave_size in (16,32,48,64):
                     active=[rng.choice((True,False,None)) for _ in range(max(0,count-3))]
                     def line_set(start,end):
-                        pairs=set();unknown=0;groups=set()
+                        offsets_by_group={};unknown=0;groups=set()
                         for i in range(start,min(end,len(offsets),len(active))):
                             if not active[i]:continue
                             if offsets[i] is None:unknown+=1;continue
                             off=expression(offsets[i]);groups.add(off.terms)
-                            pairs.update((off.terms,byte//64) for byte in (off.const,off.const+width-1))
-                        return len(pairs)+unknown,unknown,len(groups)
+                            offsets_by_group.setdefault(off.terms,[]).append(off.const)
+                        # Every fixture symbol has coefficient 4. Independently
+                        # enumerate every feasible common byte phase per group.
+                        lines=sum(max(len({byte//64 for offset in values
+                                           for byte in range(offset+phase,offset+phase+width)})
+                                      for phase in range(0,64,4))
+                                  for values in offsets_by_group.values())
+                        return lines+unknown,unknown,len(groups)
                     waves=Access('vmem_load',width,'p',offsets,active,'','v','fixture').geometry(wave_size=wave_size)['waves']
                     for index,row in enumerate(waves):
                         start=index*wave_size;end=start+wave_size;lines,unknown,groups=line_set(start,end)
                         minimum=min([expression(x).const for x in offsets[start:end] if x is not None] or [0])
                         self.assertEqual(row,{'active_lanes':sum(bool(x) for x in active[start:end]),'lines':lines,
                             'phase32_lines':sum(line_set(i,i+32)[0] for i in range(start,end,32)),
-                            'groups':groups,'unknown_lanes':unknown,'offset_min':minimum})
+                            'groups':groups,'unknown_lanes':unknown,'offset_min':minimum,
+                            'symbolic_phase_bound':bool(groups)})
 
-    def test_combined_expected_lines_preserve_broadcast_event_union(self):
-        rng=random.Random(1171);count=130;width=8
+    def test_unavailable_masks_retain_geometry_and_explicit_feasibility(self):
+        count=130;width=8
         offsets=[None if i%19==0 else Expr((i%64)*4,((str(i%3),8),)) for i in range(count)]
-        active=[rng.randrange(5)!=0 for _ in range(count)];active[0]=True
-        group_p={g:rng.choice((0.,0.25,0.5,0.75,1.)) for g in range(12)};group_p[0]=0.5
-        groups=[rng.randrange(12) for _ in range(count)];groups[0]=0
-        events=[(group_p[g],('event',g)) for g in groups]
-        hw=SimpleNamespace(eval=SimpleNamespace(analysis_policy={'runtime_data_estimates':True,'unknown_predicate_probability':0.5}))
-        mask=SimpleNamespace(runtime_data_dependent=True);predicates=SimpleNamespace(estimate=lambda value,c:events[c[0]])
+        active=[i%5!=0 for i in range(count)]
+        events=[(1.,('unavailable-predicate',i%12)) for i in range(count)]
+        hw=SimpleNamespace(eval=SimpleNamespace(analysis_policy={'runtime_data_estimates':True}))
+        mask=SimpleNamespace(runtime_data_dependent=True)
+        predicates=SimpleNamespace(estimate=lambda value,c:events[c[0]])
         base=Access('vmem_load',width,'p',offsets,active,'','v','fixture').geometry()
         with mock.patch('cost_model_mix.models.ttgir.predicate_estimates.estimates',return_value=predicates):
-            actual=expected_geometry(hw,mask,[(i,) for i in range(count)],offsets,active,width,base)
-        def probability(start,end):
-            lines={}
-            for i in range(start,min(end,count)):
-                p,identity=events[i]
-                if not active[i] or not p:continue
-                keys=[('unknown',i)] if offsets[i] is None else [(offsets[i].terms,byte//64) for byte in (offsets[i].const,offsets[i].const+width-1)]
-                for key in keys:lines.setdefault(key,set()).add(groups[i])
-            return sum(1.-math.prod(1.-group_p[g] for g in ids) for ids in lines.values())
-        for wave,row in enumerate(actual['waves']):
-            start=wave*64;end=min(start+64,count)
-            self.assertEqual(row['lines'],probability(start,end))
-            self.assertEqual(row['phase32_lines'],sum(probability(i,min(i+32,end)) for i in range(start,end,32)))
-            self.assertEqual(row['active_lanes'],sum(events[i][0] for i in range(start,end) if active[i]))
+            actual=bounded_geometry(hw,mask,[(i,) for i in range(count)],offsets,active,width,base)
+        self.assertEqual(actual['waves'],base['waves'])
+        self.assertFalse(actual['runtime_mask_bound']['probability_assumed'])
+        self.assertIsNot(actual,base)
 
     def test_only_logical_SSA_not_layout_identity_is_shared(self):
         a,b=program(1),program(4)

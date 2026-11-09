@@ -38,6 +38,24 @@ def lds_independent_burst_price(calibration,price,opcode,width,count):
     slope and explicitly disclose extrapolation.
     """
     import json,math,re
+    if price.issue_batch_cycles:
+        from dataclasses import replace
+        points=sorted(price.issue_batch_cycles)
+        if not points or points[0][0]!=1 or any(b[1]<a[1] for a,b in zip(points,points[1:])):return price,None
+        n=float(count);point=points[0][1];extrapolated=False
+        if n>1:
+            bracket=next(((a,b) for a,b in zip(points,points[1:]) if a[0]<=n<=b[0]),None)
+            if bracket is None:
+                if len(points)<2:return price,None
+                bracket=points[-2:];extrapolated=True
+            a,b=bracket;point=a[1]+(n-a[0])*(b[1]-a[1])/(b[0]-a[0])
+        span=max(0.,point-points[0][1]);work=price.interval+span
+        proof={'table':'validated independent native LDS primitive probes','instruction':opcode,'requests_per_wave':n,
+               'issue_span_after_first':span,'issue_work_including_first':work,
+               'completion_service_interval':price.service_interval,
+               'beyond_measured_burst_extrapolation':extrapolated,
+               'contract':'Native issue, dependent RAW completion and completion service retain separate measured domains.'}
+        return replace(price,interval=work/max(n,1.)),proof
     if not hasattr(calibration,'rows') or count<=0:return price,None
     conflict=re.search(r'conflict=([0-9]+)',price.source)
     if conflict is None:return price,None
@@ -51,6 +69,15 @@ def lds_independent_burst_price(calibration,price,opcode,width,count):
         initial=float(row['issue_initial_interval_cycles']);steady=float(row['issue_steady_slope_cycles'])
     except (KeyError,TypeError,ValueError):return price,None
     if not samples or samples[0][0]!=1 or initial<0 or not math.isfinite(initial):return price,None
+    # N-dependent code generation and timer/queue interactions can make an
+    # observed batch shorter when N grows. Such a curve is not a cumulative
+    # issue-work contract. In particular T(2)-T(1) must not become an enormous
+    # single-request price when T(4)<T(2). Keep the pre-existing steady-rate
+    # primitive estimate instead of interpolating a physically invalid queue.
+    if any(not math.isfinite(v) or v<0 for _,v in samples) or any(bv<av for (_,av),(_,bv) in zip(samples,samples[1:])):
+        return Price(price.latency,price.interval,price.resource,price.source,
+                     'measured_steady_rate_fallback',
+                     price.notes+' Nonmonotone finite issue batches rejected; retain the existing steady-rate primitive estimate, not a finite-burst proof.'),None
     n=float(count);point=None;extrapolated=False
     if n<=1:point=samples[0][1]
     else:
@@ -68,3 +95,27 @@ def lds_independent_burst_price(calibration,price,opcode,width,count):
     updated=Price(price.latency,work/n,price.resource,table+':'+opcode+':conflict='+str(degree)+':burst='+str(n),
                   'measured_burst_scene' if not extrapolated else 'measured_burst_extrapolation',proof['contract'])
     return updated,proof
+
+
+def vmem_independent_burst(calibration,opcode,width,count):
+    """Measured issue/drain increments of a homogeneous native VMEM burst."""
+    if not hasattr(calibration,'rows') or count<=1:return None
+    import math
+    rows=calibration.rows('buffer_global/issue_batches.csv',path='buffer' if opcode.startswith('buffer') else 'global',
+                          op='store' if 'store' in opcode else 'load',width_bytes=width)
+    rows=[row for row in rows if row.get('instruction')==opcode]
+    points=sorted((int(row['n']),float(row['issue_batch_median']),float(row['total_batch_median'])) for row in rows)
+    if not points or points[0][0]!=1 or any(not math.isfinite(v) or v<0 for row in points for v in row):return None
+    if any(b[1]<a[1] or b[2]<a[2] for a,b in zip(points,points[1:])):return None
+    n=float(count);bracket=next(((a,b) for a,b in zip(points,points[1:]) if a[0]<=n<=b[0]),None)
+    extrapolated=False
+    if bracket is None:
+        if n<points[0][0] or len(points)<2:return None
+        bracket=points[-2:];extrapolated=True
+    a,b=bracket;fraction=(n-a[0])/(b[0]-a[0])
+    issue=a[1]+fraction*(b[1]-a[1]);total=a[2]+fraction*(b[2]-a[2])
+    return {'table':'buffer_global/issue_batches.csv','instruction':opcode,'requests_per_wave':n,
+            'issue_span_after_first':max(0.,issue-points[0][1]),
+            'completion_span_after_first':max(0.,total-points[0][2]),
+            'beyond_measured_burst_extrapolation':extrapolated,
+            'contract':'Same native path/width finite independent request burst; matched issue and completion increments, without treating total/N as dependent latency.'}

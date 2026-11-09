@@ -1,8 +1,8 @@
-"""Estimate runtime predicates without constructing fictitious tensor values.
+"""Bound runtime predicate support without constructing tensor values.
 
-Known integer/shape expressions stay exact. Loaded data receives a probability
-only when its value is unavailable; SSA view/broadcast identity retains shared
-events across coordinates. This is an analysis prior, never a payload sample.
+Known integer/shape expressions stay exact. Unavailable data retains both
+feasible outcomes; SSA identity preserves equality and complements. The numeric
+support is an upper bound, never a probability or a payload sample.
 """
 from .ttgir_ir import known
 from .runtime_estimates import runtime_dependent,coordinate_axes
@@ -16,16 +16,16 @@ _MISSING=object()
 from .predicate_reference import PredicateReference
 
 
-class PredicateEstimates(PredicateReference):
+class PredicateFacts(PredicateReference):
     def __init__(self,hardware):
-        self.hw=hardware;self.probabilities={};self.identities={};self.literals={};self.active=set();self.unavailable_facts={}
+        self.hw=hardware;self.supports={};self.identities={};self.literals={};self.active=set();self.unavailable_facts={}
         self.uniform_proofs={};self.uniform_unavailable={}
-        self.compiled=True;self.literal_nodes={};self.probability_nodes={};self.activity_nodes={};self.compiling=set()
+        self.compiled=True;self.literal_nodes={};self.support_nodes={};self.activity_nodes={};self.compiling=set()
 
     def activity(self,value,coordinate=()):
-        """Probability only where the consumer never reads event identity.
+        """Feasible activation where the consumer never reads event identity.
 
-        Atomic expected-owner counts need no per-coordinate token DAG. Mixed
+        Atomic feasible-owner counts need no per-coordinate token DAG. Mixed
         probabilistic boolean children retain the full identity-aware path.
         This result is never a compiler literal or a numeric payload value.
         """
@@ -35,50 +35,13 @@ class PredicateEstimates(PredicateReference):
         return self.activity_node(value)(coordinate)
 
     def activity_node(self,value):
-        if value.uid in self.activity_nodes:return self.activity_nodes[value.uid]
-        if ('activity',value.uid) in self.compiling:
-            def existing(c):
-                event=self.estimate(value,c);return event[0] if event is not None else None
-            return existing
-        self.compiling.add(('activity',value.uid))
-        try:
-            op=value.producer;e=self.hw.eval
-            boolean=op is not None and op.opcode in ('arith.andi','arith.ori','arith.xori') and len(op.operands)==2
-            view=op is not None and op.opcode in VIEWS and op.operands
-            uniform,literal=self.uniform_literal(value)
-            if uniform and literal is not None:node=lambda c:float(bool(literal))
-            elif uniform and literal is None and not boolean and not view and e.analysis_policy.get('runtime_data_estimates') and runtime_dependent(value):
-                probability=float(e.analysis_policy.get('unknown_predicate_probability',0.5));node=lambda c:probability
-            else:
-                literal_node=self.literal_node(value)
-                if view:
-                    source=self.activity_node(op.operands[0]);project=coordinate_map(value);unknown=lambda c:source(project(c))
-                elif boolean:
-                    left,right=[self.activity_node(v) for v in op.operands];code=op.opcode
-                    def unknown(c):
-                        a=left(c)
-                        if a is not None and (code=='arith.andi' and a==0. or code=='arith.ori' and a==1.):return a
-                        b=right(c)
-                        if a is None or b is None:return None
-                        if code=='arith.andi':
-                            if a==1.:return b
-                            if b==1.:return a
-                            if b==0.:return b
-                        elif code=='arith.ori':
-                            if a==0.:return b
-                            if b==0.:return a
-                            if b==1.:return b
-                        event=self.estimate(value,c)
-                        return event[0] if event is not None else None
-                elif e.analysis_policy.get('runtime_data_estimates') and runtime_dependent(value):
-                    probability=float(e.analysis_policy.get('unknown_predicate_probability',0.5));unknown=lambda c:probability
-                else:unknown=lambda c:None
-                def compute(c):
-                    known=literal_node(c)
-                    return float(bool(known)) if known is not None else unknown(c)
-                node=self._coordinate_node(value,compute)
-            self.activity_nodes[value.uid]=node;return node
-        finally:self.compiling.remove(('activity',value.uid))
+        if value.uid not in self.activity_nodes:
+            support=self.support_node(value)
+            def activity(coordinate):
+                result=support(coordinate)
+                return result[0] if result is not None else None
+            self.activity_nodes[value.uid]=activity
+        return self.activity_nodes[value.uid]
 
     def _coordinate_node(self,value,compute,integer_facts=False):
         """Compile the coordinate projection and memo once per SSA/frame."""
@@ -189,42 +152,34 @@ class PredicateEstimates(PredicateReference):
         if not self.compiled:return self._literal_reference(value,coordinate)
         return self.literal_node(value)(coordinate)
 
-    def probability_node(self,value):
-        if value.uid in self.probability_nodes:return self.probability_nodes[value.uid]
-        if ('probability',value.uid) in self.compiling:return lambda c:self._estimate_reference(value,c)
-        self.compiling.add(('probability',value.uid))
+    def support_node(self,value):
+        if value.uid in self.support_nodes:return self.support_nodes[value.uid]
+        if ('support',value.uid) in self.compiling:return lambda c:self._estimate_reference(value,c)
+        self.compiling.add(('support',value.uid))
         try:
             literal=self.literal_node(value);op=value.producer
             if op and op.opcode in VIEWS and op.operands:
-                source=self.probability_node(op.operands[0]);project=coordinate_map(value);unknown=lambda c:source(project(c))
+                source=self.support_node(op.operands[0]);project=coordinate_map(value);unknown=lambda c:source(project(c))
             elif op and op.opcode in ('arith.andi','arith.ori','arith.xori') and len(op.operands)==2:
-                left,right=[self.probability_node(v) for v in op.operands];code=op.opcode
-                def unknown(c):
-                    a=left(c)
-                    if a is not None and (code=='arith.andi' and a[0]==0. or code=='arith.ori' and a[0]==1.):return a
-                    b=right(c)
-                    if a is None or b is None:return None
-                    if a[1]==b[1]:return (0.,('constant',False)) if code=='arith.xori' else a
-                    if code=='arith.andi':return b if a[0]==1. else a if b[0]==1. or a[0]==0. else b if b[0]==0. else (a[0]*b[0],('and',a[1],b[1]))
-                    if code=='arith.ori':return b if a[0]==0. else a if b[0]==0. or a[0]==1. else b if b[0]==1. else (a[0]+b[0]-a[0]*b[0],('or',a[1],b[1]))
-                    return a[0]*(1-b[0])+(1-a[0])*b[0],('xor',a[1],b[1])
+                from ..predicate_support import binary
+                left,right=[self.support_node(v) for v in op.operands]
+                unknown=lambda c:binary(op.opcode,left(c),right(c))
             elif self.hw.eval.analysis_policy.get('runtime_data_estimates') and runtime_dependent(value):
-                probability=float(self.hw.eval.analysis_policy.get('unknown_predicate_probability',0.5))
-                prefix=('runtime-predicate',op.opcode if op else 'binding',repr(op.attrs) if op else '')
+                prefix=('unavailable-predicate',op.opcode if op else 'binding',repr(op.attrs) if op else '')
                 operands=tuple(op.operands) if op else (value,)
-                unknown=lambda c:(probability,(*prefix,tuple(self.identity(v,c) for v in operands)))
+                unknown=lambda c:(1.,(*prefix,tuple(self.identity(v,c) for v in operands)))
             else:unknown=lambda c:None
             def compute(c):
                 known=literal(c)
                 return (float(bool(known)),('constant',bool(known))) if known is not None else unknown(c)
             node=self._coordinate_node(value,compute)
-            self.probability_nodes[value.uid]=node;return node
-        finally:self.compiling.remove(('probability',value.uid))
+            self.support_nodes[value.uid]=node;return node
+        finally:self.compiling.remove(('support',value.uid))
 
     def estimate(self,value,coordinate=()):
         if value is None:return 1.,('constant',True)
         if not self.compiled:return self._estimate_reference(value,coordinate)
-        return self.probability_node(value)(coordinate)
+        return self.support_node(value)(coordinate)
 
     def _uniform_unavailable(self,value):
         """Does the existing literal proof fail identically at all coordinates?
@@ -313,7 +268,7 @@ def evaluator_estimates(evaluator):
     facts=frame_facts(evaluator)
     if facts.predicates is None:
         from types import SimpleNamespace
-        facts.predicates=PredicateEstimates(SimpleNamespace(eval=evaluator))
+        facts.predicates=PredicateFacts(SimpleNamespace(eval=evaluator))
     return facts.predicates
 
 

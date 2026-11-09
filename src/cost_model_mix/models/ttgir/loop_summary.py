@@ -1,9 +1,8 @@
 """Bounded representative SSA transfers with explicit approximation evidence.
 
 Only enabled by runtime_analysis. Integer/pointer carried addressing must have
-an affine update. Floating carried values cannot control geometry. First,
-interior and last frames retain boundary effects; materially different plans
-fall back to the complete transfer, rather than silently dropping a phase.
+an affine update. Floating carried values cannot control geometry. Affine predicate transitions and address residues define exact class sizes.
+Unsupported partitions retain a mechanism gap; there is no sample tolerance.
 """
 from .ttgir_ir import known
 from .ttgir_dependency_paths import delay_paths,merge_paths,path_depth
@@ -24,7 +23,7 @@ def _step(evaluator,arg,value):
 
 def sample_transfer(scheduler,loop,count,incoming,origin,bounds,classification):
     policy=getattr(scheduler.hw.eval,'analysis_policy',{})
-    if not policy.get('sample_loop_geometry') or count<=policy.get('loop_exact_iterations',3):return None
+    if not policy.get('sample_loop_geometry') or count<=1:return None
     diagnostics=getattr(scheduler.hw.p,'loop_summary_diagnostics',None)
     if diagnostics is None:diagnostics={};scheduler.hw.p.loop_summary_diagnostics=diagnostics
     entry=diagnostics.setdefault(loop.uid,{'line':loop.source_line,'decisions':{}})
@@ -57,7 +56,10 @@ def sample_transfer(scheduler,loop,count,incoming,origin,bounds,classification):
             step=_step(initial_eval,arg,value)
             if step is None:return decline('non_affine_sensitive_carry')
             steps[arg.uid]=step
-    indices=sorted({0,count//2,count-1})
+    from ..grid_domain import iteration_classes,DomainError
+    try:classes=iteration_classes(scheduler.hw,loop,bounds,count,steps)
+    except DomainError:return decline('unproved_iteration_partition')
+    indices=[row['first'] for row in classes]
     profiles=[];samples=[];last_hw=None
     relative={uid:max(0.,value-origin) for uid,value in incoming.ready.items()}
     static={uid:plan for uid,plan in scheduler.plan_cache.items() if uid not in classification['sensitive_operations']}
@@ -75,37 +77,39 @@ def sample_transfer(scheduler,loop,count,incoming,origin,bounds,classification):
         child=IRDependencyScheduler(hw,component_scheduling=scheduler.component_scheduling)
         child.transfer_budget=scheduler.transfer_budget;child.plan_cache=dict(static)
         paths={uid:dict(value) for uid,value in incoming.seed_paths.items()}
-        ready=dict(relative);ready[loop.induction.uid]=0.
+        # Entry-only waits (an invariant tensor produced before this loop,
+        # outstanding prefix issue, or initialization publication) are paid
+        # once by the first frame. Replaying those absolute timestamps in the
+        # interior/last frame manufactures a recurrence of the prefix.
+        steady=index!=0
+        ready={uid:0. if steady else time for uid,time in relative.items()};ready[loop.induction.uid]=0.
         for arg in loop.loop_arguments:
-            ready[arg.uid]=relative.get(arg.initial.uid,0.) if arg.initial else 0.
+            ready[arg.uid]=0. if steady else relative.get(arg.initial.uid,0.) if arg.initial else 0.
             paths[arg.uid]=merge_paths(paths.get(arg.initial.uid,{}) if arg.initial else {},{arg.uid:0.})
         before=Schedule(ready=ready,seed_paths=paths,seed_ready={uid:path_depth(value) for uid,value in paths.items() if value},
-            issue_clock={k:max(0.,v-origin) for k,v in incoming.issue_clock.items()},
-            wave_clock={k:max(0.,v-origin) for k,v in incoming.wave_clock.items()},
-            memory_store={k:(max(0.,v[0]-origin),v[1]) for k,v in incoming.memory_store.items()},
+            issue_clock={k:0. if steady else max(0.,v-origin) for k,v in incoming.issue_clock.items()},
+            wave_clock={k:0. if steady else max(0.,v-origin) for k,v in incoming.wave_clock.items()},
+            memory_store={k:(0. if steady else max(0.,v[0]-origin),v[1]) for k,v in incoming.memory_store.items()},
             memory_store_atomic=dict(incoming.memory_store_atomic),memory_visible=dict(incoming.memory_visible),
-            memory_fence_ready={k:max(0.,v-origin) for k,v in incoming.memory_fence_ready.items()},
+            memory_fence_ready={k:0. if steady else max(0.,v-origin) for k,v in incoming.memory_fence_ready.items()},
             memory_store_paths=dict(incoming.memory_store_paths),control_ready=0.)
         result=child.schedule(body,initial=ready,initial_state=before)
         if result.unknown:return decline('unpriced_sample',dict(result.unknown))
         services=service_bounds(result.demand,result.wave_demand,result.wave_unknown_peak,hw.p.warps)
         recurrence=max([depth for value in yielded.operands for uid,depth in result.seed_paths.get(value.uid,{}).items() if uid in carry] or [0.])
         profiles.append({'iteration':index,'induction':bindings[loop.induction.uid],'dependency_tail':result.critical,
-                         'resource_demand':dict(result.demand),'service_by_resource':services,'carried_recurrence':recurrence})
+                         'resource_demand':dict(result.demand),'service_by_resource':services,'carried_recurrence':recurrence,
+                         'class_cardinality':classes[len(profiles)]['cardinality'],
+                         'instruction_issue_tail':max(result.issue_clock.values(),default=0.)})
         samples.append(result);last_hw=hw
-    tolerance=policy.get('loop_cost_tolerance',0.02)
-    families=set().union(*(sample.demand for sample in samples))
-    for family in families:
-        values=[sample.demand.get(family,0.) for sample in samples]
-        if max(values)-min(values)>tolerance*max(max(values),1.e-12):return decline('resource_variation',{'family':family,'values':values,'count':count})
-    # Use an envelope over the sampled phases. No known trip is dropped and
-    # static counts are never replaced with a guessed runtime extent.
-    aggregate=Schedule();weights=[1,count-2,1]
+    # Every representative has a proved affine/congruence class and its exact
+    # cardinality. Equal costs at a few samples are never an invariance proof.
+    aggregate=Schedule();weights=[row['cardinality'] for row in classes]
     entry['decisions']['accepted']=entry['decisions'].get('accepted',0)+1
     for sample,weight in zip(samples,weights):aggregate.accumulate(sample,weight)
     peak_service=max([v for p in profiles for v in p['service_by_resource'].values()] or [0.])
     recurrence=max(p['carried_recurrence'] for p in profiles)
-    publication_step=max(sample.control_ready for sample in samples)
+    publication_step=max(sample.control_ready for sample in samples[1:])
     written=set();read_before_write=set()
     for operation in descendants(body):
         plan=child.plan_cache.get(operation.uid)
@@ -113,13 +117,24 @@ def sample_transfer(scheduler,loop,count,incoming,origin,bounds,classification):
         if plan.reads and not plan.writes and plan.memory_base not in written:read_before_write.add(plan.memory_base)
         if plan.writes:written.add(plan.memory_base)
     memory_step=max([samples[-1].memory_store[base][0] for base in written&read_before_write if base in samples[-1].memory_store] or [0.])
-    tail=max(sample.critical for sample in samples)
-    elapsed=tail+(count-1)*max(recurrence,peak_service,publication_step,memory_step)
+    periods=[max(profile['carried_recurrence'],max(profile['service_by_resource'].values(),default=0.),
+                 profile['instruction_issue_tail'],sample.control_ready,memory_step)
+             for profile,sample in zip(profiles,samples)]
+    # A wave must issue the complete body before its backedge. This is separate
+    # from SSA-carried RAW recurrence and never presumes cross-iteration software
+    # pipelining. Count prefix periods analytically for every residue class.
+    elapsed=0.
+    for row,profile in zip(classes,profiles):
+        before=sum(max(0,min(other['cardinality'],(row['last']-other['first']+other['step']-1)//other['step']))*period
+                   for other,period in zip(classes,periods))
+        elapsed=max(elapsed,before+profile['dependency_tail'])
     aggregate.critical=origin+elapsed
-    last=samples[-1];shift=origin+elapsed-last.critical
+    final_index=max(range(len(classes)),key=lambda i:classes[i]['last'])
+    last=samples[final_index];shift=origin+elapsed-last.critical
     aggregate.ready=dict(incoming.ready)
     aggregate.ready.update({uid:value+shift for uid,value in last.ready.items() if uid not in incoming.ready})
-    aggregate.seed_paths={uid:delay_paths(value,max(0.,elapsed-last.critical)) for uid,value in last.seed_paths.items()}
+    aggregate.seed_paths={uid:(dict(incoming.seed_paths[uid]) if uid in incoming.ready and uid in incoming.seed_paths
+                              else delay_paths(value,max(0.,elapsed-last.critical))) for uid,value in last.seed_paths.items()}
     aggregate.seed_ready={uid:path_depth(value) for uid,value in aggregate.seed_paths.items() if value}
     aggregate.issue_clock={k:max(incoming.issue_clock.get(k,0.),v+shift) for k,v in last.issue_clock.items()}
     aggregate.wave_clock={k:max(incoming.wave_clock.get(k,0.),v+shift) for k,v in last.wave_clock.items()}
@@ -131,14 +146,15 @@ def sample_transfer(scheduler,loop,count,incoming,origin,bounds,classification):
     result_ready={value.uid:last.ready.get(source.uid,last.critical)+shift for value,source in zip(loop.results,yielded.operands)}
     result_paths={value.uid:{uid:depth for uid,depth in aggregate.seed_paths.get(source.uid,{}).items() if uid not in carry}
                   for value,source in zip(loop.results,yielded.operands)}
-    evidence={'kind':'bounded_loop_phase_summary','sampled_iterations':indices,'trip_count':count,
-              'relative_service_tolerance':tolerance,'rule':'sampled first/interior/last geometry; recurrence/resource envelope',
+    evidence={'kind':'bounded_loop_phase_summary','representative_iterations':indices,'iteration_classes':classes,'trip_count':count,
+              'rule':'proved affine/congruence classes with exact cardinalities and wave backedge issue order',
               'control_publication_recurrence':publication_step,
               'memory_read_before_write_recurrence':memory_step,
+              'entry_waits_paid_once':True,
               'not_exact_dynamic_unroll':True}
     aggregate.decisions.add(evidence,loop.source_line)
     from ...execution import evidence_enabled
     if evidence_enabled():aggregate.geometry.append({'analysis_approximation':evidence})
-    return {'schedule':aggregate,'result_bindings':{value.uid:last_hw.eval.snapshot_binding(source) for value,source in zip(loop.results,yielded.operands)},
+    return {'schedule':aggregate,'result_bindings':{value.uid:last_hw.eval.snapshot_binding(source) for value,source in zip(loop.results,yielded.operands) if value.typ.pointer or value.typ.element.startswith('i')},
             'result_ready':result_ready,'result_paths':result_paths,'first_iteration':samples[0],
             'iteration_profiles':profiles,'classification':classification,'approximation':evidence}

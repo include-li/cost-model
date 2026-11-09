@@ -122,6 +122,7 @@ class Operation:
     loop_arguments: list = field(default_factory=list)
     bounds: list = field(default_factory=list)
     source_line: int = 0
+    location_ref: str = ''
 
 
 @dataclass
@@ -331,6 +332,8 @@ class Reader:
             # Preserve constant values, predicates and permutation arrays.
             rounding = re.search(r'\brounding\s*=\s*(rtne|rtz)',syntax)
             if rounding: attrs['rounding'] = rounding.group(1)
+            fastmath = re.search(r'fastmath<([^>]*)>',syntax)
+            if fastmath: attrs['fastmath'] = tuple(v.strip() for v in fastmath.group(1).split(','))
             if opcode == 'arith.constant': attrs['literal'] = syntax[len('arith.constant'):].split(' : ',1)[0].strip()
             if opcode.startswith(('arith.cmp','tt.atomic_rmw','hcug.buffer_atomic_rmw')):
                 tail = syntax[len(opcode):].strip(); attrs['predicate'] = tail.split(',',1)[0]
@@ -339,6 +342,8 @@ class Reader:
             dim = re.search(r'\b(x|y|z)\s*:',syntax)
             if opcode in ('tt.get_program_id','tt.get_num_programs'): attrs['dimension'] = 'xyz'.index(dim.group(1)) if dim else 0
             op = Operation(self.uid(),opcode,text,operands,results,block=block,attrs=attrs,induction=induction,loop_arguments=carried,bounds=bounds,source_line=line_number)
+            refs=re.findall(r'loc\((#loc[\w]*)\)',text)
+            if refs:op.location_ref=refs[-1]
             self.operations.append(op); region.operations.append(op); region.blocks.setdefault(block,[]).append(op)
             for v in results: v.producer = op
             if opcode in ('tt.reduce','tt.scan','scf.if','scf.for','scf.while','scf.execute_region'):
@@ -350,6 +355,8 @@ class Reader:
                         if output_types: v.typ = output_types[min(i,len(output_types)-1)]
                 if closing.startswith(('} else','} do')):
                     other,close,closing = self.region(close+1,scope,loop_bindings); op.regions.append(other)
+                refs=re.findall(r'loc\((#loc[\w]*)\)',closing)
+                if refs:op.location_ref=refs[-1]
                 if opcode == 'scf.for':
                     child.arguments = list(loop_bindings.values())+child.arguments
                 elif opcode == 'scf.while':

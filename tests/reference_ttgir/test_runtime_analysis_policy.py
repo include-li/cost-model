@@ -5,7 +5,7 @@ from cost_model_mix.models.ttgir.ttgir_ir import Reader,Evaluator
 from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
 from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler
 from cost_model_mix.models.ttgir.runtime_facts import RuntimeFacts
-from cost_model_mix.models.ttgir.mask_templates import probability
+from cost_model_mix.models.ttgir.mask_templates import support
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 from test_ttgir_finite_loops import example
 
@@ -26,6 +26,8 @@ class RuntimeEstimateTests(unittest.TestCase):
     }
     tt.return''')
         e=Evaluator(p,{'n':1024});loop=next(o for o in p.operations if o.opcode=='scf.for')
+        self.assertIsNone(e.loop_count(loop)[0])
+        p.iteration_permissions={loop.uid:{'both_layers_unknown':True,'ttgir_iteration_count_known':False,'isa_iteration_count_known':False}}
         count,proof=e.loop_count(loop)
         self.assertEqual(count,32);self.assertEqual(proof['bound_interval'],[0,64]);self.assertTrue(proof['runtime_estimate'])
 
@@ -53,6 +55,7 @@ class RuntimeEstimateTests(unittest.TestCase):
     }
     tt.return''')
         loop=next(o for o in p.operations if o.opcode=='scf.for')
+        p.iteration_permissions={loop.uid:{'both_layers_unknown':True,'ttgir_iteration_count_known':False,'isa_iteration_count_known':False}}
         _,proof=Evaluator(p,{'n':65536}).loop_count(loop)
         self.assertEqual(proof['bound_interval'],[0,63])
 
@@ -71,6 +74,7 @@ class RuntimeEstimateTests(unittest.TestCase):
     }
     tt.return''')
         loop=next(op for op in p.operations if op.opcode=='scf.for')
+        p.iteration_permissions={loop.uid:{'both_layers_unknown':True,'ttgir_iteration_count_known':False,'isa_iteration_count_known':False}}
         count,proof=Evaluator(p,{'n':65536}).loop_count(loop)
         self.assertEqual(proof['bound_interval'],[0,63]);self.assertLessEqual(count,63)
 
@@ -78,7 +82,8 @@ class RuntimeEstimateTests(unittest.TestCase):
         p=example(count=16,limit=8);p.analysis_policy=dict(DEFAULT_POLICY)
         s=IRDependencyScheduler(HardwareInference(p,PrimitiveFixture())).schedule(p.root)
         self.assertEqual(s.demand['VMEM'],8)
-        self.assertTrue(s.loops[-1]['exact_values_and_epochs_replayed'])
+        self.assertFalse(s.loops[-1]['exact_values_and_epochs_replayed'])
+        self.assertEqual(sum(row['class_cardinality'] for row in s.loops[-1]['finite_iteration_profiles']),16)
 
     def test_uniform_long_loop_keeps_trip_count_with_summary_evidence(self):
         p=example(count=64,limit=128);p.analysis_policy=dict(DEFAULT_POLICY)
@@ -88,8 +93,9 @@ class RuntimeEstimateTests(unittest.TestCase):
         self.assertFalse(s.loops[-1]['exact_values_and_epochs_replayed'])
         self.assertEqual(len(s.loops[-1]['finite_iteration_profiles']),3)
 
-    def test_policy_rejects_invalid_probability(self):
-        with self.assertRaises(ValueError):validate_policy({'unknown_predicate_probability':1.5})
+    def test_policy_rejects_empirical_probability_and_sampling_tolerances(self):
+        for field,value in [('unknown_predicate_probability',0.5),('loop_cost_tolerance',0.02),('loop_exact_iterations',3)]:
+            with self.assertRaises(ValueError):validate_policy({field:value})
 
     def test_structured_tensor_if_does_not_build_an_unused_alu_plan(self):
         p=self.program('''    %result = scf.if %flag -> (tensor<64xi32, #b>) {
@@ -120,17 +126,18 @@ class RuntimeMaskTests(unittest.TestCase):
     tt.return''',blocked(),args='%p: !tt.ptr<bf16> {tt.divisibility = 16 : i32}, %flag: !tt.ptr<i32>')).read()
         p.analysis_policy=dict(DEFAULT_POLICY);h=HardwareInference(p,PrimitiveFixture());h.runtime_facts=RuntimeFacts()
         mask=next(v for v in p.values.values() if v.name=='%mask')
-        self.assertEqual(probability(h,mask,(4,)),0.5)
-        self.assertEqual(probability(h,mask,(40,)),0.)
+        self.assertEqual(support(h,mask,(4,)),1.)
+        self.assertEqual(support(h,mask,(40,)),0.)
         plan=h.plan(next(o for o in p.operations if o.opcode=='hcug.buffer_load'))
         geometry=plan.geometry[0]
-        self.assertEqual(geometry['waves'][0]['active_lanes'],16.)
-        self.assertEqual(geometry['waves'][0]['lines'],0.5)
-        self.assertTrue(geometry['runtime_mask_estimate']['broadcast_correlation_retained'])
+        self.assertEqual(geometry['waves'][0]['active_lanes'],32.)
+        self.assertEqual(geometry['waves'][0]['lines'],1.)
+        self.assertTrue(geometry['runtime_mask_bound']['SSA_equality_and_complements_retained'])
+        self.assertFalse(geometry['runtime_mask_bound']['probability_assumed'])
 
     def test_unknown_formal_predicate_does_not_receive_a_data_prior(self):
         p=Reader(ir('''    %x = tt.load %p, %flag : !tt.ptr<bf16>
     tt.return''',blocked(),args='%p: !tt.ptr<bf16>, %flag: i1')).read()
         p.analysis_policy=dict(DEFAULT_POLICY);h=HardwareInference(p,PrimitiveFixture())
         flag=next(v for v in p.values.values() if v.name=='%flag')
-        self.assertIsNone(probability(h,flag,()))
+        self.assertIsNone(support(h,flag,()))

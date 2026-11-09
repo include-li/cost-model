@@ -9,7 +9,16 @@ peak, not invented wave IDs or additive co-location.
 import math
 from .ttgir_atomic_contracts import resource_capacity
 
-FRONTEND = frozenset(('VALU', 'SALU', 'MATRIX', 'VMEM', 'LGKM'))
+from ..resource_scopes import SIMD_RESOURCES
+
+FRONTEND = SIMD_RESOURCES
+
+
+def scoped_budget(plan):
+    budget=getattr(plan,'issue_demand',{}) or plan.demand
+    if plan.demand.get('LDS_MEMORY',0.) and budget.get('LDS_MEMORY')!=plan.demand['LDS_MEMORY']:
+        budget=dict(budget,LDS_MEMORY=plan.demand['LDS_MEMORY'])
+    return budget
 
 
 def merge_work(target, source, multiplier=1., alternative=False):
@@ -26,7 +35,7 @@ def assign_work(plan, weights):
     plan.wave_coverage = set()
     if total <= 0:
         return plan
-    budget = plan.issue_demand or plan.demand
+    budget = scoped_budget(plan)
     for family, quantity in budget.items():
         if family in FRONTEND:
             plan.wave_coverage.add(family)
@@ -47,7 +56,7 @@ def ensure_scope(hw, op, plan):
             if not typ.shape:
                 assign_work(plan, {0: 1.})  # canonical scalar store owner
         if not plan.wave_demand:
-            for family, quantity in (plan.issue_demand or plan.demand).items():
+            for family, quantity in scoped_budget(plan).items():
                 if family not in FRONTEND or quantity <= 0:
                     continue
                 waves = [row.get('issued_waves', hw.p.warps) for row in plan.lookups
@@ -71,7 +80,7 @@ def allocated(plan, family):
         return False
     if family in plan.wave_coverage:
         return True
-    budget = (getattr(plan,'issue_demand',{}) or plan.demand).get(family,0.)
+    budget = scoped_budget(plan).get(family,0.)
     total = sum(value for (key,_),value in plan.wave_demand.items() if key==family)
     return bool(total) and math.isclose(total,budget,rel_tol=1e-12,abs_tol=1e-9)
 

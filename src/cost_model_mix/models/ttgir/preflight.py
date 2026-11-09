@@ -61,10 +61,10 @@ def _stable_root_gap(program,instance,grid=None):
             result=all(stable(v,active) for v in deps)
         stable_cache[value.uid]=result;return result
     domain=tuple(grid or (1,));extent=max(1,int(math.prod(domain)))
-    points=[(0,1.)] if extent==1 else [(0,1./extent),(extent-1,1./extent)]+([(extent//2,(extent-2.)/extent)] if extent>2 else [])
+    from ..grid_domain import domain_points,coordinates
+    points=domain_points(domain,program,instance)
     def coords(flat):
-        dims=domain+(1,)*(3-len(domain));x=flat%dims[0];flat//=dims[0];y=flat%dims[1];flat//=dims[1]
-        return x,y,flat%dims[2]
+        return coordinates(flat,domain)
     def walk(region,evaluator,path):
         if len(region.blocks)>1:
             if any(op.opcode=='cf.cond_br' and op.operands and not stable(op.operands[0]) for op in region.operations):return None
@@ -92,9 +92,7 @@ def _stable_root_gap(program,instance,grid=None):
                     if gap:return gap
         return None
     for point,weight in points:
-        # The scorer discards unknown multiplicities <=1e-9. Do not claim a
-        # boundary-only gap survives that existing numerical rule on huge grids.
-        if weight<=1e-9:continue
+        # A positive class population cannot disappear behind a score epsilon.
         evaluator=Evaluator(program,instance.get('sizes',{}),coords(point),domain)
         try:
             gap=walk(program.root,evaluator,[])
@@ -185,12 +183,10 @@ def unbound_root_loop(program, instance, grid=None):
         return None
 
     domain = tuple(grid or (1,)); extent = max(1, int(math.prod(domain)))
-    points = [(0,1.)] if extent == 1 else [(0,1./extent),(extent-1,1./extent)] + ([(extent//2,(extent-2.)/extent)] if extent > 2 else [])
+    from ..grid_domain import domain_points,coordinates
+    points = domain_points(domain,program,instance)
     for point, weight in points:
-        if weight <= 1e-9: continue
-        dims = domain + (1,)*(3-len(domain))
-        flat = point; x = flat % dims[0]; flat //= dims[0]; y = flat % dims[1]; flat //= dims[1]
-        evaluator = Evaluator(program, instance.get('sizes',{}), (x,y,flat % dims[2]), domain)
+        evaluator = Evaluator(program, instance.get('sizes',{}),coordinates(point,domain),domain)
         try:
             gap = walk(program.root, evaluator, [])
         except (RecursionError,ArithmeticError,TypeError,KeyError,IndexError,ValueError):

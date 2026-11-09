@@ -131,16 +131,17 @@ def prove_native_recurrences(kernel, cfg):
     for loop in cfg.loop_carried:
         if loop['header'] != loop['latch'] or len(loop['blocks']) != 1:
             raise RecurrenceNotProven('multi-block native recurrence has no complete single-candidate schedule')
-        count = _source_count(kernel, cfg, loop)
-        source = 'existing unambiguous debug-location loop mapping'
+        count = _native_count(cfg, loop)
+        physical=count is not None
+        source = 'physical scalar induction, dominating immediate initialization and SCC exit'
         if count is None:
-            count = _native_count(cfg, loop)
-            source = 'physical scalar induction, dominating immediate initialization and SCC exit'
+            count = _source_count(kernel, cfg, loop)
+            source = 'existing unambiguous debug-location loop mapping'
         if count is None or not float(count).is_integer() or not 1 <= count <= 4096:
             raise RecurrenceNotProven('native self-loop has no proved exact repetition count in the existing scheduling domain')
         body = cfg.blocks[loop['header']].instructions
         weights = {i.loop_weight for i in body}
-        if weights not in ({1.0}, {count}):
+        if not physical and weights not in ({1.0}, {count}):
             raise RecurrenceNotProven('native self-loop conflicts with existing repetition weights')
         for inst in body:
             replacements[inst.index] = replace(inst, loop_weight=float(count))

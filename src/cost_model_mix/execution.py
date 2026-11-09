@@ -87,6 +87,7 @@ def fast_prediction(result):
     fields = ('schema', 'request_id', 'request_hash', 'selection_strategy', 'mode',
               'selected_candidate', 'best_candidate_set', 'selection_layer',
               'not_proven_unique_winner', 'winner_scope', 'full_pool_optimality_supported',
+              'selection_proof_obligations',
               'candidate_count', 'comparison_count', 'calls', 'analysis_counts',
               'code_hash', 'config_hash', 'effective_config_hash', 'analysis_seconds',
               'runtime_estimate_policy','selection_cost')
@@ -96,7 +97,7 @@ def fast_prediction(result):
     selected=result.get('selected_candidate')
     row=result.get('candidate_scores', {}).get(result.get('selection_layer'), {}).get(selected, {})
     if row:
-        out['selected_score']={k:row[k] for k in ('score','layer','witness_scores','comparability_key','analysis_semantics') if k in row}
+        out['selected_score']={k:row[k] for k in ('score','layer','score_bounds','witness_scores','comparability_key','analysis_semantics') if k in row}
         estimates=row.get('analysis_approximations',[])
         if estimates:
             out['selected_score']['analysis_approximations']={'count':len(estimates),

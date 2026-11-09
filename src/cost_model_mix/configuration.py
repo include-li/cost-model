@@ -12,9 +12,12 @@ def validate_modes(modes):
 
 def validate_prediction_config(config):
     """Reject retired runtime settings rather than silently ignoring them."""
-    allowed={'calibration_root','mode','numeric_resolution','analysis_timeout_seconds','analysis_timeouts_by_layer','selection_strategy','independent_score_policy','runtime_analysis'}
+    allowed={'calibration_root','mode','numeric_resolution','analysis_timeout_seconds','analysis_timeouts_by_layer','selection_strategy','independent_score_policy','runtime_analysis','pool_deadline_seconds'}
     if set(config)-allowed:
         raise ValueError('Unknown native prediction configuration: '+', '.join(sorted(set(config)-allowed)))
+    deadline=config.get('pool_deadline_seconds')
+    if deadline is not None and (not isinstance(deadline,(int,float)) or isinstance(deadline,bool) or deadline<=0):
+        raise ValueError('pool_deadline_seconds must be a positive number of seconds or absent')
     if config.get('selection_strategy','independent-score')!='independent-score':
         raise ValueError('Only native independent candidate ranking is supported')
     if config.get('independent_score_policy','native-ranking')!='native-ranking':

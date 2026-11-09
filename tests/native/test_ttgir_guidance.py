@@ -41,3 +41,26 @@ module attributes {"ttg.num-warps" = 1 : i32, "ttg.threads-per-warp" = 64 : i32,
             with tempfile.TemporaryDirectory() as d:
                 native,kernel,context=self.fixtures(d,width,line)
                 self.assertIsNone(geometry_from_ttgir(native,kernel,{},context))
+
+    def test_known_loop_uses_one_frame_only_after_invariance_proof(self):
+        for changing in (False,True):
+            with tempfile.TemporaryDirectory() as d:
+                native,kernel,context=self.fixtures(d)
+                path=Path(kernel.paths['ttgir']);text=path.read_text()
+                loop='''    %zero = arith.constant 0 : i32
+    %one = arith.constant 1 : i32
+    %end = arith.constant 4 : i32
+    scf.for %iv = %zero to %end step %one : i32 {
+'''
+                load='    %value = hcug.buffer_load %p[%r] : tensor<64xbf16, #b> loc(#loc0)'
+                body=load
+                if changing:
+                    body='''    %shift = tt.splat %iv : i32 -> tensor<64xi32, #b>
+    %index = arith.addi %r, %shift : tensor<64xi32, #b>
+'''+load.replace('%p[%r]','%p[%index]')
+                text=text.replace(load,loop+body+'\n    scf.yield\n    }')
+                path.write_text(text);program=Reader(text).read()
+                native.ttgir_model.program=lambda record:program
+                rows=geometry_from_ttgir(native,kernel,{},context)
+                if changing:self.assertIsNone(rows)
+                else:self.assertIsNotNone(rows)

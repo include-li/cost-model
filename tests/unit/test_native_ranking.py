@@ -13,6 +13,7 @@ from cost_model_mix.native_ranking import (forward_paths, schedule_path, path_se
                                          native_regions, instruction_services, RefinementLimit)
 from cost_model_mix.scoring import score_plan
 from cost_model_mix.scoring import Unscorable
+from cost_model_mix.iterations import IterationResolution
 
 
 def kernel(assembly):
@@ -30,6 +31,21 @@ def evidence(k, unknown=None):
 
 
 class NativePathTests(unittest.TestCase):
+    def test_deep_diamonds_use_dominance_without_enumerating_exponential_paths(self):
+        lines=['.LBB0_0:']
+        for index in range(16):
+            start=3*index
+            lines.extend([f' s_cbranch_scc1 .LBB0_{start+2}',f'.LBB0_{start+1}:',
+                          ' s_nop 0',f' s_branch .LBB0_{start+3}',f'.LBB0_{start+2}:',
+                          ' s_nop 0',f'.LBB0_{start+3}:'])
+        lines.append(' s_endpgm')
+        k=kernel('\n'.join(lines));cfg=build_cfg(k.instructions);r,_=evidence(k)
+        value,trace=path_sensitive_latency(k,cfg,[r])
+        self.assertEqual(trace['forward_paths'],1<<16)
+        self.assertGreater(trace['dominance_joins'],0)
+        self.assertLess(trace['issued_instruction_events'],1000)
+        self.assertGreater(value,0)
+
     def test_sequential_no_branch_matches_original_scheduler(self):
         k = kernel('v_add_f32 v0, v1, v2\nv_mul_f32 v3, v0, v0\ns_endpgm\n')
         cfg = build_cfg(k.instructions)
@@ -139,7 +155,7 @@ class NativePathTests(unittest.TestCase):
         with patch('cost_model_mix.native_ranking.path_sensitive_latency', side_effect=RefinementLimit('unit budget')):
             _, regions, trace = native_regions(model, k, {}, Context(1, 1, 1, 1, 1, []))
         self.assertIs(regions[0], r)
-        self.assertEqual(trace['scheduling']['refinement_status'], 'original_envelope_retained')
+        self.assertEqual(trace['scheduling']['refinement_status'], 'conservative_control_bound')
         self.assertFalse(trace['prices_changed'])
 
     def test_whole_path_stream_cost_does_not_mix_latency_and_service_alternatives(self):
@@ -159,14 +175,11 @@ class NativePathTests(unittest.TestCase):
         b = cfg.blocks[2].instructions[0].index
         services[a] = ({'VALU': 1.}, {'VALU': 1.})
         services[b] = ({'VALU': 100.}, {'VALU': 100.})
-        def schedule(cfg, path, *args):
-            return (150. if 1 in path else 1.), {'issued_instruction_events': 1}
-        with patch('cost_model_mix.native_ranking.schedule_path', side_effect=schedule):
-            latency, trace = path_sensitive_latency(k, cfg, [r], services, stream_length=2)
-        self.assertEqual(latency, 1.)
-        self.assertEqual(trace['worst_path_stream_score'], 200.)
-        self.assertNotEqual(trace['worst_path_stream_score'], 250.)
-        self.assertEqual(trace['path_resource_service'], {'VALU': 100.})
+        latency,trace=path_sensitive_latency(k,cfg,[r],services,stream_length=2)
+        self.assertEqual(trace['path_resource_service'],{'VALU':100.})
+        self.assertEqual(trace['worst_path_stream_score'],200.)
+        self.assertLess(latency,100.)
+
 
     def test_original_topology_frontend_and_service_capacities_are_retained(self):
         k = kernel('global_load_dword v0,v[2:3],off\ns_endpgm\n')
@@ -177,6 +190,7 @@ class NativePathTests(unittest.TestCase):
         geometry = {'kind': 'vmem_load', 'width': k.instructions[0].width,
                     'waves': [{'active_lanes': 64, 'lines': 2}], 'issued_waves': 2.}
         model = SimpleNamespace(memory_geometry=lambda *a: [geometry],
+                                cache_scene=lambda *a: ('L2', {}),
                                 cal=SimpleNamespace(topology=lambda *a, **kw: {'factor': 2.}),
                                 _active_service_capacity=lambda *a: 4.)
         profiles = instruction_services(model, k, {}, Context(2, 1, 1, 2, 1, []), [r])
@@ -218,10 +232,13 @@ class RankingSemanticsTests(unittest.TestCase):
 .LBB0_2:
  s_endpgm
 ''')
+        for inst in self.k.instructions:inst.source_location=('synthetic.py',7,0)
         self.context = Context(1, 1, 2, 1, 2, [])
         self.r, _ = evidence(self.k)
         self.model = SimpleNamespace(context=lambda *a: self.context, _regions=lambda *a: [self.r],
-                                     _region_service=lambda r,c: r.active_service_demand)
+                                     _region_service=lambda r,c: r.active_service_demand,
+                                     analysis_policy={'allow_unknown_iteration_fallback':True},
+                                     iteration_resolution=IterationResolution(permitted_sources={('synthetic.py',7)}))
         self.spec = {'kernels': [{'amdgcn': 'synthetic'}]}
 
     def score(self):
@@ -236,6 +253,11 @@ class RankingSemanticsTests(unittest.TestCase):
         trace = result['stages'][0]['native_ranking']
         self.assertEqual(trace['approximations'][0]['kind'], 'original_native_recurrence')
         self.assertEqual({i.loop_weight for i in self.k.instructions}, {1.})
+
+    def test_unknown_native_loop_without_dual_proof_is_not_estimated(self):
+        self.model.iteration_resolution=None
+        with self.assertRaises(Unscorable) as error:self.score()
+        self.assertEqual(error.exception.code,'unproved_native_iteration_count')
 
 
     def test_missing_price_never_becomes_a_valid_native_ranking(self):

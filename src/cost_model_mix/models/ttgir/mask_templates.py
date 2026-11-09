@@ -30,62 +30,30 @@ def mask_signature(hw,value,facts,memo=None,active=None):
                 # structure fixes broadcast correlation; new loads keep their
                 # own epoch when any subsequent value is actually evaluated.
                 out=('runtime-predicate-prior',value.uid,value.typ.shape,
-                     hw.eval.analysis_policy.get('unknown_predicate_probability',0.5),hw.eval.pid)
+                     'feasible-outcomes',hw.eval.pid)
         memo[value.uid]=out
         return out
     finally:active.remove(value.uid)
 
 
-def probability(hw,value,coordinate,memo=None):
+def support(hw,value,coordinate,memo=None):
     from .predicate_estimates import estimates
     result=estimates(hw).estimate(value,coordinate)
     return result[0] if result is not None else None
 
 
-def expected_geometry(hw,mask,coordinates,offsets,active,width,geometry):
-    """Expected lanes/lines, retaining equality of broadcast runtime masks."""
+def bounded_geometry(hw,mask,coordinates,offsets,active,width,geometry):
+    """A feasible-activation bound; unavailable predicates have no probability."""
     if mask is None or not hw.eval.analysis_policy.get('runtime_data_estimates') or not runtime_dependent(mask):return geometry
-    from .geometry import expression
     from .predicate_estimates import estimates
+    from ..predicate_support import exact
     predicates=estimates(hw)
-    probabilities=[];groups=[]
-    for coordinate,on in zip(coordinates,active):
-        event=predicates.estimate(mask,coordinate) if on else (0.,('constant',False))
-        if event is None:return geometry
-        p,identity=event
-        probabilities.append(p)
-        # Equal predicate expressions are one event (e.g. k[:,None] broadcast),
-        # not independent per-column Bernoulli trials.
-        groups.append(identity)
-    if all(p in (0.,1.) for p in probabilities):return geometry
-    result=dict(geometry);result['waves']=[]
-    def line_probability(lines):
-        total=0.
-        for predicates in lines.values():
-            inactive=1.
-            for p in predicates.values():inactive*=1.-p
-            total+=1.-inactive
-        return total
-    def expected_lines(start,end):
-        lines={};phases=[{} for _ in range(start,end,32)]
-        for index in range(start,end):
-            p=probabilities[index]
-            if not p:continue
-            off=offsets[index]
-            phase=phases[(index-start)//32];identity=groups[index]
-            if off is None:
-                entry={identity:p};lines[('unknown',index)]=entry;phase[('unknown',index)]=entry;continue
-            value=expression(off)
-            first=value.const//64;last=(value.const+width-1)//64
-            for line in (first,) if first==last else (first,last):
-                key=value.terms,line
-                lines.setdefault(key,{})[identity]=p;phase.setdefault(key,{})[identity]=p
-        return line_probability(lines),sum(line_probability(phase) for phase in phases)
-    for wave,row in enumerate(geometry['waves']):
-        start=wave*64;end=min(start+64,len(probabilities));bound=dict(row)
-        bound['active_lanes']=sum(probabilities[start:end])
-        bound['lines'],bound['phase32_lines']=expected_lines(start,end)
-        result['waves'].append(bound)
-    result['runtime_mask_estimate']={'kind':'runtime-data predicate prior','probability':hw.eval.analysis_policy.get('unknown_predicate_probability',0.5),
-        'broadcast_correlation_retained':True,'distinct_predicates_assumed_independent':True,'tensor_contents_observed':False}
+    unresolved=any(on and not exact(predicates.estimate(mask,coordinate))
+                   for coordinate,on in zip(coordinates,active))
+    if not unresolved:return geometry
+    result=dict(geometry)
+    result['runtime_mask_bound']={'kind':'runtime-data predicate feasibility bound',
+        'lower_activation':0,'upper_activation':'all non-excluded owners',
+        'SSA_equality_and_complements_retained':True,
+        'probability_assumed':False,'tensor_contents_observed':False}
     return result

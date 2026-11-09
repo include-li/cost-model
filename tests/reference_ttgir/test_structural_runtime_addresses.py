@@ -218,13 +218,13 @@ class StructuralAddresses(unittest.TestCase):
             fact=facts.get(value,(lane,));self.assertEqual((fact.lower,fact.upper),(0,31))
             self.assertEqual(facts.get(named(h,'r'),(lane,)).exact,lane)
 
-    def test_zero_probability_prior_is_not_a_compile_constant(self):
+    def test_unavailable_predicate_is_not_a_compile_constant(self):
         body=BODY.replace('    %result =', '''    %zero = arith.constant dense<0> : tensor<128xi32, #b>
     %one = arith.constant dense<1> : tensor<128xi32, #b>
     %predicate = arith.cmpi ne, %broadcast, %zero : tensor<128xi32, #b>
     %selected = arith.select %predicate, %one, %zero : tensor<128xi1, #b>, tensor<128xi32, #b>
     %result =''')
-        h=hardware(body);h.eval.analysis_policy['unknown_predicate_probability']=0.
+        h=hardware(body)
         self.assertIsNone(compile_literal(h.symbolic,named(h,'selected'),(7,)))
 
     def test_known_runtime_zero_is_retained_without_compiler_specialization(self):

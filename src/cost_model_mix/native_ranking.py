@@ -13,11 +13,12 @@ approximation; missing prices are never excused by that approximation policy.
 """
 from dataclasses import replace
 import re
+import math
 
 from .models.native.calibration import Price
 from .models.native.cfg import build_cfg
-from .native_recurrence import prove_native_recurrences, RecurrenceNotProven
-from .native_expansion import prepare_expansion, expanded_schedule
+from .native_recurrence import prove_native_recurrences, RecurrenceNotProven, _native_count, _source_count
+from .native_expansion import prepare_expansion, expanded_schedule,physical_multiblock_count
 
 VERSION = 'native-ranking.v1'
 MAX_FORWARD_PATHS = 128
@@ -65,103 +66,18 @@ def lookup_maps(kernel, regions):
     return prices, issued, requested
 
 
-def schedule_path(cfg, path, prices, issued=None, requested=None, event_budget=MAX_ISSUE_EVENTS):
-    """One feasible forward alternative; physical state crosses every block.
-
-    Timing arithmetic and finite LDS issue-batch interpolation are inherited
-    from schedule_paths. No merged/union counter queues or fabricated control
-    prices. The returned event count includes repetitions, not just opcodes.
-    """
-    issued = issued or {}
-    requested = requested or {}
-    pc = 0.
-    slots, service_slots, registers = {}, {}, {}
-    pending = {'vmem': [], 'lgkm': []}
-    selfloops = {loop['header'] for loop in cfg.loop_carried
-                 if loop['header'] == loop['latch'] and len(loop['blocks']) == 1}
-    critical = 0.
-    events = 0
-    max_pending = {'vmem': 0, 'lgkm': 0}
-    drains = []
-    for block in path:
-        instructions = cfg.blocks[block].instructions
-        repetitions = 1
-        if block in selfloops:
-            weights = {inst.loop_weight for inst in instructions}
-            if len(weights) == 1:
-                count = next(iter(weights))
-                if float(count).is_integer() and 0 <= count <= 4096:
-                    repetitions = int(count)
-        for iteration in range(repetitions):
-            burst_key = None
-            burst_count = 0
-            burst_begin = 0.
-            for inst in instructions:
-                events += 1
-                if events > event_budget:
-                    raise RefinementLimit('physical issue-event budget')
-                price = prices[inst.index]
-                active = issued.get(inst.index, 1)
-                if active == 0 and inst.kind not in ('salu', 'control', 'wait', 'barrier'):
-                    continue
-                operand = max((registers.get(reg, 0.) for reg in inst.uses), default=0.)
-                if inst.kind == 'wait':
-                    for family, token in (('vmem', 'vmcnt'), ('lgkm', 'lgkmcnt')):
-                        match = re.search(r'\b' + token + r'\((\d+)\)', inst.operands)
-                        if match:
-                            keep = int(match[1])
-                            drain = max(len(pending[family]) - keep, 0)
-                            operand = max([operand] + pending[family][:drain])
-                            if len(drains) < 32:
-                                drains.append({'instruction': inst.index, 'iteration': iteration,
-                                               'family': family, 'outstanding': len(pending[family]),
-                                               'kept': keep, 'drained': drain})
-                            pending[family] = pending[family][drain:]
-                if inst.kind == 'barrier':
-                    operand = max([operand] + pending['lgkm'])
-                    pending['lgkm'] = []
-                start = max(pc, operand, slots.get(price.resource, 0.))
-                latency = price.latency
-                key = ((inst.opcode, price.source) if price.issue_batch_cycles and
-                       inst.kind in ('lds_load', 'lds_store') else None)
-                if key is not None and key == burst_key:
-                    burst_count += 1
-                else:
-                    burst_key, burst_count, burst_begin = key, 1, start
-                if key is not None and active > 0:
-                    points = price.issue_batch_cycles
-                    if burst_count <= points[-1][0]:
-                        value = points[0][1]
-                        for (lo, a), (hi, b) in zip(points, points[1:]):
-                            if lo <= burst_count <= hi:
-                                value = a + (b-a)*(burst_count-lo)/(hi-lo)
-                                break
-                        start = max(start, burst_begin + value - points[0][1])
-                if inst.kind.startswith('vmem') and requested.get(inst.index, 1) == 0:
-                    latency = 0.
-                interval = price.interval if active else 0.
-                if not active:
-                    latency = 0.
-                service_interval = price.service_interval if price.service_interval is not None else interval
-                if not active:
-                    service_interval = 0.
-                resource = price.service_resource or price.resource
-                service_begin = max(start, service_slots.get(resource, 0.)) if service_interval > 0 else start
-                complete = service_begin + latency
-                critical = max(critical, complete)
-                service_slots[resource] = service_begin + service_interval
-                for reg in inst.defs:
-                    registers[reg] = complete
-                slots[price.resource] = start + interval
-                pc = complete if inst.kind in ('control', 'barrier', 'wait') else start
-                if inst.kind.startswith(('vmem', 'scratch')) or inst.kind == 'atomic':
-                    pending['vmem'].append(complete)
-                if inst.kind.startswith('lds') or inst.kind == 'shuffle' and inst.opcode.startswith('ds_'):
-                    pending['lgkm'].append(complete)
-                for family in max_pending:
-                    max_pending[family] = max(max_pending[family], len(pending[family]))
-    return critical, {'blocks': list(path), 'issued_instruction_events': events,
-                      'maximum_outstanding_requests': max_pending, 'first_counter_waits': drains}
+def schedule_path(cfg,path,prices,issued=None,requested=None,event_budget=MAX_ISSUE_EVENTS):
+    from .models.native.scheduling import State,advance,StateBudget
+    state=State();budget=[event_budget]
+    selfloops={loop['header'] for loop in cfg.loop_carried if loop['header']==loop['latch'] and len(loop['blocks'])==1}
+    try:
+        for node in path:
+            weights={inst.loop_weight for inst in cfg.blocks[node].instructions}
+            repetitions=int(next(iter(weights))) if node in selfloops and len(weights)==1 else 1
+            state=advance(state,cfg.blocks[node].instructions,prices,issued or {},requested or {},None,repetitions,budget)
+    except StateBudget as exc:raise RefinementLimit(str(exc)) from exc
+    return state.critical,dict(blocks=list(path),issued_instruction_events=state.events,
+        maximum_outstanding_requests=state.maximum_pending,first_counter_waits=state.drains)
 
 
 def instruction_services(model, kernel, instance, context, regions):
@@ -189,6 +105,8 @@ def instruction_services(model, kernel, instance, context, regions):
                 factor = model.cal.topology(inst.width, inst.kind.endswith('store'),
                     sum(wave['active_lanes'] for wave in waves)/active,
                     sum(wave['lines'] for wave in waves)/active,
+                    cache=model.cache_scene(kernel,instance,geom)[0],
+                    path='buffer' if inst.opcode.startswith(('buffer','scratch')) else 'global',
                     phase32_lines=sum(wave.get('phase32_lines', wave['lines']) for wave in waves)/active)['factor']
         raw, normalized = {}, {}
         if inst.kind != 'barrier':
@@ -201,47 +119,35 @@ def instruction_services(model, kernel, instance, context, regions):
                 front = price.interval*scale
                 raw[price.resource] = raw.get(price.resource, 0.) + front
                 normalized[price.resource] = normalized.get(price.resource, 0.) + front/model._active_service_capacity(price.resource, context, row['issued_waves'])
+            if row.get('memory_service'):
+                family,quantity=row['memory_service']
+                raw[family]=raw.get(family,0.)+quantity*inst.loop_weight
+                normalized[family]=normalized.get(family,0.)+quantity*inst.loop_weight
         result[inst.index] = (raw, normalized)
     return result
 
 
-def path_sensitive_latency(kernel, cfg, regions, services=None, stream_length=1.):
-    if any(loop['header'] != loop['latch'] or len(loop['blocks']) != 1 for loop in cfg.loop_carried):
-        raise RefinementLimit('multi-block/nested recurrence retains original forward envelope')
-    if cfg.warnings:
-        raise RefinementLimit('; '.join(cfg.warnings))
-    paths = forward_paths(cfg)
-    prices, issued, requested = lookup_maps(kernel, regions)
-    worst = 0.
-    worst_value = -1.
-    witness = None
-    chosen_raw, chosen_service = {}, {}
-    events = 0
-    for path in paths:
-        cost, trace = schedule_path(cfg, path, prices, issued, requested, MAX_ISSUE_EVENTS-events)
-        events += trace['issued_instruction_events']
-        raw, normalized = {}, {}
-        if services is not None:
-            for block in path:
-                for inst in cfg.blocks[block].instructions:
-                    work, service = services[inst.index]
-                    for resource, value in work.items():
-                        raw[resource] = raw.get(resource, 0.) + value
-                    for resource, value in service.items():
-                        normalized[resource] = normalized.get(resource, 0.) + value
-        service = max(normalized.values(), default=0.)
-        value = max(cost, service) + (max(stream_length, 1.)-1.)*service
-        if witness is None or value > worst_value:
-            worst, worst_value, witness = cost, value, trace
-            chosen_raw, chosen_service = raw, normalized
-    return worst, {'method': 'separate physical register/issue/counter state for every forward path',
-                   'forward_paths': len(paths), 'issued_instruction_events': events,
-                   'worst_path_witness': witness,
-                   'branch_semantics': 'max over syntactic alternatives; no branch probabilities or feasibility solver',
-                   'resource_semantics': 'max whole single-sided stream score over alternatives, not a synthetic latency/service path join' if services is not None else 'original per-resource forward-path service envelope retained',
-                   'worst_path_stream_score': worst_value,
-                   'path_resource_service': chosen_service if services is not None else None,
-                   'path_resource_demand': chosen_raw if services is not None else None}
+def path_sensitive_latency(kernel,cfg,regions,services=None,stream_length=1.,resident=math.inf):
+    if any(loop['header']!=loop['latch'] or len(loop['blocks'])!=1 for loop in cfg.loop_carried):
+        raise RefinementLimit('multi-block/nested recurrence needs exact control expansion')
+    if cfg.warnings:raise RefinementLimit('; '.join(cfg.warnings))
+    from .models.native.scheduling import run,StateBudget
+    from .models.stream_cost import Phase,resident_stream
+    prices,issued,requested=lookup_maps(kernel,regions)
+    try:states,trace=run(cfg,prices,issued,requested,services,MAX_ISSUE_EVENTS)
+    except StateBudget as exc:raise RefinementLimit(str(exc)) from exc
+    if not states:raise RefinementLimit('native CFG has no completed forward state')
+    def value(state):
+        return resident_stream([Phase(state.critical,state.service)],max(1,math.ceil(stream_length)),resident)
+    worst=max(states,key=value)
+    witness=dict(blocks=list(worst.path),issued_instruction_events=worst.events,
+                 maximum_outstanding_requests=worst.maximum_pending,first_counter_waits=worst.drains)
+    return worst.critical,dict(trace,
+        method='coherent physical CFG states with proved dominance at joins',
+        worst_path_witness=witness,branch_semantics='all forward alternatives; no probability',
+        resource_semantics='one retained physical state, never a union of alternative counter queues',
+        worst_path_stream_score=value(worst),path_resource_service=worst.service,
+        path_resource_demand=worst.raw)
 
 
 def native_regions(model, kernel, instance, context):
@@ -258,8 +164,29 @@ def native_regions(model, kernel, instance, context):
         else:
             kernel, proofs = prove_native_recurrences(kernel, cfg)
     except RecurrenceNotProven as exc:
+        from .iterations import location_key
+        from .scoring import Unscorable
+        resolution=getattr(model,'iteration_resolution',None)
+        policy=getattr(model,'analysis_policy',{})
+        permitted=resolution.permitted_sources if resolution is not None and policy.get('allow_unknown_iteration_fallback') else set()
+        fallback=[]
+        for loop in cfg.loop_carried:
+            instructions=cfg.blocks[loop['latch']].instructions
+            source=location_key(instructions[-1].source_location) if instructions else None
+            if loop['header']==loop['latch'] and len(loop['blocks'])==1:
+                physical=_native_count(cfg,loop)
+                if physical is None:physical=_source_count(kernel,cfg,loop)
+            else:physical=physical_multiblock_count(cfg,loop)
+            known=[row['trip_count'] for row in kernel.loops if location_key(row.get('source_location'))==source and row.get('trip_count') is not None]
+            if physical is not None or len(known)==1:continue
+            if source is None or source not in permitted:
+                raise Unscorable('Native loop count is unproved; no same-source dual-layer fallback permission',
+                    'unproved_native_iteration_count',{'native_loop':loop,'source':source})
+            fallback.append(source)
         approximations.append({'kind': 'original_native_recurrence', 'reason': str(exc),
-            'semantics': 'original source-mapped service weights and forward dependency/CFG approximation; not a full dynamic instruction count'})
+            'iteration_fallback_sources':fallback,
+            'fallback_rule':'Only same-source TTGIR and ISA unknown iterations may use existing diagnostic repetition weights; other work uses structural/measured bounds',
+            'semantics': 'source-mapped work and conservative forward control bound; not a complete dynamic trace'})
     # Bound proofs return copied instructions; schedule those weights, not
     # the pre-proof CFG objects.
     cfg = build_cfg(kernel.instructions)
@@ -273,13 +200,14 @@ def native_regions(model, kernel, instance, context):
             if multiblock:
                 raise RefinementLimit('unproved multi-block/nested recurrence retains original ISA envelope')
             services = instruction_services(model, kernel, instance, context, regions)
-            latency, refinement = path_sensitive_latency(kernel, cfg, regions, services, context.incoming_blocks)
+            latency, refinement = path_sensitive_latency(kernel,cfg,regions,services,context.incoming_blocks,getattr(context,'resident_blocks',math.inf))
             regions = [replace(regions[0], critical_latency=latency,
                                active_service_demand=refinement['path_resource_service'],
                                resource_demand=refinement['path_resource_demand'])]
     except (RecurrenceNotProven, RefinementLimit) as exc:
-        refinement = {'method': 'original ISA scheduler', 'refinement_status': 'original_envelope_retained',
-                      'reason': str(exc)}
+        refinement = {'method':'conservative CFG dependency/resource bound',
+                      'refinement_status':'conservative_control_bound',
+                      'reason':str(exc),'not_a_coherent_exact_schedule':True}
     return kernel, regions, {'version': VERSION, 'native_backedges': cfg.backedges,
         'recurrence_proofs': proofs, 'approximations': approximations,
         'scheduling': refinement, 'prices_changed': False,

@@ -29,7 +29,7 @@ class IndependentScoringIntegration(unittest.TestCase):
                 spec={'kernels':[{'amdgcn':str(asm),'ttgir':str(tt),'metadata':str(md)}]}
                 candidates.append({'id':str(i),'layout_identity':digest(asm),'layers':{'isa':spec}})
                 for path in (asm,tt,md):contract[str(path)]=digest(path)
-            req={'schema':'mix-request.v1','id':'synthetic-60','instance':{'sizes':{'N':64}},
+            req={'schema':'mix-request.v1','id':'synthetic-60','instance':{'sizes':{'N':64,'total_items':1}},
                  'candidates':candidates,'read_contract':{'isa':contract}}
             p=self.predictor
             with patch.object(p.models['isa'],'compare',create=True,side_effect=AssertionError('No pairwise compare allowed')):
