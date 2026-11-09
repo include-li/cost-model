@@ -329,7 +329,15 @@ class LinearLayout:
                 'unique_waves':self.unique_extent('warp'), 'order':list(self.order())}
 
     def conversion_to(self, destination):
-        """Classify communication by linear-map solvability, not layout names."""
+        """Separate ownership reachability from the pinned lowering mechanism.
+
+        ConvertLayoutOpToLLVM's within-thread path applies only a STATIC
+        register permutation. Compensating changed lane/warp coordinates with
+        source registers would need a dynamic register selector, which that
+        path does not implement. The native quotient therefore retains the
+        changed hardware dimension even when no mathematical communication is
+        necessary. Zero/replica bits retain their original ordered identities.
+        """
         if self.shape != destination.shape: raise InputError('convert_layout changes tensor shape')
         def possible(available, fixed):
             pivots = _span_solver(self.columns(available))
@@ -340,12 +348,24 @@ class LinearLayout:
                     if axis in fixed and index < len(sb): residual ^= self.flatten(sb[index])
                     if _solve(pivots,residual) is None: return False
             return True
-        if possible(('register',), ('lane','warp','block')): kind = 'register'
-        elif possible(('register','lane'), ('warp','block')): kind = 'wave'
-        elif possible(('register','lane','warp'), ('block',)): kind = 'workgroup'
-        else: kind = 'cluster'
+        if possible(('register',), ('lane','warp','block')): reachable = 'register'
+        elif possible(('register','lane'), ('warp','block')): reachable = 'wave'
+        elif possible(('register','lane','warp'), ('block',)): reachable = 'workgroup'
+        else: reachable = 'cluster'
+        zero=(0,)*len(self.shape)
+        def fixed_equal(axis):
+            source=self.bases[AXES.index(axis)];dest=destination.bases[AXES.index(axis)]
+            return all((source[i] if i<len(source) else zero)==(dest[i] if i<len(dest) else zero)
+                       for i in range(max(len(source),len(dest))))
+        block_same=fixed_equal('block');warp_same=fixed_equal('warp');lane_same=fixed_equal('lane')
+        if block_same and warp_same and lane_same and possible(('register',), ('lane','warp','block')):kind='register'
+        elif block_same and warp_same and possible(('register','lane'), ('warp','block')):kind='wave'
+        elif block_same and possible(('register','lane','warp'), ('block',)):kind='workgroup'
+        else:kind='cluster'
         return {'kind':kind, 'source':self.as_dict(), 'destination':destination.as_dict(),
-                'proof':'GF(2) ownership map; replicated lane/wave bits do not imply data exchange'}
+                'mathematical_reachability_kind':reachable,
+                'fixed_hardware_dimensions_identical':{'lane':lane_same,'warp':warp_same,'block':block_same},
+                'proof':'Pinned minimalCvtLayout quotient and static transferWithinThread permutation; mathematical register reachability alone does not eliminate a changed lane/warp dimension.'}
 
 
 class LayoutRegistry:
@@ -388,7 +408,11 @@ class LayoutRegistry:
             for a in AXES:
                 for v in b[a]:
                     if len(v) != rank: raise InputError('Explicit linear basis/output rank mismatch')
-                    for d,value in enumerate(v): extent[d] = max(extent[d], value*2)
+                    # LinearLayout's codomain is a power of two determined by
+                    # the highest set output bit, also for XOR/Gray bases.
+                    # value*2 is only valid for one-hot vectors: e.g. 320 maps
+                    # into [0,512), and must not trigger register shrinking.
+                    for d,value in enumerate(v): extent[d] = max(extent[d], 1 << value.bit_length())
             # Dialect.cpp: LinearEncodingAttr::toLinearLayout first extends in
             # getRepOrder (= getOrder), then shrinks with broadcastRegisters
             # false. LayoutUtils.cpp removes an entire register basis selected

@@ -4,7 +4,18 @@ from .storage import identity
 
 
 def _valid(row):
-    return row.get('status') == 'scored' and isinstance(row.get('score'), (int, float)) and not isinstance(row['score'], bool) and math.isfinite(row['score'])
+    valid=row.get('status') == 'scored' and isinstance(row.get('score'), (int, float)) and not isinstance(row['score'], bool) and math.isfinite(row['score'])
+    if valid and 'score_bounds' in row:
+        bounds=row['score_bounds']
+        if not isinstance(bounds,dict):return False
+        lo=bounds.get('lower');hi=bounds.get('upper')
+        valid=all(isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) for v in (lo,hi)) and 0<=lo<=row['score']<=hi
+    return valid
+
+
+def _interval(row):
+    bounds=row.get('score_bounds',{})
+    return bounds.get('lower',row['score']),bounds.get('upper',row['score'])
 
 
 def _tiers(ids, scores, resolution):
@@ -47,7 +58,7 @@ def _frontier(ids, scores, resolution):
     return [sorted(winners)] + tiers, ambiguous
 
 
-def select(request, score, mode='mix', resolution=1e-9, *, prefer_runtime_estimates=False):
+def select(request,score,mode='mix',resolution=1e-9):
     """score(candidate, layer) is called at most once per candidate/layer."""
     if mode not in ('mix', 'ttgir-only', 'isa-only'):
         raise ValueError('native ranking supports only mix, ttgir-only, isa-only')
@@ -63,7 +74,6 @@ def select(request, score, mode='mix', resolution=1e-9, *, prefer_runtime_estima
     ranking = {}
     unresolved = set()
     eligibility_reasons = {'ttgir':{},'isa':{}}
-    runtime_decision=None;decision_scores={}
     def run(cid, layer):
         if cid not in scores[layer]:
             scores[layer][cid] = score(candidates[cid], layer)
@@ -87,9 +97,22 @@ def select(request, score, mode='mix', resolution=1e-9, *, prefer_runtime_estima
         if not valid:
             return [], invalid, []
         tiers, ambiguous = _frontier(valid, scores[layer], resolution)
+        envelope_ambiguous=[]
+        if layer=='ttgir' and any('score_bounds' in scores[layer][cid] for cid in valid):
+            ceiling=min(_interval(scores[layer][cid])[1] for cid in valid)
+            winners=set(tiers[0]) if tiers else set()
+            envelope_ambiguous=[cid for cid in valid if cid not in winners and _interval(scores[layer][cid])[0]<=ceiling+resolution]
+            ambiguous=sorted(set(ambiguous)|set(envelope_ambiguous))
+            filtered=[]
+            for group in tiers:
+                retained=[cid for cid in group if cid not in ambiguous]
+                if retained:filtered.append(retained)
+            tiers=filtered
         for cid in ambiguous:
-            eligibility_reasons[layer][cid]={'reason_code':'backend_witness_ambiguity',
-                'reason':'Source-supported backend witnesses do not prove elimination by every retained representative'}
+            eligibility_reasons[layer][cid]=({'reason_code':'hardware_service_envelope_overlap',
+                'reason':'Source/primitive lower bound does not exceed a feasible representative upper bound; point-score ordering cannot eliminate this candidate'}
+                if cid in envelope_ambiguous else {'reason_code':'backend_witness_ambiguity',
+                'reason':'Source-supported backend witnesses do not prove elimination by every retained representative'})
         # Layer-local nominal score ordering is diagnostic, not a cross-layer
         # total order. Export only witness-stable adjacent relations.
         proof_edges = []
@@ -99,6 +122,7 @@ def select(request, score, mode='mix', resolution=1e-9, *, prefer_runtime_estima
                     px = scores[layer][x].get('witness_scores', {})
                     py = scores[layer][y].get('witness_scores', {})
                     policies = set(px) | set(py)
+                    if layer=='ttgir' and _interval(scores[layer][x])[1]>=_interval(scores[layer][y])[0]-resolution:continue
                     if all(px.get(p, scores[layer][x]['score']) < py.get(p, scores[layer][y]['score']) - resolution for p in policies):
                         proof_edges.append([x, y])
         return tiers, invalid + ambiguous, proof_edges
@@ -108,42 +132,47 @@ def select(request, score, mode='mix', resolution=1e-9, *, prefer_runtime_estima
         tiers, unknown, local_edges = classify('ttgir', ids)
         ranking['ttgir'] = tiers
         edges += local_edges
-        all_valid=all(_valid(scores['ttgir'][cid]) for cid in ids)
-        domains={scores['ttgir'][cid].get('comparability_key') for cid in ids} if all_valid else set()
-        from .decision_facts import uses_runtime_estimates
-        has_runtime_estimates=all_valid and all(uses_runtime_estimates(scores['ttgir'][cid]) for cid in ids)
-        if mode=='mix' and prefer_runtime_estimates and has_runtime_estimates and len(domains)==1:
-            # ISA cannot reveal the unavailable tensor values/loop extents.
-            # Keep this explicit estimated decision at the high level instead
-            # of paying for another interpreter with the same unknown inputs.
-            decision_scores={cid:max([scores['ttgir'][cid]['score']]+list(scores['ttgir'][cid].get('witness_scores',{}).values())) for cid in ids}
-            envelope={cid:{'score':value} for cid,value in decision_scores.items()}
-            tiers=_tiers(ids,envelope,resolution);ranking['ttgir']=tiers;unknown=[]
-            runtime_decision={'kind':'TTGIR runtime-estimate decision','unknown_input_source':'runtime data unavailable at compilation',
-                              'witness_reduction':'conservative maximum over retained backend witnesses',
-                              'isa_can_observe_runtime_inputs':False}
-        if mode == 'ttgir-only' or runtime_decision is not None or (not unknown and tiers and len(tiers[0]) == 1):
+        if mode == 'ttgir-only' or (not unknown and tiers and len(tiers[0]) == 1):
             best = tiers[0] if tiers else []
             unresolved.update(unknown)
             layer = 'ttgir'
         else:
-            remaining = list(tiers)
-            initial = (remaining.pop(0) if remaining else [])
-            for cid in sorted(set(initial + unknown)):
+            initial = tiers[0] if tiers else []
+            # Refine the most promising frontier first. Ordering promotions by
+            # the upper layer's own point is budget-neutral for the ranking
+            # contract: every promoted candidate still receives the same ISA
+            # evidence, and unreached candidates stay disclosed as unjudged.
+            def _promise(cid):
+                point = scores['ttgir'][cid].get('score')
+                return (0, point, cid) if isinstance(point,(int,float)) and math.isfinite(point) else (1, 0., cid)
+            for cid in sorted(set(initial + unknown), key=_promise):
                 run(cid, 'isa')
             promotions.append({'reason': 'ttgir_best_and_unresolved', 'candidates': sorted(set(initial + unknown))})
-            representatives = initial
-            while remaining and representatives and not any(_valid(scores['isa'][c]) for c in representatives):
-                representatives = remaining.pop(0)
-                for cid in representatives:
-                    run(cid, 'isa')
-                promotions.append({'reason': 'ttgir_representatives_unscorable_in_isa', 'candidates': representatives})
             itiers, iunknown, iedges = classify('isa', list(scores['isa']))
             ranking['isa'] = itiers
             edges += iedges
             unresolved.update(iunknown)
             best = itiers[0] if itiers else []
             layer = 'isa'
+            if tiers and tiers[0] and not all(_valid(scores['isa'].get(c)) for c in tiers[0]):
+                # The refinement did not cover the upper-layer winner: an ISA
+                # score for some other candidate is a different comparability
+                # domain, not a proved win over an unrefined winner. A partial
+                # refinement cannot demote the upper-layer frontier; keep its
+                # complete ordering and disclose the unjudged native rows.
+                best=tiers[0];layer='ttgir'
+                unresolved.update(cid for cid in scores['isa'] if not _valid(scores['isa'][cid]))
+                for cid in tiers[0]:
+                    if not _valid(scores['isa'].get(cid)):
+                        unresolved.add(cid)
+                        eligibility_reasons['isa'][cid]={'reason_code':scores['isa'].get(cid,{}).get('reason_code','not_promoted_to_valid_isa'),
+                            'reason':scores['isa'].get(cid,{}).get('reason','The upper-layer winner retained: its ISA refinement is unavailable, so no cross-domain ISA score can demote it')}
+            elif not best and tiers:
+                # A failed refinement cannot turn an available upper-layer
+                # model result into a proved loss. Keep its complete frontier
+                # and disclose the unjudged native obligations.
+                best=tiers[0];layer='ttgir'
+                unresolved.update(cid for cid in scores['isa'] if not _valid(scores['isa'][cid]))
     else:
         for cid in ids:
             run(cid, 'isa')
@@ -171,16 +200,23 @@ def select(request, score, mode='mix', resolution=1e-9, *, prefer_runtime_estima
         'cache_hits':sum(bool(r.get('cache_hit',False)) for r in scores[l].values()),
         'timed_out':sum(r.get('execution_status')=='timed_out' for r in scores[l].values()),
         'failed':sum(r.get('execution_status')=='failed' for r in scores[l].values())} for l in scores}
+    obligations={}
+    for current,records in scores.items():
+        for cid,row in records.items():
+            semantics=row.get('analysis_semantics',{})
+            proof_reasons=[]
+            if semantics.get('runtime_data_bounds'):proof_reasons.append('runtime execution is a feasible-path/predicate bound, not a known activation pattern')
+            if semantics.get('unmatched_memory_service'):proof_reasons.append('opcode-specific bandwidth condition is unmeasured; byte-channel lower bound retained')
+            if proof_reasons:obligations.setdefault(cid,{})[current]=proof_reasons
     return {'schema': 'mix-selection.v1', 'request_id': request['id'], 'request_hash': identity(request),
             'selection_strategy': 'independent-score', 'mode': mode, 'selected_candidate': selected,
             'best_candidate_set': sorted(best, key=stable), 'selection_layer': layer,
-            'not_proven_unique_winner': len(best) != 1 or bool(unresolved),
-            'winner_scope': 'judged_subset' if unresolved else 'full_pool_model_evidence',
-            'full_pool_optimality_supported': bool(best) and not unresolved,
+            'not_proven_unique_winner': len(best) != 1 or bool(unresolved) or bool(obligations),
+            'winner_scope': 'judged_subset' if unresolved else 'conditional_hardware_model' if obligations else 'full_pool_model_evidence',
+            'full_pool_optimality_supported': bool(best) and not unresolved and not obligations,
+            'selection_proof_obligations':obligations,
             'unjudged_layouts': reasons, 'candidate_scores': scores, 'layer_rankings': ranking,
             'candidate_dispositions':dispositions,'analysis_counts':analysis_counts,
             'partial_order': {'edges': edges, 'same_level_does_not_mean_tied': True, 'complete_total_order_claimed': False},
             'promotions': promotions, 'ttgir_pruned_candidates': [cid for cid in ids if cid not in scores['isa'] and layer == 'isa'],
-            **({'runtime_estimate_policy':runtime_decision,'selection_cost':{'score':decision_scores[selected],
-                 'kind':'TTGIR backend-witness upper envelope'}} if runtime_decision is not None and selected is not None else {}),
             'candidate_count': len(ids), 'comparison_count': 0, 'calls': calls}

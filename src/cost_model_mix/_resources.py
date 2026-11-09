@@ -62,7 +62,7 @@ def prediction_config(config=None):
     if config is None:
         config = json.loads((ROOT/'configs/native-ranking-v1.json').read_text())['prediction']
     config = dict(config)
-    path = resource_path(config.get('calibration_root', 'data/microbench/gfx936')).expanduser()
+    path = resource_path(config.get('calibration_root', 'data/microbench/gfx936-zhiyuan-20261026')).expanduser()
     config['calibration_root'] = str((path if path.is_absolute() else ROOT/path).resolve())
     return config
 

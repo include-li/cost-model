@@ -41,9 +41,10 @@ class DecisionContract(unittest.TestCase):
     def test_structural_estimate_and_nested_source_location_survive(self):
         facts=DecisionFacts().collect([{'analysis_approximation':{
             'kind':'runtime-data structural address/value abstraction','ttgir_line':47}}])
-        self.assertTrue(facts.runtime_estimates)
+        self.assertTrue(facts.runtime_bounds)
+        self.assertFalse(facts.runtime_estimates)
         self.assertEqual(facts.approximations[0]['ttgir_line'],47)
-        self.assertTrue(uses_runtime_estimates({'analysis_approximations':facts.approximations}))
+        self.assertFalse(uses_runtime_estimates({'analysis_approximations':facts.approximations}))
 
     def test_reuse_certificate_is_not_a_runtime_estimation_policy(self):
         facts=DecisionFacts().collect([{'analysis_approximation':{'kind':'structural runtime-memory prior'}}])

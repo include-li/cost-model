@@ -1,0 +1,188 @@
+"""Shared primitive table contracts for native and TTGIR pricing.
+
+Canonical files use timer ticks. Legacy *_cycles aliases exist only inside
+the model; they never assert equivalence with core execution cycles.
+"""
+import csv
+import hashlib
+import json
+import math
+import re
+from statistics import median
+
+
+def scalar_price(cal,price_type,wait=False):
+    # gfx936/CDNA3 executes a Wave64 vector instruction in four SIMD16 issue
+    # quarters. The scalar issue slot does not execute four lane quarters.
+    # Normalize this architectural ratio with an independently measured vector
+    # issue quantum rather than assuming a timer tick equals a core cycle.
+    quarters=cal.device['wave_size']//16
+    if quarters<=0:raise ValueError('Invalid target scalar/vector issue contract')
+    quantum=cal.generic_valu.interval/quarters
+    return price_type(0. if wait else quantum,quantum,'CONTROL' if wait else 'SALU',
+        cal.generic_valu.source+' / gfx936 Wave64 SIMD16 scalar-issue ratio',
+        'hardware_ratio_from_measured_issue',
+        'Scalar/control issue uses the target issue-width ratio; wait completion comes from counter dependencies, not an added empirical latency.')
+
+
+def atomic_price(cal,price_type,opcode,operands,unique_addresses=None):
+    if not ('add' in opcode and ('u32' in opcode or opcode.startswith(('global_atomic_add','buffer_atomic_add','flat_atomic_add')))):return None
+    space='LDS' if opcode.startswith('ds_') else 'GLOBAL'
+    returned='rtn' in opcode or space=='GLOBAL' and bool(re.search(r'\bglc\b',operands))
+    semantics='return' if returned else 'no_return'
+    rows=[row for row in cal.atomics if row['space']==space and row['semantics']==semantics]
+    if unique_addresses is not None:
+        exact=[row for row in rows if row['unique_addresses']==unique_addresses]
+        # Missing contention conditions retain the measured feasible envelope;
+        # nearest-neighbour routing is not an observed distribution.
+        if exact:rows=exact
+    if not rows:return None
+    latency=max(row['sequence_cycles_per_instruction'] for row in rows)
+    issue_rows=[row for row in cal.atomics if row['space']==space and row['semantics']=='no_return'
+                and row['unique_addresses'] in {item['unique_addresses'] for item in rows}]
+    issue=max((row['sequence_cycles_per_instruction'] for row in issue_rows),default=latency)
+    source=';'.join(sorted({row['source'] for row in rows}))
+    return price_type(latency if returned else issue,issue,'LDS_ATOMIC_SHARED' if space=='LDS' else 'VMEM',
+        source+':'+space+':'+semantics,'measured_contention_envelope' if len(rows)>1 else 'measured_sequence_scene',
+        'Measured feasible unique-address conditions; no uniform-address prior or fitted routing probability.')
+
+
+def load_tables(root, names, error):
+    manifest_path = root/'manifest.json'
+    contract = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    tables, hashes = {}, {}
+    if contract and (contract.get('schema') != 'zhiyuan-primitive-tables-v1' or
+                     contract.get('unit') != 'clock64_timer_tick'):
+        raise error('Unsupported primitive table contract')
+
+    def verify(name, expected=None):
+        path = root/name
+        if not path.resolve().is_relative_to(root.resolve()):
+            raise error('Primitive source escapes calibration root')
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if expected is not None and actual != expected:
+            raise error('Primitive source hash mismatch: '+name)
+        hashes[name] = actual
+
+    if contract:
+        verify('manifest.json')
+        for name, expected in contract['sources'].items():
+            verify(name, expected)
+        for table in contract['tables'].values():
+            for batch in table['batches']:
+                verify(batch['path'], batch['sha256'])
+    for name in names:
+        path = root/name
+        if not path.exists():
+            if contract:
+                raise error('Missing canonical primitive table: '+name)
+            continue
+        spec = contract.get('tables', {}).get(name)
+        if contract and spec is None:
+            raise error('Missing primitive schema: '+name)
+        verify(name, spec['sha256'] if spec else None)
+        with path.open(newline='') as stream:
+            rows = list(csv.DictReader(stream))
+        if spec:
+            if len(rows) != spec['rows']:
+                raise error('Primitive row count mismatch: '+name)
+            for row in rows:
+                for old, canonical in spec['duration_column_mapping'].items():
+                    if canonical not in row:
+                        raise error('Missing canonical duration column: '+canonical)
+                    if old != canonical:
+                        if old in row and row[old] != row[canonical]:
+                            raise error('Ambiguous duration units: '+name)
+                        row[old] = row[canonical]
+        tables[name] = rows
+    return tables, hashes, contract
+
+
+def cache_plateaus(calibration):
+    """Locate the two cache transitions without a fitted departure tolerance.
+
+    The three ordered states are L1, L2 and backing memory. Exhaustively fit
+    their constant log-latency levels to the independent capacity curve. The
+    state count comes from the hierarchy; there is no percentage threshold,
+    minimum plateau length or operator-level calibration parameter.
+    """
+    settings=getattr(calibration,'measurement_contract',{}).get('cache_contract',{})
+    stride=int(settings.get('stride_bytes',64))
+    rows=calibration.rows('global_cache_lds/current/cache_capacity_curve.csv',stride_bytes=stride)
+    points=sorted((int(row['working_set_bytes']),calibration.number(row,'adjusted_median_cycles'))
+                  for row in rows if calibration.number(row,'adjusted_median_cycles',0)>0)
+    values=[math.log(value) for _,value in points]
+    prefix=[0.];squares=[0.]
+    for value in values:prefix.append(prefix[-1]+value);squares.append(squares[-1]+value*value)
+    def segment(lo,hi):
+        count=hi-lo;mean=(prefix[hi]-prefix[lo])/count
+        return max(0.,squares[hi]-squares[lo]-count*mean*mean),mean
+    best=None
+    for first in range(1,len(points)-1):
+        for second in range(first+1,len(points)):
+            groups=[segment(a,b) for a,b in ((0,first),(first,second),(second,len(points)))]
+            if not groups[0][1]<groups[1][1]<groups[2][1]:continue
+            candidate=(sum(group[0] for group in groups),first,second)
+            if best is None or candidate<best:best=candidate
+    plateaus=[]
+    if best is not None:
+        _,first,second=best
+        for level,lo,hi in [('L1',0,first),('L2',first,second)]:
+            plateaus.append(dict(level=level,platform_end_bytes=points[hi-1][0],
+                first_outside_bytes=points[hi][0],baseline_ticks=math.exp(segment(lo,hi)[1]),
+                first_outside_ticks=points[hi][1]))
+    return dict(points=points,boundaries=[row['first_outside_bytes'] for row in plateaus],
+        platform_ends=[row['platform_end_bytes'] for row in plateaus],plateaus=plateaus,
+        source='global_cache_lds/current/cache_capacity_curve.csv',stride_bytes=stride,
+        method='ordered three-state log-latency least squares; no departure threshold',
+        scope='effective dependent-path classes, not physical capacities or hit probabilities')
+
+
+def capacity_scene(knees, footprint):
+    ends = knees.get('platform_ends', [])
+    if len(ends) >= 2:
+        return 'HBM' if footprint > ends[1] else 'L2'
+    # Compatibility for explicit legacy/fake calibration objects with only knees.
+    boundaries = knees.get('boundaries', [])
+    return 'HBM' if len(boundaries)<2 or footprint>=max(boundaries) else 'L2'
+
+
+def topology(cal, width, store=False, active_lanes=64, lines=None, cache='L2',
+             pattern=None, phase32_lines=None, path=None):
+    table = 'buffer_global/topology_summary.csv'
+    conditions = dict(op='store' if store else 'load', width_bytes=width, state=cache)
+    if path is not None:
+        conditions['path'] = path
+    rows = cal.rows(table, **conditions)
+    if not rows:
+        return {'factor': 1., 'evidence': 'scenario_assumed', 'source': table,
+                'reason': 'No topology curve at requested path/width/cache', 'path': path}
+    if pattern:
+        narrowed = [r for r in rows if r['pattern'] == pattern]
+        if narrowed:
+            rows = narrowed
+    desired = lines if lines is not None else max(1, math.ceil(width*active_lanes/64))
+    def distance(row):
+        value = abs(float(row['active_lanes'])-active_lanes)/64 + abs(float(row['lines_touched'])-desired)/max(desired, 1)
+        if phase32_lines is not None:
+            value += abs(float(row['phase32_lines_touched'])-phase32_lines)/max(phase32_lines, 1)
+        return value
+    row = min(rows, key=distance)
+    # lane_stride is a BYTE stride. Match baseline to the selected path even
+    # when a historical caller has not specified one; never pool path prices.
+    refs = cal.rows(table, **{**conditions, 'path': row['path']}, pattern='contiguous',
+                    active_lanes=64, lane_stride=width, base_mod_64=0)
+    prices = [cal.number(r, 'issue_median') for r in refs]
+    prices = [v for v in prices if v is not None and v > 0]
+    base = median(prices) if prices else None
+    issue = cal.number(row, 'issue_median')
+    return {'factor': max(issue/base, 0.) if base and issue is not None else 1.,
+            'source': table, 'path': row['path'],
+            'row': {k: row[k] for k in ('path', 'pattern', 'width_bytes', 'active_lanes', 'lines_touched', 'lane_stride', 'base_mod_64', 'issue_median', 'instructions')},
+            'evidence': 'measured_nearest_geometry' if base else 'scenario_assumed',
+            'baseline_issue_ticks': base, 'baseline_byte_stride': width,
+            'baseline_missing': base is None, 'path_inferred_from_nearest_row': path is None,
+            'requested_lines': desired, 'requested_phase32_lines': phase32_lines,
+            'phase32_lines_touched': float(row['phase32_lines_touched']),
+            'completion_median': cal.number(row, 'total_median'),
+            'drain_median': cal.number(row, 'drain_median')}

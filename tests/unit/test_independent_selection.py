@@ -21,6 +21,35 @@ def bad(reason='missing'):
 
 
 class SelectionTests(unittest.TestCase):
+    def test_physical_service_overlap_refines_only_the_possible_frontier(self):
+        table={('ttgir','0'):good(100,score_bounds={'lower':95,'upper':100}),
+               ('ttgir','1'):good(102,score_bounds={'lower':90,'upper':103}),
+               ('ttgir','2'):good(200,score_bounds={'lower':180,'upper':200}),
+               ('isa','0'):good(20),('isa','1'):good(10)}
+        result=self.run_case(table)
+        self.assertEqual(result['selected_candidate'],'1')
+        self.assertEqual(result['calls'],{'ttgir':3,'isa':2})
+        self.assertNotIn(('isa','2'),self.counts)
+        self.assertNotIn(['0','1'],result['partial_order']['edges'])
+
+    def test_disjoint_physical_envelopes_keep_ttgir_early_exit(self):
+        result=self.run_case({('ttgir',str(i)):good(100+100*i,
+            score_bounds={'lower':90+100*i,'upper':110+100*i}) for i in range(3)})
+        self.assertEqual(result['selected_candidate'],'0')
+        self.assertEqual(result['calls']['isa'],0)
+
+    def test_runtime_bounds_are_disclosed_without_inventing_a_payload_prior(self):
+        result=self.run_case({('ttgir',str(i)):good(i,analysis_semantics={'runtime_data_bounds':True}) for i in range(3)})
+        self.assertEqual(result['selected_candidate'],'0')
+        self.assertFalse(result['full_pool_optimality_supported'])
+        self.assertEqual(result['winner_scope'],'conditional_hardware_model')
+        self.assertTrue(result['selection_proof_obligations'])
+
+    def test_missing_opcode_bandwidth_is_not_certified_by_a_finite_score(self):
+        result=self.run_case({('ttgir',str(i)):good(i,analysis_semantics={'unmatched_memory_service':True}) for i in range(3)})
+        self.assertFalse(result['full_pool_optimality_supported'])
+        self.assertTrue(result['not_proven_unique_winner'])
+
     def run_case(self, table, n=3, mode='mix'):
         self.counts=Counter()
         def scorer(c, layer):
@@ -45,18 +74,25 @@ class SelectionTests(unittest.TestCase):
                          ('isa','0'):good(5),('isa','1'):good(2),('isa','2'):good(3)})
         self.assertEqual(p['selected_candidate'],'1');self.assertEqual(p['calls']['isa'],3)
 
-    def test_failed_representative_backfill(self):
+    def test_partial_refinement_keeps_upper_layer_winner(self):
+        # An ISA score for a non-winner is a different comparability domain,
+        # not a proved win over the unrefined upper-layer winner: the winner
+        # keeps its rank and the missed refinement is disclosed.
         p=self.run_case({('ttgir','0'):good(1),('ttgir','1'):good(2),
                          ('isa','1'):good(2),('isa','2'):good(3)})
-        self.assertEqual(p['selected_candidate'],'1')
+        self.assertEqual(p['selected_candidate'],'0')
+        self.assertEqual(p['selection_layer'],'ttgir')
         self.assertIn('0',p['unjudged_layouts'])
-        self.assertEqual(len(p['promotions']),2)
+        self.assertEqual(len(p['promotions']),1)
         self.assertTrue(all(c==1 for c in self.counts.values()))
 
-    def test_one_valid_tied_representative_no_backfill(self):
+    def test_partially_refined_tie_keeps_upper_layer_tie(self):
+        # Only one member of the tied upper-layer frontier refined; the tie is
+        # resolved by the upper layer, not by an uncovered cross-domain score.
         p=self.run_case({('ttgir','0'):good(1),('ttgir','1'):good(1),('ttgir','2'):good(2),
                          ('isa','1'):good(5)},mode='mix')
-        self.assertEqual(p['selected_candidate'],'1');self.assertEqual(p['calls']['isa'],2)
+        self.assertEqual(p['selection_layer'],'ttgir');self.assertEqual(p['best_candidate_set'],['0','1'])
+        self.assertEqual(p['calls']['isa'],2)
 
     def test_no_isa_score_no_manufactured_winner(self):
         p=self.run_case({})
@@ -77,11 +113,11 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(p['candidate_count'],60);self.assertEqual(p['selected_candidate'],'59')
         self.assertEqual(p['calls'],{'ttgir':60,'isa':60});self.assertTrue(all(c==1 for c in self.counts.values()))
 
-    def test_sixty_backfill_linear(self):
+    def test_sixty_unrefined_winner_keeps_upper_layer_rank(self):
         table={('ttgir',str(i)):good(i) for i in range(59)}
         table[('isa','58')]=good(1);table[('isa','59')]=good(2)
         p=self.run_case(table,n=60)
-        self.assertEqual(p['selected_candidate'],'58');self.assertEqual(p['calls'],{'ttgir':60,'isa':60})
+        self.assertEqual(p['selected_candidate'],'0');self.assertEqual(p['selection_layer'],'ttgir')
         self.assertTrue(all(c==1 for c in self.counts.values()))
 
     def test_request_large_is_native_default(self):

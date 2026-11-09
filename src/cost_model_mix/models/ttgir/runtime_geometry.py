@@ -33,7 +33,7 @@ class PriorSignature:
                 typ.shape,typ.element,typ.storage,physical,value.result_index,value.alignment)
 
     def identity_scene(self,evaluator,value):
-        """The exact coordinate event classes used by PredicateEstimates.
+        """The exact coordinate event classes used by PredicateFacts.
 
         This describes predicate identity, not a numerical payload DAG. The
         current prior distinguishes SSA/view/broadcast events, rather than
@@ -90,7 +90,7 @@ class PriorSignature:
                     if not evaluator.compile_facts.fact_axes(value):
                         result='unavailable-compiler-predicate',self.identity_scene(evaluator,value)
                 else:
-                    result=('runtime-predicate-law',evaluator.analysis_policy.get('unknown_predicate_probability',0.5),
+                    result=('runtime-predicate-law','feasible-outcomes',
                         op.opcode,repr(op.attrs),tuple(self.identity_scene(evaluator,v) for v in op.operands))
             if result is None:result=self.value(evaluator,value)
             self.predicate_memo[key]=result;return result

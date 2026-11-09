@@ -1,0 +1,2338 @@
+{
+  "status": "pass_mismatch_explicitly_identified",
+  "mismatched_configurations": 24,
+  "errors": [],
+  "archived_L2_address_loop": "per-iteration64-bit modulo, independently visible in866847 assembly",
+  "current_L2_address_loop": "initial modulo followed by add and single conditional subtraction; requires grid_threads<=elements",
+  "source_sha256": "78a07bc0744f1526f7632db5a43e643da98d28b4ea8a8cd2c0b42c7d536e83f9",
+  "cases": [
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "load",
+        "width_bytes": "2",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_load_w2_L1_866847.csv",
+        "sha256": "2f461ef706dc31de3119d9c073a7c40bbfa12ec567757eb6d168771904d6f686",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "671088640"
+          ]
+        },
+        "median_GBps": 1355.192518,
+        "median_event_ms": 0.495198
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_load_w2_L1_26102610136.csv",
+          "sha256": "90f62fd501a7a56cb8a31e25eaffc2aea27f908f1321ab2ea607288818642cc6",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 655.136046,
+          "median_event_ms": 0.512175
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_load_w2_L1_26102620162.csv",
+          "sha256": "98bf9fc17773e15073c58d4658346c8f315048dcd1bb96ec25e6ef904f28458e",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 647.269119,
+          "median_event_ms": 0.5184
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_load_w2_L1_26102630188.csv",
+          "sha256": "a54fe1942730a41542dfc060d3518c258f4508ca8bd26692dfbc567a455d77ca",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 654.950679,
+          "median_event_ms": 0.51232
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "load",
+        "width_bytes": "2",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_load_w2_L2_866847.csv",
+        "sha256": "97293b852f73635c76c404f3e15a9c780069c743d9d54d64d64765ee4be3bdd7",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "671088640"
+          ]
+        },
+        "median_GBps": 352.199112,
+        "median_event_ms": 1.905424
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_load_w2_L2_26102610136.csv",
+          "sha256": "dbe469bb0dae84e259a11d8298eb34813e27cf431ab16b91fe6abc89bd7f9d0b",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 348.015098,
+          "median_event_ms": 0.964166
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_load_w2_L2_26102620162.csv",
+          "sha256": "9917eab1fcd5b1233ce7f8f4b206dfd2ff4634dce6dc9792a36d46af7e56a090",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 347.898551,
+          "median_event_ms": 0.964489
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_load_w2_L2_26102630188.csv",
+          "sha256": "04e92ab73497b939f9adac431e117d653aeac33658cb91714bc5568e7edd4beb",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 348.306624,
+          "median_event_ms": 0.963359
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "load",
+        "width_bytes": "4",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_load_w4_L1_866847.csv",
+        "sha256": "5ddcc2d9abb8a9efd58e48c7b18c065ed49d6c255f8284301c3c060b79ae4e45",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "1342177280"
+          ]
+        },
+        "median_GBps": 2728.873483,
+        "median_event_ms": 0.491843
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_load_w4_L1_26102610136.csv",
+          "sha256": "5d481b05270cdc1200da8f425794c7f321dce4a40b7edad1b5efdbcca9364457",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 1312.345027,
+          "median_event_ms": 0.511366
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_load_w4_L1_26102620162.csv",
+          "sha256": "e38c6da555573f1e6724b5827b9159db184b0f60d08726a4beac095b490c6329",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 1333.641986,
+          "median_event_ms": 0.5032
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_load_w4_L1_26102630188.csv",
+          "sha256": "a2e3ebaf02e543186877e46878993b2156cfeae6643169b13aef8aa3164daf97",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 1321.521884,
+          "median_event_ms": 0.507815
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "load",
+        "width_bytes": "4",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_load_w4_L2_866847.csv",
+        "sha256": "d583947ec24d229c611cf826bda91d174dcf9ce6009de97e866685d4f44c7a06",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "1342177280"
+          ]
+        },
+        "median_GBps": 703.156076,
+        "median_event_ms": 1.90879
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_load_w4_L2_26102610136.csv",
+          "sha256": "1077d0a44959e76973077b0155497abe89a3f58abad67b6d6052f3146ff3a739",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 702.560535,
+          "median_event_ms": 0.955204
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_load_w4_L2_26102620162.csv",
+          "sha256": "2de71735785aac8f382a4020ae44b8c72d72383fca13bc66e28d6eb68171e0c2",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 703.040425,
+          "median_event_ms": 0.954552
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_load_w4_L2_26102630188.csv",
+          "sha256": "6bc30a6d09d787be7edfd51d3bda8f7ceaa45cc9e5a3094524c5b2976d989286",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 703.506201,
+          "median_event_ms": 0.95392
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "load",
+        "width_bytes": "8",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_load_w8_L1_866847.csv",
+        "sha256": "ebd9ab758d6ee79e0f52f2c0870a88cb34fbe8a509855190e2ff499091e43912",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "2684354560"
+          ]
+        },
+        "median_GBps": 3777.950217,
+        "median_event_ms": 0.710532
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_load_w8_L1_26102610136.csv",
+          "sha256": "e63792caa8f1802fb75d534ee354bb6e5563ccbe2ac93c57ac68497b03a89ade",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 2458.542326,
+          "median_event_ms": 0.545924
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_load_w8_L1_26102620162.csv",
+          "sha256": "c980f556bd57fe50b3c785911cafc2dba052d06806f2f0d857c4588dfa5fe1b7",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 2437.136225,
+          "median_event_ms": 0.550719
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_load_w8_L1_26102630188.csv",
+          "sha256": "4a8b797af5e698de985481e311fc0b00029e15c8ef50ba08f9d0bfd56977d751",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 2459.285555,
+          "median_event_ms": 0.545759
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "load",
+        "width_bytes": "8",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_load_w8_L2_866847.csv",
+        "sha256": "7776b20ce099f6f84280356bebe27301f24cd8f2756dce3b457af82b9bc96d2e",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "2684354560"
+          ]
+        },
+        "median_GBps": 1312.470778,
+        "median_event_ms": 2.045268
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_load_w8_L2_26102610136.csv",
+          "sha256": "3f60a96a13733bb8e37e797d6b1b993107e6ba471eb327e049b735c636dc3c48",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 1267.347981,
+          "median_event_ms": 1.059044
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_load_w8_L2_26102620162.csv",
+          "sha256": "b9495aa4ed4357ca82b7a46a188b413ea614cb980ebd4563d170789c6226d537",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 1263.136533,
+          "median_event_ms": 1.062575
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_load_w8_L2_26102630188.csv",
+          "sha256": "cbdd7135d13833eb0a7061e24516bad4776775f439931693259cf509ec733bf8",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 1264.680224,
+          "median_event_ms": 1.061278
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "load",
+        "width_bytes": "16",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_load_w16_L1_866847.csv",
+        "sha256": "b7f0a18e31ba351eb7c85e095345a8a93bd0674e462bce4014d595db42ae2c7d",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "5368709120"
+          ]
+        },
+        "median_GBps": 7513.728501,
+        "median_event_ms": 0.71452
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_load_w16_L1_26102610136.csv",
+          "sha256": "f997efaded8509c72f79756bab7929b234a15bc4b425b09bf291e916d53feced",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 4649.915736,
+          "median_event_ms": 0.577291
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_load_w16_L1_26102620162.csv",
+          "sha256": "11e4e601a0e61872397409e90e0806b4b82cf26755f73563849ece98e9cbe616",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 4648.788258,
+          "median_event_ms": 0.577431
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_load_w16_L1_26102630188.csv",
+          "sha256": "a7dbaea5d795155f002f58f1a1b88e0de3dbfb869a4e2d0c628e1f76af9ace2a",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 4649.956065,
+          "median_event_ms": 0.577286
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "load",
+        "width_bytes": "16",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_load_w16_L2_866847.csv",
+        "sha256": "f52a1b767f824299db18104aa7d3711c0fd4d507953495a5921ef7ae77a54cd2",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "5368709120"
+          ]
+        },
+        "median_GBps": 2615.307709,
+        "median_event_ms": 2.052802
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_load_w16_L2_26102610136.csv",
+          "sha256": "6656289a5745f95cbb0cd681ebb349ac022de9109d96ecd5a111889d5c6cd8a5",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 2591.881342,
+          "median_event_ms": 1.035678
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_load_w16_L2_26102620162.csv",
+          "sha256": "16e0fdec800e633fe7bbb2933a18291ee658d726438eb8be210fdc9659f69be6",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 2591.08325,
+          "median_event_ms": 1.035997
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_load_w16_L2_26102630188.csv",
+          "sha256": "4423868e3a531da880382c61cf575df143fb0ea0860a94ce4f9302996396ef53",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 2596.697903,
+          "median_event_ms": 1.033757
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "store",
+        "width_bytes": "2",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_store_w2_L1_866847.csv",
+        "sha256": "67eca3ed27f25849db2322b06fc8a6708afd14ff84bd6510ae93a68c29e6402f",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "671088640"
+          ]
+        },
+        "median_GBps": 651.397561,
+        "median_event_ms": 1.030229
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_store_w2_L1_26102610136.csv",
+          "sha256": "ea40956c81560ebf2dc8571f2a96809216305fdd23e2dfde181e644d65808ab4",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 344.298105,
+          "median_event_ms": 0.974575
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_store_w2_L1_26102620162.csv",
+          "sha256": "370a44545908833edda49da3287fed8761e1480c9268dde4a99f7bac76016e74",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 342.733146,
+          "median_event_ms": 0.979025
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_store_w2_L1_26102630188.csv",
+          "sha256": "b58aa4424409cdd836435c8892186e2b066d5b7dad7cc261a6b75c288f701ed4",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 345.267751,
+          "median_event_ms": 0.971838
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "store",
+        "width_bytes": "2",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_store_w2_L2_866847.csv",
+        "sha256": "6b0fafff3ff2bfd2d41a1e55d3c37eb483c878919e43f4fd7386d0d3f03e38d6",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "671088640"
+          ]
+        },
+        "median_GBps": 326.050214,
+        "median_event_ms": 2.058237
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_store_w2_L2_26102610136.csv",
+          "sha256": "a6acc0406305b53ea2ea5fe74ffdf23b8c461d9a66478c3e0aacce4404348e70",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 300.964151,
+          "median_event_ms": 1.114898
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_store_w2_L2_26102620162.csv",
+          "sha256": "25649d2a179628d54b3ea0e7ef428196589d8b985ca1d19273db16a93c313a77",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 301.230002,
+          "median_event_ms": 1.113914
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_store_w2_L2_26102630188.csv",
+          "sha256": "da3b658e18fc045425e2f79d5525e404955a60a6665c61269b33e4185bd1e7e9",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "335544320"
+            ]
+          },
+          "median_GBps": 302.27338,
+          "median_event_ms": 1.110069
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "store",
+        "width_bytes": "4",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_store_w4_L1_866847.csv",
+        "sha256": "49096e9ab82dffb99f4db3468c0241592215f962ccbc74055760b702652c1ff5",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "1342177280"
+          ]
+        },
+        "median_GBps": 1213.796494,
+        "median_event_ms": 1.105768
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_store_w4_L1_26102610136.csv",
+          "sha256": "4a085583cf1eacbf153771dbc8b9876cdceb31a927e8ae53e3cd328f7a5b9d1f",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 662.917517,
+          "median_event_ms": 1.012326
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_store_w4_L1_26102620162.csv",
+          "sha256": "d40a2934c6a0f25a7ede164d367a156edbbe985108f6ba6e423b3c59d1aa4ba1",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 663.025575,
+          "median_event_ms": 1.012161
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_store_w4_L1_26102630188.csv",
+          "sha256": "fe63ab7de8ebe14119e66d8d3699cb2d45f00a1c7b09cb934cc1a8fb0ac54633",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 664.88461,
+          "median_event_ms": 1.009331
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "store",
+        "width_bytes": "4",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_store_w4_L2_866847.csv",
+        "sha256": "3674a0b5fa8e36c534086f56bb3cdaaa38bd5c53d7d115ca7e440654ff25f9ed",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "1342177280"
+          ]
+        },
+        "median_GBps": 645.354198,
+        "median_event_ms": 2.079753
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_store_w4_L2_26102610136.csv",
+          "sha256": "698d8078064f800856140987cfc00f67c854ed87ae3b034514d93ecbccad264b",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 581.248049,
+          "median_event_ms": 1.154565
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_store_w4_L2_26102620162.csv",
+          "sha256": "b1816e1ceb7135ff088fcd4e86f65debf5fe0e11c211ee43469e9cb98dff863d",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 581.306929,
+          "median_event_ms": 1.154448
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_store_w4_L2_26102630188.csv",
+          "sha256": "bea33dcf32c397cbd62a061a99b0523a015b9f529d96d63c5d6f3c34e5975d92",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 582.704571,
+          "median_event_ms": 1.151679
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "store",
+        "width_bytes": "8",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_store_w8_L1_866847.csv",
+        "sha256": "c1c30afbd4282d61e059cbf428a864a4d4e9c2714d2e284537c2576dcc3a530d",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "2684354560"
+          ]
+        },
+        "median_GBps": 2090.937898,
+        "median_event_ms": 1.283804
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_store_w8_L1_26102610136.csv",
+          "sha256": "2f0681bb265dccf378b4f85c9fbebeb1eac58a5bb338806a0d02f70587a2c9fd",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 1147.54256,
+          "median_event_ms": 1.16961
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_store_w8_L1_26102620162.csv",
+          "sha256": "4b8981671acd1037e20616139937b386726b8f1673a46776b154c44bac72fe53",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 1151.967786,
+          "median_event_ms": 1.165117
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_store_w8_L1_26102630188.csv",
+          "sha256": "9d8157c291ec10c93492c8a25364fef7d7211ba4563682fa6c14b1d6d0139f02",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 1156.254952,
+          "median_event_ms": 1.160797
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "store",
+        "width_bytes": "8",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_store_w8_L2_866847.csv",
+        "sha256": "6d3e5395cb3c5ed4390f26d7bfb3dfb793231ca600d26253ed22668e8d129b49",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "2684354560"
+          ]
+        },
+        "median_GBps": 1231.861558,
+        "median_event_ms": 2.179104
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_store_w8_L2_26102610136.csv",
+          "sha256": "d05571ac00efc33f92f4fce9c6ed54efda30d22f913c711512fd229c383abcc7",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 1061.30506,
+          "median_event_ms": 1.264648
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_store_w8_L2_26102620162.csv",
+          "sha256": "092669daf4b4830065e7873895ae71ae41bda33dfd2cbfc2e2ac5ee5a16c9d7c",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 1063.200828,
+          "median_event_ms": 1.262393
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_store_w8_L2_26102630188.csv",
+          "sha256": "635468efac9ca876b743d46d0954fe160a1927bde58c527604e7ff30bd44a114",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "1342177280"
+            ]
+          },
+          "median_GBps": 1065.082322,
+          "median_event_ms": 1.260163
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "store",
+        "width_bytes": "16",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_store_w16_L1_866847.csv",
+        "sha256": "4f2816779098fdea37a9e37852712b1b761bf142ddb557be1874ae9270270203",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "5368709120"
+          ]
+        },
+        "median_GBps": 2254.488968,
+        "median_event_ms": 2.381342
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_store_w16_L1_26102610136.csv",
+          "sha256": "85f7aa348982c1a601b85b52fca1da84b433353abc1db2061bc56827ad39a2de",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 2006.3296,
+          "median_event_ms": 1.337943
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_store_w16_L1_26102620162.csv",
+          "sha256": "371bf56b1eec10cc4aa26fd5967f8678448e040cfea05064b2b3733724d39bdc",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 2005.166536,
+          "median_event_ms": 1.338719
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_store_w16_L1_26102630188.csv",
+          "sha256": "865631998000da6e0aa260112fe28d9d8fb4bf010192091633f4ca08ac06256c",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 2010.713281,
+          "median_event_ms": 1.335026
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "buffer",
+        "op": "store",
+        "width_bytes": "16",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_buffer_store_w16_L2_866847.csv",
+        "sha256": "c120f05361c7f0c9a57d214d0f9f8e04d1eca23e03989afe424567cf9f391da7",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "5368709120"
+          ]
+        },
+        "median_GBps": 2184.264962,
+        "median_event_ms": 2.457902
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_buffer_store_w16_L2_26102610136.csv",
+          "sha256": "58a8d4d6ba5074389514ed68f87545d54242f0053f0f3f8b846875517e43c842",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 1902.190834,
+          "median_event_ms": 1.411191
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_buffer_store_w16_L2_26102620162.csv",
+          "sha256": "dd25b10f3549b5d174e70b5babf9c107b91ccb41608d29d3c0a2340915016da1",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 1900.670192,
+          "median_event_ms": 1.41232
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_buffer_store_w16_L2_26102630188.csv",
+          "sha256": "80fd89562cef12f9c49c83b3236f853531b825fa9f51f5ead6f1a7b6a89b8afc",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 1906.691349,
+          "median_event_ms": 1.40786
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "global",
+        "op": "load",
+        "width_bytes": "4",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_global_load_w4_L1_866847.csv",
+        "sha256": "af81f5c316e006da4fee84bd463038c1c3ddbcef9a25b53a53b5e4e4ce700752",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "1342177280"
+          ]
+        },
+        "median_GBps": 2252.666865,
+        "median_event_ms": 0.595817
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_global_load_w4_L1_26102610136.csv",
+          "sha256": "082d428e4ed62bce1b967378a56bdd9c2383c6270c2fec9cba3d39a01423014f",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 1190.536264,
+          "median_event_ms": 0.563686
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_global_load_w4_L1_26102620162.csv",
+          "sha256": "5a86510ddf58400ec5f70d94fd078745f8140d625cce4ecc8c1ed32068f07178",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 1187.841067,
+          "median_event_ms": 0.564965
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_global_load_w4_L1_26102630188.csv",
+          "sha256": "4a96b511322d39c30f2c0f1c192954188d8d4c7ca7e90f7ca51c5716b8a18a32",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 1192.596965,
+          "median_event_ms": 0.562712
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "global",
+        "op": "load",
+        "width_bytes": "4",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_global_load_w4_L2_866847.csv",
+        "sha256": "b22c21b177205a23fb5e4ece178fcff3d94010def1937d3093ebf5e75ad2ba5d",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "1342177280"
+          ]
+        },
+        "median_GBps": 654.722239,
+        "median_event_ms": 2.049995
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_global_load_w4_L2_26102610136.csv",
+          "sha256": "03082f061e4a404a3da65a664ab5df4a37ac8d0b4ee205a5e850d65263dc5057",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 670.977938,
+          "median_event_ms": 1.000165
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_global_load_w4_L2_26102620162.csv",
+          "sha256": "11da861e96232afeec6a5b25d1a92934a3ba4bc2b5afc9ce9802af34a7daaf0c",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 671.709975,
+          "median_event_ms": 0.999075
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_global_load_w4_L2_26102630188.csv",
+          "sha256": "df77740fc797389d6b0cbcb984a3bc34d76bf5ef807fe930a3635e50976c6c1d",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 670.873989,
+          "median_event_ms": 1.00032
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "global",
+        "op": "load",
+        "width_bytes": "16",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_global_load_w16_L1_866847.csv",
+        "sha256": "519842f2d3a67b4c56f3fafebc4130b973ec1676b19eefb59b22dceda72f6818",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "5368709120"
+          ]
+        },
+        "median_GBps": 7334.231673,
+        "median_event_ms": 0.732007
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_global_load_w16_L1_26102610136.csv",
+          "sha256": "1090698907e6bd4af27ef5bb05a6f192b8ea3959a7301ae8263b97155fa1e661",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 4171.290051,
+          "median_event_ms": 0.643531
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_global_load_w16_L1_26102620162.csv",
+          "sha256": "8443147a994f7f6a78d44e18d6b4883a48f435317c2ec8c3170cd40e8108b61b",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 4147.604511,
+          "median_event_ms": 0.647206
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_global_load_w16_L1_26102630188.csv",
+          "sha256": "0180bf9b3131beb6209d9e88b4910fecd55c275524fcba860a0c9aa830a2b641",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 4176.553751,
+          "median_event_ms": 0.64272
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "global",
+        "op": "load",
+        "width_bytes": "16",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_global_load_w16_L2_866847.csv",
+        "sha256": "11bbea25b9818e4dc395f8a16269b602503ef1186f6c99364491df5be0e66ed2",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "5368709120"
+          ]
+        },
+        "median_GBps": 2465.602568,
+        "median_event_ms": 2.177443
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_global_load_w16_L2_26102610136.csv",
+          "sha256": "033c380678c490dee02e18e4515652d39e0b970a7b74d67ed7cabe3209458522",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 2496.198627,
+          "median_event_ms": 1.075377
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_global_load_w16_L2_26102620162.csv",
+          "sha256": "d519f94317f4e3e1520a263cafed408ab7b1b673eb709f2be5356e7f4d553137",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 2487.73402,
+          "median_event_ms": 1.079036
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_global_load_w16_L2_26102630188.csv",
+          "sha256": "572bf77d1864e64e3375c0d8376f994919e3e2c13033b383cb9f500eaaad3644",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 2496.955665,
+          "median_event_ms": 1.075051
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "global",
+        "op": "store",
+        "width_bytes": "4",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_global_store_w4_L1_866847.csv",
+        "sha256": "f0ca12b5e3a556f779d77ce3992c4a5f76127a0b70d42b14d2f07cf61c0a2b17",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "1342177280"
+          ]
+        },
+        "median_GBps": 1097.458288,
+        "median_event_ms": 1.222987
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_global_store_w4_L1_26102610136.csv",
+          "sha256": "a65beff41b39ad41a672fe6131d245e6810b572d253147ae3f1ecfd31dd53e16",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 604.080982,
+          "median_event_ms": 1.110925
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_global_store_w4_L1_26102620162.csv",
+          "sha256": "3768ca00c83f55d48056956330dfe679c0f13a7e2a406c2f714c6241904256a9",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 604.020639,
+          "median_event_ms": 1.111036
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_global_store_w4_L1_26102630188.csv",
+          "sha256": "fe3532896b4439ad8fd64c1dbd4d6ca7a29c05546352bc873c4ea83b0ff690e6",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 605.939807,
+          "median_event_ms": 1.107517
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "global",
+        "op": "store",
+        "width_bytes": "4",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_global_store_w4_L2_866847.csv",
+        "sha256": "b38351e024181c24557242a288a208b38ced61f8b46bc33535ce5ddf113c4e3a",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "1342177280"
+          ]
+        },
+        "median_GBps": 627.704796,
+        "median_event_ms": 2.13823
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_global_store_w4_L2_26102610136.csv",
+          "sha256": "9079e57984f9769afef8806f0763494950f2fc0ce915d596cca53898f3666776",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 555.100882,
+          "median_event_ms": 1.208949
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_global_store_w4_L2_26102620162.csv",
+          "sha256": "7568b9e57a2161fde33f9ec0d6c8a3b8420d9d3612d8458b1b4333808f69e629",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 552.560544,
+          "median_event_ms": 1.214507
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_global_store_w4_L2_26102630188.csv",
+          "sha256": "9f6c9a0ff54dce82f204d6d973aaa87ec84382ece559ee0eaac9aef873abf14c",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "671088640"
+            ]
+          },
+          "median_GBps": 554.586184,
+          "median_event_ms": 1.210071
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "global",
+        "op": "store",
+        "width_bytes": "16",
+        "level": "L1",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_global_store_w16_L1_866847.csv",
+        "sha256": "7d466d618719d24df4593d53d88b34446549c67994d1d5329d433f6f6ddb5d9e",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "5368709120"
+          ]
+        },
+        "median_GBps": 2251.335138,
+        "median_event_ms": 2.384678
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_global_store_w16_L1_26102610136.csv",
+          "sha256": "1c8018fe7c2eb48e200b90f3e17ca92a19455321c28b5183a8db862f5dbca85f",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 1949.262399,
+          "median_event_ms": 1.377113
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_global_store_w16_L1_26102620162.csv",
+          "sha256": "2a389d9c18b6c03477024a283e611bae0d3e50cdca6343f5600e86f263ad402c",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 1944.295484,
+          "median_event_ms": 1.380631
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_global_store_w16_L1_26102630188.csv",
+          "sha256": "04a40f273ae0ab496f7cc7993b6b6a6e037b45891cb28c32f5d49c4a815ce102",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 1943.162462,
+          "median_event_ms": 1.381436
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    },
+    {
+      "conditions": {
+        "path": "global",
+        "op": "store",
+        "width_bytes": "16",
+        "level": "L2",
+        "method": "single_request_per_thread"
+      },
+      "old": {
+        "raw_file": "baseline/microbench/buffer/raw/layout/bw_global_store_w16_L2_866847.csv",
+        "sha256": "74234fa035205b36629870e6297a070cf6424b5cc16d6e12d2093696a4caeb32",
+        "rows": 15,
+        "configuration": {
+          "blocks": [
+            "320"
+          ],
+          "threads": [
+            "256"
+          ],
+          "iterations": [
+            "4096"
+          ],
+          "requested_bytes": [
+            "5368709120"
+          ]
+        },
+        "median_GBps": 2106.96336,
+        "median_event_ms": 2.548079
+      },
+      "new_primary_batches": [
+        {
+          "raw_file": "runs/batch1/microbench/buffer/raw/layout/bw_global_store_w16_L2_26102610136.csv",
+          "sha256": "0854eaf35302bdebed7fb154f0d778df618ad237f5742bacec63984aff2d4f12",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 1833.973813,
+          "median_event_ms": 1.463682
+        },
+        {
+          "raw_file": "runs/batch2/microbench/buffer/raw/layout/bw_global_store_w16_L2_26102620162.csv",
+          "sha256": "c0d3af00991d8ea30e8eb57e18cfe98a82b13569f0fde112a6d18bb2ea0b55e4",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 1838.202429,
+          "median_event_ms": 1.460315
+        },
+        {
+          "raw_file": "runs/batch3/microbench/buffer/raw/layout/bw_global_store_w16_L2_26102630188.csv",
+          "sha256": "57ee775b9dfa68d0950061bf0a162fb021b7873fb9c3eb7a044f663de35ef8f7",
+          "rows": 15,
+          "configuration": {
+            "blocks": [
+              "160"
+            ],
+            "threads": [
+              "256"
+            ],
+            "iterations": [
+              "4096"
+            ],
+            "requested_bytes": [
+              "2684354560"
+            ]
+          },
+          "median_GBps": 1832.634218,
+          "median_event_ms": 1.464752
+        }
+      ],
+      "strictly_same_launch_configuration": false,
+      "caveat": "Archived raw has320 blocks; unchanged currently stored source launches160 for L1/L2. Bandwidth percentage is not a same-configuration hardware comparison. See legacy320 supplementary experiment."
+    }
+  ]
+}

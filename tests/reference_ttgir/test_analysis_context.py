@@ -28,7 +28,8 @@ class ContextBoundaries(unittest.TestCase):
             model=TTGIRModel(PrimitiveFixture(),assess_backend=False)
             with execution_scope(mode),model.analysis_scope():
                 region,_=model.regions(p,{},SimpleNamespace(grid_shape=(1,)))
-            self.assertTrue(region.decision_facts.runtime_estimates)
+            self.assertFalse(region.decision_facts.runtime_estimates)
+            self.assertTrue(region.decision_facts.runtime_bounds)
             self.assertTrue(any(item['kind']=='runtime-data structural address/value abstraction'
                                 for item in region.decision_facts.approximations))
             results.append((region.resource_demand,region.critical_latency))

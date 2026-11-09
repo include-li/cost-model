@@ -1,16 +1,51 @@
-"""Bounded bank-geometry memoization and canonical runtime residue priors.
+"""Bank-geometry memoization and distribution-free affine residue bounds.
 
-Strict geometries keep the original calculation, including its sampling order.
-Only a caller-proved runtime-data address may use the canonical uniform prior.
+Static geometries keep exact bank addresses. Unavailable symbols keep their
+shared affine coefficients and use a feasibility bound, never random sampling.
 Shared symbols, read broadcasts and relative addresses remain in the key; SSA
 names and uniform 128-byte translations do not change the physical bank scene.
 """
 from collections import OrderedDict,defaultdict
 from functools import lru_cache,wraps
-from statistics import median
 import json
 import math
-import random
+
+
+def phase_rows(calibration,opcode):
+    table='global_cache_lds/current/lds_phase_model.csv'
+    rows=calibration.rows(table,instruction=opcode)
+    if rows:return rows,None
+    narrow={'ds_read_u8':'ds_read_b32','ds_read_u16':'ds_read_b32',
+            'ds_write_b8':'ds_write_b32','ds_write_b16':'ds_write_b32','ds_write_b16_d16_hi':'ds_write_b32'}
+    family=narrow.get(opcode)
+    return (calibration.rows(table,instruction=family),family) if family else ([],None)
+
+
+def serialized_bank_price(method):
+    """Cover unmeasured degrees by serial measured bank cohorts, not a fit."""
+    @wraps(method)
+    def price(calibration,opcode,width,conflict=1):
+        from dataclasses import replace
+        available=set()
+        for table in ('global_cache_lds/current/lds_core_performance.csv','global_cache_lds/current/lds_extended_performance.csv'):
+            for row in calibration.tables.get(table,[]):
+                if row.get('instruction')==opcode or int(row.get('width_bytes',0))==width:
+                    available.add(int(row['bank_conflict']))
+        native=getattr(calibration,'native_lds',{}).get(opcode,{})
+        available.update(int(key) for key in native.get('bank_profiles',{}))
+        if native.get('bank_conflict') is not None:available.add(int(native['bank_conflict']))
+        if not available:return method(calibration,opcode,width,conflict)
+        anchor=next((value for value in sorted(available) if value>=conflict),max(available))
+        cohorts=max(1,math.ceil(conflict/anchor))
+        result=method(calibration,opcode,width,anchor)
+        if cohorts==1:return result
+        return replace(result,latency=result.latency*cohorts,interval=result.interval*cohorts,
+            service_interval=result.service_interval*cohorts if result.service_interval is not None else None,
+            issue_batch_cycles=tuple((n,value*cohorts) for n,value in result.issue_batch_cycles),
+            evidence='serialized_measured_bank_cohort_bound',
+            source=result.source+':serialized_bank_cohorts='+str(cohorts),
+            notes=result.notes+' Bank degree '+str(conflict)+' covered by '+str(cohorts)+' serial measured cohorts; no extrapolated efficiency.')
+    return price
 
 
 def _exact_key(opcode,geometry):
@@ -45,44 +80,56 @@ def _canonical_phase(members,read):
 
 
 @lru_cache(maxsize=1024)
-def _prior_degree(read,words,pattern):
-    variables=1+max((index for _,_,terms in pattern for index,_ in terms),default=-1)
-    draws=128 if variables else 1
-    rng=random.Random(936);degrees=[]
-    for _ in range(draws):
-        values=[rng.randrange(32) for _ in range(variables)]
-        banks=defaultdict(set) if read else defaultdict(int)
-        for constant,group,terms in pattern:
-            address=constant+sum(values[index]*coefficient for index,coefficient in terms)
-            for word in range(words):
-                position=address//4+word;bank=position%32
-                if read:banks[bank].add((group,position))
-                else:banks[bank]+=1
-        degrees.append(max(([len(v) for v in banks.values()] if read else list(banks.values())) or [1]))
-    return median(degrees)
+def _phase_degree(read,words,pattern):
+    # Equal affine coefficient vectors share one bank rotation. Distinct
+    # rotations can align in the worst case; summing their maxima is an
+    # analytical upper bound, without assigning random residues.
+    groups=defaultdict(list)
+    for constant,identity,terms in pattern:
+        groups[terms].append((constant,identity))
+    total=0
+    for terms,members in groups.items():
+        residues=range(4) if any(coefficient%4 for _,coefficient in terms) else (0,)
+        degree=0
+        for residue in residues:
+            banks=defaultdict(set) if read else defaultdict(int)
+            for constant,identity in members:
+                for word in range(words):
+                    address=(constant+residue)//4+word
+                    if read:banks[address%32].add((identity,address))
+                    else:banks[address%32]+=1
+            degree=max(degree,max(([len(value) for value in banks.values()] if read else list(banks.values())) or [1]))
+        total+=degree
+    return max(total,1)
 
 
-def runtime_prior(calibration,opcode,geometry):
-    rows=calibration.rows('global_cache_lds/current/lds_phase_model.csv',instruction=opcode)
-    lanes=geometry.get('lds_lane_offsets',[])
-    if not rows or not lanes:return None
+def phase_bound(calibration,opcode,geometry):
+    rows,family=phase_rows(calibration,opcode)
+    lanes=geometry.get('lds_lane_offsets',[]) if geometry else []
+    if not rows or not lanes:
+        return dict(factor=64,predicted_phase_degree=64,evidence='unavailable_bank_geometry_bound',
+            source='Wave64 maximum conflicting requests',distribution_assumed=False,
+            notes='No conflict-free guess; serialize measured cohorts for unavailable bank geometry.')
     phases=json.loads(rows[0]['phase_groups']);width=int(rows[0]['width_bytes'])
     degrees=[];unresolved=0;symbolic=0;read='read' in opcode
     for start in range(0,len(lanes),64):
         block=lanes[start:start+64]
         for phase in phases:
             members=[block[index] for index in phase if index<len(block) and block[index].get('active') and not block[index].get('unknown')]
-            unresolved+=sum(index<len(block) and block[index].get('unknown',False) for index in phase)
+            missing=sum(index<len(block) and block[index].get('active') and block[index].get('unknown',False) for index in phase)
+            unresolved+=missing
             pattern=_canonical_phase(members,read)
             symbolic+=int(any(terms for _,_,terms in pattern))
-            degrees.append(_prior_degree(read,math.ceil(width/4),pattern))
-    degree=max(degrees or [1]);factor=min((1,2,4,8),key=lambda value:abs(value-degree))
-    return {'factor':factor,'predicted_phase_degree':degree,'unresolved_requests':unresolved,'symbolic_phases':symbolic,
-        'source':'global_cache_lds/current/lds_phase_model.csv','bank_count':32,'bank_width':4,
-        'evidence':'canonical_runtime_bank_residue_prior' if symbolic else 'static_phase_geometry',
-        'prior_draws_per_structural_pattern':128 if symbolic else 1,
-        'shared_symbol_correlation_retained':True,'tensor_contents_observed':False,
-        'notes':'Uniform unresolved runtime residues; cached modular-address/shared-symbol structure, not observed input values. c8 remains the largest calibrated factor.'}
+            degrees.append(_phase_degree(read,math.ceil(width/4),pattern)+missing*math.ceil(width/4))
+    degree=max(degrees or [1])
+    factor=next((value for value in (1,2,4,8,16,32,64,128) if value>=degree),degree)
+    return dict(factor=factor,predicted_phase_degree=degree,unresolved_requests=unresolved,
+        symbolic_phases=symbolic,source='global_cache_lds/current/lds_phase_model.csv',
+        bank_count=32,bank_width=4,distribution_assumed=False,
+        evidence='word_bank_family_bound' if family else 'affine_bank_residue_bound' if symbolic else 'static_phase_geometry',
+        phase_model_source_opcode=family or opcode,narrow_phase_directly_measured=False if family else None,
+        shared_symbol_correlation_retained=True,tensor_contents_observed=False,
+        notes='Exact static phase or affine shared-rotation upper bound; no random draws or uniform residue prior.')
 
 
 def memoized_phase_conflict(method):
@@ -97,8 +144,7 @@ def memoized_phase_conflict(method):
         if cache is None:cache=OrderedDict();calibration._bank_geometry_memo=cache
         if key in cache:
             cache.move_to_end(key);return dict(cache[key])
-        result=runtime_prior(calibration,opcode,geometry) if runtime else None
-        if result is None:result=method(calibration,opcode,geometry)
+        result=method(calibration,opcode,geometry)
         cache[key]=dict(result)
         while len(cache)>128:cache.popitem(last=False)
         return result

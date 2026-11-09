@@ -36,10 +36,12 @@ from .ttgir_issue_scope import ensure_scope, merge_work, issue_capacity, service
 from .ttgir_value_paths import load_contract
 from ...execution import evidence_enabled
 from ...decision_facts import DecisionFacts
+from .expression_reuse import (expression_key, ExpressionFacts, acyclic_fact_graph,
+                               logical_fact_key, LogicalFacts)
 
 
 def decision_geometry(row):
-    return bool(row.get('backend_choice') or row.get('analysis_approximation') or row.get('runtime_mask_estimate'))
+    return bool(row.get('backend_choice') or row.get('analysis_approximation') or row.get('runtime_mask_bound'))
 
 @dataclass
 class Schedule:
@@ -63,9 +65,28 @@ class Schedule:
     memory_store_atomic: dict = field(default_factory=dict)
     memory_store_paths: dict = field(default_factory=dict)
     control_ready: float = 0.
+    phase_cuts: list = field(default_factory=list)
+    eliminable_demand: dict = field(default_factory=dict)
+    eliminable_latency: float = 0.
+    conditional_demand: dict = field(default_factory=dict)
+
+    def cut(self,source,finish=None):
+        self.phase_cuts.append(dict(source=source,finish=max(self.critical,finish or 0.),
+                                    demand=dict(self.demand)))
+
+    def append_phase_cuts(self,other,prefix_demand):
+        # Child ready/finish times already use the incoming absolute clocks;
+        # only its local cumulative work needs the parent's demand prefix.
+        for cut in other.phase_cuts:
+            work=dict(prefix_demand)
+            for family,value in cut['demand'].items():work[family]=work.get(family,0.)+value
+            self.phase_cuts.append(dict(source=cut['source'],finish=cut['finish'],demand=work))
 
     def accumulate(self,other,multiplier=1):
         for key,value in other.demand.items(): self.demand[key] = self.demand.get(key,0.)+value*multiplier
+        for key,value in other.eliminable_demand.items():self.eliminable_demand[key]=self.eliminable_demand.get(key,0.)+value*multiplier
+        self.eliminable_latency+=other.eliminable_latency*multiplier
+        for key,value in other.conditional_demand.items():self.conditional_demand[key]=self.conditional_demand.get(key,0.)+value*multiplier
         merge_work(self.wave_demand,other.wave_demand,multiplier)
         merge_work(self.wave_unknown_peak,other.wave_unknown_peak,alternative=True)
         for key,value in other.unknown.items(): self.unknown[key] = self.unknown.get(key,0.)+value*multiplier
@@ -124,6 +145,7 @@ class IRDependencyScheduler:
             chunk=SimpleNamespace(operations=operations,arguments=region.arguments,
                                   blocks={'segment':operations})
             child=self.schedule_linear(chunk,initial,seeds,state)
+            out.append_phase_cuts(child,out.demand)
             out.accumulate(child)
             out.critical=max(out.critical,child.critical)
             state=child
@@ -251,7 +273,7 @@ class IRDependencyScheduler:
                 if count is not None and op.opcode=='scf.for' and count>0:
                     from .ttgir_finite_loops import classify_loop,exact_for_transfer
                     classification=classify_loop(self,op)
-                    if classification['needs_transfer']:
+                    if classification['needs_transfer'] or self.hw.eval.analysis_policy.get('sample_loop_geometry'):
                         incoming=Schedule(ready=dict(ready),seed_ready=dict(seed),seed_paths={uid:dict(value) for uid,value in paths.items()},
                                           issue_clock=dict(resource_clock),wave_clock=dict(wave_clock),
                                           memory_store=dict(memory_store),memory_store_atomic=dict(memory_store_atomic),
@@ -275,6 +297,7 @@ class IRDependencyScheduler:
                                 ready[value.uid]=transfer['result_ready'][value.uid]
                                 set_paths(value.uid,transfer['result_paths'][value.uid])
                             out.critical=max(out.critical,child.critical)
+                            out.cut(('loop',op.uid),child.critical)
                             body=op.regions[0];yielded=next((x for x in reversed(body.operations) if x.opcode=='scf.yield'),None)
                             carry={v.uid for v in op.loop_arguments}|{v.uid for v in body.arguments}
                             recurrence=max([depth for value in yielded.operands for origin,depth in first.seed_paths.get(value.uid,{}).items() if origin in carry] or [0.]) if yielded else 0.
@@ -289,7 +312,7 @@ class IRDependencyScheduler:
                                               'exact_values_and_epochs_replayed':'approximation' not in transfer,
                                               **({'analysis_approximation':transfer['approximation']} if 'approximation' in transfer else {}),
                                               'timing_contract':'causal state transfer under the inferred scheduler; explicit phase summary when enabled',
-                                              'rule':('First/interior/last phase summary with explicit recurrence/resource envelope and approximation evidence.' if 'approximation' in transfer else 'Known SSA induction and carried values are re-evaluated in every iteration; ready/issue/wave/memory completion/publication/origins cross the boundary, not first-iteration geometry times N.')})
+                                              'rule':('Certified affine/congruence phase classes, exact cardinalities and explicit backedge issue order.' if 'approximation' in transfer else 'Known SSA induction and carried values are re-evaluated in every iteration; ready/issue/wave/memory completion/publication/origins cross the boundary, not first-iteration geometry times N.')})
                             continue
                         key='unqualified_finite_loop_transfer:'+self.hw.p.loop_semantic_key(op)+':'+gap
                         out.unknown[key]=out.unknown.get(key,0)+1
@@ -342,6 +365,7 @@ class IRDependencyScheduler:
                     exported={origin:depth+repeat_shift for origin,depth in child.seed_paths.get(yielded.uid,{}).items() if origin not in carry} if yielded else {}
                     set_paths(value.uid,merge_paths(exported,delay_paths(bound_paths,elapsed)))
                 out.critical = max(out.critical,arrival+elapsed)
+                out.cut(('loop',op.uid),arrival+elapsed)
                 continue
             if op.opcode == 'scf.if':
                 from .predicate_estimates import compile_literal
@@ -349,37 +373,37 @@ class IRDependencyScheduler:
                 child_initial = {uid:max(0.,time-arrival) for uid,time in ready.items()}
                 children=op.regions if condition is None else op.regions[0:1] if condition else op.regions[1:2]
                 from .runtime_estimates import runtime_dependent
-                estimated_branch=(condition is None and op.operands and self.hw.eval.analysis_policy.get('runtime_data_estimates')
+                bounded_branch=(condition is None and op.operands and self.hw.eval.analysis_policy.get('runtime_data_estimates')
                                   and runtime_dependent(op.operands[0]))
                 previous_control=getattr(self.hw,'runtime_data_control',False)
-                self.hw.runtime_data_control=previous_control or bool(estimated_branch)
+                self.hw.runtime_data_control=previous_control or bool(bounded_branch)
                 try:
                     branches=[(child,self.schedule(child,initial=child_initial,initial_state=child_memory_state(arrival,child_initial))) for child in children]
                 finally:self.hw.runtime_data_control=previous_control
-                probability=self.hw.eval.analysis_policy.get('unknown_predicate_probability',0.5)
                 alternatives=[state for _,state in branches]
                 selected = Schedule()
-                for branch_index,alternative in enumerate(alternatives):
-                    weight=probability if branch_index==0 else 1.-probability
-                    if estimated_branch:
-                        selected.critical+=alternative.critical*weight
-                        for family,value in alternative.demand.items():selected.demand[family]=selected.demand.get(family,0.)+value*weight
-                        for key,value in alternative.unknown.items():selected.unknown[key]=selected.unknown.get(key,0.)+value*weight
-                        merge_work(selected.wave_demand,alternative.wave_demand,weight)
-                        merge_work(selected.wave_unknown_peak,alternative.wave_unknown_peak,weight)
-                    else:
-                        selected.critical = max(selected.critical,alternative.critical)
-                        for family,value in alternative.demand.items(): selected.demand[family] = max(selected.demand.get(family,0.),value)
-                        for key,value in alternative.unknown.items(): selected.unknown[key] = max(selected.unknown.get(key,0.),value)
-                        merge_work(selected.wave_demand,alternative.wave_demand,alternative=True)
-                        merge_work(selected.wave_unknown_peak,alternative.wave_unknown_peak,alternative=True)
+                for alternative in alternatives:
+                    selected.critical = max(selected.critical,alternative.critical)
+                    selected.eliminable_latency=max(selected.eliminable_latency,alternative.eliminable_latency)
+                    merge_work(selected.eliminable_demand,alternative.eliminable_demand,alternative=True)
+                    merge_work(selected.conditional_demand,alternative.conditional_demand,alternative=True)
+                    for family,value in alternative.demand.items(): selected.demand[family] = max(selected.demand.get(family,0.),value)
+                    for key,value in alternative.unknown.items(): selected.unknown[key] = max(selected.unknown.get(key,0.),value)
+                    merge_work(selected.wave_demand,alternative.wave_demand,alternative=True)
+                    merge_work(selected.wave_unknown_peak,alternative.wave_unknown_peak,alternative=True)
                     selected.lookups += alternative.lookups; selected.geometry += alternative.geometry; selected.loops += alternative.loops
                     selected.decisions.merge(alternative.decisions)
-                if estimated_branch:
-                    assumption={'kind':'runtime-data branch probability','true_probability':probability,
+                if bounded_branch:
+                    assumption={'kind':'runtime-data branch feasibility bound','distribution_assumed':False,
                                 'ttgir_line':op.source_line,'tensor_contents_observed':False}
                     selected.decisions.add(assumption)
                     if evidence_enabled():selected.geometry.append({'analysis_approximation':assumption})
+                if len(alternatives)==1:
+                    prefix=dict(out.demand)
+                    for cut in alternatives[0].phase_cuts:
+                        work=dict(prefix)
+                        for family,quantity in cut['demand'].items():work[family]=work.get(family,0.)+quantity
+                        out.phase_cuts.append(dict(source=cut['source'],finish=arrival+cut['finish'],demand=work))
                 out.accumulate(selected)
                 if alternatives:carry_memory_effects(self.merge_states(alternatives),arrival,selected.critical)
                 if alternatives:control_ready=max(control_ready,arrival+max(state.control_ready for state in alternatives))
@@ -422,6 +446,9 @@ class IRDependencyScheduler:
                 capacity = issue_capacity(plan,family,self.hw.p.warps)
                 resource_clock[family] = start+value/capacity
                 out.demand[family] = out.demand.get(family,0.)+value
+            for family,value in plan.eliminable_demand.items():out.eliminable_demand[family]=out.eliminable_demand.get(family,0.)+value
+            out.eliminable_latency+=plan.eliminable_latency
+            for family,value in plan.conditional_demand.items():out.conditional_demand[family]=out.conditional_demand.get(family,0.)+value
             for key,work in plan.wave_demand.items():
                 if work:wave_clock[key]=start+work
             merge_work(out.wave_demand,plan.wave_demand)
@@ -435,6 +462,16 @@ class IRDependencyScheduler:
                 memory_store_atomic[plan.memory_base]='atomic' in op.opcode
                 memory_store_paths[plan.memory_base]=delay_paths(input_paths,plan.latency)
             out.critical = max(out.critical,result_finish)
+            if plan.barriers:
+                out.cut(('publication',op.uid),result_finish)
+                # An arrived CTA-wide barrier gates every wave's subsequent
+                # program-order issue: no post-barrier instruction of any wave
+                # may issue before the last wave arrives and the barrier
+                # completes. SSA independence alone cannot reorder around it,
+                # so all wave and resource issue clocks advance to the
+                # barrier completion; later work keeps its own dependencies.
+                for key in list(wave_clock):wave_clock[key]=max(wave_clock[key],result_finish)
+                for family in list(resource_clock):resource_clock[family]=max(resource_clock[family],result_finish)
             out.decisions.collect(plan.geometry,op.source_line)
             if evidence_enabled():
                 out.lookups.extend({'ttgir_op':op.opcode,'ttgir_line':op.source_line,**item} for item in plan.lookups)
@@ -485,7 +522,8 @@ class IRDependencyScheduler:
         for state in states:
             out.critical = max(out.critical,state.critical)
             out.control_ready=max(out.control_ready,state.control_ready)
-            for attribute in ('demand','ready','seed_ready','issue_clock','wave_clock','wave_demand','wave_unknown_peak','unknown'):
+            out.eliminable_latency=max(out.eliminable_latency,state.eliminable_latency)
+            for attribute in ('demand','eliminable_demand','conditional_demand','ready','seed_ready','issue_clock','wave_clock','wave_demand','wave_unknown_peak','unknown'):
                 target = getattr(out,attribute)
                 for key,value in getattr(state,attribute).items(): target[key] = max(target.get(key,0.),value)
             for uid,paths in state.seed_paths.items():
@@ -499,6 +537,21 @@ class IRDependencyScheduler:
         # Visibility is a must-fact across alternative paths. A version is
         # visible at the join only if all incoming paths published that version.
         if states:
+            dominant=next((state for state in states if state.phase_cuts and state.critical==out.critical and
+                          all(other is state or not other.phase_cuts for other in states) and
+                          all(state.demand.get(family,0.)>=value for family,value in out.demand.items())),None)
+            # Mutually exclusive CFG paths are alternatives. Retain only
+            # their common ordered phase prefix, taking an envelope per cut.
+            for index,cuts in enumerate(zip(*(s.phase_cuts for s in states))):
+                if any(cut['source']!=cuts[0]['source'] for cut in cuts[1:]):break
+                work={}
+                for cut in cuts:
+                    for family,value in cut['demand'].items():work[family]=max(work.get(family,0.),value)
+                out.phase_cuts.append(dict(source=cuts[0]['source'],finish=max(c['finish'] for c in cuts),demand=work))
+            if dominant is not None:
+                # E.g. a return-only alternative cannot erase every barrier
+                # of the feasible work path whose tail and all ports dominate.
+                out.phase_cuts=[dict(cut,demand=dict(cut['demand'])) for cut in dominant.phase_cuts]
             common=set(states[0].memory_visible)
             for state in states[1:]:common.intersection_update(state.memory_visible)
             out.memory_visible={base:states[0].memory_visible[base] for base in common if all(state.memory_visible[base]==states[0].memory_visible[base] for state in states)}
@@ -526,9 +579,14 @@ class IRDependencyScheduler:
             block = SimpleNamespace(operations=region.blocks[label],arguments=region.arguments,blocks={label:region.blocks[label]})
             result = self.schedule_linear(block,initial,seeds,incoming)
             if incoming:
+                local_cuts=result.phase_cuts;result.phase_cuts=list(incoming.phase_cuts)
+                result.append_phase_cuts(SimpleNamespace(phase_cuts=local_cuts),incoming.demand)
                 for family,value in incoming.demand.items(): result.demand[family] = result.demand.get(family,0.)+value
                 for key,value in incoming.unknown.items(): result.unknown[key] = result.unknown.get(key,0.)+value
                 merge_work(result.wave_demand,incoming.wave_demand)
+                merge_work(result.eliminable_demand,incoming.eliminable_demand)
+                result.eliminable_latency+=incoming.eliminable_latency
+                merge_work(result.conditional_demand,incoming.conditional_demand)
                 merge_work(result.wave_unknown_peak,incoming.wave_unknown_peak,alternative=True)
                 result.critical = max(result.critical,incoming.critical)
             states[label] = result
@@ -545,7 +603,7 @@ class IRDependencyScheduler:
 
 class TTGIRModel(TTGIRBaseModel):
 
-    VERSION = 'ttgir-request-facts-and-reuse-v45'
+    VERSION = 'ttgir-bw1000-bounded-selection-v53'
 
     def __init__(self,calibration,backend_scenario='separate_dpp',assess_backend=True):
         super().__init__(ttgir_calibration(calibration)); self.program_cache = {};self.resource_cache={}
@@ -572,7 +630,6 @@ class TTGIRModel(TTGIRBaseModel):
         key = repr((record.get('ttgir'),record.get('ttgir_stages')))
         if key not in self.program_cache:
             program = read_program(record)
-            from .expression_reuse import expression_key, ExpressionFacts, acyclic_fact_graph
             family_key = expression_key(program)
             family = self.expression_families.get(family_key)
             if family is None:
@@ -582,9 +639,11 @@ class TTGIRModel(TTGIRBaseModel):
                 self.expression_families[family_key] = family
             program.expression_facts = family if acyclic_fact_graph(program) else None
             self.program_cache[key] = program
-        self.program_cache[key].analysis_policy=getattr(self,'analysis_policy',{})
+        resolution=getattr(self,'iteration_resolution',None)
+        self.program_cache[key].analysis_policy=dict(getattr(self,'analysis_policy',{}))
+        self.program_cache[key].iteration_permissions=(resolution.permissions.get(id(self.program_cache[key]),{})
+                                                      if resolution is not None else {})
         from .runtime_estimates import prepare_dependencies
-        from .expression_reuse import logical_fact_key,LogicalFacts
         program=self.program_cache[key]
         prepare_dependencies(program)
         if not hasattr(program,'logical_fact_identity'):program.logical_fact_identity=logical_fact_key(program)
@@ -697,9 +756,10 @@ class TTGIRModel(TTGIRBaseModel):
     def regions(self,program,instance,context):
         if context.grid_shape and math.prod(context.grid_shape) == 0: return None,[]
         domain = context.grid_shape or (1,); grid = max(1,int(math.prod(domain)))
-        points = [(0,1.)] if grid == 1 else [(0,1./grid),(grid-1,1./grid)]+([(grid//2,(grid-2.)/grid)] if grid > 2 else [])
+        from ..grid_domain import domain_points,coordinates
+        points = domain_points(domain,program,instance)
         def coords(flat):
-            dims = tuple(domain)+(1,)*(3-len(domain)); x = flat%dims[0]; flat //= dims[0]; y = flat%dims[1]; flat //= dims[1]; return x,y,flat%dims[2]
+            return coordinates(flat,domain)
         schedules = []; symbolic_profiles = []; symbolic_schedulers = []
         for point,weight in points:
             hw = HardwareInference(program,self.cal,instance,coords(point),domain,backend_scenario=self.backend_scenario)
@@ -714,6 +774,7 @@ class TTGIRModel(TTGIRBaseModel):
                 hw.eval.runtime_facts = hw.runtime_facts
             scheduler = IRDependencyScheduler(hw)
             schedule = scheduler.schedule(program.root)
+            if point is None:schedule.decisions.add({'kind':'symbolic launch domain bound','grid':list(domain),'representative_CTA_assumed':False})
             if hw.eval.runtime_value_approximations:
                 assumption={'kind':'runtime-data structural address/value abstraction',
                     'operations':sorted(hw.eval.runtime_value_approximations),
@@ -740,7 +801,7 @@ class TTGIRModel(TTGIRBaseModel):
                 geometry.extend({'program_domain_point':point,'domain_weight':weight,**item} for item in schedule.geometry)
             else:
                 # DPP eligibility is a decision fact, not optional diagnostics.
-                geometry.extend(item for item in schedule.geometry if item.get('backend_choice') or item.get('analysis_approximation') or item.get('runtime_mask_estimate'))
+                geometry.extend(item for item in schedule.geometry if item.get('backend_choice') or item.get('analysis_approximation') or item.get('runtime_mask_bound'))
         scope=getattr(self,'analysis_facts',None)
         semantic_key=scope.get(('semantic-key',id(program))) if scope is not None else None
         if semantic_key is None:
@@ -748,6 +809,18 @@ class TTGIRModel(TTGIRBaseModel):
             if scope is not None:scope['semantic-key',id(program)]=semantic_key
         fingerprint = hashlib.sha256(repr((semantic_key,dict(demand))).encode()).hexdigest()
         region = CostRegion(fingerprint,{},dict(demand),critical,0.,dict(unknown),lookups,geometry,program.warnings)
+        from ..stream_cost import from_schedules
+        region.phase_contracts=from_schedules(schedules)
+        region.wave_issue_demand={}
+        region.wave_unknown_peak={}
+        region.eliminable_demand={}
+        region.conditional_demand={}
+        region.eliminable_latency=sum(s.eliminable_latency*weight for s,weight,_ in schedules)
+        for schedule,weight,_ in schedules:
+            merge_work(region.eliminable_demand,schedule.eliminable_demand,weight)
+            merge_work(region.conditional_demand,schedule.conditional_demand,weight)
+            merge_work(region.wave_issue_demand,schedule.wave_demand,weight)
+            merge_work(region.wave_unknown_peak,schedule.wave_unknown_peak,weight)
         region.decision_facts=DecisionFacts()
         for schedule,_,_ in schedules:region.decision_facts.merge(schedule.decisions)
         region.symbolic_schedulers = symbolic_schedulers
@@ -756,3 +829,15 @@ class TTGIRModel(TTGIRBaseModel):
                    **({'symbolic_loop_profile': profile.as_dict()} if profile is not None else {})}
                   for (s,weight,point),profile in zip(schedules,symbolic_profiles)]
         return region,traces
+
+    def _region_service(self,region,context):
+        """Keep serial work of a proven owner separate from CU capacity."""
+        service={family:quantity/self._service_capacity(family,context)
+                 for family,quantity in region.resource_demand.items()}
+        resident=max(float(context.resident_blocks),1.)
+        waves=getattr(region,'wave_issue_demand',{})
+        for family in service:
+            peak=max((quantity for (resource,_),quantity in waves.items() if resource==family),default=0.)
+            peak=max(peak,getattr(region,'wave_unknown_peak',{}).get(family,0.))
+            service[family]=max(service[family],peak/resident)
+        return service

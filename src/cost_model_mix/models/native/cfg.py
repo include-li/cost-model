@@ -21,13 +21,55 @@ class NativeCFG:
     blocks:list
     instruction_blocks:dict
     labels:dict
-    dominators:dict
+    immediate_dominators:dict
     backedges:list
     topological:list
     dependencies:dict
     block_dependencies:dict
     loop_carried:list
     warnings:list
+
+
+def dominance(blocks):
+    """Immediate dominators in reverse postorder and exact tree intervals.
+
+    Keeping every ancestor set needs quadratic space even for a straight-line
+    CFG. The tree is linear in its blocks; interval containment answers the
+    same dominance queries without materializing those sets.
+    """
+    seen={0};post=[];stack=[(0,iter(blocks[0].successors))]
+    while stack:
+        node,children=stack[-1]
+        child=next(children,None)
+        if child is None:post.append(node);stack.pop()
+        elif child not in seen:seen.add(child);stack.append((child,iter(blocks[child].successors)))
+    order=list(reversed(post));rank={node:i for i,node in enumerate(order)}
+    parents={0:0}
+    def intersect(left,right):
+        while left!=right:
+            while rank[left]>rank[right]:left=parents[left]
+            while rank[right]>rank[left]:right=parents[right]
+        return left
+    changed=True
+    while changed:
+        changed=False
+        for node in order[1:]:
+            incoming=[p for p in blocks[node].predecessors if p in parents]
+            if not incoming:continue
+            parent=incoming[0]
+            for other in incoming[1:]:parent=intersect(parent,other)
+            if parents.get(node)!=parent:parents[node]=parent;changed=True
+    children=defaultdict(list)
+    for node,parent in parents.items():
+        if node!=0:children[parent].append(node)
+    enter={};leave={};events=[(0,False)];clock=0
+    while events:
+        node,exit=events.pop()
+        if exit:leave[node]=clock
+        else:
+            enter[node]=clock;clock+=1;events.append((node,True))
+            events.extend((child,False) for child in reversed(children[node]))
+    return parents,enter,leave
 
 
 def _build_cfg(instructions):
@@ -58,14 +100,9 @@ def _build_cfg(instructions):
         k=q.pop()
         if k in reachable:continue
         reachable.add(k);q.extend(blocks[k].successors)
-    dom={k:({0} if k==0 else set(reachable)) for k in reachable};changed=True
-    while changed:
-        changed=False
-        for k in sorted(reachable-{0}):
-            ps=[dom[x] for x in blocks[k].predecessors if x in reachable]
-            new={k}|(set.intersection(*ps) if ps else set())
-            if new!=dom[k]:dom[k]=new;changed=True
-    backedges=[(k,s) for k in reachable for s in blocks[k].successors if s in dom[k]]
+    dom,enter,leave=dominance(blocks)
+    def dominates(ancestor,node):return enter[ancestor]<=enter[node]<leave[ancestor]
+    backedges=[(k,s) for k in reachable for s in blocks[k].successors if dominates(s,k)]
     back=set(backedges);incoming={k:sum(p in reachable and (p,k) not in back for p in blocks[k].predecessors) for k in reachable}
     ready=deque(sorted(k for k,n in incoming.items() if n==0));order=[]
     while ready:
@@ -108,7 +145,7 @@ def _build_cfg(instructions):
         while stack:
             n=stack.pop()
             for p in blocks[n].predecessors:
-                if p!=head and p not in loopnodes and head in dom.get(p,set()):loopnodes.add(p);stack.append(p)
+                if p!=head and p not in loopnodes and p in dom and dominates(head,p):loopnodes.add(p);stack.append(p)
         loopnodes.add(head);written={r for n in loopnodes for x in blocks[n].instructions for r in x.defs}
         used_before_def=set();seen=set()
         for n in order:
@@ -117,7 +154,7 @@ def _build_cfg(instructions):
                 used_before_def.update(set(x.uses)-seen);seen.update(x.defs)
         regs=sorted(written&used_before_def)
         carried.append({'header':head,'latch':latch,'blocks':sorted(loopnodes),'registers':regs,'definitions':{r:sorted(states.get(latch,{}).get(r,())) for r in regs}})
-    return NativeCFG(blocks,instblocks,labelblocks,{k:sorted(v) for k,v in dom.items()},backedges,order,deps,block_dependencies,carried,warnings)
+    return NativeCFG(blocks,instblocks,labelblocks,dom,backedges,order,deps,block_dependencies,carried,warnings)
 
 
 
@@ -140,7 +177,7 @@ def build_cfg(instructions):
     byindex = {x.index: x for x in instructions}
     return NativeCFG(
         [Block(b.id, [byindex[x.index] for x in b.instructions], list(b.successors), list(b.predecessors)) for b in graph.blocks],
-        dict(graph.instruction_blocks), dict(graph.labels), {k: list(v) for k, v in graph.dominators.items()},
+        dict(graph.instruction_blocks), dict(graph.labels), dict(graph.immediate_dominators),
         list(graph.backedges), list(graph.topological), dict(graph.dependencies),
         {k: list(v) for k, v in graph.block_dependencies.items()},
         [dict(v, blocks=list(v['blocks']), registers=list(v['registers']),

@@ -107,7 +107,10 @@ def score_stage(model, record, instance, grid, layer, compute):
     if not inputs:
         return compute()
     from .execution import output_mode
+    iterations=getattr(model,'iteration_resolution',None)
+    iteration_contract=iterations.record_contracts.get(record.get('ttgir'),'') if iterations is not None else ''
     key = identity((output_mode(), layer, record, instance, grid, inputs, conditions,
+                    iteration_contract,
                     getattr(model, 'backend_scenario', None),
                     getattr(model, 'assess_backend', None)))
     return memo.resolve(key, compute)

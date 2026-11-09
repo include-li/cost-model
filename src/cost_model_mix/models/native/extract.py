@@ -244,11 +244,17 @@ def native_entry_body(assembly):
     if len(functions)>1:return assembly,['Multiple native functions require callgraph-aware expansion before final validation.']
     return assembly,[]
 
+def kernel_metadata(record):
+    """Read compiler identity without constructing a native instruction graph."""
+    return (project_metadata(load_json(record['metadata'])) if record.get('metadata')
+            else project_metadata(record.get('compiler_metadata',{})))
+
+
 def extract_kernel(record,instance=None):
     instance=instance or {};paths={k:str(allowed_path(v)) for k,v in record.items() if k in ('ttgir','llir','amdgcn','metadata') and v}
     tt=allowed_path(paths['ttgir']).read_text() if paths.get('ttgir') else ''
     asm=allowed_path(paths['amdgcn']).read_text() if paths.get('amdgcn') else ''
-    metadata=project_metadata(load_json(paths['metadata'])) if paths.get('metadata') else project_metadata(record.get('compiler_metadata',{}))
+    metadata=kernel_metadata(record)
     # The record may contain only explicitly projected compiler-generated metadata.
     sizes=instance.get('sizes',{})
     args=parse_arguments(tt);loops=parse_loops(tt,sizes);native,entry_warnings=native_entry_body(asm);ins,blocks,intervals=parse_assembly(native,loops)

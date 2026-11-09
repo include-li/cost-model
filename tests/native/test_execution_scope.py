@@ -115,7 +115,10 @@ class ContributingWaveCapacityTests(unittest.TestCase):
         model=NativeModel(SimpleNamespace())
         four_ctas=Context(4,4,4.,16.,320,[])
         self.assertEqual(model._active_service_capacity('VALU',four_ctas,1),4.)
-        self.assertEqual(model._active_service_capacity('SFU',four_ctas,1),1.)
+        # The primitive SFU interval is measured for a wave, including its
+        # quarter-rate execution. Other SIMD domains remain independent.
+        self.assertEqual(model._active_service_capacity('SFU',four_ctas,1),4.)
+        self.assertEqual(model._active_service_capacity('LDS_ATOMIC_SHARED',four_ctas,1),1.)
     def test_normalized_service_not_divided_again_by_idle_waves(self):
         from cost_model_mix.models.native.model import Region
         model=NativeModel(SimpleNamespace());ctx=Context(4,1,1.,4.,80,[])

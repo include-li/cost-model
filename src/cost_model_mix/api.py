@@ -11,6 +11,7 @@ from .models.ttgir.ttgir_model import TTGIRModel
 from .models.native.calibration import Calibration as ISACalibration
 from .models.native.model import NativeModel
 from .configuration import MODES, validate_prediction_config
+from .models.grid_domain import DomainError
 from ._resources import PACKAGE_ROOT, reference_root, prediction_config, code_files
 
 class Predictor:
@@ -30,6 +31,21 @@ class Predictor:
         for layer,cal_class,model_class in [('ttgir',TTCalibration,TTGIRModel),('isa',ISACalibration,NativeModel)]:
             assets=reference_root(layer)
             files=[p for p in assets.rglob('*') if p.is_file()]+list(Path(config['calibration_root']).rglob('*.csv'))
+            primitive_root=Path(config['calibration_root']).resolve()
+            primitive_manifest=primitive_root/'manifest.json'
+            if primitive_manifest.exists():
+                # Declare the campaign's exact proof closure, including its
+                # JSON schema/unit contract. Never permit arbitrary root reads.
+                with read_guard([primitive_manifest]):
+                    primitive_contract=read_json(primitive_manifest)
+                if primitive_contract.get('schema')!='zhiyuan-primitive-tables-v1':
+                    raise InputError('Unsupported primitive proof manifest')
+                files.append(primitive_manifest)
+                for name in primitive_contract.get('sources',{}):
+                    proof=(primitive_root/name).resolve()
+                    if not proof.is_relative_to(primitive_root):
+                        raise InputError('Primitive proof escapes calibration root')
+                    files.append(proof)
             files += list(code_files(include_bytecode=True))
             with read_guard(files) as opened:
                 cal=cal_class(config['calibration_root'],read_json(assets/'calibration/hardware_profile.json'))
@@ -40,11 +56,24 @@ class Predictor:
             self.models[layer]=model; self.calibrations[layer]=cal
             self.initialization_reads[layer]=sorted(opened)
             self.calibration_files[layer]={str(Path(p).resolve()):digest(p) for p in files if str(Path(p).resolve()) in opened}
+        # Both models price the same target. The ISA calibration already
+        # validates independent native issue/RAW/service probes and their full
+        # raw/source/assembler closure. Sharing those immutable measurements
+        # does not expose any candidate's ISA, resources, payload or timing.
+        ttcal=self.calibrations.get('ttgir');nativecal=self.calibrations.get('isa')
+        if isinstance(ttcal,TTCalibration) and isinstance(nativecal,ISACalibration):
+            ttcal.attach_independent_calibration(nativecal)
+            view=getattr(self.models.get('ttgir'),'cal',None)
+            if view is not None and hasattr(view,'hashes'):view.hashes.update(ttcal.hashes)
+            self.calibration_files['ttgir'].update(self.calibration_files['isa'])
         if 'runtime_analysis' in config and isinstance(self.models['isa'],NativeModel):
             self.models['isa'].ttgir_model=self.models['ttgir']
         self.code_hash=identity({'src/cost_model_mix/'+p.relative_to(PACKAGE_ROOT).as_posix():digest(p) for p in code_files()})
         self.config_hash=identity(self.config)
+        self._calibration_fingerprints={layer:identity(files) for layer,files in self.calibration_files.items()}
         self._canonical_request=None;self._canonical_contracts={}
+        from .iterations import IterationResolver
+        self.iteration_resolver=IterationResolver(self.models['ttgir'],self.models['isa']) if isinstance(self.models['ttgir'],TTGIRModel) else None
 
 
     def predict(self, request, mode=None, *, diagnostics="full", output_mode="evidence"):
@@ -67,10 +96,32 @@ class Predictor:
         mode=self.config.get('mode','mix') if mode is None else mode
         previous=(getattr(self,'_canonical_request',None),getattr(self,'_canonical_contracts',{}))
         self._prepare_request(request)
+        # The pool deadline is the same outer wall clock the driver already
+        # enforces; honouring it inside selection keeps partial ISA evidence
+        # and discloses unreached candidates instead of losing the whole pool.
+        deadline=self.config.get('pool_deadline_seconds')
+        pool_start=time.monotonic()
+        def bounded_score(candidate,layer):
+            if deadline is not None and layer=='isa':
+                remaining=deadline-(time.monotonic()-pool_start)
+                if remaining<=0:
+                    from .scoring import Unscorable
+                    try:
+                        raise Unscorable('Pool deadline reached before this ISA analysis started','no_model_return_before_pool_deadline')
+                    except Unscorable as exc:
+                        return {'layer':layer,'score':None,'status':'unscorable',
+                                'execution_status':'completed','reason_code':exc.code,'reason':str(exc),
+                                'analysis_seconds':0.,'explicit_budget_seconds':None,'cache_hit':False,
+                                'analysis_invoked':False,'analysis_source':'pool-deadline'}
+                # The remaining pool wall clock bounds this analysis too, so a
+                # long native refinement is cancelled (disclosed as timed out)
+                # instead of losing the whole pool to the outer SIGTERM.
+                with analysis_budget(remaining):
+                    return self._score_candidate(request,candidate,layer)
+            return self._score_candidate(request,candidate,layer)
         try:
-            result=select(request,lambda candidate,layer:self._score_candidate(request,candidate,layer),
-                          mode,self.config.get('numeric_resolution',1e-9),
-                          prefer_runtime_estimates=self.config.get('runtime_analysis',{}).get('prefer_ttgir_runtime_estimates',False))
+            result=select(request,bounded_score,
+                          mode,self.config.get('numeric_resolution',1e-9))
         finally:
             self._canonical_request,self._canonical_contracts=previous
         effective=dict(self.config,selection_strategy='independent-score',mode=mode)
@@ -149,8 +200,20 @@ class Predictor:
                     if record.get('amdgcn'):
                         for name in ('kernel.py','kernel.source'):
                             walk(str(Path(record['amdgcn']).parent/name))
+            resolution=None
+            resolver=getattr(self,'iteration_resolver',None)
+            if resolver is not None:
+                from .models.grid_domain import DomainError
+                try:resolution=resolver.resolve(request,candidate)
+                except (Unscorable,InputError,DomainError,KeyError,TypeError,ValueError) as exc:
+                    base['iteration_resolution_gap']=str(exc)
+                for current in self.models.values():current.iteration_resolution=resolution
+                if resolution is not None:base['iteration_resolution']=resolution.evidence()
             conditions=self._score_model_conditions(layer)
-            key=identity([layer,spec,request['instance'],closure,self.code_hash,self.calibration_files[layer],conditions])
+            if resolution is not None:conditions=dict(conditions,iteration_contract=resolution.identity)
+            calibration_key=getattr(self,'_calibration_fingerprints',{}).get(layer)
+            if calibration_key is None:calibration_key=identity(self.calibration_files[layer])
+            key=identity([layer,spec,request['instance'],closure,self.code_hash,calibration_key,conditions])
             base['model_conditions']=conditions
             if not hasattr(self,'candidate_score_cache'):self.candidate_score_cache={}
             if key in self.candidate_score_cache:
@@ -161,23 +224,37 @@ class Predictor:
             files|={str(p) for p in code_files(include_bytecode=True)}
             model=self.models[layer]
             stage_memo=self.stage_score_memos[layer];stage_before=dict(stage_memo.stats)
-            stage_conditions=identity((self.code_hash,self.config_hash,self.calibration_files[layer],conditions))
+            shared_conditions={name:value for name,value in conditions.items() if name!='iteration_contract'}
+            stage_conditions=identity((self.code_hash,self.config_hash,calibration_key,shared_conditions))
             self._notify_score_event('analysis_started',candidate['id'],layer)
             with read_guard(files) as analysis_opened:
                 base.update(analysis_invoked=True,analysis_source='single-candidate-model')
                 scope = getattr(model, 'analysis_scope', nullcontext)
-                with analysis_budget(budget), scope(), stage_memo.activate(model,closure,stage_conditions):
+                remaining=max(0.,budget-(time.monotonic()-start)) if budget is not None else None
+                if remaining is not None and remaining<=0:raise AnalysisTimeout('Iteration proof resolution exhausted the candidate analysis budget')
+                with analysis_budget(remaining), scope(), stage_memo.activate(model,closure,stage_conditions):
                     nominal=score_plan(model,spec,request['instance'],layer)
                     policy=getattr(model,'backend_scenario','separate_dpp')
                     witnesses={policy:nominal['score']} if layer=='ttgir' else {}
+                    bound_rows=[nominal]
+                    if layer=='ttgir' and nominal.get('resource_lower_score',nominal['score'])!=nominal['score']:
+                        witnesses[policy+':source_packed_resource']=nominal['resource_lower_score']
                     if layer=='ttgir' and nominal['dpp_eligible'] and getattr(model,'assess_backend',False):
                         scenario=model.backend_scenario
                         try:
                             alternate='fused_dpp' if scenario=='separate_dpp' else 'separate_dpp'
                             model.backend_scenario=alternate
                             fused=score_plan(model,spec,request['instance'],layer)
+                            bound_rows.append(fused)
                             witnesses[alternate]=fused['score']
+                            if fused.get('resource_lower_score',fused['score'])!=fused['score']:
+                                witnesses[alternate+':source_packed_resource']=fused['resource_lower_score']
                         finally:model.backend_scenario=scenario
+                    if layer=='ttgir':
+                        nominal['score_bounds']={
+                            'lower':min(row.get('score_bounds',{}).get('lower',row['score']) for row in bound_rows),
+                            'upper':max(row.get('score_bounds',{}).get('upper',row['score']) for row in bound_rows),
+                            'scope':'DPP, source fusion, packing and finite service model envelope; not GPU confidence limits'}
                 base.update(nominal,status='scored',witness_scores=witnesses)
             opened.update(analysis_opened)
         except (AnalysisTimeout,TimeoutError) as exc:
@@ -185,6 +262,8 @@ class Predictor:
             self._reset_score_model(layer,base)
         except Unscorable as exc:
             base.update(reason=str(exc),reason_code=exc.code,evidence_gaps=exc.details)
+        except DomainError as exc:
+            base.update(reason=str(exc),reason_code='unproved_launch_domain')
         except InputError as exc:
             base.update(execution_status='failed',reason=str(exc),reason_code='input_firewall_rejected',error_type=type(exc).__name__)
         except Exception as exc:
@@ -237,6 +316,8 @@ class Predictor:
                 self.models[layer].ttgir_model=self.models.get('ttgir')
             elif layer=='ttgir' and isinstance(self.models.get('isa'),NativeModel) and hasattr(self.models['isa'],'ttgir_model'):
                 self.models['isa'].ttgir_model=self.models[layer]
+            from .iterations import IterationResolver
+            self.iteration_resolver=IterationResolver(self.models['ttgir'],self.models['isa']) if isinstance(self.models.get('ttgir'),TTGIRModel) else None
         except Exception as exc:
             self.models[layer]=None
             diagnostic['model_reset_error']=str(exc)

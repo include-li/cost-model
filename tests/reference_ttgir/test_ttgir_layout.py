@@ -5,6 +5,25 @@ from cost_model_mix.models.ttgir.safety import InputError
 
 
 class LinearOwnershipTests(unittest.TestCase):
+    def test_xor_register_basis_preserves_the_complete_tensor(self):
+        # An independent bijection invariant, not an expected score: mixing
+        # output bit 6 into register bit 8 still covers all 512 coordinates.
+        text='#ttg.linear<{register = [[1],[320]], lane = [[2],[4],[8],[16],[32],[64]], warp = [[128]], block = []}>'
+        layout=LayoutRegistry().linear((512,),text)
+        coordinates=[layout.apply(reg,lane,warp)[0]
+                     for reg,lane,warp in itertools.product(range(layout.extent('register')),range(64),range(2))]
+        self.assertEqual(len(coordinates),512)
+        self.assertEqual(set(coordinates),set(range(512)))
+        self.assertEqual(len(set(coordinates)),len(coordinates))
+        for coordinate in range(512):
+            self.assertEqual(layout.apply(*layout.inverse((coordinate,))),(coordinate,))
+
+    def test_xor_codomain_extension_keeps_existing_owners(self):
+        text='#ttg.linear<{register = [[1],[48]], lane = [[2],[4],[8],[16]], warp = [], block = []}>'
+        layout=LayoutRegistry().linear((128,),text)
+        self.assertEqual({layout.apply(reg,lane)[0]
+                          for reg,lane in itertools.product(range(layout.extent('register')),range(16))},set(range(128)))
+
     def blocked(self, s=(1,), l=(64,), w=(1,), order=None):
         order = order or list(range(len(s)-1,-1,-1))
         return '#ttg.blocked<{sizePerThread = '+str(list(s))+', threadsPerWarp = '+str(list(l))+', warpsPerCTA = '+str(list(w))+', order = '+str(order)+'}>'

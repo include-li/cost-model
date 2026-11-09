@@ -13,6 +13,19 @@ exec(compile((Path(__file__).parent/'fixtures/memory_before_20261031.py').read_t
 REFERENCE=scope['reference_memory']
 
 
+def canonical_opcodes(value):
+    # The immutable 2026-10-31 reference predates the unsigned-load/byte-store
+    # opcode correction. Normalize these spellings only, while still comparing
+    # every byte, owner, primitive price, latency and request geometry exactly.
+    aliases={'buffer_load_short':'buffer_load_ushort','global_load_short':'global_load_ushort',
+             'buffer_store_ubyte':'buffer_store_byte','global_store_ubyte':'global_store_byte'}
+    if isinstance(value,dict):return {key:canonical_opcodes(child) for key,child in value.items()}
+    if isinstance(value,list):return [canonical_opcodes(child) for child in value]
+    if isinstance(value,tuple):return tuple(canonical_opcodes(child) for child in value)
+    if isinstance(value,str):return aliases.get(value,value)
+    return value
+
+
 class MemoryReuseParityTests(unittest.TestCase):
     def compare(self,text,instance=None):
         outputs=[]
@@ -20,7 +33,7 @@ class MemoryReuseParityTests(unittest.TestCase):
             hw=hardware.HardwareInference(Reader(text).read(),PrimitiveFixture(),instance)
             if original:hw.memory=MethodType(REFERENCE,hw)
             values=[asdict(hw.memory(op)) for op in hw.p.operations if op.opcode in ('hcug.buffer_load','hcug.buffer_store','tt.load','tt.store')]
-            outputs.append(values)
+            outputs.append(canonical_opcodes(values) if original else values)
         self.assertEqual(outputs[0],outputs[1])
 
     def test_vector_width_alignment_replicated_waves_and_stores_are_exact(self):

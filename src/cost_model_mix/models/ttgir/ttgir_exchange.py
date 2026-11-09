@@ -52,11 +52,11 @@ def wave_decomposition(source,destination,bitwidth=32):
     n_pack=max(0,n_pack)
     registers=1 << nr
     words=registers/(1 << n_pack)*max(1,math.ceil(bitwidth/32))
-    # Source selection uses a 32-bit decomposition for the profitability test.
-    # Pure lane-only changes are not the register+lane shuffle pattern, so use
-    # a warp-synchronous shared transfer. Two mixed swaps also use shared.
-    changed_reg=any(i!=j for i,j in enumerate(preg)) or bool(mixed)
-    use_shuffles=changed_reg and len(mixed)<2
+    # cvtNeedsWarpShuffle tests locality and the number of mixed swaps. A pure
+    # lane permutation is a valid zero-mixed-swap conversion; a register change
+    # is not an additional target condition. Conversion locality was proved by
+    # the caller before entering this decomposition.
+    use_shuffles=len(mixed)<2
     shippable=len(mixed)==1 and identity_lane and (bitwidth>=32 or all(r>=n_pack for r,l in mixed))
     if use_shuffles and shippable:
         algorithm='ship';shuffle_words=.5*words;select_words=1.5*words

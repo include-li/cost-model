@@ -3,12 +3,13 @@ Only microbenchmark data is loaded here; operator results are forbidden.
 """
 from ..._resources import reference_root, resource_path, prediction_config
 from ..calibration_lookup import rows as _calibration_rows
-from ..bank_conflicts import memoized_phase_conflict
+from ..primitive_tables import load_tables, cache_plateaus, topology
+from ..bank_conflicts import memoized_phase_conflict,phase_rows,serialized_bank_price
 from pathlib import Path
 from dataclasses import dataclass,asdict
 from statistics import median
 from collections import defaultdict
-import csv,math,json,re,random
+import csv,math,json,re
 from .safety import allowed_path,sha256,InputError
 
 @dataclass(frozen=True)
@@ -19,19 +20,40 @@ class Price:
     source:str
     evidence:str='measured'
     notes:str=''
-    def as_dict(self):return asdict(self)
+    service_interval:object=None
+    issue_batch_cycles:tuple=()
+    service_resource:object=None
+    def as_dict(self):
+        values=(self.latency,self.interval,self.resource,self.source,self.evidence,self.notes,
+                self.service_interval,self.issue_batch_cycles,self.service_resource)
+        scalar=lambda value:type(value) in (int,float,str,type(None))
+        pairs=self.issue_batch_cycles
+        immutable=(type(pairs) is tuple and all(type(row) is tuple and len(row)==2 and
+                   all(type(v) in (int,float) for v in row) for row in pairs))
+        if all(scalar(v) for v in values[:7]+values[8:]) and immutable:
+            return dict(zip(('latency','interval','resource','source','evidence','notes','service_interval',
+                             'issue_batch_cycles','service_resource'),values))
+        return asdict(self)
 
 class Calibration:
+    def attach_independent_calibration(self,calibration):
+        """Share validated hardware probes, never a candidate native kernel."""
+        self.independent_calibration=calibration
+        self.primitive_prices.clear()
+        self.hashes.update({'shared_independent_'+k:v for k,v in calibration.hashes.items()})
+        p=calibration.generic_valu
+        self.generic_valu=Price(p.latency,p.interval,p.resource,p.source,p.evidence,p.notes,
+                               p.service_interval,tuple(p.issue_batch_cycles),p.service_resource)
+
     def __init__(self,root,device=None):
         self.root=allowed_path(prediction_config({'calibration_root':str(root)})['calibration_root'])
         if 'microbench' not in str(self.root):raise InputError('Calibration source must be declared primitive data, not operator timings.')
-        self.tables={};self.hashes={};self.device=device or {'compute_units':80,'wave_size':64,'max_waves_per_cu':32,'max_blocks_per_cu':16,'vgpr_words_per_cu':65536,'lds_bytes_per_cu':65536,'allocation_granule_vgpr':4,'source':'historical target; capacity attributes awaiting device verification'}
+        self.tables={};self.hashes={}
+        hardware=reference_root('ttgir')/'calibration/hardware_profile.json'
+        self.device=device if device is not None else json.loads(hardware.read_text())
         names=('lane_local/lane_summary.csv','wave_cross_lane/wave_summary.csv','mma/stats.csv','global_cache_lds/current/lds_core_performance.csv','global_cache_lds/current/lds_extended_performance.csv','global_cache_lds/current/lds_phase_model.csv','global_cache_lds/current/lds_throughput.csv','global_cache_lds/current/cache_capacity_curve.csv','global_cache_lds/current/global_dependent_latency.csv','global_cache_lds/current/global_bandwidth.csv','buffer_global/issue_summary.csv','buffer_global/issue_batches.csv','buffer_global/load_latency.csv','buffer_global/topology_summary.csv','buffer_global/active_lane_summary.csv','buffer_global/alignment_summary.csv','buffer_global/multiwave_summary.csv','barrier_waitcnt/current/barrier_base.csv')
-        for name in names:
-            p=self.root/name
-            if p.exists():
-                with p.open(newline='') as f:self.tables[name]=list(csv.DictReader(f))
-                self.hashes[name]=sha256(p)
+        self.tables,self.hashes,self.measurement_contract=load_tables(self.root,names,InputError)
+        if device is None:self.hashes['declared_target_hardware_profile']=sha256(hardware)
         sfu_path=reference_root('ttgir')/'calibration/sfu_measurements.json'
         self.sfu={}
         if sfu_path.exists():
@@ -53,6 +75,8 @@ class Calibration:
         self.cache_knees=self._cache_knees()
         self.generic_valu=self._generic_valu()
         self.lookup_log=[]
+        self.primitive_prices={}
+        self.cache_immutable_prices=True
 
     @staticmethod
     def number(row,key,default=None):
@@ -64,22 +88,14 @@ class Calibration:
         return _calibration_rows(self,name,conditions)
 
     def _cache_knees(self):
-        rows=self.tables.get('global_cache_lds/current/cache_capacity_curve.csv',[])
-        vals={}
-        for r in rows:
-            size=int(r['working_set_bytes']);v=self.number(r,'adjusted_median_cycles')
-            if v is not None and v>0:vals.setdefault(size,[]).append(v)
-        points=sorted((s,median(v)) for s,v in vals.items())
-        jumps=sorted(((b/a,s2) for (s1,a),(s2,b) in zip(points,points[1:]) if a>0),reverse=True)
-        # Cache boundaries are measured curve knees, not per-operator tuning.
-        knees=sorted(s for ratio,s in jumps[:2])
-        return {'points':points,'boundaries':knees,'source':'global_cache_lds/current/cache_capacity_curve.csv'}
+        return cache_plateaus(self)
 
     def _generic_valu(self):
         rows=self.rows('lane_local/lane_summary.csv',instruction='2xv_add_f16',category='dependent',streams=1,waves=1)
-        latency=median([self.number(r,'ticks_per_instruction') for r in rows if self.number(r,'ticks_per_instruction') is not None]) if rows else 4.0
+        latency=median([self.number(r,'ticks_per_instruction') for r in rows if self.number(r,'ticks_per_instruction') is not None]) if rows else None
         rows=self.rows('lane_local/lane_summary.csv',instruction='2xv_add_f16',category='issue',streams=8,waves=1)
-        interval=median([self.number(r,'ticks_per_instruction') for r in rows if self.number(r,'ticks_per_instruction') is not None]) if rows else 1.0
+        interval=median([self.number(r,'ticks_per_instruction') for r in rows if self.number(r,'ticks_per_instruction') is not None]) if rows else None
+        if latency is None or interval is None:raise InputError('Missing independent simple-VALU family measurement')
         return Price(latency,interval,'VALU','lane_local/lane_summary.csv:2xv_add_f16','mechanism_derived','Shared simple-vector-ALU class extrapolation; native F32/integer opcode-specific refinement is independent of operator labels.')
 
     def lane(self,opcode):
@@ -107,8 +123,9 @@ class Calibration:
         issue=[self.number(r,'ticks_per_instruction') for r in rows if r.get('category')=='issue' and int(r.get('streams',1))>=8]
         dep=[v for v in dep if v is not None];issue=[v for v in issue if v is not None]
         if not dep:return Price(self.generic_valu.latency,self.generic_valu.interval,'VALU','wave_cross_lane/wave_summary.csv','mechanism_derived','Fused DPP-family instruction.')
-        return Price(median(dep),min(issue) if issue else median(dep),'LGKM' if key.startswith('ds_') else 'VALU','wave_cross_lane/wave_summary.csv:'+key,'measured' if pattern else 'scenario_assumed','Pattern unspecified: measured pattern-family median, fixed globally.')
+        return Price(max(dep),max(issue) if issue else max(dep),'LGKM' if key.startswith('ds_') else 'VALU','wave_cross_lane/wave_summary.csv:'+key,'measured' if pattern else 'scenario_assumed','Unspecified patterns retain the measured pattern-family envelope, without a routing distribution.')
 
+    @serialized_bank_price
     def lds(self,opcode,width,conflict=1):
         rows=[]
         for table in ('global_cache_lds/current/lds_core_performance.csv','global_cache_lds/current/lds_extended_performance.csv'):
@@ -126,38 +143,9 @@ class Calibration:
 
     @memoized_phase_conflict
     def phase_conflict(self,opcode,geometry):
-        rows=self.rows('global_cache_lds/current/lds_phase_model.csv',instruction=opcode)
-        lanes=geometry.get('lds_lane_offsets',[]) if geometry else []
-        if not rows or not lanes:return {'factor':1,'evidence':'scenario_assumed','reason':'No static lane-address/phase matching yet; default conflict-free scene is disclosed, not a measured operator fact.'}
-        phases=json.loads(rows[0]['phase_groups']);width=int(rows[0]['width_bytes']);wave_size=64;degrees=[];unresolved=0;symbolic_phases=0
-        rng=random.Random(936)
-        for start in range(0,len(lanes),wave_size):
-            block=lanes[start:start+wave_size]
-            for phase in phases:
-                members=[block[l] for l in phase if l<len(block) and block[l].get('active') and not block[l].get('unknown')]
-                unresolved+=sum(l<len(block) and block[l].get('unknown',False) for l in phase)
-                residue_patterns={tuple(tuple(x) for x in r.get('bank_terms',[])) for r in members}
-                dynamic=len(residue_patterns)>1
-                draws=128 if dynamic else 1
-                if dynamic:symbolic_phases+=1
-                variable_keys={k for r in members for k,v in r.get('bank_terms',[])}
-                phase_degrees=[]
-                for draw in range(draws):
-                    # Mechanism-level default: unresolved independent symbols
-                    # have uniformly distributed bank residues. Shared symbols
-                    # remain shared across all lanes, preserving affine relations.
-                    vals={key:rng.randrange(32) for key in variable_keys}
-                    banks=defaultdict(list)
-                    for r in members:
-                        add=sum(vals[k]*v for k,v in r.get('bank_terms',[])) if dynamic else 0
-                        address_bytes=r['constant']+add
-                        for word in range(math.ceil(width/4)):
-                            address=address_bytes//4+word
-                            banks[address%32].append((r['symbol_group'],address))
-                    phase_degrees.append(max([len(set(x)) if 'read' in opcode else len(x) for x in banks.values()] or [1]))
-                degrees.append(median(phase_degrees))
-        degree=max(degrees or [1]);available=(1,2,4,8);factor=min(available,key=lambda c:abs(c-degree))
-        return {'factor':factor,'predicted_phase_degree':degree,'unresolved_requests':unresolved,'symbolic_phases':symbolic_phases,'source':'global_cache_lds/current/lds_phase_model.csv','bank_count':32,'bank_width':4,'evidence':'scenario_assumed_bank_residue' if symbolic_phases else 'static_phase_geometry','notes':'Measured gfx936 phase maps; b128 read/write differ. Unresolved residues use a fixed shared-symbol prior, never operator timings. Beyond c8 is not exact calibrated extrapolation.'}
+        from ..bank_conflicts import phase_bound
+        return phase_bound(self,opcode,geometry)
+
 
     def vmem(self,opcode,width,cache='L2',store=False,policy='default',address_mode='offen'):
         op='store' if store else 'load'
@@ -187,23 +175,8 @@ class Calibration:
         if not finite:raise InputError('No memory latency measurement '+str((width,cache,policy,address_mode)))
         return Price(median(finite),issue,'VMEM','buffer_global/load_latency.csv:'+cache+':width='+str(width)+':'+address_mode+':'+method,'measured' if matched else 'mechanism_derived','Policy '+policy+'; '+('exact native mode/policy' if matched else 'nearest available policy at native address mode; no operator-specific latency')+'. Narrow delta-chain metrics retain their original contract.')
 
-    def topology(self,width,store=False,active_lanes=64,lines=None,cache='L2',pattern=None,phase32_lines=None):
-        rows=self.rows('buffer_global/topology_summary.csv',op='store' if store else 'load',width_bytes=width,state=cache)
-        if not rows:return {'factor':1.,'evidence':'scenario_assumed','source':'no topology curve at this width'}
-        if pattern:
-            a=[r for r in rows if r.get('pattern')==pattern]
-            if a:rows=a
-        desired_lines=lines if lines is not None else max(1,math.ceil(width*active_lanes/64))
-        def distance(r):
-            d=abs(float(r['active_lanes'])-active_lanes)/64+abs(float(r['lines_touched'])-desired_lines)/max(desired_lines,1)
-            if phase32_lines is not None:d+=abs(float(r['phase32_lines_touched'])-phase32_lines)/max(phase32_lines,1)
-            return d
-        r=min(rows,key=distance)
-        refs=self.rows('buffer_global/topology_summary.csv',op='store' if store else 'load',width_bytes=width,state=cache,pattern='contiguous',active_lanes=64,lane_stride=1,base_mod_64=0)
-        # Only measured issue geometry ratios; no operator-specific coefficients.
-        base=median([self.number(x,'issue_median') for x in refs if self.number(x,'issue_median')]) if refs else self.number(r,'issue_median',1)
-        factor=max(self.number(r,'issue_median',base)/base,0.0)
-        return {'factor':factor,'source':'buffer_global/topology_summary.csv','row':{k:r[k] for k in ('pattern','width_bytes','active_lanes','lines_touched','lane_stride','base_mod_64','issue_median','instructions')},'evidence':'measured_nearest_geometry','requested_lines':desired_lines,'requested_phase32_lines':phase32_lines,'phase32_lines_touched':float(r['phase32_lines_touched']),'completion_median':self.number(r,'total_median'),'drain_median':self.number(r,'drain_median')}
+    def topology(self,width,store=False,active_lanes=64,lines=None,cache='L2',pattern=None,phase32_lines=None,path=None):
+        return topology(self,width,store,active_lanes,lines,cache,pattern,phase32_lines,path)
 
     def matrix(self,opcode):
         kind='i8' if ('i8' in opcode or 'i32' in opcode) else 'bf16'
@@ -218,22 +191,18 @@ class Calibration:
         val=median([self.number(r,'net_cycles_per_barrier') for r in rows if int(r['waves'])==w])
         return Price(max(val,0),max(val,0),'SYNC','barrier_waitcnt/current/barrier_base.csv:waves='+str(w))
 
-    def atomic(self,opcode,operands,unique_addresses=16):
-        if not ('add' in opcode and ('u32' in opcode or opcode.startswith(('global_atomic_add','buffer_atomic_add','flat_atomic_add')))):
-            return None
-        space='LDS' if opcode.startswith('ds_') else 'GLOBAL'
-        returned='rtn' in opcode or space=='GLOBAL' and bool(re.search(r'\bglc\b',operands))
-        semantics='return' if returned else 'no_return'
-        available=[r for r in self.atomics if r['space']==space and r['semantics']==semantics]
-        if not available:return None
-        row=min(available,key=lambda r:abs(r['unique_addresses']-unique_addresses))
-        nonreturn=[r for r in self.atomics if r['space']==space and r['semantics']=='no_return' and r['unique_addresses']==row['unique_addresses']]
-        issue=nonreturn[0]['sequence_cycles_per_instruction'] if nonreturn else row['sequence_cycles_per_instruction']
-        latency=row['sequence_cycles_per_instruction'] if returned else issue
-        evidence='measured_sequence_scene' if space=='LDS' or opcode.startswith('global_') else 'mechanism_derived'
-        return Price(latency,issue,'LGKM' if space=='LDS' else 'VMEM',row['source']+':'+space+':'+semantics+':unique='+str(row['unique_addresses']),evidence,'Fixed uniform16-address default if range/addresses unavailable; this is a disclosed generic scene, not observed operator routing. '+row['metric'])
+    def atomic(self,opcode,operands,unique_addresses=None):
+        from ..primitive_tables import atomic_price
+        return atomic_price(self,Price,opcode,operands,unique_addresses)
 
     def price(self,inst,cache='L2',conflict=1):
+        independent=getattr(self,'independent_calibration',None)
+        if independent is not None and inst.kind in ('valu','conversion','lds_load','lds_store'):
+            native=independent.price(inst,cache=cache,conflict=conflict)
+            return Price(native.latency,native.interval,native.resource,native.source,
+                         'mechanism_derived_independent_native_primitive',
+                         'TTGIR-inferred opcode/operand witness; no candidate backend artifact. '+native.notes,
+                         native.service_interval,tuple(native.issue_batch_cycles),native.service_resource)
         k=inst.kind
         if k=='matrix':return self.matrix(inst.opcode)
         if k=='shuffle':return self.shuffle(inst.opcode)
@@ -244,8 +213,12 @@ class Calibration:
             address='idxen_offen' if 'idxen' in inst.operands and 'offen' in inst.operands else 'idxen' if 'idxen' in inst.operands else 'offen'
             return self.vmem(inst.opcode,inst.width,'L1' if k.startswith('scratch') else cache,k.endswith('store'),policy,address)
         if k=='barrier':return self.barrier(1)
-        if k=='wait':return Price(0,1,'CONTROL','explicit counter-dependency edges','mechanism_derived','No independent memory latency is added to waits.')
-        if k in ('control','salu'):return Price(1,1,'SALU','ISA scalar/control issue model','scenario_assumed','Single scalar/control issue slot, no operator-specific tuning.')
+        if k=='wait':
+            from ..primitive_tables import scalar_price
+            return scalar_price(self,Price,wait=True)
+        if k in ('control','salu'):
+            from ..primitive_tables import scalar_price
+            return scalar_price(self,Price)
         if k=='sfu':
             native=re.sub(r'_(?:e32|e64)$','',inst.opcode)
             row=self.sfu.get(native)
@@ -255,4 +228,5 @@ class Calibration:
         if k=='instrumentation':return Price(0,0,'NONE','not a production primitive','mechanism_derived')
         return self.lane(inst.opcode)
 
-    def manifest(self):return {'source_root':str(self.root),'tables':self.hashes,'device':self.device,'cache_knees':self.cache_knees,'generic_valu':self.generic_valu.as_dict()}
+    def manifest(self):return {'source_root':str(self.root),'tables':self.hashes,'device':self.device,'cache_knees':self.cache_knees,'measurement_unit':self.measurement_contract.get('unit','legacy_clock64_timer_tick'),'generic_valu':self.generic_valu.as_dict(),
+        'independent_native_primitive_calibration':hasattr(self,'independent_calibration')}

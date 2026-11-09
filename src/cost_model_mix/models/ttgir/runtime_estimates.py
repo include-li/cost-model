@@ -179,7 +179,11 @@ def bounds(evaluator,value,memo=None,active=None):
 
 def estimate_loop(evaluator,loop):
     policy=getattr(evaluator,'analysis_policy',{})
-    if not policy.get('runtime_data_estimates') or loop.opcode!='scf.for' or len(loop.bounds)!=3:return None
+    permission=getattr(evaluator.program,'iteration_permissions',{}).get(loop.uid,{})
+    if (not policy.get('allow_unknown_iteration_fallback') or not permission.get('both_layers_unknown')
+            or permission.get('ttgir_iteration_count_known') is not False
+            or permission.get('isa_iteration_count_known') is not False
+            or loop.opcode!='scf.for' or len(loop.bounds)!=3):return None
     if not any(runtime_dependent(v) for v in loop.bounds):return None
     values=[bounds(evaluator,v) for v in loop.bounds]
     if any(v is None for v in values):return None
@@ -192,4 +196,5 @@ def estimate_loop(evaluator,loop):
     count=max(0,math.ceil((upper-start[0])/step[0]))
     return count,{'bounds':[start[0],upper,step[0]],'source':'runtime-data scale estimate from TTGIR and verified caller dimensions',
                   'runtime_estimate':True,'bound_interval':[lo,hi],'prior':'midpoint of nonnegative shape-bounded interval',
+                  'dual_layer_iteration_permission':permission,
                   'not_observed_tensor_data':True}
