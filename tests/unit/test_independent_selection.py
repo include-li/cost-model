@@ -82,7 +82,11 @@ class SelectionTests(unittest.TestCase):
                          ('isa','1'):good(2),('isa','2'):good(3)})
         self.assertEqual(p['selected_candidate'],'0')
         self.assertEqual(p['selection_layer'],'ttgir')
-        self.assertIn('0',p['unjudged_layouts'])
+        self.assertNotIn('0',p['unjudged_layouts'])
+        self.assertIn('2',p['unjudged_layouts'])
+        self.assertEqual(p['candidate_dispositions']['0']['state'],'selected_execution_representative')
+        self.assertEqual(p['candidate_dispositions']['0']['eligibility_reasons']['isa']['reason_code'],'insufficient_evidence')
+        self.assertIn('0',p['selection_proof_obligations'])
         self.assertEqual(len(p['promotions']),1)
         self.assertTrue(all(c==1 for c in self.counts.values()))
 
