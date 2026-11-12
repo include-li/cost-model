@@ -159,20 +159,16 @@ def select(request,score,mode='mix',resolution=1e-9):
                 # score for some other candidate is a different comparability
                 # domain, not a proved win over an unrefined winner. A partial
                 # refinement cannot demote the upper-layer frontier; keep its
-                # complete ordering and disclose the unjudged native rows.
+                # complete ordering. ISA eligibility is a separate fact from
+                # eligibility at the retained TTGIR selection layer.
                 best=tiers[0];layer='ttgir'
-                unresolved.update(cid for cid in scores['isa'] if not _valid(scores['isa'][cid]))
-                for cid in tiers[0]:
-                    if not _valid(scores['isa'].get(cid)):
-                        unresolved.add(cid)
-                        eligibility_reasons['isa'][cid]={'reason_code':scores['isa'].get(cid,{}).get('reason_code','not_promoted_to_valid_isa'),
-                            'reason':scores['isa'].get(cid,{}).get('reason','The upper-layer winner retained: its ISA refinement is unavailable, so no cross-domain ISA score can demote it')}
+                unresolved=set(unknown)
             elif not best and tiers:
                 # A failed refinement cannot turn an available upper-layer
                 # model result into a proved loss. Keep its complete frontier
-                # and disclose the unjudged native obligations.
+                # and retain native failures in the per-layer dispositions.
                 best=tiers[0];layer='ttgir'
-                unresolved.update(cid for cid in scores['isa'] if not _valid(scores['isa'][cid]))
+                unresolved=set(unknown)
     else:
         for cid in ids:
             run(cid, 'isa')
@@ -183,18 +179,26 @@ def select(request,score,mode='mix',resolution=1e-9):
         best = tiers[0] if tiers else []
         layer = 'isa'
     selected = min(best, key=stable) if best else None
-    reasons = {cid: dict(eligibility_reasons[layer].get(cid,{}),layer=layer)
+    def reason(current, cid):
+        row=scores[current][cid]
+        return dict(eligibility_reasons[current][cid],layer=current,
+                    status=row.get('status'),execution_status=row.get('execution_status','completed'))
+    # Unjudged always refers to the selection layer. Refinement failures must
+    # never invalidate a winner whose score is valid at that layer.
+    reasons = {cid: reason(layer,cid)
                for cid in sorted(unresolved)}
     dispositions={}
     for cid in ids:
         if cid in unresolved:state='unjudged'
         elif cid==selected:state='selected_execution_representative'
         elif cid in best:state='tied_best'
-        elif cid in scores['isa']:state='isa_ranked_nonbest'
-        elif cid in scores['ttgir']:state='ttgir_ranked_nonbest'
+        elif cid in scores[layer]:state=layer+'_ranked_nonbest'
+        elif cid in scores['ttgir']:state='ttgir_pruned'
         else:state='not_analyzed'
         dispositions[cid]={'state':state,'ttgir':scores['ttgir'].get(cid,{}).get('status','not_requested'),
-                           'isa':scores['isa'].get(cid,{}).get('status','not_requested')}
+                           'isa':scores['isa'].get(cid,{}).get('status','not_requested'),
+                           'eligibility_reasons':{current:reason(current,cid) for current in scores
+                                                  if cid in eligibility_reasons[current]}}
     analysis_counts={l:{'score_requests':calls[l],
         'live_analyses':sum(bool(r.get('analysis_invoked',not r.get('cache_hit',False))) for r in scores[l].values()),
         'cache_hits':sum(bool(r.get('cache_hit',False)) for r in scores[l].values()),
@@ -208,6 +212,10 @@ def select(request,score,mode='mix',resolution=1e-9):
             if semantics.get('runtime_data_bounds'):proof_reasons.append('runtime execution is a feasible-path/predicate bound, not a known activation pattern')
             if semantics.get('unmatched_memory_service'):proof_reasons.append('opcode-specific bandwidth condition is unmeasured; byte-channel lower bound retained')
             if proof_reasons:obligations.setdefault(cid,{})[current]=proof_reasons
+    if layer=='ttgir':
+        for cid in eligibility_reasons['isa']:
+            obligations.setdefault(cid,{}).setdefault('isa',[]).append(
+                'ISA refinement unavailable; selection retains TTGIR evidence')
     return {'schema': 'mix-selection.v1', 'request_id': request['id'], 'request_hash': identity(request),
             'selection_strategy': 'independent-score', 'mode': mode, 'selected_candidate': selected,
             'best_candidate_set': sorted(best, key=stable), 'selection_layer': layer,
