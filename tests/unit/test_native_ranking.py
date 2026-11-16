@@ -134,6 +134,49 @@ class NativePathTests(unittest.TestCase):
         with self.assertRaises(RefinementLimit):
             forward_paths(build_cfg(k.instructions), limit=1)
 
+    def _mixed_family_levels(self, levels):
+        # Arms from different request families (vmem vs lgkm) keep distinct
+        # pending-queue shapes, so monotone dominance never merges the two
+        # alternatives: retained states double with every level, exactly the
+        # mask-expanded branch-chain shape of the layout_002 blow-up.
+        lines=['.LBB0_0:']
+        for index in range(levels):
+            start=3*index
+            lines.extend([f' s_cbranch_scc1 .LBB0_{start+2}',f'.LBB0_{start+1}:',
+                          ' global_load_dword v0, v[2:3], off',f' s_branch .LBB0_{start+3}',f'.LBB0_{start+2}:',
+                          ' ds_read_b32 v1, v2',f' s_branch .LBB0_{start+3}',f'.LBB0_{start+3}:'])
+        lines.append(' s_waitcnt vmcnt(0)')
+        lines.append(' s_waitcnt lgkmcnt(0)')
+        lines.append(' s_endpgm')
+        return kernel('\n'.join(lines))
+
+    def test_undominated_state_growth_hits_the_precision_budget_not_a_hang(self):
+        k=self._mixed_family_levels(16);cfg=build_cfg(k.instructions);r,_=evidence(k)
+        with self.assertRaises(RefinementLimit):
+            path_sensitive_latency(k,cfg,[r])
+
+    def test_retained_state_budget_raises_instead_of_truncating(self):
+        from cost_model_mix.models.native.scheduling import run, StateBudget, MAX_RETAINED_STATES
+        k=self._mixed_family_levels(3);cfg=build_cfg(k.instructions);r,prices=evidence(k)
+        with patch('cost_model_mix.models.native.scheduling.MAX_RETAINED_STATES', 2):
+            # The third undominated alternative must fail the whole refinement;
+            # silently keeping only some states would rank a truncated model.
+            with self.assertRaises(StateBudget):
+                run(cfg,prices,event_budget=10**7)
+        states,trace=run(cfg,prices,event_budget=10**7)
+        self.assertGreater(trace['forward_paths'],2)
+
+    def test_state_comparisons_count_against_the_issue_event_budget(self):
+        from cost_model_mix.models.native.scheduling import run, StateBudget
+        k=self._mixed_family_levels(2);cfg=build_cfg(k.instructions);r,prices=evidence(k)
+        states,trace=run(cfg,prices,event_budget=10**7)
+        used=trace['issued_instruction_events']
+        self.assertGreater(trace['state_comparison_reserves'],0)
+        # A budget that only covers issued instructions must fail once the
+        # dominance-test work of the same schedule is charged to it.
+        with self.assertRaises(StateBudget):
+            run(cfg,prices,event_budget=used)
+
     def test_issue_budget_is_an_optional_precision_limit(self):
         k = kernel('v_add_f32 v0,v1,v2\ns_endpgm\n')
         cfg = build_cfg(k.instructions)

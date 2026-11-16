@@ -13,6 +13,14 @@ class StateBudget(ValueError):
     pass
 
 
+# Same precision budget as the forward-path enumeration in native_ranking.
+# A branchy acyclic CFG whose distinct pending-queue lengths block monotone
+# dominance retains one coherent state per alternative; the refinement must
+# fall back to the conservative bound instead of enumerating an unbounded
+# state space. Exceeding the bound raises: nothing is silently truncated.
+MAX_RETAINED_STATES = 128
+
+
 @dataclass
 class State:
     pc: float=0.
@@ -110,6 +118,7 @@ def run(cfg,prices,issued=None,requested=None,services=None,event_budget=200000)
     issued=issued or {};requested=requested or {};budget=[event_budget]
     _,live=liveness(cfg);states={};path_counts={};joins=0
     selfloops={loop['header'] for loop in cfg.loop_carried if loop['header']==loop['latch'] and len(loop['blocks'])==1}
+    issued_total=0;comparison_total=0
     for node in cfg.topological:
         parents=cfg.block_dependencies.get(node,[])
         incoming=[state for parent in parents for state in states.get(parent,())] if parents else ([State()] if node==0 else [])
@@ -121,16 +130,30 @@ def run(cfg,prices,issued=None,requested=None,services=None,event_budget=200000)
             count=int(next(iter(weights)))
         frontier=[]
         for parent in incoming:
+            before=parent.events
             state=advance(parent,cfg.blocks[node].instructions,prices,issued,requested,services,count,budget)
+            issued_total+=state.events-before
             state.path=parent.path+(node,)
             state.registers={reg:value for reg,value in state.registers.items() if reg in live[node]}
+            # Dominance tests are scheduler work too: issue events alone let a
+            # wide frontier drive an unbounded quadratic comparison storm
+            # inside the same budget. Reserve the worst-case test group cost
+            # before running it, so the budget bounds real analysis work.
+            budget[0]-=len(frontier);comparison_total+=len(frontier)
+            if budget[0]<0:raise StateBudget('coherent native state-comparison budget')
             if any(dominates(other,state) for other in frontier):joins+=1;continue
+            budget[0]-=len(frontier);comparison_total+=len(frontier)
+            if budget[0]<0:raise StateBudget('coherent native state-comparison budget')
             kept=[other for other in frontier if not dominates(state,other)]
-            joins+=len(frontier)-len(kept);kept.append(state);frontier=kept
+            joins+=len(frontier)-len(kept)
+            if len(kept)>=MAX_RETAINED_STATES:
+                raise StateBudget('retained coherent states exceed the forward-path precision budget')
+            kept.append(state);frontier=kept
         states[node]=frontier
     terminals=[node for node in cfg.topological if not any((node,child) not in set(cfg.backedges) for child in cfg.blocks[node].successors)]
     return [state for node in terminals for state in states.get(node,())],dict(
         forward_paths=sum(path_counts.get(node,0) for node in terminals),
-        issued_instruction_events=event_budget-budget[0],dominance_joins=joins,
+        issued_instruction_events=issued_total,state_comparison_reserves=comparison_total,
+        dominance_joins=joins,
         retained_terminal_states=sum(len(states.get(node,())) for node in terminals),
         contract='Monotone dominance of live physical registers, ports, work and ordered counter completions; no path union or probability')
