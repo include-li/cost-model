@@ -86,7 +86,7 @@ class Predictor:
             if selected is not None:result['selected_layout_identity']=next(c['layout_identity'] for c in request['candidates'] if c['id']==selected)
         return result
 
-    def _predict(self, request, mode=None, *, diagnostics="full"):
+    def _predict(self, request, mode=None, *, diagnostics="full", score_batch=None):
         from .selection import select
         start=time.monotonic()
         if diagnostics not in ('full', 'minimal'):
@@ -121,7 +121,7 @@ class Predictor:
             return self._score_candidate(request,candidate,layer)
         try:
             result=select(request,bounded_score,
-                          mode,self.config.get('numeric_resolution',1e-9))
+                          mode,self.config.get('numeric_resolution',1e-9), score_batch=score_batch)
         finally:
             self._canonical_request,self._canonical_contracts=previous
         effective=dict(self.config,selection_strategy='independent-score',mode=mode)
