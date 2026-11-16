@@ -58,7 +58,7 @@ def _frontier(ids, scores, resolution):
     return [sorted(winners)] + tiers, ambiguous
 
 
-def select(request,score,mode='mix',resolution=1e-9):
+def select(request,score,mode='mix',resolution=1e-9,*,score_batch=None):
     """score(candidate, layer) is called at most once per candidate/layer."""
     if mode not in ('mix', 'ttgir-only', 'isa-only'):
         raise ValueError('native ranking supports only mix, ttgir-only, isa-only')
@@ -79,6 +79,17 @@ def select(request,score,mode='mix',resolution=1e-9):
             scores[layer][cid] = score(candidates[cid], layer)
             calls[layer] += 1
         return scores[layer][cid]
+    def run_batch(subset, layer):
+        missing = [cid for cid in subset if cid not in scores[layer]]
+        if score_batch is None:
+            for cid in missing: run(cid, layer)
+        elif missing:
+            rows = score_batch([candidates[cid] for cid in missing], layer)
+            if not isinstance(rows, dict) or set(rows) != set(missing):
+                raise ValueError('Batch scoring must return the exact candidate set')
+            for cid in missing:
+                scores[layer][cid] = rows[cid]
+                calls[layer] += 1
     def classify(layer, subset):
         valid = [cid for cid in subset if _valid(scores[layer][cid])]
         invalid = [cid for cid in subset if cid not in valid]
@@ -127,8 +138,7 @@ def select(request,score,mode='mix',resolution=1e-9):
                         proof_edges.append([x, y])
         return tiers, invalid + ambiguous, proof_edges
     if mode != 'isa-only':
-        for cid in ids:
-            run(cid, 'ttgir')
+        run_batch(ids, 'ttgir')
         tiers, unknown, local_edges = classify('ttgir', ids)
         ranking['ttgir'] = tiers
         edges += local_edges
@@ -145,8 +155,7 @@ def select(request,score,mode='mix',resolution=1e-9):
             def _promise(cid):
                 point = scores['ttgir'][cid].get('score')
                 return (0, point, cid) if isinstance(point,(int,float)) and math.isfinite(point) else (1, 0., cid)
-            for cid in sorted(set(initial + unknown), key=_promise):
-                run(cid, 'isa')
+            run_batch(sorted(set(initial + unknown), key=_promise), 'isa')
             promotions.append({'reason': 'ttgir_best_and_unresolved', 'candidates': sorted(set(initial + unknown))})
             itiers, iunknown, iedges = classify('isa', list(scores['isa']))
             ranking['isa'] = itiers
@@ -170,8 +179,7 @@ def select(request,score,mode='mix',resolution=1e-9):
                 best=tiers[0];layer='ttgir'
                 unresolved=set(unknown)
     else:
-        for cid in ids:
-            run(cid, 'isa')
+        run_batch(ids, 'isa')
         tiers, unknown, local_edges = classify('isa', ids)
         ranking['isa'] = tiers
         edges += local_edges
