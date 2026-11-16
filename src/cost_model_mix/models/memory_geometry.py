@@ -79,13 +79,13 @@ def merge_domain_geometry(samples):
             slot=occurrences[identity];occurrences[identity]+=1;key=identity,slot
             if key not in index:index[key]=[];order.append(key)
             index[key].append((row,weight,point))
-        result=[]
-        for key in order:
-            entries=index[key];first=entries[0][0];row=dict(first)
-            # Partially-merged known-lane geometry would mix domains; keep the
-            # conditional point only when every source domain provides it.
-            if not all(value.get('known_waves') for value,_,_ in entries):row.pop('known_waves',None)
-            annotations={}
+    result=[]
+    for key in order:
+        entries=index[key];first=entries[0][0];row=dict(first)
+        # Partially-merged known-lane geometry would mix domains; keep the
+        # conditional point only when every source domain provides it.
+        if not all(value.get('known_waves') for value,_,_ in entries):row.pop('known_waves',None)
+        annotations={}
         for value,_,_ in entries:
             for field in ('analysis_approximation','runtime_mask_bound'):
                 if value.get(field):annotations[repr(value[field])]=value[field]
