@@ -29,7 +29,8 @@ class OutputPolicyTests(unittest.TestCase):
         full=predictor.predict(request,output_mode='evidence');fast=predictor.predict(request,output_mode='fast')
         self.assertEqual(states,[True,False]);self.assertEqual(fast['selected_candidate'],full['selected_candidate'])
         self.assertEqual(fast['selected_layout_identity'],'layout-a');self.assertEqual(fast['selected_score']['score'],4.)
-        self.assertNotIn('candidate_scores',fast);self.assertNotIn('partial_order',fast)
+        self.assertEqual(fast['candidate_scores']['ttgir']['a']['score'], 4.)
+        self.assertNotIn('partial_order',fast)
         self.assertIn('candidate_scores',full)
 
 

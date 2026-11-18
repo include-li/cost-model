@@ -53,6 +53,14 @@ def _constant_expr(value):return Expr(value)
 
 def expression(value):return value if isinstance(value,Expr) else _constant_expr(int(value))
 
+
+def outside_buffer(offset,width,bound):
+    """Whole OOB span only; partial accesses and uint32 wrap stay feasible."""
+    value=expression(offset).known()
+    if value is None or bound is None:return False
+    value &= 0xffffffff
+    return value>=bound and value+width<=1<<32
+
 def _opaque_expression(opcode, operands):
     # Expr equality intentionally treats 1 == 1.0. Opaque source identities
     # do not: preserve the EXACT old operand representations, including signed
@@ -100,10 +108,11 @@ class Access:
     known_active:list=field(default_factory=list)
     source_location:tuple=()
     def geometry(self,wave_size=64,line_size=64):
-        from ..memory_geometry import wave_geometry
+        from ..memory_geometry import wave_geometry,address_ranges
         waves=wave_geometry(self.offsets,self.active,self.width,wave_size,line_size,expression)
         result={'waves':waves,'base':self.base,'width':self.width,'kind':self.kind,'source':'LLVM SSA symbolic lane addresses','unknown_control':self.unknown_control or any(x is None for x in self.active),'llvm_debug_location':list(self.source_location),
                 'static_access_id':(self.block,self.value,self.provenance)}
+        result['address_ranges'],result['address_ranges_complete']=address_ranges(self.offsets,self.active,self.width,expression)
         if any(wave.get('symbolic_phase_bound') for wave in waves):
             result['analysis_approximation']={'kind':'runtime-data structural address/value abstraction',
                 'contract':'Affine unknown common translations retain their feasible byte phases; no numeric residue is assumed.'}
@@ -154,7 +163,7 @@ def buffer_arguments(text):
 
 
 @lru_cache(maxsize=16)
-def memory_value_slice(text,with_control=False):
+def memory_value_slice(text,with_control=False,memory_kinds=None,static_inputs=False):
     """Demand-driven data/control SSA closure, including implicit LDS edges.
 
     Load control values are deliberately opaque in the original interpreter,
@@ -169,7 +178,7 @@ def memory_value_slice(text,with_control=False):
         all_values=set(re.findall(SSA,text))
         return (all_values,all_values,all_values,True) if with_control else all_values
     definitions={};data_definitions={};data_roots=set();control_roots=set()
-    shared_loads=set();shared_payloads=set();opaque_control_loads=set()
+    shared_loads=set();shared_payloads=set();opaque_control_loads=set();integer_global_loads=set()
     selectors={};control_defined=set()
     for raw in text.splitlines():
         line=raw.strip();match=re.match(r'('+SSA+r')\s*=\s*(.+)',line)
@@ -190,18 +199,22 @@ def memory_value_slice(text,with_control=False):
                 or re.match(r'phi\s+i\d+\s+\[',rhs))
             if explicit or any(v in control_defined for v in refs):control_defined.add(dst)
             if buffer is not None and buffer[1]=='load':opaque_control_loads.add(dst)
+            if buffer is not None and buffer[1]=='load' and re.fullmatch(r'i(?:8|16|32|64)',buffer[2]):integer_global_loads.add(dst)
             if load:
                 opaque_control_loads.add(dst)
                 if load[2]=='3':shared_loads.add(dst)
+                elif re.fullmatch(r'i(?:8|16|32|64)',load[1]):integer_global_loads.add(dst)
         if rhs.startswith(('br ','switch ','indirectbr ')):
             control_roots.update(refs)
         elif rhs.startswith(('atomicrmw ','cmpxchg ')):
             data_roots.update(refs)
         elif re.match(r'load\s',rhs):
-            data_roots.update(refs)
+            kind='lds_load' if load is not None and load[2]=='3' else 'vmem_load'
+            if memory_kinds is None or kind in memory_kinds:data_roots.update(refs)
         elif rhs.startswith('store '):
             store=re.match(r'store\s+(.+?)\s+('+SSA+r'|-?\d+),\s+ptr(?:\s+addrspace\((\d+)\))?\s+(.+?)(?=,\s*(?:align|!|syncscope)|$)',rhs)
-            data_roots.update(re.findall(SSA,rhs if store is None else store[4]))
+            kind='lds_store' if store is not None and store[3]=='3' else 'vmem_store'
+            if memory_kinds is None or kind in memory_kinds:data_roots.update(re.findall(SSA,rhs if store is None else store[4]))
             if store is not None and store[3]=='3':shared_payloads.update(re.findall(SSA,store[2]))
         elif '@llvm.amdgcn.' in rhs and 'buffer.' in rhs:
             store=re.search(r'@llvm\.amdgcn\.(?:raw|struct)\.(?:ptr\.)?buffer\.store\.[\w]+\(',rhs)
@@ -212,7 +225,8 @@ def memory_value_slice(text,with_control=False):
                     if char in '<[(':depth+=1
                     elif char in '>])':depth-=1
                     elif char==',' and depth==0:operands=rhs[i+1:];break
-            data_roots.update(re.findall(SSA,operands))
+            kind='vmem_store' if store else 'vmem_load'
+            if memory_kinds is None or kind in memory_kinds:data_roots.update(re.findall(SSA,operands))
         elif not match and ('call ' in rhs or rhs.startswith('ret ')):
             data_roots.update(refs)
     data=set();control=set();pending_data=list(data_roots);pending_control=list(control_roots)
@@ -227,13 +241,17 @@ def memory_value_slice(text,with_control=False):
             if value in selectors:pending_control.append(selectors[value])
             if value in shared_loads:
                 payloads = shared_payloads if reaching_payloads is None else reaching_payloads.get(value, shared_payloads)
-                shared_required |= bool(payloads)
+                # A literal LDS store has no SSA payload dependency, but its
+                # value can still feed this live address-producing load.
+                # Reaching-def payload emptiness is not absence of a store.
+                shared_required = True
                 pending_data.extend(payloads)
         while pending_control:
             value=pending_control.pop()
             if value in control:continue
             control.add(value)
             if value not in control_defined:pending_data.append(value)
+            if static_inputs and value in integer_global_loads:pending_data.extend(definitions.get(value,()))
             if value not in opaque_control_loads:pending_control.extend(definitions.get(value,()))
     reachable=data|control
     return (reachable,control,data,shared_required) if with_control else reachable
@@ -258,10 +276,13 @@ class _UniformValues(Sequence):
 
 
 class LaneAnalyzer:
-    def __init__(self,text,num_waves=1,sizes=None,program_ids=None,collect_execution=False,slice_values=False,retain_values=True):
+    def __init__(self,text,num_waves=1,sizes=None,program_ids=None,collect_execution=False,slice_values=False,retain_values=True,memory_kinds=None,static_memory=None,grid_shape=()):
         self.text=text;self.n=num_waves*64;self.sizes=sizes or {};self.pid=program_ids or (0,0,0)
-        self.relevant_values,self.control_needed,self.data_needed,self.track_shared_data = memory_value_slice(text,with_control=True) if slice_values else (None,None,None,True)
-        self.values={};self.definitions={};self.roots={};self.accesses=[];self.memory={};self.buffer_descriptors={};self.warnings=[]
+        self.memory_kinds=frozenset(memory_kinds) if memory_kinds is not None else None
+        self.static_memory=static_memory
+        self.symbol_bounds={f'program_id:{axis}':(0,extent-1) for axis,extent in enumerate(grid_shape)}
+        self.relevant_values,self.control_needed,self.data_needed,self.track_shared_data = memory_value_slice(text,with_control=True,memory_kinds=self.memory_kinds,static_inputs=static_memory is not None) if slice_values else (None,None,None,True)
+        self.values={};self.definitions={};self.roots={};self.accesses=[];self.memory={};self.buffer_descriptors={};self.buffer_selects={};self.warnings=[]
         self.current_block='entry';self.current_mask=[True]*self.n;self.incoming={}
         self.collect_execution=collect_execution;self.execution_scopes={};self.last_scope_mask=None;self.last_scope_bits=None
         self.predecessors=defaultdict(set);self.edge_masks={};self.visited_blocks=set();self.control_values={}
@@ -278,6 +299,7 @@ class LaneAnalyzer:
             # Run after all dispatch paths, including their early continues.
             for value in self.dead_values.get(index,()):
                 self.values.pop(value,None);self.control_values.pop(value,None)
+                self.buffer_selects.pop(value,None)
 
     def broadcast(self,v):return _UniformValues(v,self.n)
     def map_values(self,values,function):
@@ -337,6 +359,18 @@ class LaneAnalyzer:
     def unknown_control_load(self,dst):
         if dst is not None and self.needs_control(dst):self.control_values[dst]=[Expr.symbol('runtime-memory-control:'+dst+':lane='+str(i)) for i in range(self.n)]
 
+    def initialized_load(self,access,dst,conditional=()):
+        if self.static_memory is None or access.kind!='vmem_load' or dst is None:return
+        known=access.known_active or access.active
+        folded=[self.static_memory.read_bytes(access.base,offset,access.width,self.symbol_bounds)
+                if enabled and known[lane] and not (conditional and conditional[lane]) else None
+                for lane,(offset,enabled) in enumerate(zip(access.offsets,access.active))]
+        if not any(value is not None for value in folded):return
+        for name,needed in (('values',self.needs_data(dst)),('control_values',self.needs_control(dst))):
+            if needed:
+                mapping=getattr(self,name);old=mapping.get(dst,self.broadcast(Expr.symbol('uninitialized:'+dst)))
+                mapping[dst]=self.compact_values([expression(value) if value is not None else previous for value,previous in zip(folded,old)])
+
     def phi_value(self,dst,rhs,control=False):
         incoming=re.findall(r'\[\s*([^,]+),\s*%([-\w.$]+)\s*\]',rhs)
         values=[]
@@ -380,14 +414,18 @@ class LaneAnalyzer:
             out.append(z)
         return out
 
-    def compare(self,pred,a,b):
+    def compare(self,pred,a,b,bits=None):
         if isinstance(a,_UniformValues) and isinstance(b,_UniformValues) and a and b:
-            return self.broadcast(self.compare(pred,[a.scalar],[b.scalar])[0])
-        reused=self.repeated_pairs(a,b,lambda x,y:self.compare(pred,[x],[y])[0])
+            return self.broadcast(self.compare(pred,[a.scalar],[b.scalar],bits)[0])
+        reused=self.repeated_pairs(a,b,lambda x,y:self.compare(pred,[x],[y],bits)[0])
         if reused is not None:return self.compact_values(reused)
         out=[]
         for x,y in zip(a,b):
             if isinstance(x,Expr) and isinstance(y,Expr):
+                if bits is not None and x.known() is not None and y.known() is not None:
+                    from ..ttgir.scalar_literals import comparison_literal
+                    result=comparison_literal(pred,x.known(),y.known(),bits)
+                    if result is not None:out.append(bool(result));continue
                 d=x.plus(y.times(-1));v=d.known()
                 if v is not None:
                     out.append({'eq':v==0,'ne':v!=0,'slt':v<0,'ult':v<0,'sle':v<=0,'ule':v<=0,'sgt':v>0,'ugt':v>0,'sge':v>=0,'uge':v>=0}.get(pred));continue
@@ -530,21 +568,48 @@ class LaneAnalyzer:
         parsed=buffer_arguments(text)
         if parsed is None:return False
         form,operation,typ,args,desc_i,offset_i=parsed
-        desc=args[desc_i];offsets=self.value(args[offset_i])
-        if len(args)>offset_i+1:offsets=self.binary('add',offsets,self.value(args[offset_i+1]))
-        a=self.record_access('vmem_'+operation,size_of(typ),self.root(desc),offsets,dst,text)
-        a.issued=list(a.active)
+        if self.memory_kinds is not None and 'vmem_'+operation not in self.memory_kinds and (operation=='store' or not self.needs_data(dst) and not (self.static_memory and self.needs_control(dst))):
+            if operation=='load':self.unknown_control_load(dst)
+            return True
+        desc=args[desc_i];offsets=self.value(args[offset_i]);width=size_of(typ)
         desc_symbols=re.findall(SSA,desc)
         bound=self.buffer_descriptors.get(desc_symbols[-1],{}).get('bound') if desc_symbols else None
+        scalar=self.value(args[offset_i+1]) if len(args)>offset_i+1 else self.broadcast(Expr(0))
+        conditional=[False]*self.n
+        symbols=re.findall(SSA,args[offset_i]);selected=self.buffer_selects.get(symbols[-1]) if symbols else None
+        # BufferOpsEmitter lowers a mask to select(valid_offset, OOB). When
+        # the predicate is unknown, only the valid arm can issue a request:
+        # retain its affine lane map, not an independent address per lane.
+        # Do not apply this proof to ordinary selects, unbounded descriptors,
+        # structured buffers or an additional nonzero/unknown scalar offset.
+        if selected and form=='raw' and bound is not None and all(expression(x).known()==0 for x in scalar):
+            left,right,predicates=selected;offsets=list(offsets)
+            for lane,(x,y,pred) in enumerate(zip(left,right,predicates)):
+                if pred is not None:continue
+                xoob=outside_buffer(x,width,bound)
+                yoob=outside_buffer(y,width,bound)
+                if xoob or yoob:
+                    offsets[lane]=y if xoob and not yoob else x
+                    conditional[lane]=not (xoob and yoob)
+        offsets=self.binary('add',offsets,scalar)
+        a=self.record_access('vmem_'+operation,width,self.root(desc),offsets,dst,text)
+        a.issued=list(a.active)
         if bound is not None:
             # AMD raw-buffer offsets are unsigned32. The lowered masked load
             # selects 0x80000000 against a descriptor range of 0x7ffffffe.
             # That lane produces no memory transaction, although the opcode
             # still issues if EXEC is nonempty.
-            a.active=[en and not (expression(off).known() is not None and (expression(off).known() & 0xffffffff)+a.width>bound) for off,en in zip(a.offsets,a.active)]
+            a.active=[en and not outside_buffer(off,a.width,bound) for off,en in zip(a.offsets,a.active)]
+        if any(conditional):
+            a.known_active=[enabled and not unknown for enabled,unknown in zip(a.known_active or a.active,conditional)]
+            a.unknown_control=True
         if operation=='load':
-            if self.needs_data(dst):self.values[dst]=self.compact_values([Expr.symbol('load:'+a.base+':'+expression(x).key()) if en else Expr(0) for x,en in zip(a.offsets,a.active)])
+            if self.needs_data(dst):self.values[dst]=self.compact_values([
+                Expr.symbol('conditional-buffer-load:'+str(dst)+':lane='+str(lane)) if conditional[lane] else
+                Expr.symbol('load:'+a.base+':'+expression(x).key()) if en else Expr(0)
+                for lane,(x,en) in enumerate(zip(a.offsets,a.active))])
             self.unknown_control_load(dst)
+            self.initialized_load(a,dst,conditional)
         return True
 
     def run(self):
@@ -585,6 +650,7 @@ class LaneAnalyzer:
                 if self.buffer_call(line,None):continue
                 st=re.match(r'store\s+(.+?)\s+('+SSA+r'|-?\d+),\s+ptr(?:\s+addrspace\((\d+)\))?\s+(.+?)(?=,\s*(?:align|!|syncscope)|$)',line)
                 if st:
+                    if self.memory_kinds is not None and st[3]!='3' and 'vmem_store' not in self.memory_kinds:continue
                     typ,val,space,ptr=st.groups();base,offs=self.pointer_operand(ptr);a=self.record_access('lds_store' if space=='3' else 'vmem_store',size_of(typ),base,offs,val,line)
                     if space=='3' and self.track_shared_data:
                         for addr,v,en in zip(a.offsets,self.value(val),a.active):
@@ -625,11 +691,36 @@ class LaneAnalyzer:
                 if self.needs_data(dst):self.values[dst]=self.binary(ar.group(1),self.value(ar.group(2)),self.value(ar.group(3)))
                 if self.needs_control(dst):self.control_values[dst]=self.binary(ar.group(1),self.control_value(ar.group(2)),self.control_value(ar.group(3)))
                 continue
-            cm=re.match(r'icmp\s+(\w+)\s+i\d+\s+(.+?),\s*(.+?)(?:,\s*!.*)?$',rhs)
+            cm=re.match(r'icmp\s+(\w+)\s+i(\d+)\s+(.+?),\s*(.+?)(?:,\s*!.*)?$',rhs)
             if cm:
-                if self.needs_data(dst):self.values[dst]=self.compare(cm.group(1),self.value(cm.group(2)),self.value(cm.group(3)))
-                if self.needs_control(dst):self.control_values[dst]=self.compare(cm.group(1),self.control_value(cm.group(2)),self.control_value(cm.group(3)))
+                if self.needs_data(dst):self.values[dst]=self.compare(cm[1],self.value(cm[3]),self.value(cm[4]),int(cm[2]))
+                if self.needs_control(dst):self.control_values[dst]=self.compare(cm[1],self.control_value(cm[3]),self.control_value(cm[4]),int(cm[2]))
                 continue
+            frozen=re.match(r'freeze\s+i\d+\s+('+SSA+r'|-?\d+|true|false)(?=,|\s|$)',rhs)
+            if frozen:
+                data=self.value(frozen[1]);control=self.control_value(frozen[1])
+                def defined(values):
+                    return all(value is not None and expression(value).known() is not None for value in values)
+                # LLVM freeze is identity on a defined value. In particular,
+                # freezing a bound size must not turn a constant divisor into
+                # an opaque per-lane address operation. Undef/poison and
+                # unavailable values retain the existing conservative path.
+                data_known=self.needs_data(dst) and defined(data)
+                control_known=self.needs_control(dst) and defined(control)
+                if data_known or control_known:
+                    if self.needs_data(dst):
+                        if data_known:self.values[dst]=data
+                        else:
+                            def opaque(index):
+                                value=data[index]
+                                operand=expression(value) if value is not None else 'unknown:'+frozen[1]+':lane='+str(index)
+                                return _opaque_expression('freeze',(operand,))
+                            self.values[dst]=self.broadcast(opaque(0)) if isinstance(data,_UniformValues) and data.scalar is not None else [opaque(index) for index in range(self.n)]
+                    if control_known:self.control_values[dst]=control
+                    # An unknown payload-control value was already installed
+                    # above; do not weaken it merely because data-only address
+                    # propagation can prove a value (e.g. an LDS initializer).
+                    continue
             cv=re.match(r'(?:zext|sext|trunc|ptrtoint|inttoptr|addrspacecast|bitcast)\s+.+?\s+('+SSA+r')\s+to\s+',rhs)
             if cv:
                 if self.needs_data(dst):self.values[dst]=self.value(cv.group(1))
@@ -644,8 +735,13 @@ class LaneAnalyzer:
             sel=re.match(r'select\s+i1\s+('+SSA+r'),\s+.+?\s+('+SSA+r'|-?\d+),\s+.+?\s+('+SSA+r'|-?\d+)',rhs)
             if sel:
                 c,a,b=sel.groups()
-                if self.needs_data(dst):self.values[dst]=[x if v is True else y if v is False else Expr.symbol('select:'+dst+':'+str(i)) for i,(v,x,y) in enumerate(zip([predicate(v) for v in self.control_value(c)],self.value(a),self.value(b)))]
-                if self.needs_control(dst):self.control_values[dst]=[x if v is True else y if v is False else Expr.symbol('control-select:'+dst+':'+str(i)) for i,(v,x,y) in enumerate(zip([predicate(v) for v in self.control_value(c)],self.control_value(a),self.control_value(b)))]
+                predicates=[predicate(v) for v in self.control_value(c)]
+                left,right=self.value(a),self.value(b)
+                if self.needs_data(dst):
+                    self.values[dst]=[x if v is True or x==y else y if v is False else Expr.symbol('select:'+dst+':'+str(i)) for i,(v,x,y) in enumerate(zip(predicates,left,right))]
+                    if re.match(r'select\s+i1\s+'+SSA+r',\s+i32\s+',rhs) and (re.fullmatch(r'-?\d+',a) or re.fullmatch(r'-?\d+',b)):
+                        self.buffer_selects[dst]=(left,right,predicates)
+                if self.needs_control(dst):self.control_values[dst]=[x if v is True or x==y else y if v is False else Expr.symbol('control-select:'+dst+':'+str(i)) for i,(v,x,y) in enumerate(zip(predicates,self.control_value(a),self.control_value(b)))]
                 continue
             gep=re.match(r'getelementptr(?:\s+inbounds)?\s+([^,]+),\s+ptr(?:\s+addrspace\(\d+\))?\s+('+SSA+r')(.*)',rhs)
             if gep:
@@ -654,11 +750,14 @@ class LaneAnalyzer:
                 self.values[dst]=v;self.roots[dst]={self.root(ptr)};continue
             ld=re.match(r'load\s+(.+?),\s+ptr(?:\s+addrspace\((\d+)\))?\s+(.+?)(?=,\s*(?:align|!|syncscope)|$)',rhs)
             if ld:
-                typ,space,ptr=ld.groups();base,offsets=self.pointer_operand(ptr);a=self.record_access('lds_load' if space=='3' else 'vmem_load',size_of(typ),base,offsets,dst,line)
+                typ,space,ptr=ld.groups();kind='lds_load' if space=='3' else 'vmem_load'
+                if self.memory_kinds is not None and kind not in self.memory_kinds and not self.needs_data(dst) and not (self.static_memory and self.needs_control(dst)):
+                    self.unknown_control_load(dst);continue
+                base,offsets=self.pointer_operand(ptr);a=self.record_access(kind,size_of(typ),base,offsets,dst,line)
                 if self.needs_data(dst):
                     self.values[dst]=[self.memory.get((a.base,expression(x).key()),Expr.symbol('load:'+a.base+':'+expression(x).key())) if space=='3' else Expr.symbol('load:'+a.base+':'+expression(x).key()) for x in a.offsets]
                     self.values[dst]=self.compact_values(self.values[dst])
-                self.unknown_control_load(dst);continue
+                self.unknown_control_load(dst);self.initialized_load(a,dst);continue
             if self.buffer_call(rhs,dst):continue
             # Intrinsics without a modeled integer result preserve symbolic data,
             # rather than inventing sampled input values.
@@ -674,6 +773,6 @@ class LaneAnalyzer:
         return self.accesses
 
 
-def analyze_memory(llir,num_waves,sizes=None,program_ids=None,include_execution=False,use_value_slice=True,retain_values=False):
-    a=LaneAnalyzer(llir,num_waves,sizes,program_ids,collect_execution=include_execution,slice_values=use_value_slice,retain_values=retain_values);rows=a.run()
-    return [x.geometry() for x in rows]+(a.execution_geometry() if include_execution else [])
+def analyze_memory(llir,num_waves,sizes=None,program_ids=None,include_execution=False,use_value_slice=True,retain_values=False,memory_kinds=None,static_memory=None,grid_shape=()):
+    a=LaneAnalyzer(llir,num_waves,sizes,program_ids,collect_execution=include_execution,slice_values=use_value_slice,retain_values=retain_values,memory_kinds=memory_kinds,static_memory=static_memory,grid_shape=grid_shape);rows=a.run()
+    return [x.geometry() for x in rows if memory_kinds is None or x.kind in memory_kinds]+(a.execution_geometry() if include_execution else [])

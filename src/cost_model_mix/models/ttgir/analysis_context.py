@@ -42,7 +42,7 @@ class FrameFacts:
 def frame_facts(evaluator):
     version = (evaluator.bindings.version, evaluator.sizes.version,
                evaluator.evaluation_epoch, evaluator.pid, evaluator.grid,
-               evaluator.symbolic_runtime)
+               evaluator.symbolic_runtime,getattr(getattr(evaluator,'static_memory',None),'identity',None))
     facts = getattr(evaluator, 'frame_facts', None)
     if facts is None or facts.version != version:
         facts = FrameFacts(version)

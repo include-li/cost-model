@@ -14,16 +14,16 @@ class RuntimeEstimateSelection(unittest.TestCase):
             'witness_scores':{'separate':1. if cid=='a' else 4.,'fused':10. if cid=='a' else 5.},
             'analysis_approximations':[{'kind':'runtime-data loop bound'}] if runtime else []}
 
-    def test_runtime_iteration_fallback_does_not_suppress_backend_refinement(self):
+    def test_legacy_runtime_annotations_do_not_change_point_selection(self):
         result=select(self.request(),self.score)
         self.assertEqual(result['selected_candidate'],'a')
-        self.assertEqual(result['calls'],{'ttgir':2,'isa':2})
+        self.assertEqual(result['calls'],{'ttgir':2,'isa':0})
         self.assertNotIn('runtime_estimate_policy',result)
 
-    def test_static_backend_ambiguity_still_uses_native_evidence(self):
+    def test_legacy_witnesses_are_diagnostic_only(self):
         result=select(self.request(),lambda c,l:self.score(c,l,runtime=False))
         self.assertEqual(result['selected_candidate'],'a')
-        self.assertEqual(result['calls']['isa'],2)
+        self.assertEqual(result['calls']['isa'],0)
 
     def test_structural_address_estimate_uses_the_same_explicit_policy(self):
         def score(candidate,layer):
@@ -34,7 +34,7 @@ class RuntimeEstimateSelection(unittest.TestCase):
             return row
         result=select(self.request(),score)
         self.assertEqual(result['selected_candidate'],'a')
-        self.assertEqual(result['calls']['isa'],2)
+        self.assertEqual(result['calls']['isa'],0)
 
     def test_unsupported_work_is_not_hidden_by_other_runtime_estimates(self):
         result=select(self.request(),lambda c,l:self.score(c,l,unsupported=True))

@@ -1,0 +1,152 @@
+import unittest
+from cost_model_mix.core.algebra import Work, Loop, Schedule, kernel_cost
+from cost_model_mix.selection import select
+from cost_model_mix.execution import fast_prediction
+from cost_model_mix.core.source import check_control
+from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_mix.scoring import Unscorable
+from cost_model_mix.core.hardware import CacheReuse
+from types import SimpleNamespace
+
+
+def request(n=3):
+    return {'id': 'test', 'candidates': [dict(id=str(i), layout_identity=str(i), layers={}) for i in range(n)]}
+
+
+def good(value):
+    return {'status': 'scored', 'score': value, 'comparability_key': 'same'}
+
+
+class SelectionContract(unittest.TestCase):
+    def choose(self, source, native):
+        seen = []
+        def score(candidate, layer):
+            seen.append((layer, candidate['id']))
+            return (source if layer == 'ttgir' else native).get(candidate['id'], {'status': 'unscorable', 'score': None})
+        result = select(request(), score)
+        self.assertEqual(len(seen), len(set(seen)))
+        return result
+
+    def test_unique_and_no_unknown_stays_in_source(self):
+        result = self.choose({str(i): good(i) for i in range(3)}, {})
+        self.assertEqual(result['selected_candidate'], '0')
+        self.assertEqual(result['calls']['isa'], 0)
+
+    def test_exact_ties_and_partial_native_failure(self):
+        result = self.choose({'0': good(1), '1': good(1), '2': good(2)}, {'1': good(8)})
+        self.assertEqual(result['selected_candidate'], '1')
+        self.assertEqual(result['selection_layer'], 'isa')
+        self.assertEqual(result['calls']['isa'], 2)
+        self.assertIn('0', result['unjudged_layouts'])
+
+    def test_no_native_result_does_not_restore_source(self):
+        result = self.choose({'0': good(1), '1': good(1), '2': good(2)}, {})
+        self.assertIsNone(result['selected_candidate'])
+        self.assertEqual(result['calls']['isa'], 2)
+
+    def test_near_scores_are_not_ties(self):
+        result = self.choose({'0': good(1), '1': good(1 + 1e-12), '2': good(2)}, {})
+        self.assertEqual(result['calls']['isa'], 0)
+
+    def test_late_runtime_control_discards_earlier_result(self):
+        result = self.choose({'0': good(1), '1': {'status': 'unscorable', 'reason_code': 'runtime_data_dependent_control'}}, {})
+        self.assertIsNone(result['selected_candidate'])
+        self.assertEqual(result['calls']['isa'], 0)
+        self.assertEqual(len(result['unjudged_layouts']), 3)
+
+    def test_fast_preserves_every_score_and_failure(self):
+        full = self.choose({'0': good(1), '1': good(1), '2': good(2)}, {'1': good(8)})
+        fast = fast_prediction(full)
+        for layer, rows in full['candidate_scores'].items():
+            self.assertEqual(set(rows), set(fast['candidate_scores'][layer]))
+            for cid, row in rows.items():
+                self.assertEqual(row.get('score'), fast['candidate_scores'][layer][cid].get('score'))
+
+
+class AlgebraContract(unittest.TestCase):
+    def test_cache_hit_requires_completed_equal_addresses_and_capacity(self):
+        reuse = CacheReuse(SimpleNamespace(cache_knees={'platform_ends': [64, 1024]}))
+        reuse.touch('x', 128)
+        self.assertEqual(reuse.scene('x'), 'HBM')
+        reuse.complete()
+        self.assertEqual(reuse.scene('x'), 'L2')
+        self.assertEqual(reuse.scene('different-address'), 'HBM')
+        reuse.touch('y', 1024)
+        self.assertEqual(reuse.scene('x'), 'HBM')
+        reuse.complete()
+        reuse.touch(None, 0, writes=True)
+        self.assertEqual(reuse.scene('y'), 'HBM')
+
+    def test_dependencies_and_independent_overlap(self):
+        load = Work(100., {'memory': 5.}, outputs=('x',))
+        independent = Work(10., {'alu': 10.}, outputs=('y',))
+        dependent = Work(10., {'alu': 10.}, inputs=('x',), outputs=('z',))
+        state = Schedule().run([load, independent, dependent])
+        self.assertEqual(max(state.finish.values()), 110.)
+
+    def test_loop_transfer_matches_sequential_execution(self):
+        body = [Work(11., {'mem': 2.}, outputs=('load',)),
+                Work(3., {'alu': 1.}, inputs=('carry', 'load'), outputs=('out',))]
+        for count in (0, 1, 2, 17, 257):
+            fast = Schedule().run([Loop(body, count, (('carry', 'initial', 'out', 'result'),))])
+            slow = Schedule()
+            for _ in range(count):
+                slow.values['carry'] = slow.values.get('out', {0: 0.})
+                slow.run(body)
+            self.assertEqual(max(fast.finish.values()), max(slow.finish.values()), count)
+
+    def test_large_loop_has_closed_cost(self):
+        body = [Work(7., {'alu': 2.}, inputs=('carry',), outputs=('out',))]
+        state = Schedule().run([Loop(body, 10**9, (('carry', 'initial', 'out', 'result'),))])
+        self.assertEqual(max(state.finish.values()), 7e9)
+
+    def test_memory_order_and_barrier(self):
+        nodes = [Work(40., {'mem': 2.}, writes=True, memory='shared'),
+                 Work(5., {'mem': 1.}, reads=True, memory='shared', outputs=('x',)),
+                 Work(3., {}, barrier=True), Work(7., {'alu': 1.})]
+        self.assertEqual(max(Schedule().run(nodes).finish.values()), 55.)
+
+    def test_finite_pipeline_matches_explicit_rounds(self):
+        rows = [{'tail': 37., 'services': {'mem': 4.}}, {'tail': 8., 'services': {'alu': 6.}}]
+        for resident in (1, 2, 8):
+            for blocks in (1, 3, 17, 257):
+                slots = [0.] * min(resident, blocks)
+                ports = {}
+                remaining = blocks
+                while remaining:
+                    count = min(len(slots), remaining)
+                    for row in rows:
+                        for slot in range(count):
+                            start = max([slots[slot]] + [ports.get(key, 0.) for key in row['services']])
+                            for key, value in row['services'].items():
+                                ports[key] = start + value
+                            slots[slot] = start + max(row['tail'], max(row['services'].values()))
+                    remaining -= count
+                self.assertEqual(kernel_cost(rows, blocks, resident), max(slots))
+
+    def test_residency_hides_latency_without_a_penalty_weight(self):
+        rows = [{'tail': 100., 'services': {'memory': 2.}}]
+        self.assertLess(kernel_cost(rows, 100, 8), kernel_cost(rows, 100, 1))
+
+
+class ControlContract(unittest.TestCase):
+    def program(self, body):
+        return Reader('module attributes {"ttg.num-warps" = 4 : i32} {\n'
+                      'tt.func public @kernel(%ptr: !tt.ptr<i32>) {\n' + body + '\ntt.return\n}\n}').read()
+
+    def test_finite_runtime_branch_is_not_an_operator_stop(self):
+        program = self.program('%x = tt.load %ptr : !tt.ptr<i32>\n%c = arith.constant 0 : i32\n'
+                               '%pred = arith.cmpi sgt, %x, %c : i32\nscf.if %pred {\n}\n')
+        check_control(program, {}, (1, 1, 1))
+
+    def test_unbounded_runtime_iteration_still_requires_a_proof(self):
+        program = self.program('%x = tt.load %ptr : !tt.ptr<i32>\n%c = arith.constant 0 : i32\n'
+                               '%one = arith.constant 1 : i32\nscf.for %i = %c to %x step %one : i32 {\nscf.yield\n}\n')
+        with self.assertRaises(Unscorable) as raised:
+            check_control(program, {}, (1, 1, 1))
+        self.assertEqual(raised.exception.code, 'runtime_data_dependent_control')
+
+    def test_runtime_address_is_not_a_control_stop(self):
+        program = self.program('%x = tt.load %ptr : !tt.ptr<i32>\n%q = tt.addptr %ptr, %x : !tt.ptr<i32>, i32\n'
+                               '%y = tt.load %q : !tt.ptr<i32>')
+        check_control(program, {}, (1, 1, 1))

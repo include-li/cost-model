@@ -21,14 +21,14 @@ def bad(reason='missing'):
 
 
 class SelectionTests(unittest.TestCase):
-    def test_physical_service_overlap_refines_only_the_possible_frontier(self):
+    def test_legacy_envelopes_do_not_override_point_scores(self):
         table={('ttgir','0'):good(100,score_bounds={'lower':95,'upper':100}),
                ('ttgir','1'):good(102,score_bounds={'lower':90,'upper':103}),
                ('ttgir','2'):good(200,score_bounds={'lower':180,'upper':200}),
                ('isa','0'):good(20),('isa','1'):good(10)}
         result=self.run_case(table)
-        self.assertEqual(result['selected_candidate'],'1')
-        self.assertEqual(result['calls'],{'ttgir':3,'isa':2})
+        self.assertEqual(result['selected_candidate'],'0')
+        self.assertEqual(result['calls'],{'ttgir':3,'isa':0})
         self.assertNotIn(('isa','2'),self.counts)
         self.assertNotIn(['0','1'],result['partial_order']['edges'])
 
@@ -41,14 +41,14 @@ class SelectionTests(unittest.TestCase):
     def test_runtime_bounds_are_disclosed_without_inventing_a_payload_prior(self):
         result=self.run_case({('ttgir',str(i)):good(i,analysis_semantics={'runtime_data_bounds':True}) for i in range(3)})
         self.assertEqual(result['selected_candidate'],'0')
-        self.assertFalse(result['full_pool_optimality_supported'])
-        self.assertEqual(result['winner_scope'],'conditional_hardware_model')
-        self.assertTrue(result['selection_proof_obligations'])
+        self.assertTrue(result['full_pool_optimality_supported'])
+        self.assertEqual(result['winner_scope'],'full_pool_model_evidence')
+        self.assertFalse(result['selection_proof_obligations'])
 
-    def test_missing_opcode_bandwidth_is_not_certified_by_a_finite_score(self):
+    def test_scoring_eligibility_is_not_reinterpreted_by_ranking(self):
         result=self.run_case({('ttgir',str(i)):good(i,analysis_semantics={'unmatched_memory_service':True}) for i in range(3)})
-        self.assertFalse(result['full_pool_optimality_supported'])
-        self.assertTrue(result['not_proven_unique_winner'])
+        self.assertTrue(result['full_pool_optimality_supported'])
+        self.assertFalse(result['not_proven_unique_winner'])
 
     def run_case(self, table, n=3, mode='mix'):
         self.counts=Counter()
@@ -74,28 +74,23 @@ class SelectionTests(unittest.TestCase):
                          ('isa','0'):good(5),('isa','1'):good(2),('isa','2'):good(3)})
         self.assertEqual(p['selected_candidate'],'1');self.assertEqual(p['calls']['isa'],3)
 
-    def test_partial_refinement_keeps_upper_layer_winner(self):
-        # An ISA score for a non-winner is a different comparability domain,
-        # not a proved win over the unrefined upper-layer winner: the winner
-        # keeps its rank and the missed refinement is disclosed.
+    def test_partial_refinement_uses_valid_native_subset(self):
         p=self.run_case({('ttgir','0'):good(1),('ttgir','1'):good(2),
                          ('isa','1'):good(2),('isa','2'):good(3)})
-        self.assertEqual(p['selected_candidate'],'0')
-        self.assertEqual(p['selection_layer'],'ttgir')
-        self.assertNotIn('0',p['unjudged_layouts'])
-        self.assertIn('2',p['unjudged_layouts'])
-        self.assertEqual(p['candidate_dispositions']['0']['state'],'selected_execution_representative')
+        self.assertEqual(p['selected_candidate'],'2')
+        self.assertEqual(p['selection_layer'],'isa')
+        self.assertIn('0',p['unjudged_layouts'])
+        self.assertNotIn('2',p['unjudged_layouts'])
+        self.assertEqual(p['candidate_dispositions']['0']['state'],'unjudged')
         self.assertEqual(p['candidate_dispositions']['0']['eligibility_reasons']['isa']['reason_code'],'insufficient_evidence')
-        self.assertIn('0',p['selection_proof_obligations'])
+        self.assertFalse(p['full_pool_optimality_supported'])
         self.assertEqual(len(p['promotions']),1)
         self.assertTrue(all(c==1 for c in self.counts.values()))
 
-    def test_partially_refined_tie_keeps_upper_layer_tie(self):
-        # Only one member of the tied upper-layer frontier refined; the tie is
-        # resolved by the upper layer, not by an uncovered cross-domain score.
+    def test_partially_refined_tie_selects_valid_native_member(self):
         p=self.run_case({('ttgir','0'):good(1),('ttgir','1'):good(1),('ttgir','2'):good(2),
                          ('isa','1'):good(5)},mode='mix')
-        self.assertEqual(p['selection_layer'],'ttgir');self.assertEqual(p['best_candidate_set'],['0','1'])
+        self.assertEqual(p['selection_layer'],'isa');self.assertEqual(p['best_candidate_set'],['1'])
         self.assertEqual(p['calls']['isa'],2)
 
     def test_no_isa_score_no_manufactured_winner(self):
@@ -117,23 +112,23 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(p['candidate_count'],60);self.assertEqual(p['selected_candidate'],'59')
         self.assertEqual(p['calls'],{'ttgir':60,'isa':60});self.assertTrue(all(c==1 for c in self.counts.values()))
 
-    def test_sixty_unrefined_winner_keeps_upper_layer_rank(self):
+    def test_sixty_failed_native_winner_does_not_restore_source_rank(self):
         table={('ttgir',str(i)):good(i) for i in range(59)}
         table[('isa','58')]=good(1);table[('isa','59')]=good(2)
         p=self.run_case(table,n=60)
-        self.assertEqual(p['selected_candidate'],'0');self.assertEqual(p['selection_layer'],'ttgir')
+        self.assertEqual(p['selected_candidate'],'59');self.assertEqual(p['selection_layer'],'isa')
         self.assertTrue(all(c==1 for c in self.counts.values()))
 
     def test_request_large_is_native_default(self):
         validate_request(request(60))
 
-    def test_witness_conflicting_winners_promoted(self):
+    def test_legacy_witnesses_do_not_override_point_scores(self):
         table={('ttgir','0'):good(1,witness_scores={'separate_dpp':1,'fused_dpp':5}),
                ('ttgir','1'):good(5,witness_scores={'separate_dpp':5,'fused_dpp':1}),
                ('ttgir','2'):good(10,witness_scores={'separate_dpp':10,'fused_dpp':10}),
                ('isa','0'):good(2),('isa','1'):good(1)}
         p=self.run_case(table)
-        self.assertEqual(p['selected_candidate'],'1');self.assertEqual(p['calls']['isa'],2)
+        self.assertEqual(p['selected_candidate'],'0');self.assertEqual(p['calls']['isa'],0)
 
     def test_stream_cost_reuses_existing_formula(self):
         from cost_model_mix.models.native.model import NativeModel

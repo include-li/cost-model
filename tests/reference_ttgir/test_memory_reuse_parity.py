@@ -26,6 +26,21 @@ def canonical_opcodes(value):
     return value
 
 
+def priced_geometry(value):
+    """The old fixture predates zero-request structural binding records.
+
+    Only those records are ignored here. Every priced effect and every
+    nonzero request remains byte-for-byte comparable; reconstruction tests
+    separately require the new zero records for native/source attribution.
+    """
+    if isinstance(value,dict):
+        return {key:([priced_geometry(row) for row in child if not (
+                    row.get('waves') and all(wave.get('active_lanes')==0 and wave.get('lines')==0 for wave in row['waves']))]
+                    if key=='geometry' else priced_geometry(child)) for key,child in value.items()}
+    if isinstance(value,list):return [priced_geometry(child) for child in value]
+    return value
+
+
 class MemoryReuseParityTests(unittest.TestCase):
     def compare(self,text,instance=None):
         outputs=[]
@@ -33,7 +48,7 @@ class MemoryReuseParityTests(unittest.TestCase):
             hw=hardware.HardwareInference(Reader(text).read(),PrimitiveFixture(),instance)
             if original:hw.memory=MethodType(REFERENCE,hw)
             values=[asdict(hw.memory(op)) for op in hw.p.operations if op.opcode in ('hcug.buffer_load','hcug.buffer_store','tt.load','tt.store')]
-            outputs.append(canonical_opcodes(values) if original else values)
+            outputs.append(canonical_opcodes(values) if original else priced_geometry(values))
         self.assertEqual(outputs[0],outputs[1])
 
     def test_vector_width_alignment_replicated_waves_and_stores_are_exact(self):

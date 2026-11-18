@@ -39,16 +39,22 @@ def _walk(value):
     elif isinstance(value, float) and not math.isfinite(value): raise InputError('Non-finite input number')
 
 def _validate_request(data, verify_hashes=True, layers=None):
-    if set(data) - {'schema', 'id', 'instance', 'candidates', 'read_contract', 'comparison_kind'}:
+    if set(data) - {'schema', 'id', 'instance', 'candidates', 'read_contract', 'comparison_kind','baseline_id','input_facts'}:
         raise InputError('Unknown request fields')
     if data.get('schema') != 'mix-request.v1':
         raise InputError('Unsupported request schema')
     _walk(data)
+    if 'input_facts' in data and (not isinstance(data['input_facts'],str) or not data['input_facts']):
+        raise InputError('input_facts must name a declared source-initializer artifact')
+    if isinstance(data.get('instance'),dict) and set(data['instance']) & {'constant_arguments','source_constant_buffers'}:
+        raise InputError('Source initializer facts require a declared input_facts artifact and compiler/ABI binding')
     candidates = data.get('candidates', [])
     if not candidates:
         raise InputError('A native request requires at least one distinct candidate')
     if len({c.get('id') for c in candidates}) != len(candidates):
         raise InputError('Duplicate candidate IDs')
+    if 'baseline_id' in data and data['baseline_id'] not in {c.get('id') for c in candidates}:
+        raise InputError('Baseline is not part of the declared candidate pool')
     if len({c.get('layout_identity') for c in candidates}) != len(candidates):
         raise InputError('Duplicate candidate artifacts')
     for candidate in candidates:

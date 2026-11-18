@@ -89,14 +89,19 @@ def fast_prediction(result):
               'not_proven_unique_winner', 'winner_scope', 'full_pool_optimality_supported',
               'selection_proof_obligations', 'candidate_dispositions',
               'candidate_count', 'comparison_count', 'calls', 'analysis_counts',
-              'code_hash', 'config_hash', 'effective_config_hash', 'analysis_seconds',
-              'runtime_estimate_policy','selection_cost')
+              'code_hash', 'config_hash', 'effective_config_hash', 'calibration_identity', 'analysis_seconds',
+              'runtime_estimate_policy','selection_cost','operator_stop','promotions','layer_rankings')
     out = {k: result[k] for k in fields if k in result}
     out['unjudged_layouts'] = result.get('unjudged_layouts', {})
+    compact_fields = ('layer', 'status', 'score', 'execution_status', 'reason_code', 'reason',
+                      'comparability_key', 'analysis_seconds', 'cache_hit', 'analysis_invoked', 'control_cost_contract')
+    out['candidate_scores'] = {layer: {cid: {key: row[key] for key in compact_fields if key in row}
+                                     for cid, row in rows.items()}
+                               for layer, rows in result.get('candidate_scores', {}).items()}
     selected=result.get('selected_candidate')
     row=result.get('candidate_scores', {}).get(result.get('selection_layer'), {}).get(selected, {})
     if row:
-        out['selected_score']={k:row[k] for k in ('status','score','layer','score_bounds','witness_scores','comparability_key','analysis_semantics') if k in row}
+        out['selected_score']={k:row[k] for k in ('status','score','layer','score_bounds','witness_scores','comparability_key','analysis_semantics','control_cost_contract') if k in row}
         estimates=row.get('analysis_approximations',[])
         if estimates:
             out['selected_score']['analysis_approximations']={'count':len(estimates),

@@ -21,7 +21,7 @@
       "runtime_data_estimates": true,
       "sample_loop_geometry": true,
       "nonlinear_runtime_value_atoms": true,
-      "allow_unknown_iteration_fallback": true
+      "allow_unknown_iteration_fallback": false
     },
     "analysis_timeout_seconds": null,
     "analysis_timeouts_by_layer": {
@@ -30,7 +30,7 @@
     },
     "calibration_root": "data/microbench/gfx936-zhiyuan-20261026",
     "mode": "mix",
-    "numeric_resolution": 1e-09,
+    "numeric_resolution": 0,
     "selection_strategy": "independent-score",
     "independent_score_policy": "native-ranking"
   },

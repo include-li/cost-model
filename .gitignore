@@ -41,6 +41,22 @@ dist/
 # Large generated prediction outputs and run snapshots
 /predictions/
 
+# Keep verified evaluation summaries and receipts, not generated bundles,
+# extracted run logs, duplicate evaluations, or deployment file inventories.
+/validation/cost-reconstruction-r*/*.tar.gz
+/validation/cost-reconstruction-r*/source-identity.json
+/validation/cost-reconstruction-r*/evidence/
+/validation/cost-reconstruction-r*/check-evidence/
+/validation/cost-reconstruction-r*/evaluation/
+
+# Prepared from the frozen measurement evidence; keep the compact pool index.
+/validation/pools55-*/*.tar.gz
+/validation/pools55-*/manifest.json
+/validation/pools55-*/source-origins.json
+
+# Diagnostic stderr is local; structured results remain trackable.
+/validation/**/*.stderr
+
 # Large generated candidate pools: keep only metadata manifests
 /data/prepared/pools/**
 !/data/prepared/pools/**/

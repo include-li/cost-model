@@ -106,6 +106,7 @@ class Region:
     arguments: list = field(default_factory=list)
     blocks: dict = field(default_factory=dict)
     terminators: list = field(default_factory=list)
+    block_arguments: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -284,6 +285,7 @@ class Reader:
                         if a:
                             v = self.value(a.group(1),parse_type(a.group(2)),argument=True)
                             scope[v.name] = v; region.arguments.append(v)
+                            region.block_arguments.setdefault(block,[]).append(v)
                     region.blocks.setdefault(block,[])
                 index += 1; continue
             assignment = re.match(r'(.*?)\s*=\s*(.*)',text) if text.startswith('%') else None
@@ -426,10 +428,11 @@ from .runtime_facts import Bindings, SSAValueBinding
 
 
 class Evaluator:
-    def __init__(self,program,sizes=None,pid=(0,0,0),grid=(1,1,1),bindings=None,symbolic_runtime=False,evaluation_epoch=()):
+    def __init__(self,program,sizes=None,pid=(0,0,0),grid=(1,1,1),bindings=None,symbolic_runtime=False,evaluation_epoch=(),static_memory=None):
         self.program = program; self.sizes = Bindings(sizes or {}); self.pid = tuple(pid); self.grid = tuple(grid)+(1,)*(3-len(grid))
+        self.static_memory=static_memory
         self.bindings = Bindings(bindings or {}); self.evaluation_epoch=tuple(evaluation_epoch); self.cache = {}; self.visiting = set(); self.symbolic_runtime = symbolic_runtime
-        self._cache_frame=(self.bindings.version,self.sizes.version,self.evaluation_epoch,self.pid,self.grid)
+        self._cache_frame=(self.bindings.version,self.sizes.version,self.evaluation_epoch,self.pid,self.grid,getattr(static_memory,'identity',None))
         self.entry_argument_ids={value.uid for value in program.arguments}
         from .ttgir_facts import CompilerIntegerFacts
         from .analysis_context import program_facts
@@ -441,7 +444,7 @@ class Evaluator:
         self.analysis_policy=getattr(program,'analysis_policy',{})
         self.tensor_shapes={}
         self.runtime_value_approximations=set()
-        if self.expression_facts is not None and not self.bindings and not self.evaluation_epoch:
+        if self.expression_facts is not None and not self.bindings and not self.evaluation_epoch and self.static_memory is None:
             self.compile_facts.cache = self.expression_facts.integer
             self.family_cache = self.expression_facts.context(
                 self.symbolic_runtime, self.sizes, self.pid, self.grid)
@@ -459,7 +462,7 @@ class Evaluator:
         merged=dict(self.bindings)
         if bindings:merged.update(bindings)
         child = Evaluator(self.program,self.sizes,self.pid,self.grid,merged,self.symbolic_runtime,
-                          self.evaluation_epoch if evaluation_epoch is None else evaluation_epoch)
+                          self.evaluation_epoch if evaluation_epoch is None else evaluation_epoch,self.static_memory)
         child.runtime_facts = getattr(self, 'runtime_facts', None)
         child.tensor_shapes=self.tensor_shapes
         child.runtime_value_approximations=self.runtime_value_approximations
@@ -498,7 +501,7 @@ class Evaluator:
                     for terminator in region.operations:
                         if terminator.opcode in ('scf.yield','scf.condition','tt.reduce.return','tt.scan.return'):
                             pending.extend(terminator.operands)
-        snapshot=Evaluator(self.program,self.sizes,self.pid,self.grid,required,self.symbolic_runtime,self.evaluation_epoch)
+        snapshot=Evaluator(self.program,self.sizes,self.pid,self.grid,required,self.symbolic_runtime,self.evaluation_epoch,self.static_memory)
         snapshot.runtime_facts = getattr(self, 'runtime_facts', None)
         snapshot.runtime_value_approximations=self.runtime_value_approximations
         if self.evaluation_epoch and len(self.cache) <= 65536:
@@ -512,13 +515,13 @@ class Evaluator:
         return SSAValueBinding(snapshot,value)
 
     def evaluate(self,value,coordinate=()):
-        frame=(self.bindings.version,self.sizes.version,self.evaluation_epoch,self.pid,self.grid)
+        frame=(self.bindings.version,self.sizes.version,self.evaluation_epoch,self.pid,self.grid,getattr(self.static_memory,'identity',None))
         if getattr(self,'_cache_frame',None)!=frame:
             # Bindings are versioned even when a caller changes a known
             # scalar in place. A new abstract-address context must not read
             # an old exact numeric leaf from this evaluator's local cache.
             self.cache.clear();self._cache_frame=frame
-            if self.expression_facts is not None and not self.bindings and not self.evaluation_epoch:
+            if self.expression_facts is not None and not self.bindings and not self.evaluation_epoch and self.static_memory is None:
                 self.family_cache=self.expression_facts.context(self.symbolic_runtime,self.sizes,self.pid,self.grid)
         if value is None: return Expr.symbol('unbound')
         coordinate = tuple(coordinate)
@@ -528,7 +531,7 @@ class Evaluator:
         if key in self.cache: return self.cache[key]
         # Loop binding updates clear the local cache; they MUST also bypass
         # the unbound family context, even when made after construction.
-        shared = self.family_cache if not self.bindings and not self.evaluation_epoch else None
+        shared = self.family_cache if not self.bindings and not self.evaluation_epoch and self.static_memory is None else None
         if shared is not None and key in shared:
             self.expression_facts.hits += 1
             return shared[key]
@@ -642,6 +645,10 @@ class Evaluator:
             p, offset = ev(0), ev(1)
             if isinstance(p,Pointer): return Pointer(p.base,p.offset.plus(offset),p.element_bytes,p.address_space)
         if code == 'tt.load' or code == 'hcug.buffer_load':
+            if self.static_memory is not None:
+                from ..static_memory import read_load
+                initialized=read_load(self,v,c,self.evaluate)
+                if initialized is not None:return initialized
             mask_index = 2 if code == 'hcug.buffer_load' else 1
             if len(a) > mask_index and a[mask_index].typ.element == 'i1':
                 enabled = known(ev(mask_index))
@@ -680,7 +687,7 @@ class Evaluator:
             x,y = known(ev(0)),known(ev(1))
             if x is None or y is None: return self.opaque('predicate',(code,op.attrs.get('predicate','eq'),a[0].typ.element,ev(0),ev(1)))
             from .scalar_literals import comparison_literal
-            result=comparison_literal(op.attrs.get('predicate','eq'),x,y)
+            result=comparison_literal(op.attrs.get('predicate','eq'),x,y,a[0].typ.bits if code=='arith.cmpi' else None)
             if result is not None:return result
         if code.startswith('arith.') and len(a) >= 2:
             x,y = ev(0),ev(1); kx,ky = known(x),known(y); op_name = code[6:]
@@ -725,6 +732,9 @@ class Evaluator:
             vals = [known(structural_value(self,v)) for v in op.bounds]
             if all(isinstance(v,(int,float)) for v in vals) and vals[2] > 0:
                 return max(0,math.ceil((vals[1]-vals[0])/vals[2])), {'bounds':vals,'source':'TTGIR scalar expressions + explicitly bound instance/caller dimensions'}
+            from ..static_memory import uniform_trip_count
+            count,proof=uniform_trip_count(self,op)
+            if count is not None:return count,proof
             from .runtime_estimates import estimate_loop
             estimated=estimate_loop(self,op)
             if estimated is not None:return estimated

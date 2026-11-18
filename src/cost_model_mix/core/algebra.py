@@ -1,0 +1,358 @@
+"""Dependency and resource clocks with logarithmic repetition.
+
+Every clock is max_j(input[j] + offset[j]). Composition is max-plus
+multiplication, so a repeated loop/CTA schedule needs O(log repetitions)
+compositions. No tensor coordinates, grid points, or execution paths are
+expanded here. Issue occupation and dependent completion remain separate.
+"""
+from dataclasses import dataclass, field
+import math
+import heapq
+from .memory import may_alias
+
+
+def latest(*clocks):
+    result = {}
+    for clock in clocks:
+        for key, value in clock.items():
+            result[key] = max(result.get(key, -math.inf), value)
+    return result
+
+
+def delay(clock, amount):
+    return {key: value + amount for key, value in clock.items()}
+
+
+def substitute(clock, inputs):
+    result = {}
+    for key, amount in clock.items():
+        for source, value in inputs[key].items():
+            result[source] = max(result.get(source, -math.inf), value + amount)
+    return result
+
+
+def repeat(transfer, inputs, count):
+    """Apply exactly count copies of an immutable clock transfer."""
+    if type(count) is not int or count < 0:
+        raise ValueError('Repetition count must be a nonnegative integer')
+    while count:
+        if count & 1:
+            inputs = [substitute(row, inputs) for row in transfer]
+        count >>= 1
+        if count:
+            transfer = [substitute(row, transfer) for row in transfer]
+    return inputs
+
+
+@dataclass
+class Work:
+    latency: float
+    services: dict = field(default_factory=dict)
+    inputs: tuple = ()
+    outputs: tuple = ()
+    memory: str = ''
+    reads: bool = False
+    writes: bool = False
+    barrier: bool = False
+    source: object = None
+    issue: object = None  # Local CTA issue clocks; services are CU/device work.
+    request: str = ''
+    waits: tuple = ()
+    in_order: bool = False
+    gate: bool = False
+
+
+@dataclass
+class Loop:
+    body: list
+    count: int
+    carried: tuple = ()  # (body argument, initial value, yielded value, result)
+    source: object = None
+
+
+@dataclass
+class Flow:
+    # Acyclic block order after removing the proved loop backedge.
+    blocks: tuple  # (block id, nodes, predecessor ids)
+
+
+def walk(nodes):
+    for node in nodes:
+        if isinstance(node,Loop):yield from walk(node.body)
+        elif isinstance(node,Flow):
+            for _,body,_ in node.blocks:yield from walk(body)
+        else:yield node
+
+
+def work_totals(nodes):
+    result = {}
+    for node in nodes:
+        if isinstance(node,Flow):
+            ends={}
+            for block,body,parents in node.blocks:
+                demand={}
+                for parent in parents:
+                    for key,value in ends.get(parent,{}).items():demand[key]=max(demand.get(key,0.),value)
+                for key,value in work_totals(body).items():demand[key]=demand.get(key,0.)+value
+                ends[block]=demand
+            work={}
+            for demand in ends.values():
+                for key,value in demand.items():work[key]=max(work.get(key,0.),value)
+        else:work = work_totals(node.body) if isinstance(node, Loop) else node.services
+        count = node.count if isinstance(node, Loop) else 1
+        for key, value in work.items():
+            result[key] = result.get(key, 0.) + count * value
+    return result
+
+
+def resources(nodes):
+    result=set(work_totals(nodes))
+    for node in walk(nodes):
+        if node.issue is not None:result.update(node.issue)
+    return tuple(sorted(result))
+
+
+def counter_limits(nodes):
+    result={}
+    for node in walk(nodes):
+        if node.request:result.setdefault(node.request,0)
+        for family,count in node.waits:result[family]=max(result.get(family,0),count)
+    return result
+
+
+class Schedule:
+    def __init__(self, limits=None):
+        self.values = {}
+        self.ports = {}
+        self.stores = {}
+        self.reads = {}
+        self.control = {0: 0.}
+        self.finish = {0: 0.}
+        self.pc = {0: 0.}
+        self.limits = dict(limits or {})
+        self.pending = {}
+        self.older = {}
+
+    def copy(self):
+        result=Schedule(self.limits)
+        for field in ('values','ports','stores','reads','pending','older'):
+            setattr(result,field,dict(getattr(self,field)))
+        for field in ('control','finish','pc'):setattr(result,field,getattr(self,field))
+        return result
+
+    @staticmethod
+    def merge(states):
+        result=states[0].copy()
+        for state in states[1:]:
+            for field in ('values','ports','stores','reads','pending','older'):
+                values=getattr(result,field)
+                for key,clock in getattr(state,field).items():values[key]=latest(values.get(key,{}),clock)
+            for field in ('control','finish','pc'):setattr(result,field,latest(getattr(result,field),getattr(state,field)))
+        return result
+
+    def issue(self, work):
+        arrival = latest(self.control, *(self.values.get(v, self.control) for v in work.inputs))
+        if work.in_order:arrival=latest(arrival,self.pc)
+        if work.memory:
+            arrival = latest(arrival, *(clock for region,clock in self.stores.items() if may_alias(region,work.memory)))
+            if work.writes:
+                arrival = latest(arrival, *(clock for region,clock in self.reads.items() if may_alias(region,work.memory)))
+        for family,keep in work.waits:
+            limit=self.limits.get(family,0)
+            if keep>limit:raise ValueError('Counter queue was not prepared for its wait threshold')
+            queue=[self.pending.get((family,index),{}) for index in range(limit)]
+            arrival=latest(arrival,self.older.get(family,{}),*queue[:limit-keep])
+            self.older[family]={}
+            queue=[{}]*(limit-keep)+(queue[limit-keep:] if keep else [])
+            for index,clock in enumerate(queue):self.pending[family,index]=clock
+        if work.barrier:
+            arrival = latest(arrival, self.finish)
+        issue=work.services if work.issue is None else work.issue
+        start = latest(arrival, *(self.ports.get(k, {}) for k, v in issue.items() if v))
+        finish = delay(start, max(work.latency, max(issue.values(), default=0.)))
+        for key, amount in issue.items():
+            if amount:
+                self.ports[key] = delay(start, amount)
+        for value in work.outputs:
+            self.values[value] = finish
+        if work.reads:
+            self.reads[work.memory] = latest(self.reads.get(work.memory, {}), finish)
+        if work.writes:
+            self.stores[work.memory] = finish
+        if work.barrier:
+            self.control = finish
+        if work.gate:self.control=finish
+        # Even a reorderable source DAG has issued-work history: a control
+        # transfer cannot pass an instruction that has not issued yet. It
+        # need not wait for every independent result to complete, however.
+        self.pc=finish if work.gate else latest(self.pc,start)
+        if work.request:
+            family=work.request;limit=self.limits.get(family,0)
+            queue=[self.pending.get((family,index),{}) for index in range(limit)]
+            old=queue.pop(0) if queue else finish
+            self.older[family]=latest(self.older.get(family,{}),old)
+            if limit:
+                queue.append(finish)
+                for index,clock in enumerate(queue):self.pending[family,index]=clock
+        self.finish = latest(self.finish, finish)
+
+    def run(self, nodes):
+        for family,count in counter_limits(nodes).items():
+            previous=self.limits.get(family,0)
+            if count>previous:
+                if self.older.get(family):raise ValueError('Cannot enlarge an already compressed counter queue')
+                for index in reversed(range(previous)):
+                    self.pending[family,index+count-previous]=self.pending.pop((family,index),{})
+            self.limits[family]=max(previous,count)
+        for node in nodes:
+            if isinstance(node, Loop):
+                self.loop(node)
+            elif isinstance(node,Flow):
+                states={}
+                for block,body,parents in node.blocks:
+                    incoming=[states[parent] for parent in parents if parent in states]
+                    state=self.merge(incoming) if incoming else self.copy()
+                    states[block]=state.run(body)
+                exits=set(states)-{parent for _,_,parents in node.blocks for parent in parents}
+                result=self.merge([states[block] for block in states if block in exits])
+                self.__dict__.update(result.__dict__)
+            else:
+                self.issue(node)
+        return self
+
+    def loop(self, loop):
+        if not loop.count:
+            for _, initial, _, result in loop.carried:
+                self.values[result] = self.values.get(initial, self.control)
+            return
+        # Bound state contains only actual recurrence/port/memory clocks. Pure
+        # SSA temporaries are rebuilt once and never grow with the trip count.
+        body = Schedule(self.limits)
+        inputs = [self.control]
+        keys = [('control', None), ('finish', None), ('pc',None)]
+        keys += [('ports', k) for k in sorted(set(self.ports) | set(resources(loop.body)))]
+        memories = set(self.stores) | set(self.reads)
+        memories.update(item.memory for item in walk(loop.body) if item.memory)
+        keys += [(kind, key) for kind in ('stores', 'reads') for key in sorted(memories,key=repr)]
+        keys += [('older',family) for family in sorted(self.limits)]
+        keys += [('pending',(family,index)) for family,limit in sorted(self.limits.items()) for index in range(limit)]
+        keys += [('values', arg) for arg, _, _, _ in loop.carried]
+        carried = {arg: (initial, yielded, result) for arg, initial, yielded, result in loop.carried}
+        for index, (kind, key) in enumerate(keys):
+            if kind in ('control', 'finish','pc'):
+                value = getattr(self, kind)
+                setattr(body, kind, {index: 0.})
+            else:
+                initial = carried[key][0] if kind == 'values' else key
+                value = getattr(self, kind).get(initial, self.control)
+                getattr(body, kind)[key] = {index: 0.}
+            if index == 0:
+                inputs[0] = value
+            else:
+                inputs.append(value)
+        # External loop-invariant dependencies must remain clock inputs too.
+        used = set()
+        def inputs_of(nodes):
+            for item in nodes:
+                if isinstance(item, Loop):
+                    used.update(initial for _, initial, _, _ in item.carried)
+                    inputs_of(item.body)
+                elif isinstance(item,Flow):
+                    for _,body,_ in item.blocks:inputs_of(body)
+                else:
+                    used.update(item.inputs)
+        inputs_of(loop.body)
+        external = {key: value for key, value in self.values.items() if key not in carried and key in used}
+        for key, value in external.items():
+            body.values[key] = {len(inputs): 0.}
+            keys.append(('external', key))
+            inputs.append(value)
+        body.run(loop.body)
+        transfer = []
+        for index, (kind, key) in enumerate(keys):
+            if kind == 'external':
+                transfer.append({index: 0.})
+            elif kind in ('control', 'finish','pc'):
+                transfer.append(getattr(body, kind))
+            else:
+                output = carried[key][1] if kind == 'values' else key
+                transfer.append(getattr(body, kind).get(output, {index: 0.}))
+        output = repeat(transfer, inputs, loop.count)
+        for (kind, key), clock in zip(keys, output):
+            if kind == 'external':
+                continue
+            if kind in ('control', 'finish','pc'):
+                setattr(self, kind, clock)
+            else:
+                target = carried[key][2] if kind == 'values' else key
+                getattr(self, kind)[target] = clock
+
+
+def phases(nodes):
+    """Preserve synchronization boundaries and dependent loop tails."""
+    result = []
+    pending = []
+    for node in nodes:
+        pending.append(node)
+        if isinstance(node,Work) and node.barrier:
+            result.append(pending)
+            pending = []
+    if pending:
+        result.append(pending)
+    out = []
+    scheduled=Schedule(counter_limits(nodes));previous=0.
+    for group in result:
+        scheduled.run(group)
+        end=max(scheduled.finish.values(),default=0.)
+        out.append({'tail': max(0.,end-previous),
+                    'services': work_totals(group)})
+        previous=end
+    return out
+
+
+def kernel_cost(phase_rows, blocks, resident):
+    """Ready-time phase calendar, with exact repeating-state acceleration.
+
+    Only identical normalized states permit skipping CTAs. If floating-point
+    calendars do not repeat, a bounded prefix is followed by drained resident
+    cohorts, a conservative executable schedule rather than a fitted rate.
+    """
+    if blocks == 0 or not phase_rows:
+        return 0.
+    resident=min(blocks,max(1,int(resident)))
+    ports={};queue=[(0.,index,0) for index in range(resident)]
+    next_cta=resident;completed=0;end=0.;seen={};events=0
+    while queue:
+        ready,cta,index=heapq.heappop(queue);row=phase_rows[index]
+        start=max([ready]+[ports.get(key,0.) for key,value in row['services'].items() if value])
+        if queue and start>queue[0][0]:
+            heapq.heappush(queue,(start,cta,index));continue
+        for key,value in row['services'].items():
+            if value:ports[key]=start+value
+        finish=start+max(row['tail'],max(row['services'].values(),default=0.));events+=1
+        if index+1<len(phase_rows):heapq.heappush(queue,(finish,cta,index+1))
+        else:
+            completed+=1;end=max(end,finish)
+            if next_cta<blocks:
+                heapq.heappush(queue,(finish,next_cta,0));next_cta+=1
+            if next_cta<blocks and len(queue)==resident:
+                origin=min(item[0] for item in queue)
+                age={value:rank for rank,value in enumerate(sorted(item[1] for item in queue))}
+                key=(tuple((time-origin,age[task],phase) for time,task,phase in sorted(queue)),
+                     tuple(sorted((resource,max(0.,time-origin)) for resource,time in ports.items())),end-origin)
+                if key in seen:
+                    count,clock=seen[key];period=completed-count;duration=origin-clock
+                    jumps=(blocks-next_cta)//period if period and duration>0 else 0
+                    if jumps:
+                        shift=jumps*duration;advance=jumps*period
+                        queue=[(time+shift,task+advance,phase) for time,task,phase in queue]
+                        ports={resource:time+shift for resource,time in ports.items()}
+                        completed+=advance;next_cta+=advance;end+=shift
+                elif len(seen)<256:seen[key]=(completed,origin)
+        if events>=10000 and next_cta<blocks:
+            boundary=max([end]+list(ports.values())+[time for time,_,_ in queue])
+            for _,_,phase in queue:
+                boundary+=sum(max(row['tail'],max(row['services'].values(),default=0.)) for row in phase_rows[phase:])
+            remaining=blocks-next_cta;groups,tail=divmod(remaining,resident)
+            return boundary+groups*kernel_cost(phase_rows,resident,resident)+(kernel_cost(phase_rows,tail,resident) if tail else 0.)
+    return end

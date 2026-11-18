@@ -34,7 +34,7 @@ class AddressAnalysis:
         facts = getattr(evaluator, 'runtime_facts', None) or RuntimeFacts()
         context = (evaluator.pid, evaluator.grid, evaluator.evaluation_epoch,
                    evaluator.symbolic_runtime, tuple(sorted(evaluator.sizes.items())),
-                   facts.binding_key(evaluator.bindings))
+                   facts.binding_key(evaluator.bindings),getattr(getattr(evaluator,'static_memory',None),'identity',None))
         self.context = hashlib.sha256(repr(context).encode()).hexdigest()
 
     def evaluate(self, value, coordinate=()):
@@ -110,7 +110,7 @@ class AddressAnalysis:
             captured = binding.source
             delta = binding.delta
             while isinstance(captured, AffineBinding):
-                delta += captured.delta
+                delta = delta+captured.delta if isinstance(delta,(int,float)) and isinstance(captured.delta,(int,float)) else expression(delta).plus(captured.delta)
                 captured = captured.source
             source = analysis(captured.evaluator)
             def affine(c):
@@ -120,6 +120,8 @@ class AddressAnalysis:
                 return expression(item).plus(delta)
             return affine
         if isinstance(binding, SSAValueBinding):
+            if type(binding) is not SSAValueBinding:
+                return binding.resolve
             source = analysis(binding.evaluator)
             return lambda c: source.evaluate(binding.value, c)
         if value.uid in e.bindings:
@@ -154,11 +156,18 @@ class AddressAnalysis:
             # and a statically masked-off fallback without walking that DAG.
             index = 2 if code == 'hcug.buffer_load' else 1
             masked = code in ('tt.load', 'hcug.buffer_load') and len(op.operands) > index and op.operands[index].typ.element == 'i1'
-            if not masked:
-                return lambda c: self.atom(value, c)
-            mask = self.node(op.operands[index])
-            other = self.node(op.operands[index + 1]) if len(op.operands) > index + 1 else lambda c: 0
-            return lambda c: other(c) if known(mask(c)) == 0 else self.atom(value, c)
+            fallback=lambda c:self.atom(value,c)
+            if masked:
+                mask = self.node(op.operands[index])
+                other = self.node(op.operands[index + 1]) if len(op.operands) > index + 1 else lambda c: 0
+                fallback=lambda c:other(c) if known(mask(c))==0 else self.atom(value,c)
+            if getattr(e,'static_memory',None) is not None and code in ('tt.load','hcug.buffer_load'):
+                from ..static_memory import read_load
+                def source_initialized(c):
+                    result=read_load(e,value,c,self.evaluate)
+                    return result if result is not None else fallback(c)
+                return source_initialized
+            return fallback
         if code == 'tt.addptr' and len(op.operands) == 2:
             pointer, offset = [self.node(v) for v in op.operands]
             def addptr(c):
@@ -247,7 +256,7 @@ class AddressAnalysis:
                 a, b = left(c), right(c)
                 x, y = known(a), known(b)
                 if x is not None and y is not None:
-                    result = comparison_literal(op.attrs.get('predicate', 'eq'), x, y) if code.startswith('arith.cmp') else binary_literal(code, x, y)
+                    result = comparison_literal(op.attrs.get('predicate', 'eq'), x, y,op.operands[0].typ.bits if code=='arith.cmpi' else None) if code.startswith('arith.cmp') else binary_literal(code, x, y)
                     if result is not None:
                         return result
                 if code in ('arith.subi', 'arith.xori') and a == b:
