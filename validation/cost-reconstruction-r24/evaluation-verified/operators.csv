@@ -1,0 +1,2 @@
+operator,candidates,timed_candidates,selected,selection_layer,seconds,top1,within_3pct,regret,best_mean_us,selected_mean_us,median_regret,scorable_subset_regret,speedup_over_b0,exit_code
+conv2d,113,113,df5b25e0b43fb42a81dc07704573d2f6d31e6c2b052c5114c2b25031e3569154,isa,1208.7733003483154,False,False,0.9387935419982474,25.15992489643395,48.77989990636706,0.6560509979203182,0.9387935419982474,0.521936294361863,0

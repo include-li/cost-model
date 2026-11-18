@@ -1,0 +1,78 @@
+[
+  {
+    "operator": "flash_mla_sparse_fwd",
+    "candidates": 180,
+    "timed_candidates": 180,
+    "missing_isa": 0,
+    "selected": "dd7e0d7a4b9d499d1cd3229a74e2584095404ad3d0eac67a33a8b37a5617c9b9",
+    "selection_layer": "isa",
+    "seconds": 600.9560301001184,
+    "exit_code": 0,
+    "operator_stop": null,
+    "returned_valid_timing": true,
+    "top1": false,
+    "within_3pct": false,
+    "regret": 0.40816898082576647,
+    "best_observed": "f6ef090e1d0304d8268039678febc7d16d51b63e247c52a9a645f6f3d9bb2972",
+    "best_mean_us": 38.19992505013943,
+    "selected_mean_us": 53.7919495254755,
+    "median_regret": 0.40880502039489053,
+    "speedup_over_b0": 6.204267113786873,
+    "scorable_subset_regret": 0.40816898082576647,
+    "scorable_subset_within_3pct": false,
+    "analysis_counts": {
+      "isa": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 180,
+        "score_requests": 180,
+        "timed_out": 0
+      },
+      "ttgir": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 180,
+        "score_requests": 180,
+        "timed_out": 0
+      }
+    }
+  },
+  {
+    "operator": "mhc_pre",
+    "candidates": 345,
+    "timed_candidates": 345,
+    "missing_isa": 0,
+    "selected": "076f28674dc803cda73c2333dcf80799c5dcc6e1ea41bb2383cd6c22c7966060",
+    "selection_layer": "isa",
+    "seconds": 152.9690805049613,
+    "exit_code": 0,
+    "operator_stop": null,
+    "returned_valid_timing": true,
+    "top1": false,
+    "within_3pct": false,
+    "regret": 0.1760293347321098,
+    "best_observed": "a11b67085625c24ba5af747c8a26906c430cc37eb070ebe09422851ad6a3fc5f",
+    "best_mean_us": 101.48365069180727,
+    "selected_mean_us": 119.34775020927191,
+    "median_regret": 0.17665617875988082,
+    "speedup_over_b0": 1.5061163513744127,
+    "scorable_subset_regret": 0.1760293347321098,
+    "scorable_subset_within_3pct": false,
+    "analysis_counts": {
+      "isa": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 237,
+        "score_requests": 237,
+        "timed_out": 0
+      },
+      "ttgir": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 345,
+        "score_requests": 345,
+        "timed_out": 0
+      }
+    }
+  }
+]

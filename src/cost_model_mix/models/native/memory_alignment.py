@@ -35,7 +35,7 @@ class MemoryGeometryIndex:
 
     @staticmethod
     def bound(sequence):
-        fields=('waves','base','width','kind','returns_value','lds_lane_offsets','unknown_control','issued_waves')
+        fields=('waves','base','width','kind','returns_value','lds_lane_offsets','unknown_control','issued_waves','address_ranges')
         first=sequence[0]
         if all(all(row.get(field)==first.get(field) for field in fields) for row in sequence):return first
         result=dict(first);count=max(len(row.get('waves',())) for row in sequence)
@@ -51,6 +51,8 @@ class MemoryGeometryIndex:
         if len({row.get('base') for row in sequence})>1:result['base']=''
         result.pop('lds_lane_offsets',None)
         result['attribution_bound']=True
+        result['address_ranges_complete']=False
+        result.pop('address_ranges',None)
         return result
 
     def match_execution(self,instruction):

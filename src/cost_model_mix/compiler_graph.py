@@ -36,6 +36,17 @@ def validate_spec(spec, instance, symbol_for):
         if len(graph_calls)!=len(operations):return 'Source graph launch coverage differs'
         buffers={b['name']:b for b in caller['buffers']};controls={c['name']:c for c in caller['controls']}
         if len(buffers)!=len(caller['buffers']) or len(controls)!=len(caller['controls']):return 'Duplicate graph binding'
+        from .models.static_memory import Initializer,integer_dtype
+        for name,fact in instance.get('source_constant_buffers',{}).items():
+            if name not in buffers:return 'Unbound source initializer buffer'
+            Initializer.parse(fact)
+            buffer=buffers[name]
+            if list(fact['shape'])!=buffer['shape'] or integer_dtype(fact['dtype'])!=integer_dtype(buffer['dtype']):return 'Source initializer dtype/shape differs from ABI'
+            if list(fact.get('strides',[]))!=buffer['strides'] or fact.get('offset')!=buffer['offset']:return 'Source initializer view differs from ABI'
+            stride=1
+            for extent,actual in reversed(list(zip(buffer['shape'],buffer['strides']))):
+                if extent>1 and actual!=stride:return 'Only contiguous source initializer views are supported'
+                stride*=max(1,extent)
         for b in buffers.values():
             if len(b['shape'])!=len(b['strides']) or any(type(x) is not int or x<0 for x in b['shape']) or any(type(x) is not int for x in b['strides']):return 'Invalid buffer metadata'
         for effect in fixed:
@@ -71,6 +82,18 @@ def stages(model,spec,instance):
     for record,launch in zip(spec['kernels'],upper['operations']):
         bound=bind_ttgir(instance,launch,model.program(record)) if hasattr(model,'program') else bind_isa(instance,launch,record)
         result.append((record,bound,launch['grid']))
+    if instance.get('source_constant_buffers'):
+        from .models.static_memory import written_bases
+        from .models.ttgir.ttgir_ir import Reader
+        written=set()
+        for record,bound,_ in result:
+            program=model.program(record) if hasattr(model,'program') else Reader(Path(record['ttgir']).read_text()).read()
+            bindings=bound.get('provenance',{}).get('compiler_buffer_bindings',{})
+            for name in written_bases(program):written.add(bindings.get(name,{}).get('storage','*'))
+        for _,bound,_ in result:
+            bindings=bound.get('provenance',{}).get('compiler_buffer_bindings',{})
+            bound['constant_arguments']={name:fact for name,fact in bound.get('constant_arguments',{}).items()
+                if '*' not in written and bindings.get(name,{}).get('storage') not in written}
     fixed=upper.get('fixed_effects',[])
     terms=[]
     if fixed:
@@ -92,6 +115,8 @@ def _derived(instance, bindings, names):
             derived.setdefault('provenance', {}).setdefault('compiler_buffer_bindings', {})[name] = {
                 'buffer': argument['buffer'], 'storage': argument['storage'],
                 'strides': argument['strides'], 'offset': argument['offset']}
+            fact=instance.get('source_constant_buffers',{}).get(argument['buffer'])
+            if fact is not None:derived.setdefault('constant_arguments',{})[name]=fact
         elif argument['kind'] == 'scalar':
             derived.setdefault('sizes', {})[name] = argument['value']
             derived.setdefault('provenance', {}).setdefault('compiler_scalar_bindings', {})[name] = argument['source']

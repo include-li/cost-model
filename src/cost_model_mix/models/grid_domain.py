@@ -61,7 +61,10 @@ class DomainFacts:
     def __init__(self,program,instance,domain):
         from .ttgir.ttgir_ir import Evaluator
         self.program=program;self.domain=tuple(domain)+(1,)*(3-len(domain))
-        self.evaluator=Evaluator(program,instance.get('sizes',{}),(0,0,0),self.domain)
+        from .static_memory import bind
+        memory=bind(instance)
+        self.evaluator=Evaluator(program,instance.get('sizes',{}),(0,0,0),self.domain,static_memory=memory)
+        self.static_evaluator=Evaluator(program,instance.get('sizes',{}),coordinates(None,self.domain),self.domain,static_memory=memory) if memory else None
         self.memo={};self.active=set();self.periods=[1,1,1]
         self.unresolved_axes=set();self.dependencies={}
         self.cuts=[{0,n} for n in self.domain]
@@ -94,6 +97,16 @@ class DomainFacts:
             return AffineRange(number,number) if type(number) in (int,bool) else None
         code=op.opcode;args=op.operands
         if code in ('tt.load','hcug.buffer_load','ttg.local_load','tt.atomic_rmw','hcug.buffer_atomic_rmw') and value.typ.element.startswith('i'):
+            if self.static_evaluator is not None and code in ('tt.load','hcug.buffer_load'):
+                from .static_memory import pointer_roots
+                if set(self.static_evaluator.static_memory.records).intersection(pointer_roots(self.program,args[0])):
+                    number=self.static_evaluator.evaluate(value,(0,)*len(value.typ.shape))
+                    scalar=known(number)
+                    if type(scalar) is int:return AffineRange(scalar,scalar)
+                    if hasattr(number,'terms') and all(name.startswith('program_id:') for name,_ in number.terms):
+                        coefficients=tuple(sum(coef for name,coef in number.terms if name==f'program_id:{axis}') for axis in range(3))
+                        return AffineRange(number.const,number.const,coefficients)
+                    return None
             bits=value.typ.bits
             return AffineRange(0,0,unknown=(0,1) if bits==1 else (-(1<<(bits-1)),(1<<(bits-1))-1))
         if code=='tt.get_program_id':
@@ -168,7 +181,12 @@ class DomainFacts:
         if value.uid in active:return set()
         active.add(value.uid);op=value.producer;form=self.memo.get(value.uid)
         if form is not None:result={axis for axis,c in enumerate(form.coefficients) if c}
-        elif op is not None and op.opcode in ('tt.load','hcug.buffer_load','ttg.local_load','tt.atomic_rmw','hcug.buffer_atomic_rmw'):result=set()
+        elif op is not None and op.opcode in ('tt.load','hcug.buffer_load','ttg.local_load','tt.atomic_rmw','hcug.buffer_atomic_rmw'):
+            result=set()
+            if self.static_evaluator is not None and op.opcode in ('tt.load','hcug.buffer_load'):
+                from .static_memory import pointer_roots
+                if set(self.static_evaluator.static_memory.records).intersection(pointer_roots(self.program,op.operands[0])):
+                    result=set().union(*(self.axes(v,active) for v in op.operands))
         elif op is not None and op.opcode=='tt.get_program_id':result={op.attrs.get('dimension',0)}
         elif op is not None:result=set().union(*(self.axes(v,active) for v in op.operands))
         elif value.initial is not None:result=self.axes(value.initial,active)

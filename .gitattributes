@@ -3,3 +3,6 @@ src/cost_model_mix/** -text
 data/prepared/reference/** -text -whitespace
 data/microbench/** -text -whitespace
 tests/fixtures/** -text -whitespace
+
+# Verified CSV receipts retain the producer's CRLF line endings.
+validation/cost-reconstruction-r*/evaluation-verified/*.csv -text whitespace=cr-at-eol

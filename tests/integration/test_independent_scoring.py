@@ -55,7 +55,10 @@ class IndependentScoringIntegration(unittest.TestCase):
         req=materialize(temporary.name);p=self.predictor
         with patch.object(p.models['ttgir'],'compare',create=True,side_effect=AssertionError('No pairwise compare allowed')):
             result=p.predict(req,'ttgir-only')
-        self.assertIsNotNone(result['selected_candidate'])
+        # This historical fixture contains separately authored caller programs;
+        # it certifies layer isolation, not common graph dispatch overhead.
+        self.assertIsNone(result['selected_candidate'])
+        self.assertTrue(all(row['reason_code']=='incomparable_domains' for row in result['unjudged_layouts'].values()))
         for row in result['candidate_scores']['ttgir'].values():
             self.assertEqual(row['status'],'scored',row.get('reason'))
             self.assertFalse(any(Path(path).suffix in ('.llir','.amdgcn','.hsaco') or Path(path).name=='metadata.json' for path in row['opened_files']))

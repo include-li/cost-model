@@ -1,0 +1,80 @@
+"""Actual encoded address segments and implicit accumulator dependencies."""
+import json
+from types import SimpleNamespace
+import unittest
+
+from cost_model_mix.core.algebra import Work,Schedule
+from cost_model_mix.core.machine import instruction_memory
+from cost_model_mix.core.memory import Region
+from cost_model_mix.models.bank_conflicts import phase_bound
+from cost_model_mix.models.native.extract import parse_assembly
+from cost_model_mix.models.native.native_lds import native_lds_geometry
+
+
+HEADER=''' .amdgcn_target "amdgcn-amd-amdhsa--gfx936:xnack-"
+ .amdhsa_system_vgpr_workitem_id 0
+'''
+
+
+def native(body):
+    text=HEADER+body;instructions=parse_assembly(text,[])[0]
+    rows,proof=native_lds_geometry(text,instructions,1)
+    return instructions,rows,proof
+
+
+class NativeLoweringFacts(unittest.TestCase):
+    def calibration(self):
+        row={'phase_groups':json.dumps([list(range(32)),list(range(32,64))]),'width_bytes':4}
+        return SimpleNamespace(rows=lambda name,**conditions:[row] if conditions.get('instruction') in ('ds_read_b32','ds_write_b32') else [])
+
+    def test_dual_offsets_use_element_size_and_st64_scaling(self):
+        for suffix,offsets in (('b32',[8,68]),('st64_b32',[512,4352]),
+                               ('b64',[16,136]),('st64_b64',[1024,8704])):
+            opcode='ds_read2'+('_' if suffix.startswith('b') else '')+suffix
+            instructions,rows,proof=native('v_lshlrev_b32 v4,2,v0\n'+opcode+' v[1:4],v4 offset0:2 offset1:17\ns_endpgm')
+            row=next(iter(rows.values()))
+            self.assertEqual(row['dual_byte_offsets'],offsets)
+            self.assertNotIn('lds_lane_offsets',row)
+            self.assertEqual([part['lds_lane_offsets'][0]['constant'] for part in row['lds_segments']],offsets)
+            self.assertEqual(proof['native_access_count'],1)
+
+    def test_dual_bank_degree_keeps_real_conflicts_and_common_rotations(self):
+        for shift,expected in ((2,1),(7,32)):
+            for operation in ('read','write'):
+                opcode='ds_'+operation+'2st64_b32'
+                operands='v[1:2],v4' if operation=='read' else 'v4,v1,v2'
+                _,rows,_=native(f'v_lshlrev_b32 v4,{shift},v0\n{opcode} {operands} offset1:4\ns_endpgm')
+                result=phase_bound(self.calibration(),opcode,next(iter(rows.values())),write_broadcast=operation=='write')
+                self.assertEqual(result['factor'],expected)
+                self.assertEqual(result['evidence'],'dual_address_word_phase_envelope')
+
+    def test_unknown_dual_address_does_not_become_conflict_free(self):
+        _,rows,_=native('buffer_load_dword v4,v0,s[0:3],0 offen\nds_read2st64_b32 v[1:2],v4 offset1:4\ns_endpgm')
+        self.assertEqual(rows,{})
+        self.assertEqual(phase_bound(self.calibration(),'ds_read2st64_b32',None)['factor'],64)
+
+    def test_memory_hazards_keep_two_noncontiguous_ranges(self):
+        instructions,rows,_=native('v_lshlrev_b32 v4,2,v0\nds_write2st64_b32 v4,v1,v2 offset1:4\ns_endpgm')
+        inst=next(inst for inst in instructions if inst.kind=='lds_store')
+        memory=instruction_memory(inst,None,rows[inst.index],{})
+        self.assertTrue(memory.complete)
+        self.assertFalse(memory.overlaps(Region('shared:native_LDS',(((),512,516),),True)))
+        self.assertTrue(memory.overlaps(Region('shared:native_LDS',(((),1024,1028),),True)))
+
+    def test_counter_sharing_is_not_a_memory_alias(self):
+        inst=parse_assembly('ds_bpermute_b32 v0,v1,v2',[])[0][0]
+        self.assertEqual(instruction_memory(inst,None,None,{}),'')
+
+    def test_implicit_fmac_matches_explicit_accumulator_dependencies(self):
+        def clocks(opcode):
+            assembly='\n'.join((opcode+' v0,v1,v2'+(',v0' if opcode=='v_fma_f32' else '')) for _ in range(16))
+            instructions=parse_assembly(assembly,[])[0]
+            self.assertTrue(all('v0' in inst.uses for inst in instructions))
+            work=[Work(4.,{'VALU':1.},inst.uses,inst.defs,in_order=True) for inst in instructions]
+            return max(Schedule().run(work).finish.values())
+        for opcode in ('v_mac_f32','v_fmac_f32','v_fma_f32'):
+            self.assertEqual(clocks(opcode),64.)
+
+
+if __name__=='__main__':
+    unittest.main()

@@ -1,0 +1,692 @@
+[
+  {
+    "layer": "ttgir",
+    "reason_code": "runtime_data_dependent_control",
+    "mechanism": "Operator analysis stopped after a proved runtime control dependency",
+    "records": 4546,
+    "operators": [
+      "combine_topk_swa_indices",
+      "concat_and_cache_mla",
+      "dequantize_and_gather_k_cache",
+      "fp8_fp4_paged_mqa_logits",
+      "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "fused_experts_impl",
+      "fused_marlin_moe_w8a16_int8",
+      "fused_recurrent_gated_delta_rule_fwd",
+      "group_mm",
+      "indexer_k_quant_and_cache",
+      "lightning_indexer",
+      "moe_align_block_size",
+      "reshape_and_cache",
+      "reshape_and_cache_flash",
+      "top_k_per_row_decode",
+      "top_k_per_row_prefill",
+      "topk_selector"
+    ],
+    "examples": [
+      {
+        "operator": "combine_topk_swa_indices",
+        "candidate": "005170679fec68ee0031fc3578818251fab42245e97931f259de4526feb2fe35",
+        "details": {}
+      },
+      {
+        "operator": "combine_topk_swa_indices",
+        "candidate": "02cbe0beb4be7c1d80d0089b00468ac35b3392a8adf7b8ee7ce74889c9fd5f6e",
+        "details": {}
+      },
+      {
+        "operator": "combine_topk_swa_indices",
+        "candidate": "09adf3e23b75b8abd8f0455954ec95fa260d5930175fe26386e0a6d141935640",
+        "details": {}
+      }
+    ]
+  },
+  {
+    "layer": "isa",
+    "reason_code": "missing_primitive",
+    "mechanism": "Missing independent barrier wave count: 16",
+    "records": 1269,
+    "operators": [
+      "add_rms_norm",
+      "apply_rotary_pos_emb",
+      "chunk_gdn2",
+      "compute_global_topk_indices_and_lens",
+      "conv2d",
+      "cp_gather_indexer_k_quant_cache",
+      "flash_mla_sparse_fwd",
+      "fused_add_rms_norm",
+      "fused_inv_rope_fp8_quant",
+      "fused_q_kv_rmsnorm",
+      "gemma_rms_norm",
+      "glu",
+      "grouped_topk",
+      "hc_head_fused_kernel",
+      "hc_split_sinkhorn",
+      "mean_pooling",
+      "mhc_bwd",
+      "mhc_post",
+      "moe_sum",
+      "mul",
+      "mv",
+      "pack_seq_triton",
+      "per_token_group_quant_fp8",
+      "qwen4_hc_inject_combine",
+      "rms_norm",
+      "rms_norm_w8a16_fp8",
+      "router_gemm",
+      "rwkv_mm_sparsity",
+      "silu_and_mul_with_clamp",
+      "swiglu",
+      "topk_softplus_sqrt"
+    ],
+    "examples": [
+      {
+        "operator": "add_rms_norm",
+        "candidate": "0381a1973aa6f012202118bfe0d534cb92860a2adf49b05e523bc4fd270f0cb7",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier"
+        }
+      },
+      {
+        "operator": "add_rms_norm",
+        "candidate": "12cfec49f4ab9681e25eef94311ac9f94adbfe8bff37a07a4495163a81dc14fb",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier"
+        }
+      },
+      {
+        "operator": "add_rms_norm",
+        "candidate": "13df2aaecf0305f780a4e6187225bdc400031d18a0918ab3afe799ae633b3021",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier"
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "s_barrier",
+    "records": 1245,
+    "operators": [
+      "add_rms_norm",
+      "apply_rotary_pos_emb",
+      "compute_global_topk_indices_and_lens",
+      "conv2d",
+      "cp_gather_indexer_k_quant_cache",
+      "fused_add_rms_norm",
+      "fused_inv_rope_fp8_quant",
+      "gemma_rms_norm",
+      "glu",
+      "grouped_topk",
+      "hc_head_fused_kernel",
+      "hc_split_sinkhorn",
+      "mean_pooling",
+      "mhc_bwd",
+      "mhc_post",
+      "mhc_pre",
+      "moe_sum",
+      "mul",
+      "mv",
+      "pack_seq_triton",
+      "per_token_group_quant_fp8",
+      "qwen4_hc_inject_combine",
+      "rms_norm",
+      "rms_norm_w8a16_fp8",
+      "router_gemm",
+      "rwkv_mm_sparsity",
+      "silu_and_mul_with_clamp",
+      "swiglu",
+      "topk",
+      "topk_softplus_sqrt"
+    ],
+    "examples": [
+      {
+        "operator": "add_rms_norm",
+        "candidate": "0381a1973aa6f012202118bfe0d534cb92860a2adf49b05e523bc4fd270f0cb7",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 40,
+          "unknown_work": {
+            "s_barrier": 32.0
+          }
+        }
+      },
+      {
+        "operator": "add_rms_norm",
+        "candidate": "12cfec49f4ab9681e25eef94311ac9f94adbfe8bff37a07a4495163a81dc14fb",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 40,
+          "unknown_work": {
+            "s_barrier": 32.0
+          }
+        }
+      },
+      {
+        "operator": "add_rms_norm",
+        "candidate": "13df2aaecf0305f780a4e6187225bdc400031d18a0918ab3afe799ae633b3021",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 41,
+          "unknown_work": {
+            "s_barrier": 32.0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "layer": "isa",
+    "reason_code": "unproved_native_iteration_count",
+    "mechanism": "Native loop count has no physical/source proof",
+    "records": 432,
+    "operators": [
+      "chunk_gdn2",
+      "compute_global_topk_indices_and_lens",
+      "megamoe",
+      "mhc_pre",
+      "rwkv_mm_sparsity",
+      "topk"
+    ],
+    "examples": [
+      {
+        "operator": "chunk_gdn2",
+        "candidate": "26c5c5acba664010d985038e7c2ed6d91d74d2a29097d28215e6a27f3671862d",
+        "details": {
+          "failed_stage_index": 1
+        }
+      },
+      {
+        "operator": "chunk_gdn2",
+        "candidate": "405ee08ec39c641f0584614049633df7da9cae4e36f2a96e774d9471603c8987",
+        "details": {
+          "failed_stage_index": 1
+        }
+      },
+      {
+        "operator": "chunk_gdn2",
+        "candidate": "43b8c00a9918224c954a76a6e4e5d58ef916d5e4db6acf1c8df128cee4e665c7",
+        "details": {
+          "failed_stage_index": 1
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "unbound_control_flow",
+    "mechanism": "Unresolved TTGIR control flow",
+    "records": 352,
+    "operators": [
+      "chunk_gdn2"
+    ],
+    "examples": [
+      {
+        "operator": "chunk_gdn2",
+        "candidate": "012e7af6c37939fe21483c292b20750ebd32ec56ca4d8006ee84fabfc76b03ff",
+        "details": {
+          "failed_stage_index": 0
+        }
+      },
+      {
+        "operator": "chunk_gdn2",
+        "candidate": "013cf6fb3c31bff01e1ece859c653e3d1fd9115ee08e6889b11691c1726831e7",
+        "details": {
+          "failed_stage_index": 0
+        }
+      },
+      {
+        "operator": "chunk_gdn2",
+        "candidate": "04267261bad983c54553b2791950944d026a85885be17cd9006bd5ed0090a37b",
+        "details": {
+          "failed_stage_index": 0
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "global_load_ubyte",
+    "records": 310,
+    "operators": [
+      "megamoe"
+    ],
+    "examples": [
+      {
+        "operator": "megamoe",
+        "candidate": "0030c5d0779803a6b185c791a8ede62af4fa3bcf47e6fd5258261fbee46ca38c",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 111,
+          "unknown_work": {
+            "global_load_ubyte": 8.0
+          }
+        }
+      },
+      {
+        "operator": "megamoe",
+        "candidate": "00a08cdc94d9de7943888934dc1dd75c5fc29fad8be7590b496dac06105b854d",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 112,
+          "unknown_work": {
+            "global_load_ubyte": 8.0
+          }
+        }
+      },
+      {
+        "operator": "megamoe",
+        "candidate": "00c0e14c8cbf506dcfe8d45776ba990a3ac3d2173b37d85ea89eae76d748b389",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 127,
+          "unknown_work": {
+            "global_load_ubyte": 8.0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "unbound_control_flow",
+    "mechanism": "Shape/control condition is not bound",
+    "records": 285,
+    "operators": [
+      "fused_q_kv_rmsnorm"
+    ],
+    "examples": [
+      {
+        "operator": "fused_q_kv_rmsnorm",
+        "candidate": "00e824942cca096984844262f1d5cf657ae9d591be77ac731761005bfd68a42b",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 35
+        }
+      },
+      {
+        "operator": "fused_q_kv_rmsnorm",
+        "candidate": "00f0227fbf6a4883a5d73b8c6df5561c8c1d724cd182bb2883918be099c9440f",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 34
+        }
+      },
+      {
+        "operator": "fused_q_kv_rmsnorm",
+        "candidate": "014f2594689a3947049c1b4aab134d64142475d75dbf1c2175c1c07bf5848b65",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 36
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "runtime_data_dependent_control",
+    "mechanism": "Execution route depends on runtime tensor contents",
+    "records": 252,
+    "operators": [
+      "concat_and_cache_mla",
+      "fp8_fp4_paged_mqa_logits",
+      "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
+      "fused_deepseek_v4_qnorm_rope_kv_rope_quant_insert",
+      "fused_experts_impl",
+      "fused_recurrent_gated_delta_rule_fwd",
+      "group_mm",
+      "indexer_k_quant_and_cache",
+      "lightning_indexer",
+      "reshape_and_cache",
+      "reshape_and_cache_flash",
+      "top_k_per_row_decode",
+      "top_k_per_row_prefill",
+      "topk_selector"
+    ],
+    "examples": [
+      {
+        "operator": "concat_and_cache_mla",
+        "candidate": "0dbc684e818197983843a0aae2c6efe9f9f3d39c8866a8bb0eba95ecce9d79d5",
+        "details": {
+          "line": 24,
+          "operation": "cf.cond_br"
+        }
+      },
+      {
+        "operator": "concat_and_cache_mla",
+        "candidate": "16077e08a27af33af7171b59d7b5f1235e262eb7d6a2b82ee536761a476c3d74",
+        "details": {
+          "line": 24,
+          "operation": "cf.cond_br"
+        }
+      },
+      {
+        "operator": "concat_and_cache_mla",
+        "candidate": "1a05fa3239c87b88faa77317e07074e6ba96231fe20168c4e1d9c97587cb0e3c",
+        "details": {
+          "line": 24,
+          "operation": "cf.cond_br"
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "unmodeled_ttgir_operation:tt.extern_elementwise",
+    "records": 186,
+    "operators": [
+      "glu"
+    ],
+    "examples": [
+      {
+        "operator": "glu",
+        "candidate": "01375329ea8e518eaa21d293e65cd11114dfb7bdf7e8948bc95732dc4a3276b9",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 108,
+          "unknown_work": {
+            "unmodeled_ttgir_operation:tt.extern_elementwise": 32.0
+          }
+        }
+      },
+      {
+        "operator": "glu",
+        "candidate": "0141b03ccc416d5b2b7f40a9d426e16830c1fa88fac0962c4b6a127da74b94f7",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 97,
+          "unknown_work": {
+            "unmodeled_ttgir_operation:tt.extern_elementwise": 32.0
+          }
+        }
+      },
+      {
+        "operator": "glu",
+        "candidate": "015d15f32e24c1137aff60b0ae92084411963489e179b4d492914dca5c917033",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 97,
+          "unknown_work": {
+            "unmodeled_ttgir_operation:tt.extern_elementwise": 32.0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "resource_capacity_exceeded",
+    "mechanism": "Inferred register/LDS use exceeds residency limits",
+    "records": 185,
+    "operators": [
+      "flash_mla_sparse_fwd",
+      "rwkv_mm_sparsity",
+      "silu_and_mul_with_clamp"
+    ],
+    "examples": [
+      {
+        "operator": "flash_mla_sparse_fwd",
+        "candidate": "004efe425572c4e43c4858711f128b61b29902e28d60e721fc63d6eec63bcea3",
+        "details": {
+          "failed_stage_index": 0,
+          "fixed_lds_bytes": 0,
+          "max_workgroup_size": 512,
+          "num_waves": 8,
+          "private_bytes": 0,
+          "resource_estimate_details": {
+            "address_exec_reserve_words": 0,
+            "allocator_exact": false,
+            "explicit_shared_peak": 155648,
+            "live_vgpr_words_peak": 724,
+            "live_vgpr_words_peak_range": [
+              448,
+              724
+            ],
+            "reserve_provisional": false,
+            "spill_prediction": "not yet priced: typed liveness is not physical allocation",
+            "transient_scratch_peak": 32768
+          },
+          "resource_evidence": "TTGIR symbolic typed-liveness/scratch estimate; no backend resource metadata",
+          "sgpr": 0,
+          "shared_bytes": 155648,
+          "vgpr": 724,
+          "vgpr_lower": 448,
+          "vgpr_upper": 724,
+          "wavefront_size": 64
+        }
+      },
+      {
+        "operator": "flash_mla_sparse_fwd",
+        "candidate": "03b7f15bdd5f75bd509e17ba237e9d56feb46acf24466b6cb84229e0df307f35",
+        "details": {
+          "failed_stage_index": 0,
+          "fixed_lds_bytes": 0,
+          "max_workgroup_size": 64,
+          "num_waves": 1,
+          "private_bytes": 0,
+          "resource_estimate_details": {
+            "address_exec_reserve_words": 0,
+            "allocator_exact": false,
+            "explicit_shared_peak": 155648,
+            "live_vgpr_words_peak": 1107,
+            "live_vgpr_words_peak_range": [
+              691,
+              1107
+            ],
+            "reserve_provisional": false,
+            "spill_prediction": "not yet priced: typed liveness is not physical allocation",
+            "transient_scratch_peak": 32768
+          },
+          "resource_evidence": "TTGIR symbolic typed-liveness/scratch estimate; no backend resource metadata",
+          "sgpr": 0,
+          "shared_bytes": 155648,
+          "vgpr": 1107,
+          "vgpr_lower": 691,
+          "vgpr_upper": 1107,
+          "wavefront_size": 64
+        }
+      },
+      {
+        "operator": "flash_mla_sparse_fwd",
+        "candidate": "03e509cc657159424d95fb65e19631cb68fa8421d9e824e21e82a5dbc04126d4",
+        "details": {
+          "failed_stage_index": 0,
+          "fixed_lds_bytes": 0,
+          "max_workgroup_size": 1024,
+          "num_waves": 16,
+          "private_bytes": 0,
+          "resource_estimate_details": {
+            "address_exec_reserve_words": 0,
+            "allocator_exact": false,
+            "explicit_shared_peak": 155648,
+            "live_vgpr_words_peak": 613,
+            "live_vgpr_words_peak_range": [
+              457,
+              613
+            ],
+            "reserve_provisional": false,
+            "spill_prediction": "not yet priced: typed liveness is not physical allocation",
+            "transient_scratch_peak": 32768
+          },
+          "resource_evidence": "TTGIR symbolic typed-liveness/scratch estimate; no backend resource metadata",
+          "sgpr": 0,
+          "shared_bytes": 155648,
+          "vgpr": 613,
+          "vgpr_lower": 457,
+          "vgpr_upper": 613,
+          "wavefront_size": 64
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "runtime_data_dependent_control",
+    "mechanism": "Loop count depends on runtime tensor contents",
+    "records": 72,
+    "operators": [
+      "combine_topk_swa_indices",
+      "dequantize_and_gather_k_cache",
+      "fused_marlin_moe_w8a16_int8",
+      "moe_align_block_size"
+    ],
+    "examples": [
+      {
+        "operator": "combine_topk_swa_indices",
+        "candidate": "0740ba1896d09ff983b53c4dc900a2f0ed461dbfbc543043a060a3b9df60a66f",
+        "details": {
+          "line": 56,
+          "operation": "scf.for"
+        }
+      },
+      {
+        "operator": "combine_topk_swa_indices",
+        "candidate": "151f97de423dcc49005039267902990e7f4789ae1952470e46c039ec2314df00",
+        "details": {
+          "line": 55,
+          "operation": "scf.for"
+        }
+      },
+      {
+        "operator": "combine_topk_swa_indices",
+        "candidate": "16059f4c801c86822c72dd9860f7f5eb24726003ddeee47eb587e31396c89144",
+        "details": {
+          "line": 55,
+          "operation": "scf.for"
+        }
+      }
+    ]
+  },
+  {
+    "layer": "isa",
+    "reason_code": "unsupported_native_loop",
+    "mechanism": "Branched native loop needs a control transfer",
+    "records": 47,
+    "operators": [
+      "grouped_topk",
+      "rwkv_mm_sparsity"
+    ],
+    "examples": [
+      {
+        "operator": "grouped_topk",
+        "candidate": "22656b3e982482c0d7bf1c21efa2497244ed5d49bfbce9927a2e9fad5a3adcc6",
+        "details": {
+          "failed_stage_index": 1
+        }
+      },
+      {
+        "operator": "grouped_topk",
+        "candidate": "25a9a63434d60bd4b15c5c2137c6da2ee07b79075205b44c67db73ba08893b89",
+        "details": {
+          "failed_stage_index": 1
+        }
+      },
+      {
+        "operator": "grouped_topk",
+        "candidate": "357b3888a832aeaf2ce23f7956fe95373061672ca3bf465d8d05f487533cfad4",
+        "details": {
+          "failed_stage_index": 1
+        }
+      }
+    ]
+  },
+  {
+    "layer": "isa",
+    "reason_code": "execution_timeout",
+    "mechanism": "Analysis exceeded the explicit time budget",
+    "records": 15,
+    "operators": [
+      "conv2d"
+    ],
+    "examples": [
+      {
+        "operator": "conv2d",
+        "candidate": "097581458a8e84a3011e0cdcbb68b8ad7a9af6bcd7fc697a67738f399a556662",
+        "details": {}
+      },
+      {
+        "operator": "conv2d",
+        "candidate": "10dd42111dce2a23853fb884e5810eed7e9eb1052262e213d462254d7d63ba86",
+        "details": {}
+      },
+      {
+        "operator": "conv2d",
+        "candidate": "32e92bba8a43719a22b76e5bede7900a2532b53a2d771bcab1b9be3282b3e990",
+        "details": {}
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "unmatched_LDS_atomic_completion:('add', 'i32', ((64,),), 8, None)",
+    "records": 1,
+    "operators": [
+      "topk"
+    ],
+    "examples": [
+      {
+        "operator": "topk",
+        "candidate": "09d9908187ab9f199fb6f8e289df6c91d7f1746e8ad9ac0608c66c244d2bdc6c",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 876,
+          "unknown_work": {
+            "unmatched_LDS_atomic_completion:('add', 'i32', ((64,),), 8, None)": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "unmatched_LDS_atomic_completion:('add', 'i32', ((64, 64),), 4, None)",
+    "records": 1,
+    "operators": [
+      "topk"
+    ],
+    "examples": [
+      {
+        "operator": "topk",
+        "candidate": "3e38c546decc6c19f4eb7c012e2b76952f0ee2415a380da17079953f3313bdbe",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 876,
+          "unknown_work": {
+            "unmatched_LDS_atomic_completion:('add', 'i32', ((64, 64),), 4, None)": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "unmatched_LDS_atomic_completion:('add', 'i32', ((64, 64, 64, 64),), 2, None)",
+    "records": 1,
+    "operators": [
+      "topk"
+    ],
+    "examples": [
+      {
+        "operator": "topk",
+        "candidate": "dd4be2e035bea9dda6fa8b0a74448cbdc3f57ce2aca3667ed206891897771b3a",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 876,
+          "unknown_work": {
+            "unmatched_LDS_atomic_completion:('add', 'i32', ((64, 64, 64, 64),), 2, None)": 1
+          }
+        }
+      }
+    ]
+  }
+]

@@ -400,7 +400,8 @@ class HardwareInference:
                     # A lane kept active only because its mask bit provably
                     # depends on runtime data is feasible traffic, not known
                     # traffic. Non-runtime unresolved masks stay in the point.
-                    runtime_active.append(on and predicate_estimator is not None and mask_states[-1]=='unresolved')
+                    runtime_active.append(on and predicate_estimator is not None and mask_states[-1]=='unresolved'
+                                          and not getattr(self.cal,'price_feasible_memory',False))
                     if is_lds:
                         lds_lanes.append({'active':on,'unknown':offset is None,'constant':offset.const if offset else 0,'bank_terms':list(offset.terms) if offset else [],'symbol_group':repr(offset.terms) if offset else '?'})
             request_key = (tuple(offsets),tuple(active))
@@ -428,7 +429,12 @@ class HardwareInference:
                     from .runtime_estimates import runtime_dependent
                     geom['runtime_data_address_unknown']=any(runtime_dependent(value) for value in pointer if value is not None)
             issued = sum(w['active_lanes'] > 0 for w in geom['waves'])
-            if not issued: continue
+            if not issued:
+                # The emitted access still has an origin/width when this
+                # bound launch class makes no requests. Preserve zero geometry
+                # for cross-layer binding, without inventing memory work.
+                out.geometry.append(geom)
+                continue
             if any(runtime_active):
                 # Compile-proven lanes only: a possibly-active lane whose bit
                 # depends on runtime data is a feasible request, not a known

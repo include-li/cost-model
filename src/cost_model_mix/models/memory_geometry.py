@@ -1,6 +1,7 @@
 """Shared exact wave/phase geometry; IR-specific symbolic values stay outside."""
 from collections import defaultdict
 from fractions import Fraction
+from functools import lru_cache
 import math
 
 
@@ -10,11 +11,54 @@ def _line_bound(terms,offsets,width,line_size):
     for _,coefficient in terms:
         coefficient=Fraction(coefficient)
         granule=math.gcd(granule,abs(coefficient.numerator) if coefficient.denominator==1 else 1)
-    phases=range(0,line_size,granule) if terms else (0,)
-    return max((len({line for offset in offsets
-                     for line in range(math.floor((offset+phase)/line_size),
-                                       math.floor((offset+phase+width-1)/line_size)+1)})
-                for phase in phases),default=0)
+    if not offsets or width <= 0:return 0
+    origin=math.floor(min(offsets)/line_size)*line_size
+    return _relative_line_bound(granule,tuple(sorted(offset-origin for offset in offsets)),width,line_size)
+
+
+@lru_cache(maxsize=8192)
+def _relative_line_bound(granule,offsets,width,line_size):
+    """Exact residue maximum, canonicalized under aligned translations.
+
+    Symbol names cannot change a line count. Interval unions avoid enumerating
+    individual lines, and reuse the same LinearLayout wave/phase geometry.
+    """
+    if len(offsets)==1:
+        residue=offsets[0]%granule
+        return math.floor((line_size-granule+residue+width-1)/line_size)+1
+    intervals=[]
+    for offset in offsets:
+        end=offset+width-1
+        if intervals and offset<=intervals[-1][1]+1:
+            intervals[-1]=(intervals[-1][0],max(end,intervals[-1][1]))
+        else:intervals.append((offset,end))
+    maximum=0
+    for phase in range(0,line_size,granule):
+        count=0;previous=None
+        for start,end in intervals:
+            lo=math.floor((start+phase)/line_size);hi=math.floor((end+phase)/line_size)
+            count+=max(0,hi-max(lo,previous+1 if previous is not None else lo)+1)
+            previous=hi if previous is None else max(previous,hi)
+        maximum=max(maximum,count)
+    return maximum
+
+
+def address_ranges(offsets,active,width,normalize):
+    """Byte intervals with shared affine symbols, independent of allocation size."""
+    groups=defaultdict(list);unknown=False
+    for value,on in zip(offsets,active):
+        if not on:continue
+        if value is None:unknown=True;continue
+        value=normalize(value)
+        groups[value.terms].append((value.const,value.const+width))
+    rows=[]
+    for terms,spans in sorted(groups.items()):
+        merged=[]
+        for lo,hi in sorted(spans):
+            if merged and lo<=merged[-1][1]:merged[-1]=(merged[-1][0],max(merged[-1][1],hi))
+            else:merged.append((lo,hi))
+        rows.extend({'terms':terms,'lower':lo,'upper':hi} for lo,hi in merged)
+    return rows,not unknown
 
 
 def wave_geometry(offsets, active_lanes, width, wave_size, line_size, normalize):
@@ -103,6 +147,13 @@ def merge_domain_geometry(samples):
                     out[field]=sum(value['waves'][wave].get(field,0.)*weight for value,weight,_ in entries if wave<len(value.get('waves',())))
             waves.append(out)
         row['waves']=waves
+        row['address_ranges_complete']=all(value.get('address_ranges_complete',False) for value,_,_ in entries)
+        spans={}
+        for value,_,_ in entries:
+            for span in value.get('address_ranges',[]):
+                marker=(tuple(tuple(term) for term in span['terms']),span['lower'],span['upper'])
+                spans[marker]=span
+        row['address_ranges']=list(spans.values())
         if row.get('known_waves'):
             merged_known=[]
             for wave in range(len(row.get('known_waves',()))):

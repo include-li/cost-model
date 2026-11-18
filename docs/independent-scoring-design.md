@@ -1,5 +1,7 @@
 # 原生多候选评分与选优：当前契约
 
+> 历史契约（2026-11-09）。当前默认实现、分层失败规则和验收口径已由 [2026-11-17 重构报告](reconstruction-results-20261117.md) 及 [当前结构](design.md) 取代；以下不作为本轮运行要求。
+
 更新：2026-11-09。当前实现 `ttgir-structural-contracts-v50`，继续使用唯一 native-ranking.v1 机制。756 项机制检查通过；完整回归只完成 2/78 池，已按用户要求停止。当前证据及授权见 [HANDOFF](../HANDOFF/README.md)，结构见 [design.md](design.md)。
 
 - 请求可包含同一实例的一个或任意 k 个不同 layout；ID 与工件身份唯一。完整执行方案包括必要预处理、中间 kernel 与后处理。

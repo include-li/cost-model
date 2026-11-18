@@ -31,7 +31,11 @@ class NativeAddressTests(unittest.TestCase):
             rows,_=analyze(producer+'\nds_write_b32 v1,v2\ns_endpgm')
             self.assertFalse(any(x['kind']=='lds_store' for x in rows.values()))
     def test_dual_offset_access_not_synthesized_as_contiguous(self):
-        rows,_=analyze('ds_read2_b64 v[1:4],v0 offset0:1 offset1:17\ns_endpgm');self.assertEqual(rows,{})
+        rows,_=analyze('ds_read2_b64 v[1:4],v0 offset0:1 offset1:17\ns_endpgm')
+        row=next(iter(rows.values()))
+        self.assertNotIn('lds_lane_offsets',row)
+        self.assertEqual(row['dual_byte_offsets'],[8,136])
+        self.assertEqual([part['width'] for part in row['lds_segments']],[8,8])
     def test_missing_or_incompatible_workitem_abi_gives_no_override(self):
         text=HEADER.replace('workitem_id 0','workitem_id 2')+'ds_write_b32 v0,v1'
         rows,proof=native_lds_geometry(text,parse_assembly(text,[])[0],1)

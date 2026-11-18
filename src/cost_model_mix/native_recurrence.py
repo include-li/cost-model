@@ -24,6 +24,49 @@ def _integer(token):
         return None
 
 
+def induction_instruction(inst):
+    """Canonical arithmetic for a proof only; emitted instruction is unchanged.
+
+    LLVM AMDGPU SOPInstructions.td defines signed MOVK/ADDK and signed CMPK
+    with s16imm, unsigned CMPK with u16imm. Decode the actual 16-bit field;
+    never accept an unknown or out-of-field operand as an immediate.
+    """
+    operands=_operands(inst)
+    if len(operands)!=2:return inst
+    immediate=_integer(operands[1])
+    if immediate is None or not -(1<<15)<=immediate<1<<16:return inst
+    immediate &= 0xffff
+    if not inst.opcode.endswith('_u32') and immediate>=0x8000:immediate-=1<<16
+    if inst.opcode=='s_movk_i32':
+        return replace(inst,opcode='s_mov_b32',operands=', '.join((operands[0],str(immediate))))
+    if inst.opcode=='s_addk_i32':
+        return replace(inst,opcode='s_add_i32',operands=', '.join((operands[0],operands[0],str(immediate))))
+    if re.fullmatch(r's_cmpk_(eq|lg|lt|le|gt|ge)_[iu]32',inst.opcode):
+        return replace(inst,opcode=inst.opcode.replace('s_cmpk_','s_cmp_'),operands=', '.join((operands[0],str(immediate))))
+    return inst
+
+
+def affine_repetitions(initial,step,bound,relation,signedness='i'):
+    """First false post-update predicate, with an exact no-wrap proof."""
+    if not step:return None
+    lo,hi=(-(1<<31),(1<<31)-1) if signedness=='i' else (0,(1<<32)-1)
+    first=initial+step
+    if not lo<=first<=hi or not lo<=bound<=hi:return None
+    true={'eq':first==bound,'lg':first!=bound,'lt':first<bound,'le':first<=bound,
+          'gt':first>bound,'ge':first>=bound}[relation]
+    if not true:return 1
+    if relation=='eq':count=2
+    elif relation=='lg':
+        count,remainder=divmod(bound-initial,step)
+        if remainder or count<1:return None
+    elif relation in ('lt','le') and step>0:
+        count=-(-(bound-initial)//step) if relation=='lt' else (bound-initial)//step+1
+    elif relation in ('gt','ge') and step<0:
+        count=-(-(initial-bound)//(-step)) if relation=='gt' else (initial-bound)//(-step)+1
+    else:return None
+    return count if count>=1 and lo<=initial+count*step<=hi else None
+
+
 def _source_count(kernel, cfg, loop):
     instructions = cfg.blocks[loop['latch']].instructions
     loc = instructions[-1].source_location
@@ -32,12 +75,16 @@ def _source_count(kernel, cfg, loop):
     matches = [row for row in kernel.loops if row.get('source_location') and
                (Path(row['source_location'][0]).name, row['source_location'][1]) ==
                (Path(loc[0]).name, loc[1])]
-    # Exactly the existing debug-location matching contract. Ambiguous source
-    # locations, even if one possible row happens to have a count, are not proof.
-    if len(matches) != 1 or matches[0].get('trip_count') is None:
+    # Multiple compatible source occurrences are harmless only when every
+    # occurrence proves the same count. Never pick one known row over unknown
+    # or contradictory alternatives.
+    counts={row.get('trip_count') for row in matches}
+    if len(counts)!=1 or None in counts:
         return None
-    count = matches[0]['trip_count']
-    weights = {inst.loop_weight for inst in instructions}
+    count = next(iter(counts))
+    nodes=set(loop.get('blocks',[loop['latch']]))
+    children=set().union(*(set(child['blocks']) for child in getattr(cfg,'loop_carried',()) if set(child['blocks'])<nodes))
+    weights = {inst.loop_weight for block in nodes-children for inst in cfg.blocks[block].instructions}
     return count if weights == {count} else None
 
 
@@ -51,7 +98,8 @@ def _incoming_constant(cfg, header, register):
             return None
         current = parents[0]
         seen.add(current)
-        for inst in reversed(cfg.blocks[current].instructions):
+        for original in reversed(cfg.blocks[current].instructions):
+            inst=induction_instruction(original)
             if register in inst.defs:
                 parts = _operands(inst)
                 if inst.opcode == 's_mov_b32' and len(parts) == 2 and parts[0] == register:
@@ -62,7 +110,7 @@ def _incoming_constant(cfg, header, register):
 
 
 def _native_count(cfg, loop):
-    body = cfg.blocks[loop['header']].instructions
+    body = [induction_instruction(inst) for inst in cfg.blocks[loop['header']].instructions]
     branch = body[-1]
     if branch.opcode not in ('s_cbranch_scc0', 's_cbranch_scc1'):
         return None
@@ -106,18 +154,9 @@ def _native_count(cfg, loop):
         return None
     index, value, step, bound = updates[0]
     relation, signedness = re.fullmatch(r's_cmp_(eq|lg|lt|le|gt|ge)_([iu])32', producer.opcode).groups()
-    for count in range(1, 4097):
-        value += step
-        # Reject wraparound instead of inventing an unbounded arithmetic model.
-        lo, hi = (-(1 << 31), (1 << 31) - 1) if signedness == 'i' else (0, (1 << 32) - 1)
-        if not lo <= value <= hi or not lo <= bound <= hi:
-            return None
-        a, b = (value, bound) if index == 0 else (bound, value)
-        condition = {'eq': a == b, 'lg': a != b, 'lt': a < b, 'le': a <= b, 'gt': a > b, 'ge': a >= b}[relation]
-        repeat = condition if branch.opcode == 's_cbranch_scc1' else not condition
-        if not repeat:
-            return count
-    return None
+    if index==1:relation={'lt':'gt','le':'ge','gt':'lt','ge':'le','eq':'eq','lg':'lg'}[relation]
+    if branch.opcode=='s_cbranch_scc0':relation={'eq':'lg','lg':'eq','lt':'ge','le':'gt','gt':'le','ge':'lt'}[relation]
+    return affine_repetitions(value,step,bound,relation,signedness)
 
 
 def prove_native_recurrences(kernel, cfg):

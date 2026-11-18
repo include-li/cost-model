@@ -100,6 +100,9 @@ def clone_summary(plan, delta=0, geometry_memo=None, memory_base=None):
         if key not in geometry_memo:
             if delta and 'waves' in row:
                 bound=dict(row);bound['waves']=[dict(w,**({'offset_min':w['offset_min']+delta} if 'offset_min' in w else {})) for w in row['waves']]
+                if 'address_ranges' in row:
+                    bound['address_ranges']=[dict(span,lower=span['lower']+delta,upper=span['upper']+delta)
+                                             for span in row['address_ranges']]
             else:bound=row
             if memory_base is not None and row.get('base')==memory_base[0]:
                 bound=dict(bound,base=memory_base[1])

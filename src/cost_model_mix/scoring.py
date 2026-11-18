@@ -293,6 +293,10 @@ def _native_stage(model, record, instance, grid):
             'scope': 'uncut supplied stage, original ISA ranking applicability', 'native_ranking': trace}
 
 def score_plan(model, spec, instance, layer):
+    from .core import VERSION as current_version
+    if getattr(model, 'VERSION', None) == current_version:
+        from .core.plan import score_plan as graph_cost
+        return graph_cost(model, spec, instance, layer)
     if layer == 'ttgir':
         # Q18 authorizes native ISA approximations, not removal of TTGIR's
         # semantic/geometry gaps. Preserve the original upper-layer contract.

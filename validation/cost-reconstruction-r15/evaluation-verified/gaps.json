@@ -1,0 +1,232 @@
+[
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "global_load_ubyte",
+    "records": 310,
+    "operators": [
+      "megamoe"
+    ],
+    "examples": [
+      {
+        "operator": "megamoe",
+        "candidate": "0030c5d0779803a6b185c791a8ede62af4fa3bcf47e6fd5258261fbee46ca38c",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 111,
+          "unknown_work": {
+            "global_load_ubyte": 8.0
+          }
+        }
+      },
+      {
+        "operator": "megamoe",
+        "candidate": "00a08cdc94d9de7943888934dc1dd75c5fc29fad8be7590b496dac06105b854d",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 112,
+          "unknown_work": {
+            "global_load_ubyte": 8.0
+          }
+        }
+      },
+      {
+        "operator": "megamoe",
+        "candidate": "00c0e14c8cbf506dcfe8d45776ba990a3ac3d2173b37d85ea89eae76d748b389",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 127,
+          "unknown_work": {
+            "global_load_ubyte": 8.0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "layer": "isa",
+    "reason_code": "missing_primitive",
+    "mechanism": "Missing independent load completion: ('global_load_ubyte', 'HBM', 'default', 'offen', 'dependent_delta_chain')",
+    "records": 272,
+    "operators": [
+      "megamoe"
+    ],
+    "examples": [
+      {
+        "operator": "megamoe",
+        "candidate": "0030c5d0779803a6b185c791a8ede62af4fa3bcf47e6fd5258261fbee46ca38c",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "global_load_ubyte"
+        }
+      },
+      {
+        "operator": "megamoe",
+        "candidate": "00a08cdc94d9de7943888934dc1dd75c5fc29fad8be7590b496dac06105b854d",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "global_load_ubyte"
+        }
+      },
+      {
+        "operator": "megamoe",
+        "candidate": "00c0e14c8cbf506dcfe8d45776ba990a3ac3d2173b37d85ea89eae76d748b389",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "global_load_ubyte"
+        }
+      }
+    ]
+  },
+  {
+    "layer": "isa",
+    "reason_code": "missing_primitive",
+    "mechanism": "Missing independent barrier wave count: 16",
+    "records": 132,
+    "operators": [
+      "megamoe",
+      "mhc_pre",
+      "topk"
+    ],
+    "examples": [
+      {
+        "operator": "megamoe",
+        "candidate": "01ba5e872208feb99e2b504f11c118eeafa0189b9db7cd615d12314af71008a8",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier",
+          "preflight": "dominating native instruction"
+        }
+      },
+      {
+        "operator": "megamoe",
+        "candidate": "0bba06262348d0a8661cb99037f34ffc1cce8ec7aa6411057b162f91e8c2c03d",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier",
+          "preflight": "dominating native instruction"
+        }
+      },
+      {
+        "operator": "megamoe",
+        "candidate": "211a9e6f6e9094c7022b3af3ccb0a988908fc16322c53c2313d60d529373a805",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier",
+          "preflight": "dominating native instruction"
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "s_barrier",
+    "records": 94,
+    "operators": [
+      "mhc_pre",
+      "topk"
+    ],
+    "examples": [
+      {
+        "operator": "mhc_pre",
+        "candidate": "0d33be1f3055e9454a20482ebdb88035bf8a15ee550732ded92008b8d7ba8981",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 73,
+          "unknown_work": {
+            "s_barrier": 32.0
+          }
+        }
+      },
+      {
+        "operator": "mhc_pre",
+        "candidate": "0dfcfcf0194c61d83f4e8f52b990b2653cf1f0eabd738db039274fa637aaaad9",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 73,
+          "unknown_work": {
+            "s_barrier": 32.0
+          }
+        }
+      },
+      {
+        "operator": "mhc_pre",
+        "candidate": "1338b416695a44f81244b71dbbc64836b6e8efd04ade8ffdccf6cfae3e9f2c58",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 73,
+          "unknown_work": {
+            "s_barrier": 32.0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "unmatched_LDS_atomic_completion:('add', 'i32', ((64,),), 8, None)",
+    "records": 1,
+    "operators": [
+      "topk"
+    ],
+    "examples": [
+      {
+        "operator": "topk",
+        "candidate": "09d9908187ab9f199fb6f8e289df6c91d7f1746e8ad9ac0608c66c244d2bdc6c",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 876,
+          "unknown_work": {
+            "unmatched_LDS_atomic_completion:('add', 'i32', ((64,),), 8, None)": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "unmatched_LDS_atomic_completion:('add', 'i32', ((64, 64),), 4, None)",
+    "records": 1,
+    "operators": [
+      "topk"
+    ],
+    "examples": [
+      {
+        "operator": "topk",
+        "candidate": "3e38c546decc6c19f4eb7c012e2b76952f0ee2415a380da17079953f3313bdbe",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 876,
+          "unknown_work": {
+            "unmatched_LDS_atomic_completion:('add', 'i32', ((64, 64),), 4, None)": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "unmatched_LDS_atomic_completion:('add', 'i32', ((64, 64, 64, 64),), 2, None)",
+    "records": 1,
+    "operators": [
+      "topk"
+    ],
+    "examples": [
+      {
+        "operator": "topk",
+        "candidate": "dd4be2e035bea9dda6fa8b0a74448cbdc3f57ce2aca3667ed206891897771b3a",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 876,
+          "unknown_work": {
+            "unmatched_LDS_atomic_completion:('add', 'i32', ((64, 64, 64, 64),), 2, None)": 1
+          }
+        }
+      }
+    ]
+  }
+]

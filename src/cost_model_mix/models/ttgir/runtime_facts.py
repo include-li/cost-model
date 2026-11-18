@@ -61,7 +61,7 @@ class AffineBinding(SSAValueBinding):
 def uniform_integer(evaluator, value, active=None):
     if active is not None:return _uniform_integer(evaluator,value,active)
     version=(evaluator.bindings.version,evaluator.sizes.version,evaluator.evaluation_epoch,
-             evaluator.symbolic_runtime,evaluator.pid,evaluator.grid)
+             evaluator.symbolic_runtime,evaluator.pid,evaluator.grid,getattr(getattr(evaluator,'static_memory',None),'identity',None))
     cached=getattr(evaluator,'uniform_integer_facts',None)
     if cached is None or cached[0]!=version:
         cached=version,{};evaluator.uniform_integer_facts=cached
@@ -120,7 +120,9 @@ def affine_snapshot(evaluator, value):
         delta = uniform_integer(evaluator, step)
         if delta is None: continue
         delta *= sign
-        if isinstance(bound, AffineBinding): return AffineBinding(bound.source, bound.delta + delta)
+        if isinstance(bound, AffineBinding):
+            from .geometry import expression
+            return AffineBinding(bound.source,bound.delta+delta if isinstance(bound.delta,(int,float)) else expression(bound.delta).plus(delta))
         return AffineBinding(bound, delta)
     return None
 
@@ -141,17 +143,18 @@ class RuntimeFacts:
         if isinstance(value, AffineBinding):
             return ('affine', self.binding_key(value.source), value.delta)
         if isinstance(value, SSAValueBinding):
+            if hasattr(value,'identity'):return (type(value).__name__,value.identity,self.frame(value.evaluator),value.value.uid)
             return ('snapshot', value.value.uid, self.frame(value.evaluator))
         if isinstance(value, dict): return tuple(sorted((k, self.binding_key(v)) for k, v in value.items()))
         if isinstance(value, (list, tuple)): return tuple(self.binding_key(v) for v in value)
         return value
     def frame(self, evaluator):
         version = (evaluator.bindings.version, evaluator.sizes.version, evaluator.evaluation_epoch,
-                   evaluator.pid, evaluator.grid, evaluator.symbolic_runtime)
+                   evaluator.pid, evaluator.grid, evaluator.symbolic_runtime,getattr(getattr(evaluator,'static_memory',None),'identity',None))
         old = getattr(evaluator, '_runtime_frame', None)
         if old is not None and old[0] == version and old[1] is self: return old[2]
         key = (evaluator.symbolic_runtime, self.binding_key(evaluator.sizes), evaluator.pid, evaluator.grid,
-               evaluator.evaluation_epoch,
+               evaluator.evaluation_epoch,getattr(getattr(evaluator,'static_memory',None),'identity',None),
                tuple(sorted((uid, self.binding_key(value)) for uid, value in evaluator.bindings.items())))
         token = self.frames.setdefault(key, len(self.frames))
         evaluator._runtime_frame = (version, self, token)
@@ -210,9 +213,19 @@ def interval(evaluator, value, memo=None):
         src = bound.source
         if isinstance(src, SSAValueBinding):
             out = interval(src.evaluator, src.value, memo)
-            if out is not None: memo[key] = (out[0] + bound.delta, out[1] + bound.delta)
+            if out is not None:
+                delta=bound.delta
+                if isinstance(delta,(int,float)):memo[key]=(out[0]+delta,out[1]+delta)
+                elif hasattr(delta,'terms'):
+                    lo=hi=delta.const
+                    bounds=getattr(evaluator,'symbol_bounds',{})
+                    for name,coefficient in delta.terms:
+                        if name not in bounds:return None
+                        ends=[coefficient*x for x in bounds[name]];lo+=min(ends);hi+=max(ends)
+                    memo[key]=(out[0]+lo,out[1]+hi)
         return memo[key]
     if isinstance(bound, SSAValueBinding):
+        if type(bound) is not SSAValueBinding:return None
         memo[key] = interval(bound.evaluator, bound.value, memo); return memo[key]
     exact = uniform_integer(evaluator, value)
     if exact is not None: memo[key] = (exact, exact); return memo[key]
@@ -274,12 +287,14 @@ def _address_form(evaluator, value, facts, active=None):
     try:
         bound = evaluator.bindings.get(value.uid)
         if isinstance(bound, AffineBinding):
+            if not isinstance(bound.delta,(int,float)):return None
             src = bound.source
             if not isinstance(src, SSAValueBinding): return None
             out = address_form(src.evaluator, src.value, facts, active)
             from .address_forms import translate
             return translate(out,bound.delta)
-        if isinstance(bound, SSAValueBinding): return address_form(bound.evaluator, bound.value, facts, active)
+        if isinstance(bound, SSAValueBinding):
+            return address_form(bound.evaluator,bound.value,facts,active) if type(bound) is SSAValueBinding else None
         exact = uniform_integer(evaluator, value)
         if exact is not None: return ('constant',), exact
         op = value.producer

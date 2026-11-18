@@ -1,0 +1,87 @@
+[
+  {
+    "layer": "isa",
+    "reason_code": "missing_primitive",
+    "mechanism": "Missing independent barrier wave count: 16",
+    "records": 90,
+    "operators": [
+      "concat_and_cache_mla",
+      "conv2d",
+      "indexer_k_quant_and_cache",
+      "reshape_and_cache"
+    ],
+    "examples": [
+      {
+        "operator": "concat_and_cache_mla",
+        "candidate": "4ea9cb587ca3da8d54197f80b6f13db544e485ee0d2ec215d22f84a609d4c2c2",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier"
+        }
+      },
+      {
+        "operator": "concat_and_cache_mla",
+        "candidate": "6526c07852168f49d3a3dcc40bdf0c0d0398818d4e7d6f50f617053f88fe5584",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier"
+        }
+      },
+      {
+        "operator": "concat_and_cache_mla",
+        "candidate": "b7a53b74fad09f69a870ff79e8520cdebb1bbdf0a97d57d99d9e0f460f927edf",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier"
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "s_barrier",
+    "records": 85,
+    "operators": [
+      "concat_and_cache_mla",
+      "conv2d",
+      "indexer_k_quant_and_cache",
+      "reshape_and_cache"
+    ],
+    "examples": [
+      {
+        "operator": "concat_and_cache_mla",
+        "candidate": "4ea9cb587ca3da8d54197f80b6f13db544e485ee0d2ec215d22f84a609d4c2c2",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 73,
+          "unknown_work": {
+            "s_barrier": 16.0
+          }
+        }
+      },
+      {
+        "operator": "concat_and_cache_mla",
+        "candidate": "6526c07852168f49d3a3dcc40bdf0c0d0398818d4e7d6f50f617053f88fe5584",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 57,
+          "unknown_work": {
+            "s_barrier": 16.0
+          }
+        }
+      },
+      {
+        "operator": "concat_and_cache_mla",
+        "candidate": "b7a53b74fad09f69a870ff79e8520cdebb1bbdf0a97d57d99d9e0f460f927edf",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 73,
+          "unknown_work": {
+            "s_barrier": 16.0
+          }
+        }
+      }
+    ]
+  }
+]

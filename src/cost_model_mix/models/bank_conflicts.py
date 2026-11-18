@@ -9,6 +9,7 @@ from collections import OrderedDict,defaultdict
 from functools import lru_cache,wraps
 import json
 import math
+import re
 
 
 def phase_rows(calibration,opcode):
@@ -80,7 +81,7 @@ def _canonical_phase(members,read):
 
 
 @lru_cache(maxsize=1024)
-def _phase_degree(read,words,pattern):
+def _phase_degree(read,words,pattern,write_broadcast=False):
     # Equal affine coefficient vectors share one bank rotation. Distinct
     # rotations can align in the worst case; summing their maxima is an
     # analytical upper bound, without assigning random residues.
@@ -92,18 +93,30 @@ def _phase_degree(read,words,pattern):
         residues=range(4) if any(coefficient%4 for _,coefficient in terms) else (0,)
         degree=0
         for residue in residues:
-            banks=defaultdict(set) if read else defaultdict(int)
+            banks=defaultdict(set) if read or write_broadcast else defaultdict(int)
             for constant,identity in members:
                 for word in range(words):
                     address=(constant+residue)//4+word
                     if read:banks[address%32].add((identity,address))
+                    elif write_broadcast:banks[address%32].add((identity,constant+word*4))
                     else:banks[address%32]+=1
-            degree=max(degree,max(([len(value) for value in banks.values()] if read else list(banks.values())) or [1]))
+            degree=max(degree,max(([len(value) for value in banks.values()] if read or write_broadcast else list(banks.values())) or [1]))
         total+=degree
     return max(total,1)
 
 
-def phase_bound(calibration,opcode,geometry):
+def phase_bound(calibration,opcode,geometry,*,write_broadcast=False):
+    dual=re.fullmatch(r'ds_(read|write)2(?:st64)?_b(32|64)',opcode)
+    segments=geometry.get('lds_segments',[]) if geometry else []
+    if dual and len(segments)==2 and all(row.get('width')==int(dual[2])//8 for row in segments):
+        component='ds_'+dual[1]+'_b'+dual[2]
+        bounds=[phase_bound(calibration,component,row,write_broadcast=write_broadcast) for row in segments]
+        return dict(factor=max(row['factor'] for row in bounds),
+                    predicted_phase_degree=max(row['predicted_phase_degree'] for row in bounds),
+                    unresolved_requests=sum(row.get('unresolved_requests',0) for row in bounds),
+                    evidence='dual_address_word_phase_envelope',source='global_cache_lds/current/lds_phase_model.csv',
+                    component_opcode=component,component_bounds=bounds,distribution_assumed=False,
+                    notes='Two fixed-offset streams; maximum component bank degree, with actual dual-opcode issue/completion prices. Not a directly measured dual phase map.')
     rows,family=phase_rows(calibration,opcode)
     lanes=geometry.get('lds_lane_offsets',[]) if geometry else []
     if not rows or not lanes:
@@ -118,9 +131,9 @@ def phase_bound(calibration,opcode,geometry):
             members=[block[index] for index in phase if index<len(block) and block[index].get('active') and not block[index].get('unknown')]
             missing=sum(index<len(block) and block[index].get('active') and block[index].get('unknown',False) for index in phase)
             unresolved+=missing
-            pattern=_canonical_phase(members,read)
+            pattern=_canonical_phase(members,read or write_broadcast)
             symbolic+=int(any(terms for _,_,terms in pattern))
-            degrees.append(_phase_degree(read,math.ceil(width/4),pattern)+missing*math.ceil(width/4))
+            degrees.append(_phase_degree(read,math.ceil(width/4),pattern,write_broadcast)+missing*math.ceil(width/4))
     degree=max(degrees or [1])
     factor=next((value for value in (1,2,4,8,16,32,64,128) if value>=degree),degree)
     return dict(factor=factor,predicted_phase_degree=degree,unresolved_requests=unresolved,

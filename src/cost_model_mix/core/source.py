@@ -1,0 +1,388 @@
+"""TTGIR facts and lowering, without the legacy score/scheduling engine."""
+from collections import Counter
+from dataclasses import replace
+from itertools import groupby
+import math
+from types import SimpleNamespace
+from ..storage import digest, identity
+from ..models.ttgir.ttgir_model import TTGIRModel
+from ..models.ttgir.ttgir_hardware import HardwareInference
+from ..models.ttgir.ttgir_ir import Evaluator, known, SSAValueBinding, Pointer
+from ..models.ttgir.geometry import Expr
+from ..models.ttgir.runtime_estimates import prepare_dependencies, runtime_dependent
+from ..models.grid_domain import domain_points, coordinates, iteration_classes, DomainError
+from ..scoring import Unscorable
+from ..models.static_memory import bind as bind_static_memory,uniform_trip_count
+from . import VERSION
+from .algebra import Work, Loop, Flow, phases, kernel_cost
+from .hardware import Hardware, CacheReuse, memory_identity, normalized_services, residency
+from .memory import from_geometry
+from .control import condition, flow, loop_bindings, incoming_values
+
+
+POLICY = dict(runtime_data_estimates=True, sample_loop_geometry=True,
+              nonlinear_runtime_value_atoms=True, allow_unknown_iteration_fallback=False)
+
+
+def check_control(program, instance, grid):
+    """Reject unbounded dynamic repetition, not finite conditional work.
+
+    An unknown finite branch has a structural execution envelope. It is not
+    evidence that layouts cannot be compared. No payload or branch likelihood
+    is substituted: extraction records and prices the feasible acyclic paths.
+    """
+    if grid is not None and not math.prod(grid):
+        return
+    prepare_dependencies(program)
+    cache=getattr(program,'control_checks',None)
+    if cache is None:cache={};program.control_checks=cache
+    key=identity((instance,grid))
+    if key in cache:return
+    evaluator = Evaluator(program, instance.get('sizes', {}), coordinates(None, grid or (1,)), grid or (1,),static_memory=bind_static_memory(instance))
+    def walk(region, ev):
+        if len(region.blocks)>1:
+            _,_,_,reachable,_,_=flow(region,ev)
+            operations=[op for block in region.blocks if block in reachable for op in region.blocks[block]]
+        else:operations=region.operations
+        for op in operations:
+            predicate = None
+            if op.opcode in ('scf.if', 'cf.cond_br', 'scf.condition') and op.operands:
+                predicate = op.operands[0]
+            if op.opcode in ('scf.for', 'scf.while'):
+                count, proof = ev.loop_count(op)
+                if count is None:count,proof=uniform_trip_count(ev,op)
+                dependencies = list(op.bounds)
+                if op.opcode == 'scf.while':
+                    dependencies += [term.operands[0] for child in op.regions for term in child.operations
+                                     if term.opcode == 'scf.condition' and term.operands]
+                if count is None and any(runtime_dependent(value) for value in dependencies):
+                    raise Unscorable('Loop count depends on runtime tensor contents',
+                                     'runtime_data_dependent_control', {'line': op.source_line, 'operation': op.opcode})
+                if count == 0:
+                    continue
+                if count is not None:
+                    bindings,bounds,_=loop_bindings(program,op,ev,count,proof)
+                    child_ev=ev.fork(bindings,ev.evaluation_epoch+((op.uid,'control'),))
+                    child_ev.symbol_bounds=bounds
+                    for child in op.regions:walk(child,child_ev)
+                    continue
+            if op.opcode == 'scf.if' and predicate is not None:
+                value = condition(predicate,ev)
+                if value is not None:
+                    index = 0 if value else 1
+                    if index < len(op.regions):
+                        walk(op.regions[index], ev)
+                    continue
+            for child in op.regions:
+                walk(child, ev)
+    walk(program.root, evaluator)
+    cache[key]=True
+
+
+class SourceModel(TTGIRModel):
+    VERSION = VERSION
+
+    def __init__(self, calibration, **_):
+        super().__init__(calibration, assess_backend=False)
+        self.cal = Hardware(self.cal, 'ttgir')
+        self.analysis_policy = dict(POLICY)
+
+    def program(self, record):
+        paths = record.get('ttgir_stages') or [record.get('ttgir')]
+        if isinstance(paths, dict):
+            paths = list(paths.values())
+        key = identity([(path, digest(path)) for path in paths if path])
+        # The inherited parser's caches are request-local and content keyed.
+        marker = getattr(self, '_source_content', {})
+        path_key = repr((record.get('ttgir'), record.get('ttgir_stages')))
+        if marker.get(path_key) != key:
+            self.program_cache.pop(path_key, None)
+            self.resource_cache.pop(path_key, None)
+            marker[path_key] = key
+        self._source_content = marker
+        program = super().program(record)
+        program.analysis_policy = dict(POLICY)
+        program.iteration_permissions = {}
+        return program
+
+    def kernel(self, record, instance):
+        program = self.program(record)
+        key = identity(program.hashes)
+        if key not in self.resource_cache:
+            self.resource_cache[key] = Inference(program, self.cal).resources()
+        return program, SimpleNamespace(resources=dict(self.resource_cache[key]), hashes=program.hashes, metadata={})
+
+
+class Inference(HardwareInference):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.eval.static_memory=bind_static_memory(self.instance)
+        self.reuse = CacheReuse(self.cal)
+        self.current_scene = 'HBM'
+        self.mechanism_facts = {}
+        self.value_reads={}
+        self.cache_bytes={'L2':0.,'HBM':0.}
+
+    def runtime_context(self, bindings, evaluation_epoch):
+        child = super().runtime_context(bindings, evaluation_epoch)
+        child.reuse = CacheReuse(self.cal)
+        child.value_reads=dict(self.value_reads)
+        child.cache_bytes={'L2':0.,'HBM':0.}
+        return child
+
+    def cache_scene(self, base):
+        return self.current_scene, {'evidence': 'completed_equal_address_reuse' if self.current_scene == 'L2'
+                                    else 'backing_memory_without_reuse_proof',
+                                    'capacity_source': self.cal.cache_knees['source']}
+
+    def plan(self, op):
+        memory = op.opcode in ('tt.load', 'tt.store', 'hcug.buffer_load', 'hcug.buffer_store')
+        key = None
+        consumed=set().union(*(self.value_reads.get(value.uid,set()) for value in op.operands))
+        self.reuse.complete(consumed)
+        plan = super().plan(op)
+        if memory:
+            typ, pointer, mask, store, atomic = self._memory_spec(op)
+            region=from_geometry(plan.memory_base,plan.geometry,self.instance,element_bytes=typ.bytes)
+            masked=any(row.get('unknown_control') for row in plan.geometry if 'waves' in row)
+            argument=self.arguments.get(plan.memory_base)
+            binding=self.instance.get('provenance',{}).get('compiler_buffer_bindings',{}).get(plan.memory_base.lstrip('%'),{})
+            alignment=math.gcd(64,getattr(argument,'alignment',1),int(binding.get('offset',0))*typ.bytes)
+            key=(region,mask.uid if masked and mask is not None else None,self.eval.evaluation_epoch,alignment)
+            scene=self.reuse.scene(key) if not store else 'HBM'
+            if scene=='L2':
+                self.current_scene='L2';plan=self._build_plan(op)
+            lines = sum(wave['lines'] for row in plan.geometry for wave in row.get('waves', []))
+            self.cache_bytes[scene]+=lines*64
+            self.reuse.touch(key, lines * 64 * math.prod(self.eval.grid), plan.writes)
+            if plan.reads:consumed.add(key)
+        elif plan.writes:
+            self.reuse.touch(None, 0, True)
+        for result in op.results:self.value_reads[result.uid]=set(consumed)
+        if plan.barriers:self.reuse.complete(consumed)
+        self.current_scene = 'HBM'
+        return plan
+
+
+def _facts(details):
+    return {'details':details,'operations':[],'loops':[],'instructions':Counter(),
+            'primitives':set(),'widths':set(),'banks':set(),'conditional_controls':[]}
+
+
+def _merge_facts(target, rows, instruction_counts=None):
+    """Path envelope for counts; union diagnostic locations and mechanisms."""
+    for field in ('primitives','widths','banks'):
+        target[field].update(value for row in rows for value in row[field])
+    for field in ('operations','loops','conditional_controls'):
+        target[field].extend(value for row in rows for value in row[field])
+    if instruction_counts is None:
+        instruction_counts={opcode:max(row['instructions'].get(opcode,0.) for row in rows)
+                            for opcode in {key for row in rows for key in row['instructions']}}
+    target['instructions'].update(instruction_counts)
+
+
+def extract(hw, region, evidence, multiplier=1):
+    nodes = []
+    if len(region.blocks) > 1:
+        labels, successors, parents, _, ordered, remaining = flow(region, hw.eval)
+        if remaining:
+            raise Unscorable('TTGIR CFG cycle needs a finite iteration proof', 'unbound_control_flow')
+        if any(len(successors[key])>1 for key in ordered):
+            blocks=[];block_facts=[];path_counts={};path_bytes={}
+            for block in ordered:
+                incoming=incoming_values(region,block,parents[block])
+                bindings={uid:hw.eval.snapshot_binding(values[0]) for uid,values in incoming.items()
+                          if values and all(value.uid==values[0].uid for value in values)}
+                child=hw.runtime_context(bindings,hw.eval.evaluation_epoch+((region.uid,block),))
+                facts=_facts(evidence['details'])
+                body=[Work(0.,inputs=tuple(value.uid for value in values),outputs=(uid,)) for uid,values in incoming.items()]
+                body.extend(extract(child,SimpleNamespace(blocks={},operations=region.blocks[block]),facts,multiplier))
+                incoming=[path_counts[parent] for parent in parents[block] if parent in path_counts]
+                counts=Counter(facts['instructions'])
+                for opcode in {key for row in incoming for key in row}:
+                    counts[opcode]+=max(row.get(opcode,0.) for row in incoming)
+                path_counts[block]=counts;block_facts.append(facts)
+                path_bytes[block]={level:amount+max((path_bytes[parent][level] for parent in parents[block] if parent in path_bytes),default=0.)
+                                   for level,amount in child.cache_bytes.items()}
+                blocks.append((block,body,tuple(parents[block])))
+            exits=[block for block in ordered if not successors[block]]
+            counts={opcode:max(path_counts[block].get(opcode,0.) for block in exits)
+                    for opcode in {key for block in exits for key in path_counts[block]}}
+            _merge_facts(evidence,block_facts,counts)
+            for level in hw.cache_bytes:hw.cache_bytes[level]+=max((path_bytes[block][level] for block in exits),default=0.)
+            hw.reuse=CacheReuse(hw.cal)
+            evidence['conditional_controls'].append({'region':region.uid,'kind':'acyclic CFG',
+                'contract':'feasible-path dependency/resource envelope; no branch probability'})
+            return [Flow(tuple(blocks))]
+        operations = [op for block in ordered for op in region.blocks[block]]
+    else:
+        operations = region.operations
+    for op in operations:
+        if op.opcode in ('scf.for', 'scf.while'):
+            count, proof = hw.eval.loop_count(op)
+            if count is None:
+                raise Unscorable('Loop trip count is not bound by the instance', 'unbound_loop_count', proof)
+            body = op.regions[-1]
+            terminal = next((term for term in reversed(body.operations) if term.opcode == 'scf.yield'), None)
+            if len(op.loop_arguments) != len(op.results) or (op.loop_arguments and terminal is None):
+                raise Unscorable('Incomplete loop carried SSA', 'unsupported_loop_transfer')
+            carries = tuple((arg.uid, arg.initial.uid, value.uid, result.uid)
+                            for arg, value, result in zip(op.loop_arguments,
+                                terminal.operands if terminal else [], op.results))
+            if count == 0:
+                nodes.append(Loop([], 0, carries, op.source_line))
+                continue
+            bindings,symbol_bounds,steps=loop_bindings(hw.p,op,hw.eval,int(count),proof)
+            groups=None
+            if op.opcode=='scf.for' and all(step is not None for uid,step in steps.items()
+                                          if any(v.uid==uid and (v.typ.pointer or v.typ.element.startswith('i')) for v in op.loop_arguments)):
+                try:
+                    classes=iteration_classes(hw,op,proof['bounds'],int(count),{uid:step for uid,step in steps.items() if step is not None})
+                    if len(classes)<=64:
+                        groups=[]
+                        for _,items in groupby(classes,key=lambda row:tuple(row['interval'])):
+                            sequence=list(items);lo,hi=sequence[0]['interval'];period=sequence[0]['step']
+                            q,r=divmod(hi-lo,period)
+                            if q:groups.append((list(range(lo,lo+period)),q))
+                            if r:groups.append((list(range(lo,lo+r)),1))
+                except DomainError:pass
+            groups=groups if groups is not None else [([None],int(count))]
+            previous=False
+            for indices,repetitions in groups:
+                cycle=[]
+                for position,index in enumerate(indices):
+                    current,bounds,_=loop_bindings(hw.p,op,hw.eval,int(count),proof,index)
+                    child=hw.runtime_context(current,hw.eval.evaluation_epoch+((op.uid,index),))
+                    child.eval.symbol_bounds=bounds
+                    if position:
+                        cycle.extend(Work(0.,inputs=(value.uid,),outputs=(arg.uid,)) for arg,value in zip(op.loop_arguments,terminal.operands))
+                    if op.opcode=='scf.while':
+                        for child_region in op.regions:
+                            cycle.extend(Work(0.,inputs=(arg.uid,),outputs=(alias.uid,)) for arg,alias in zip(op.loop_arguments,child_region.arguments))
+                            cycle.extend(extract(child,child_region,evidence,multiplier*repetitions))
+                    else:cycle.extend(extract(child,body,evidence,multiplier*repetitions))
+                    for level,amount in child.cache_bytes.items():hw.cache_bytes[level]+=amount*repetitions
+                bindings_ready=tuple((arg,result if previous else initial,yielded,result) for arg,initial,yielded,result in carries)
+                nodes.append(Loop(cycle,repetitions,bindings_ready,op.source_line));previous=True
+            if op.opcode=='scf.while':
+                final,bounds,_=loop_bindings(hw.p,op,hw.eval,int(count),proof,int(count))
+                child=hw.runtime_context(final,hw.eval.evaluation_epoch+((op.uid,int(count)),))
+                child.eval.symbol_bounds=bounds
+                nodes.extend(Work(0.,inputs=(result.uid,),outputs=(arg.uid,)) for arg,result in zip(op.regions[0].arguments,op.results))
+                nodes.extend(extract(child,op.regions[0],evidence,multiplier))
+            evidence['loops'].append({'line': op.source_line, 'count': count,
+                                      'geometry': 'proved affine/residue classes' if groups[0][0][0] is not None else 'common affine iteration with bounded unknown carries',
+                                      'geometry_classes':sum(len(indices) for indices,_ in groups)})
+            continue
+        if op.opcode == 'scf.if':
+            predicate = condition(op.operands[0],hw.eval)
+            if predicate is None:
+                # The successor must await the predicate and branch issue,
+                # even when its arithmetic does not consume the loaded value.
+                guard=replace(op,opcode='cf.cond_br',results=[],regions=[])
+                nodes.extend(extract(hw,SimpleNamespace(blocks={},operations=[guard]),evidence,multiplier))
+                branches=[];facts=[];traffic=[]
+                for index in range(2):
+                    child=hw.runtime_context({},hw.eval.evaluation_epoch+((op.uid,'branch',index),))
+                    branch_facts=_facts(evidence['details'])
+                    body=extract(child,op.regions[index],branch_facts,multiplier) if index<len(op.regions) else []
+                    terminal=next((term for term in reversed(op.regions[index].operations) if term.opcode=='scf.yield'),None) if index<len(op.regions) else None
+                    if terminal:
+                        body.extend(Work(0.,inputs=(value.uid,),outputs=(result.uid,)) for value,result in zip(terminal.operands,op.results))
+                    branches.append((index,body,()))
+                    facts.append(branch_facts);traffic.append(child.cache_bytes)
+                _merge_facts(evidence,facts)
+                for level in hw.cache_bytes:hw.cache_bytes[level]+=max(row[level] for row in traffic)
+                hw.reuse=CacheReuse(hw.cal)
+                evidence['conditional_controls'].append({'line':op.source_line,'kind':'scf.if',
+                    'contract':'feasible-path dependency/resource envelope; no branch probability'})
+                nodes.append(Flow(tuple(branches)))
+                continue
+            index = 0 if predicate else 1
+            if index < len(op.regions):
+                child = op.regions[index]
+                nodes.extend(extract(hw, child, evidence,multiplier))
+                terminal = next((term for term in reversed(child.operations) if term.opcode == 'scf.yield'), None)
+                if terminal:
+                    for source, result in zip(terminal.operands, op.results):
+                        nodes.append(Work(0., inputs=(source.uid,), outputs=(result.uid,)))
+            continue
+        plan = hw.plan(op)
+        missing = {key: value for key, value in plan.unknown.items() if value}
+        if missing:
+            raise Unscorable('Unpriced lowered work', 'missing_primitive', {'line': op.source_line, 'unknown_work': missing})
+        services = normalized_services(plan, getattr(hw,'service_waves',hw.p.warps),wave_limits=False)
+        issue = normalized_services(plan, hw.p.warps)
+        quantities = [plan.latency, *services.values()]
+        if any(not math.isfinite(value) or value < 0 for value in quantities):
+            raise Unscorable('Invalid primitive cost', 'invalid_cost_domain')
+        nodes.append(Work(plan.latency, services, tuple(value.uid for value in op.operands),
+                          tuple(value.uid for value in op.results),
+                          from_geometry(plan.memory_base,plan.geometry,hw.instance,
+                                        element_bytes=hw.arguments[plan.memory_base].typ.loaded().bytes if plan.memory_base in hw.arguments else 1) if plan.memory_base else '',
+                          plan.reads, plan.writes, bool(plan.barriers), op.source_line,issue=issue,
+                          in_order=op.opcode in ('cf.br','cf.cond_br'),gate=op.opcode in ('cf.br','cf.cond_br')))
+        for row in plan.lookups:
+            evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
+            evidence['primitives'].add(row['primitive'])
+        for row in plan.geometry:
+            if 'width' in row:evidence['widths'].add((row.get('kind',''),row['width']))
+            bank=row.get('bank_conflict',{})
+            if 'factor' in bank:evidence['banks'].add(bank['factor'])
+        if evidence['details']:
+            evidence['operations'].append({'line': op.source_line, 'opcode': op.opcode,
+                'latency': plan.latency, 'services': services, 'lookups': plan.lookups, 'geometry': plan.geometry})
+    return nodes
+
+
+def score_stage(model, record, instance, grid):
+    from ..execution import evidence_enabled
+    if grid is None:
+        raise Unscorable('Graph replay needs a bound launch grid', 'unbound_grid')
+    program = model.program(record)
+    if math.prod(grid) == 0:
+        return {'score': 0., 'zero_grid': True, 'artifact_hashes': program.hashes}
+    program, kernel = model.kernel(record, instance)
+    resident = residency(model.cal.device, kernel.resources)
+    if resident < 1:
+        raise Unscorable('Inferred register/LDS use exceeds residency limits', 'resource_capacity_exceeded', kernel.resources)
+    blocks = math.ceil(math.prod(grid) / model.cal.device['compute_units'])
+    context=model.context(kernel,instance,grid)
+    combined = []
+    reports = []
+    for point, weight in domain_points(tuple(grid), program, instance):
+        hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
+        hw.service_waves=context.effective_waves
+        hw.eval.tensor_shapes = instance.get('tensor_shapes', {})
+        evidence = _facts(evidence_enabled())
+        rows = phases(extract(hw, program.root, evidence))
+        evidence['cache_bytes']=dict(hw.cache_bytes)
+        for index, row in enumerate(rows):
+            while len(combined) <= index:
+                combined.append({'tail': 0., 'services': {}})
+            combined[index]['tail'] = max(combined[index]['tail'], row['tail'])
+            for key, value in row['services'].items():
+                combined[index]['services'][key] = combined[index]['services'].get(key, 0.) + weight * value
+        reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
+                            domain_point=point, cardinality=round(weight * math.prod(grid))))
+    cost = kernel_cost(combined, blocks, resident)
+    result = {'score': cost, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
+              'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
+              'phases': combined, 'loops': [loop for row in reports for loop in row['loops']]}
+    result['physical_signature']={'waves':program.warps,'resident_blocks':resident,
+        'widths':sorted({tuple(width) for row in reports for width in row['widths']}),
+        'banks':sorted({bank for row in reports for bank in row['banks']}),
+        'communication':sorted({primitive for row in reports for primitive in row['primitives']
+                                if primitive.startswith('ds_') or 'dpp' in primitive or 'mmac' in primitive})}
+    cache_totals={level:sum(row['cache_bytes'][level]*row['cardinality'] for row in reports) for level in ('L2','HBM')}
+    result['cache_service_bytes']=cache_totals
+    result['proved_cache_reuse_fraction']=cache_totals['L2']/sum(cache_totals.values()) if sum(cache_totals.values()) else 0.
+    instructions=Counter()
+    for row in reports:
+        for opcode,count in row['instructions'].items():instructions[opcode]+=count*row['cardinality']/math.prod(grid)
+    result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
+    result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
+    result['control_cost_contract']='feasible-path upper envelope' if result['conditional_controls'] else 'statically bound control'
+    if evidence_enabled():
+        result['facts'] = reports
+    return result

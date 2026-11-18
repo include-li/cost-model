@@ -137,14 +137,28 @@ def region_end(text,start):
             if depth==0:return i
     return None
 
-def parse_loops(ttgir,sizes):
+def parse_loops(ttgir,sizes,constant_arguments=None,grid=()):
     vals=scalar_values(ttgir,sizes);rows=[];locations=debug_locations(ttgir)
+    initialized_counts={}
+    if constant_arguments and grid:
+        from ..ttgir.ttgir_ir import Reader,Evaluator
+        from ..static_memory import StaticMemory,uniform_trip_count
+        from ..grid_domain import coordinates
+        program=Reader(ttgir).read()
+        evaluator=Evaluator(program,sizes,coordinates(None,grid),grid,static_memory=StaticMemory(constant_arguments))
+        for operation in program.operations:
+            if operation.opcode=='scf.for':
+                count,proof=uniform_trip_count(evaluator,operation)
+                if count is not None:initialized_counts[operation.source_line]=(count,proof)
     for m in re.finditer(r'scf\.for\s+(%[-\w.$]+)\s*=\s*(%[-\w.$]+)\s+to\s+(%[-\w.$]+)\s+step\s+(%[-\w.$]+)',ttgir):
         iv,start,end,step=m.groups();v=[vals.get(x) for x in (start,end,step)]
         count=max(0,math.ceil((v[1]-v[0])/v[2])) if all(x is not None for x in v) and v[2]>0 else None
+        initializer_proof=initialized_counts.get(ttgir.count('\n',0,m.start())+1)
+        if count is None and initializer_proof is not None:count=initializer_proof[0]
         close=region_end(ttgir,m.end());token=re.search(r'\s*loc\((#loc[\w]*)\)',ttgir[close+1:close+120]) if close is not None else None
         source=locations.get(token.group(1)) if token else None
-        rows.append({'iv':iv,'start':start,'end':end,'step':step,'trip_count':count,'values':v,'source_offset':m.start(),'region_end':close,'source_location':source})
+        rows.append({'iv':iv,'start':start,'end':end,'step':step,'trip_count':count,'values':v,'source_offset':m.start(),'region_end':close,'source_location':source,
+                     'initializer_count_proof':initializer_proof[1]['source'] if initializer_proof else None})
     return rows
 
 def parse_resources(asm,metadata):
@@ -189,6 +203,8 @@ def parse_assembly(text,loops):
         if op.startswith('v_div_fmas_'):uses=tuple(dict.fromkeys(uses+('vcc',)))
         if op.startswith('v_cmp'):defs=tuple(dict.fromkeys(defs+('vcc',)))
         if op.startswith('s_cmp'):defs=('scc',);uses=regs
+        if op=='s_addk_i32':uses=tuple(dict.fromkeys(uses+defs));defs=tuple(dict.fromkeys(defs+('scc',)))
+        if op.startswith(('v_mac_','v_fmac_')):uses=tuple(dict.fromkeys(uses+defs))
         if 'saveexec' in op:defs=tuple(dict.fromkeys(defs+('exec',)));uses=tuple(dict.fromkeys(uses+('exec',)))
         if op.startswith('s_cbranch_scc'):uses=uses+('scc',)
         if op.startswith('s_cbranch_exec'):uses=uses+('exec',)
@@ -219,8 +235,8 @@ def parse_assembly(text,loops):
             inst=graph.blocks[latch].instructions[-1]
             loc=inst.source_location
             candidates=source_loops.get((__import__('pathlib').Path(loc[0]).name,loc[1]),[]) if loc else []
-            known=[row for row in candidates if row['trip_count'] is not None]
-            count=known[0]['trip_count'] if len(known)==1 else None
+            counts={row.get('trip_count') for row in candidates}
+            count=next(iter(counts)) if len(counts)==1 and None not in counts else None
             carried=next((row for row in graph.loop_carried if row['header']==header and row['latch']==latch),None)
             if carried:matches.append((set(carried['blocks']),count))
         for n,(nodes,count) in enumerate(matches):
@@ -250,14 +266,14 @@ def kernel_metadata(record):
             else project_metadata(record.get('compiler_metadata',{})))
 
 
-def extract_kernel(record,instance=None):
+def extract_kernel(record,instance=None,grid=()):
     instance=instance or {};paths={k:str(allowed_path(v)) for k,v in record.items() if k in ('ttgir','llir','amdgcn','metadata') and v}
     tt=allowed_path(paths['ttgir']).read_text() if paths.get('ttgir') else ''
     asm=allowed_path(paths['amdgcn']).read_text() if paths.get('amdgcn') else ''
     metadata=kernel_metadata(record)
     # The record may contain only explicitly projected compiler-generated metadata.
     sizes=instance.get('sizes',{})
-    args=parse_arguments(tt);loops=parse_loops(tt,sizes);native,entry_warnings=native_entry_body(asm);ins,blocks,intervals=parse_assembly(native,loops)
+    args=parse_arguments(tt);loops=parse_loops(tt,sizes,instance.get('constant_arguments'),grid);native,entry_warnings=native_entry_body(asm);ins,blocks,intervals=parse_assembly(native,loops)
     resources=parse_resources(asm,metadata)
     if 'num_warps' not in metadata:
         m=re.search(r'"ttg.num-warps"\s*=\s*(\d+)',tt)

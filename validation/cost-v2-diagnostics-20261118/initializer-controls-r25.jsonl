@@ -1,0 +1,4 @@
+{"operator": "combine_topk_swa_indices", "buffers": ["tensor3"], "stages": [{"constant_arguments": ["query_start_loc_ptr"], "control": "accepted", "loops": [{"line": 55, "count": 32}]}]}
+{"operator": "dequantize_and_gather_k_cache", "buffers": ["tensor4"], "stages": [{"constant_arguments": ["gather_lens_ptr"], "control": "accepted", "loops": [{"line": 43, "count": 8}]}]}
+{"operator": "fused_recurrent_gated_delta_rule_fwd", "buffers": ["tensor7"], "stages": [{"constant_arguments": ["cu_seqlens"]}], "gap": "Unscorable: Loop count depends on runtime tensor contents"}
+{"operator": "group_mm", "buffers": ["tensor3"], "stages": [{"constant_arguments": ["offs"]}], "gap": "Unscorable: Loop count depends on runtime tensor contents"}

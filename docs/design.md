@@ -1,63 +1,49 @@
-# Cost Model 当前结构
+# 当前结构：graph-replay-cost.v2
 
-更新：2026-11-09。当前实现 `ttgir-bw1000-bounded-selection-v53`。775 项机制检查通过；固定九池三轮已终态，最终8返回/1 timeout。性能误判未全部解决，不能以机制检查代替性能验收。当前结果见[交接](../HANDOFF/README.md)和[完整逐算子报告](../../reports/ttgir-bw1000-20261109/REPORT.md)。
+更新：2026-11-18。最新 r26 机制/接口检查通过，尚无该版本算子池验证；按用户要求停止。全 55 近优目标未完成，详见[进展报告](reconstruction-progress-20261118.md)。本文件说明实际实现，不将机制检查通过写成质量验收通过。
 
-唯一预测入口为 `api.Predictor`，独立 stage/plan 评分位于 `scoring.py`，分层选择位于 `selection.py`。输入为冻结编译工件、真实实例及独立硬件原语；运行时 tensor payload 和 GPU 性能标签不进入预测。mix、ttgir-only、isa-only 与 fast/evidence 接口保持。
+## 单一计算路径
 
-## 共享分析与两层事实边界
+`Predictor → selection.select → guarded candidate score → core.plan → TTGIR/ISA facts → algebra → complete graph cost`。
 
-| 模块 | 职责 |
+`scoring.py` 保留 caller 适配与原有显式模型工厂兼容；默认 SourceModel/MachineModel 进入新核心，不调用旧 `IRDependencyScheduler`、`NativeModel._regions` 或 `stream_cost.cost`。回归明确禁止这些调用来核查边界。
+
+| 模块 | 实际职责 |
 |---|---|
-| `iterations.py` | 请求协调层；在 TTGIR/ISA 各自 read guard 中核查同源循环，只在两层均未知且依赖不可见 runtime payload 时授予迭代估算权限 |
-| `models/grid_domain.py` | 从 SSA 推导 affine/congruence launch 类及准确基数；无法证明时保留显式符号域上界，不展开所有 CTA 或用几个数值点代替整个域 |
-| `models/predicate_support.py` | Boolean 可行性、同一性及反条件；未知事件不赋予 0.5 等概率 |
-| `models/resources.py` | 两层共用目标资源与已验证 launch 上下文 |
-| `models/memory_service.py` | 匹配 opcode/缓存条件及明确缺测的字节通道参考，与 issue、依赖完成、有限 drain 分开 |
-| `models/selection_bounds.py` | 固定推断 SSA/原语条件下的有限 CTA 资源/依赖包络；不是真实 GPU 置信区间 |
-| `models/stream_cost.py` | 有限驻留 CTA 阶段资源日历，包含依赖尾部、服务约束及驻留释放 |
-| `models/memory_geometry.py` / `bank_conflicts.py` | 共用 wave/phase 几何、未知共同地址平移的可行相位、affine bank 旋转范围与测量 cohort |
+| `core/source.py` | TTGIR SSA、物理 lowering、ownership/地址事实、有限控制包络 |
+| `core/machine.py` | 发射的 ISA、寄存器/LDS 资源、地址/bank、wait 与自然循环树 |
+| `core/control.py`、`core/memory.py` | 可达 CFG/循环携带绑定；字节范围与必要内存依赖 |
+| `core/hardware.py` | 独立条件价格、issue/completion、字节服务、容量与缓存证明 |
+| `core/algebra.py` | 依赖/端口时钟、Flow/Loop 转移、有限驻留 ready-time 日历 |
+| `core/plan.py` | 每个真实 kernel 调用计费，按串行 Graph 合成完整方案 |
+| `selection.py` | 点分比较、物理实现精化前沿、失败/并列与稳定代表 |
 
-两层分别保留自己的 SSA/ISA 地址、布局、指令及资源提取。TTGIR 评分不读取候选 ISA 成本/资源。协调层核查的循环知识与评分读取域分开；缺源、普通未知参数或分析预算耗尽不能代替“两层同源次数均未知”的条件。
+核心共 8 文件 1,561 行，selection 129 行；没有另建第二套评分框架。复用底层设施仍有较多历史代码，行数和机制检查数量不代表维护风险或质量已经达标。
 
-`runtime_analysis` 仍使用四个布尔配置，见 [运行与输出](runtime-output-modes.md)。历史名称 `sample_loop_geometry` 现在控制可证明的 affine/congruence 类摘要，不表示首/中/末采样或容差拟合。已知迭代次数优先使用精确证明；无法证明的工作保留机制缺口或显式范围。
+## 成本组合与事实边界
 
-## 请求、程序与 frame 复用
+发射间隔控制资源下次接收工作的时间，完成延迟控制依赖就绪。独立资源可重叠，真正的字节区域 RAW/WAR/WAW、wait、barrier 约束保留。不能把整个 storage 的所有访问强制串行化，也不能把地址未知当作互不别名。
 
-`execution.RequestAnalysisSession` 持有 mechanism、memory、packet 有界缓存；`output_scope()` 改变输出策略，`execution_scope()` 激活分析会话。直接 predict 覆盖整个候选池，编译器 scorer 在同一请求中共享会话。不同请求不沿用旧 token 的状态；失败、超时和取消不发布可复用的部分结论。
+时钟用 max-plus 转移表达。已证明的循环通过紧凑转移合成，驻留 CTA 使用 ready-time 事件日历，状态精确重复时加速，不再固定轮转阻塞已就绪工作。VMEM/LGKM pending counter 跨 CFG/循环边界保留；wave/CTA 发射与 CU 共享服务分别归一化。仍不保证复现真实硬件 warp 调度。
 
-| 对象 | 可复用内容 | 绑定边界 |
-|---|---|---|
-| `ProgramFacts` | 编译整数、静态分析、坐标常性、选择证明和 packet ownership key | 编译图及分析策略 |
-| `FrameFacts` | interval、address form、predicate identity 和节点事实 | bindings/sizes 版本、epoch、pid/grid 和 symbolic 标记 |
-| `ExpressionFacts` / `LogicalFacts` | 严格相同逻辑 SSA 下的纯值、整数和 demand 事实 | 不包含不同 ownership 的几何、调度或数值 payload |
-| `StageScoreMemo` | 输入闭包及调用合同相同的完整 stage | 代码/配置/校准、实际文件哈希及本 stage 的迭代合同 |
+TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选 ISA 或真实寄存器分配。ISA 使用自身产物与资源；只有位置、宽度、访问语义、循环次数/作用域及完整有限迭代分类全部匹配，才允许 finalized TTGIR LinearLayout 几何指导 native global access。LDS/EXEC 仍分析实际下降产物；两层成本不混排。无法覆盖的控制/下降/原语保留明确原因。
 
-`plan_reuse.PlanReuse` 与 `PlanTemplate` 统一复用资格、查找、模板物化、地址平移及 allocation/位置重绑。`coordinate_maps.py` 编译 view 坐标映射；`predicate_estimates.py` 保留 literal 证明与可行 activity，独立参考解释器用于差分检查。代码中的历史 prior 命名不代表当前仍有概率先验。
+独立价格来自原有冻结数据。issue/completion 按路径、宽度、状态、策略等匹配，无就近几何查询。窄 scalar-subword 缺精确 completion 时仅在同路径/策略/方法家族内作保守组合，明确标注机制推导；16-wave barrier 仍缺价。不能直接匹配的事务拓扑按已证明 cohort 组合。字节通道与发射端口是不同约束，completion 不作为额外带宽费用重复相加。
 
-地址平移仍需要 mask、范围、对齐、相位、地址空间及 allocation 证明。packet 模板复用后重新绑定 alias、RAW、seed、输入就绪和 issue/wave/memory/control 状态。每个真实 stage occurrence 按原调用顺序计费；不复制跨 layout 的完整调度结果。
+未知访存不使用概率或随机地址。保留连续性、广播、地址相等和掩码约束，剩余请求保守取数。完成后的空间覆盖或相同 native 地址寄存器版本的子区间，以及容量/别名/执行帧证明共同决定 L2 复用；写入和互斥路径隔离使相关证明失效。LDS dual 指令保留两个真实 offset，不把不支持直接写成 64-way 已证冲突。不从 allocation 大小直接推断缓存命中，不隐式建模跨 kernel/stream 缓存重叠。
 
-## Layout 下降与物理调度
+## 控制、选择和输入
 
-显式 LinearLayout 的 codomain 按最高置位求2次幂，保留 XOR basis 的完整覆盖。ushort load/byte store 使用真实 opcode 匹配同路径/宽度有限 burst。严格 FP32 divide 用源支持的 scale/refine/fixup DAG，与 arcp/fast 分开；不读取候选 ISA。
+未知但有限的分支使用 Flow 的可达路径成本包络；未证明有限次数的数据依赖重复仍停止整个算子判断。严格嵌套/不相交的已知次数自然循环复用 Loop/Flow，多 latch 或不可约交叠仍保留缺口。有限分支包络不是分支概率，也不把未知循环猜成固定次数。
 
-TTGIR 依据实际 ownership 和下降机制定价。pure-lane layout conversion 使用 shuffle；跨 wave、scratch、窄类型、DPP 及 scan/reduction 下降分别保留其语义。资源估计区分已证明 packing、物理 VGPR 寿命范围和软件转换临时值，不添加固定 reserve；未证明的 backend 选择通过 witnesses 保留。
+全部候选独立 TTGIR 评分；前沿包含全局最低、每个物理实现 cohort 最低、不可评分者和显式 baseline_id。仅当前沿只有一个有效候选且无未知时直接返回，否则精化该前沿。ISA 只选有效子集，全部失败无赢家。没有按赢家调参的 top-k、B0 分数优惠、恢复 TTGIR 赢家或后继层补晋级。最终精确并列用稳定 Layout 身份选执行代表。
 
-Native CFG 使用 immediate-dominator 树和区间包含判断支配关系，避免为每个 block 保存完整祖先集合。循环证明按需物化前驱视图；仅查询 kernel 名称时读取 compiler metadata，避免解析整份 ISA。
+可选 input_facts 只接受源码证明的整数 fill/affine/literal 初始化。生产者在 meta tensor 上重放冻结构造，不运行 kernel 或观察 RNG/tensor payload；调用绑定检查 dtype/shape/stride/offset、全图写入和别名。两层读取相同只读事实，load 仍计成本；循环次数必须覆盖整个 launch 域，不采 pid0 替代证明。
 
-Native 调度使用同一物理状态 transfer，跟踪 RAW、端口、服务日历及有序 counter queue，在 join 处以单调支配合并可行状态。分析预算耗尽与粗控制上界显式披露，不以 128 条路径截断代替完整控制分析。
+fast/evidence 使用相同评分和选择；fast 保留逐候选紧凑记录，evidence 进一步保留阶段、资源、指令/几何及价格依据。缓存绑定工件实际内容、输入（含 initializer）、层、代码/配置和硬件身份；同路径内容变化重建事实，超时/失败不作否定缓存。事务 residue/line-count 使用精确有限缓存，不以采样替代几何。
 
-effect 分段传递累计 demand 与完成时刻；CFG 保留共同阶段前缀，提前返回不抹掉唯一支配工作路径的阶段，互斥分支不串加。
+## 当前限制
 
-有有限 launch 时，`stream_cost` 调度驻留 CTA 的阶段链；TTGIR 阶段资源工作量按 launch 类基数加权，依赖尾部保留上界。没有有限 grid_shape 的上下文分支仍保留 `tail+(L-1)*service`，不能将它描述为当前所有 launch 的统一公式。模型分数不承诺 GPU 绝对耗时。
+部分 TTGIR 控制/shape/循环携带值、extern lowering 和 typed liveness 仍有缺口；r25 的 combine 触发统一 Expr/int 执行异常，机制回归没有覆盖。recurrent/group_mm 已取得源码长度事实，后续绑定仍未完成。16-wave barrier 缺独立条件；聚合依赖、硬件服务和保守缓存事实仍可能造成排序偏差。
 
-## 决策事实与证据
-
-`DecisionFacts` 独立聚合迭代估算、runtime 数据范围、循环摘要和 backend 不确定性，`analysis_semantics` 在 fast/evidence 中保留相同决策信息。未知谓词使用可行性，未知 bank/原子路由使用结构或实测条件范围，不作随机 residue、uniform16 分布或利用率拟合。
-
-single-use 同类型/布局 FP32 mul→add 保留原成本，并记录源支持的可消除资源/依赖端点。TTGIR `score_bounds` 汇总 DPP、packing 与这些固定模型端点；范围重叠按需进入 ISA，分离仍可直接返回，不默认全池 ISA。最快实测带宽不是已证明的芯片理论上限，typed liveness 也不是真实 allocator，因此这些范围不是实际 GPU 时间的严格界。
-
-`selection_proof_obligations` 在 fast/evidence 中保留 runtime 可行界和缺测 opcode 带宽义务；存在义务时 `full_pool_optimality_supported=false`，返回布局只表示条件执行代表。
-
-两层分数不混排，未知与并列分开。backend 歧义仍参与分层精化，不能用 runtime estimate 开关屏蔽 ISA。读取受声明闭包与文件哈希保护，候选工件与校准变化后重启模型进程。
-
-775 项机制检查通过只证明已执行的机制合同。最终九池严格 Top-1/近优计数未整体改善，普通 reshape 的真实最佳仍被 TTGIR 排除，Qwen 在 ISA 超时。没有新 GPU 计时或完整78/83入口验收；旧版本完整报告只保留各自历史意义。
+目前没有最新 v2 全 55 指标；5 个定向算子在各自快照上近优，但 conv2d、dequantize 等仍明显误选。r26 的嵌套循环实现只有机制检查，没有池级验证。历史 r7 的 16/55 不代表当前准确率，不拼接不同版本、可评分子集或 B0 回退来宣称达到 50/55。

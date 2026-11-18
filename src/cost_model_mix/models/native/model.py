@@ -67,12 +67,16 @@ class NativeModel:
             # For a known compiled launch domain, use boundary and interior
             # representatives rather than treating pid0 as every workgroup.
             domain=context.grid_shape if context is not None else ()
-            geometry_key=(kernel.hashes.get('llir') or hashlib.sha256(text.encode()).hexdigest(),kernel.resources['num_waves'],json.dumps(sizes,sort_keys=True),tuple(domain))
+            from ..static_memory import bind
+            initialized=bind(instance)
+            geometry_key=(kernel.hashes.get('llir') or hashlib.sha256(text.encode()).hexdigest(),kernel.hashes.get('ttgir'),kernel.resources['num_waves'],json.dumps(sizes,sort_keys=True),tuple(domain),getattr(initialized,'identity',None))
             if geometry_key in self.geometry_cache:return self.geometry_cache[geometry_key]
+            inferred=None;partial=getattr(self,'partial_ttgir_geometry',False)
             if getattr(self,'analysis_policy',{}).get('runtime_data_estimates') and hasattr(self,'ttgir_model'):
                 from .ttgir_guidance import geometry_from_ttgir
-                inferred=geometry_from_ttgir(self,kernel,instance,context)
-                if inferred is not None:
+                try:inferred=geometry_from_ttgir(self,kernel,instance,context,global_only=partial)
+                except (ValueError,TypeError,IndexError,KeyError,RecursionError):inferred=None
+                if inferred is not None and not partial:
                     self.geometry_cache[geometry_key]=inferred
                     while len(self.geometry_cache)>2:self.geometry_cache.pop(next(iter(self.geometry_cache)))
                     return inferred
@@ -83,18 +87,19 @@ class NativeModel:
             points=domain_points(domain or (1,),program,instance)
             def coordinates(flat):
                 return domain_coordinates(flat,domain or (1,))
-            samples=[(analyze_memory(text,kernel.resources['num_waves'],sizes,coordinates(pid),include_execution=True),weight,pid) for pid,weight in points]
+            remaining=frozenset(('lds_load','lds_store','lds_atomic')) if inferred is not None else None
+            samples=[(analyze_memory(text,kernel.resources['num_waves'],sizes,coordinates(pid),include_execution=True,memory_kinds=remaining,static_memory=initialized,grid_shape=domain),weight,pid) for pid,weight in points]
             if program is not None and any(pid is None for _,_,pid in samples):
                 fact={'kind':'symbolic launch domain bound',
                       'reason':getattr(program,'launch_domain_bounds',{}).get(tuple(domain or (1,)))}
                 for rows,_,_ in samples:
                     for row in rows:row.setdefault('domain_analysis_approximations',[]).append(fact)
             if len(samples)==1:
-                self.geometry_cache[geometry_key]=samples[0][0]
+                self.geometry_cache[geometry_key]=(inferred or [])+samples[0][0]
                 while len(self.geometry_cache)>2:self.geometry_cache.pop(next(iter(self.geometry_cache)))
-                return samples[0][0]
+                return self.geometry_cache[geometry_key]
             from ..memory_geometry import merge_domain_geometry
-            combined=merge_domain_geometry(samples)
+            combined=(inferred or [])+merge_domain_geometry(samples)
             self.geometry_cache[geometry_key]=combined
             while len(self.geometry_cache)>2:self.geometry_cache.pop(next(iter(self.geometry_cache)))
             return combined

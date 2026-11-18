@@ -24,7 +24,13 @@ def binary_literal(opcode,left,right):
     except (ArithmeticError,ValueError,TypeError):return None
 
 
-def comparison_literal(predicate,left,right):
+def comparison_literal(predicate,left,right,bits=None):
+    if bits is not None and type(left) in (int,bool) and type(right) in (int,bool):
+        mask=(1<<bits)-1;left=int(left)&mask;right=int(right)&mask
+        if predicate.startswith('s'):
+            sign=1<<(bits-1)
+            left=left-(1<<bits) if left&sign else left
+            right=right-(1<<bits) if right&sign else right
     if predicate in ('eq','oeq','ueq'):return int(left==right)
     if predicate in ('ne','one','une'):return int(left!=right)
     if predicate.endswith('lt'):return int(left<right)

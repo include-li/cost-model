@@ -1,0 +1,83 @@
+{
+  "baseline_all55": {
+    "count": 55,
+    "near3": 24,
+    "top1": 2,
+    "mean_regret": 0.3863710595034194,
+    "median_regret": 0.046750507512657524,
+    "max_regret": 7.736656498392081
+  },
+  "baseline_nonstopped37": {
+    "count": 37,
+    "near3": 17,
+    "top1": 2,
+    "mean_regret": 0.3774915754052476,
+    "median_regret": 0.03423270295695957,
+    "max_regret": 7.736656498392081
+  },
+  "baseline_returned33": {
+    "count": 33,
+    "near3": 16,
+    "top1": 2,
+    "mean_regret": 0.37072759269779765,
+    "median_regret": 0.031545763539888805,
+    "max_regret": 7.736656498392081
+  },
+  "model_returned33": {
+    "count": 33,
+    "near3": 16,
+    "top1": 4,
+    "mean_regret": 0.1749583225080941,
+    "median_regret": 0.035372607244014365,
+    "max_regret": 2.76901687259084
+  },
+  "model_with_explicit_b0_fallback_all55": {
+    "count": 55,
+    "near3": 24,
+    "top1": 4,
+    "mean_regret": 0.26890949738959724,
+    "median_regret": 0.049020231668225556,
+    "max_regret": 2.76901687259084
+  },
+  "model_faster_than_b0": 17,
+  "model_slower_than_b0_3pct": 9,
+  "frontier_recall_nonstopped": {
+    "1": {
+      "contains_near3": 23,
+      "operators": 37,
+      "median_size": 43,
+      "total_size": 2667
+    },
+    "2": {
+      "contains_near3": 23,
+      "operators": 37,
+      "median_size": 47,
+      "total_size": 2705
+    },
+    "4": {
+      "contains_near3": 26,
+      "operators": 37,
+      "median_size": 49,
+      "total_size": 2802
+    },
+    "8": {
+      "contains_near3": 29,
+      "operators": 37,
+      "median_size": 53,
+      "total_size": 2907
+    },
+    "16": {
+      "contains_near3": 32,
+      "operators": 37,
+      "median_size": 61,
+      "total_size": 3167
+    },
+    "32": {
+      "contains_near3": 33,
+      "operators": 37,
+      "median_size": 77,
+      "total_size": 3635
+    }
+  },
+  "frontier_note": "Observed containment diagnostic only; it does not predict ISA scoring success or authorize a label-tuned K."
+}

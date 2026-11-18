@@ -1,27 +1,24 @@
-# 当前实现入口与来源边界
+# 当前源码入口
 
-更新：2026-11-09，版本 `ttgir-structural-contracts-v50`。结构见 [design.md](design.md)，验证与停止状态见 [HANDOFF](../HANDOFF/README.md)。代码、配置、校准和工件身份共同决定缓存有效性；历史迁移清单不能代替本轮验收。
+2026-11-18，默认核心 `graph-replay-cost.v2`。已按用户要求停止；当前结果见[进展报告](reconstruction-progress-20261118.md)，结构见[design.md](design.md)。
 
-以下路径均相对于 `src/cost_model_mix/`：
+路径相对于 `src/cost_model_mix/`：
 
-| 位置 | 当前职责 |
+| 文件/目录 | 用途 |
 |---|---|
-| `api.py` / `scoring.py` / `selection.py` | 输入闭包保护、独立 stage/plan 评分与分层选择 |
-| `iterations.py` | 同源双层循环知识、迭代估算权限和 stage 合同 |
-| `execution.py` / `decision_facts.py` | 请求分析会话、输出策略及估算/范围/backend 机器语义 |
-| `stage_scoring.py` / `shared_stages.py` | 完整输入闭包下的 stage memo 和 single-flight |
-| `models/grid_domain.py` / `predicate_support.py` | Launch 类基数、符号域上界及 Boolean 可行性 |
-| `models/resources.py` / `memory_service.py` / `stream_cost.py` | 共享资源、独立带宽服务量及有限驻留 CTA 阶段模型 |
-| `models/memory_geometry.py` / `bank_conflicts.py` | wave/phase 几何、可行字节相位及 affine bank 范围 |
-| `models/ttgir/analysis_context.py` / `plan_reuse.py` | ProgramFacts/FrameFacts 与机制模板复用 |
-| `models/ttgir/address_forms.py` / `runtime_geometry.py` | 地址形式、结构签名与平移证书；历史 prior 名称不表示概率先验 |
-| `models/ttgir/coordinate_maps.py` / `predicate_estimates.py` / `predicate_reference.py` | view 坐标、literal 证明、可行 activity 与参考解释 |
-| `models/ttgir/loop_summary.py` / `ttgir_finite_loops.py` | 类基数驱动的循环摘要、精确 frame 传递及适用性证明 |
-| `models/ttgir/ttgir_exchange.py` / `ttgir_hardware.py` / `ttgir_model.py` | Layout 下降、资源/临时值、硬件机制与调度 |
-| `models/native/extract.py` / `cfg.py` / `scheduling.py` | Metadata/ISA 提取、immediate-dominator 树、物理状态传递与支配合并 |
-| `models/native/geometry.py` / `memory_alignment.py` / `ttgir_guidance.py` | 符号 LLVM 地址、静态访问站点匹配及有证明的 TTGIR guidance |
-| `native_recurrence.py` / `native_expansion.py` | 物理循环次数证明及有界精确控制展开 |
+| `api.py` | Predictor、读取保护、内容身份、预算和候选缓存 |
+| `scoring.py`、`compiler_graph.py` | caller/ABI 与完整方案适配；默认转入新核心 |
+| `core/hardware.py` | 硬件价格、服务、容量与缓存复用 |
+| `core/source.py`、`core/machine.py` | 各层事实提取 |
+| `core/control.py`、`core/memory.py` | 有限 CFG/循环携带绑定；地址区域依赖 |
+| `core/algebra.py` | 新依赖、资源和重复执行成本 |
+| `core/plan.py` | 新完整 Graph 成本 |
+| `selection.py` | 点分、物理实现前沿与严格分层选择 |
+| `execution.py`、`stage_scoring.py` | 输出、会话与 stage 复用 |
+| `models/ttgir/`、`models/native/` | 复用解析、Layout/地址几何、原语和机制设施；包含历史机制回归依赖 |
+| `models/static_memory.py` | 源码整数 initializer、只读来源和整 launch 域次数证明 |
+| `inputs.py`、`storage.py` | 无标签输入与身份 |
 
-编译器的 `backend/layout_search/model_worker.py` 继续负责请求 token、scorer 生命周期、阶段执行和证据运输，本轮未修改该模块。`ranking_api.py` 是同一 Predictor 的兼容别名；工件准备和真实性能评估独立于预测。
+新验证位于 `tests/reconstruction/`，可复现工具位于 `tools/reconstruction/`；其中 `prepare_initializer_jobs.py`、`source_initializer_trace.py`、`export_static_inputs.py` 分别准备无标签构造任务、meta-only 跟踪和导出来源工件。父仓库 `third_party/hcu/backend/layout_search/{model_adapter,search,selection}.py` 适配 baseline_id、B0 路由、控制停止及结果接收。
 
-最新冻结文件身份见 [run-05/source-sha256.json](../../../validation/cost-model-structural-20261108/run-05/source-sha256.json)。当前 756 项机制检查通过、2/78 池完成后停止；历史 source-map、迁移审计及旧结果只用于来源追溯。
+历史模型版本和速度报告不代表本轮实现。默认路径不运行旧最终评分器，保留的原有机制测试也不等于执行了旧性能池。

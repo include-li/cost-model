@@ -1,0 +1,80 @@
+[
+  {
+    "operator": "combine_topk_swa_indices",
+    "candidates": 188,
+    "timed_candidates": 188,
+    "missing_isa": 0,
+    "selected": "2d115bd29935867842b461d2779e6cc55668e2868eaecff58270849d2fe7b4e7",
+    "selection_layer": "isa",
+    "seconds": 25.018205349799246,
+    "exit_code": 0,
+    "operator_stop": null,
+    "input_facts_sha256": "86d464d47881b4f61106cac3483bdbd02159c309f3a3c6a8c32f0080ccfb336d",
+    "returned_valid_timing": true,
+    "top1": false,
+    "within_3pct": true,
+    "regret": 0.015622232519349799,
+    "best_observed": "c9339b1f56ec8ebb0c408420f0a54bd078156d370d0ae6a3696b7b63c6229d41",
+    "best_mean_us": 26.631899969652295,
+    "selected_mean_us": 27.047949703410268,
+    "median_regret": 0.011975999483032407,
+    "speedup_over_b0": 1.0023670918429435,
+    "scorable_subset_regret": 0.015622232519349799,
+    "scorable_subset_within_3pct": true,
+    "analysis_counts": {
+      "isa": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 188,
+        "score_requests": 188,
+        "timed_out": 0
+      },
+      "ttgir": {
+        "cache_hits": 0,
+        "failed": 188,
+        "live_analyses": 188,
+        "score_requests": 188,
+        "timed_out": 0
+      }
+    }
+  },
+  {
+    "operator": "dequantize_and_gather_k_cache",
+    "candidates": 371,
+    "timed_candidates": 371,
+    "missing_isa": 0,
+    "selected": "095bf9fdee8315ed838fd7314888a791340bd426392da21ddd82879f5722de31",
+    "selection_layer": "isa",
+    "seconds": 57.238386766053736,
+    "exit_code": 0,
+    "operator_stop": null,
+    "input_facts_sha256": "e081ab6417ae738e8a3a6decea8c72eb2dc8596488be896c7e8e53e4878c399e",
+    "returned_valid_timing": true,
+    "top1": false,
+    "within_3pct": false,
+    "regret": 2.6337194201636196,
+    "best_observed": "f25245741c1b5f14d71d606484616a13be3da4ca39d55db55053586b8d4c8b7d",
+    "best_mean_us": 55.103724822402,
+    "selected_mean_us": 200.23147501051426,
+    "median_regret": 2.6395258999395383,
+    "speedup_over_b0": 0.5361383576578411,
+    "scorable_subset_regret": 2.6337194201636196,
+    "scorable_subset_within_3pct": false,
+    "analysis_counts": {
+      "isa": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 239,
+        "score_requests": 239,
+        "timed_out": 0
+      },
+      "ttgir": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 371,
+        "score_requests": 371,
+        "timed_out": 0
+      }
+    }
+  }
+]

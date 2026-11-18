@@ -1,0 +1,154 @@
+[
+  {
+    "operator": "concat_and_cache_mla",
+    "candidates": 227,
+    "timed_candidates": 227,
+    "missing_isa": 0,
+    "selected": "7790d55728d75b926deef93184a068d5defaa5e0219b4d8bf038605d65055c6c",
+    "selection_layer": "isa",
+    "seconds": 23.99302596319467,
+    "exit_code": 0,
+    "operator_stop": null,
+    "returned_valid_timing": true,
+    "top1": false,
+    "within_3pct": true,
+    "regret": 0.0037425156145547422,
+    "best_observed": "bf97cc17442de2f61bb1e2915c32bdbc312a7c55cf022a0f0dd3628a76cd54c9",
+    "best_mean_us": 10.708024818450212,
+    "selected_mean_us": 10.748099768534303,
+    "median_regret": 0.0,
+    "speedup_over_b0": 1.0007396680140521,
+    "scorable_subset_regret": 0.0037425156145547422,
+    "scorable_subset_within_3pct": true,
+    "analysis_counts": {
+      "isa": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 119,
+        "score_requests": 119,
+        "timed_out": 0
+      },
+      "ttgir": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 227,
+        "score_requests": 227,
+        "timed_out": 0
+      }
+    }
+  },
+  {
+    "operator": "conv2d",
+    "candidates": 113,
+    "timed_candidates": 113,
+    "missing_isa": 0,
+    "selected": "951e9efbb12b6d3f7d754de71b02afdd49215da5fda57b89c103cbf7b74fa6c9",
+    "selection_layer": "isa",
+    "seconds": 1202.592784833163,
+    "exit_code": 0,
+    "operator_stop": null,
+    "returned_valid_timing": true,
+    "top1": false,
+    "within_3pct": false,
+    "regret": 0.8893488885125131,
+    "best_observed": "48e84b97e0c8f590d8c522862bd31414259bb5b5b270411c806b30d32f71557f",
+    "best_mean_us": 25.15992489643395,
+    "selected_mean_us": 47.53587613813579,
+    "median_regret": 1.694247755686796,
+    "speedup_over_b0": 0.5355954757725914,
+    "scorable_subset_regret": 0.8893488885125131,
+    "scorable_subset_within_3pct": false,
+    "analysis_counts": {
+      "isa": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 67,
+        "score_requests": 67,
+        "timed_out": 0
+      },
+      "ttgir": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 113,
+        "score_requests": 113,
+        "timed_out": 0
+      }
+    }
+  },
+  {
+    "operator": "indexer_k_quant_and_cache",
+    "candidates": 312,
+    "timed_candidates": 311,
+    "missing_isa": 0,
+    "selected": "707ba49f7b02d270c16fba6cba5128c204a55c3544aa6566edc8f1ab46e8af0e",
+    "selection_layer": "isa",
+    "seconds": 43.39435013663024,
+    "exit_code": 0,
+    "operator_stop": null,
+    "returned_valid_timing": true,
+    "top1": false,
+    "within_3pct": true,
+    "regret": 0.014784954041241472,
+    "best_observed": "4861ffb06a7e3b6b35915c3fd6f4e28b93b8f92eadb40127e3c8f232aa0b52c1",
+    "best_mean_us": 14.879999938420951,
+    "selected_mean_us": 15.10000005364418,
+    "median_regret": 0.010752707689006824,
+    "speedup_over_b0": 3.633639031435381,
+    "scorable_subset_regret": 0.014784954041241472,
+    "scorable_subset_within_3pct": true,
+    "analysis_counts": {
+      "isa": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 236,
+        "score_requests": 236,
+        "timed_out": 0
+      },
+      "ttgir": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 312,
+        "score_requests": 312,
+        "timed_out": 0
+      }
+    }
+  },
+  {
+    "operator": "reshape_and_cache",
+    "candidates": 238,
+    "timed_candidates": 238,
+    "missing_isa": 0,
+    "selected": "e9ec2f5a238bb342231f60971e1934d607bd91f48f169be94a7da2e3cf965ece",
+    "selection_layer": "isa",
+    "seconds": 21.730487714987248,
+    "exit_code": 0,
+    "operator_stop": null,
+    "returned_valid_timing": true,
+    "top1": false,
+    "within_3pct": true,
+    "regret": 0.00622627614662985,
+    "best_observed": "d70447de7487a562be8bf7bff3bd984f2272150757bc0de539027bc3cc91ee11",
+    "best_mean_us": 11.563900206238031,
+    "selected_mean_us": 11.635900242254138,
+    "median_regret": 0.006901043582500321,
+    "speedup_over_b0": 1.0027587086080505,
+    "scorable_subset_regret": 0.00622627614662985,
+    "scorable_subset_within_3pct": true,
+    "analysis_counts": {
+      "isa": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 82,
+        "score_requests": 82,
+        "timed_out": 0
+      },
+      "ttgir": {
+        "cache_hits": 0,
+        "failed": 0,
+        "live_analyses": 238,
+        "score_requests": 238,
+        "timed_out": 0
+      }
+    }
+  }
+]

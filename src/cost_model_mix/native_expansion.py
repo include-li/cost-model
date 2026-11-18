@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from .models.native.calibration import Price
 from .models.native.cfg import build_cfg, schedule_paths
 from .models.native.extract import Instruction
-from .native_recurrence import RecurrenceNotProven, _native_count, _source_count
+from .native_recurrence import RecurrenceNotProven, _native_count, _source_count, induction_instruction
 
 
 class _ProofBlocks:
@@ -29,14 +29,21 @@ class _ProofBlocks:
         return self.cache[index]
 
 
-def physical_multiblock_count(cfg, loop):
+def regular_loop(cfg, loop):
+    """Single entry and sole latch exit; not an iteration-count proof."""
     nodes = set(loop['blocks']); header = loop['header']; latch = loop['latch']
     exits = [(node, target) for node in nodes for target in cfg.blocks[node].successors if target not in nodes]
     if len(exits) != 1 or exits[0][0] != latch:
-        return None
+        return False
     if any(node != header and any(p not in nodes and p in cfg.immediate_dominators for p in cfg.blocks[node].predecessors) for node in nodes):
-        return None
-    body = cfg.blocks[latch].instructions
+        return False
+    return True
+
+
+def physical_multiblock_count(cfg, loop):
+    nodes=set(loop['blocks']);header=loop['header'];latch=loop['latch']
+    if not regular_loop(cfg,loop):return None
+    body = [induction_instruction(inst) for inst in cfg.blocks[latch].instructions]
     branch = body[-1]
     if branch.opcode not in ('s_cbranch_scc0', 's_cbranch_scc1') or header not in cfg.blocks[latch].successors:
         return None
