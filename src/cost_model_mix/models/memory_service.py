@@ -59,7 +59,7 @@ class MemoryService:
             contract=('Fastest independently measured stream for this direction/cache level, used as a common byte-service reference; '
                       'the exact opcode sustained-stream condition is retained as an explicit '
                       'slower scenario for pure-stream kernels, not as the mixed-width point'
-                      if matched else 'Fastest measured stream reference only; no width-specific throughput claim'))
+                      if matched else 'Fastest measured stream reference only; bound only by the measured channel ceiling; no width-specific throughput claim'))
 
 
 def service(calibration):

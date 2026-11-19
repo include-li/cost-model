@@ -322,7 +322,9 @@ def extract(hw, region, evidence, multiplier=1):
                           from_geometry(plan.memory_base,plan.geometry,hw.instance,
                                         element_bytes=hw.arguments[plan.memory_base].typ.loaded().bytes if plan.memory_base in hw.arguments else 1) if plan.memory_base else '',
                           plan.reads, plan.writes, bool(plan.barriers), op.source_line,issue=issue,
-                          in_order=op.opcode in ('cf.br','cf.cond_br'),gate=op.opcode in ('cf.br','cf.cond_br')))
+                          in_order=op.opcode in ('cf.br','cf.cond_br'),gate=op.opcode in ('cf.br','cf.cond_br'),
+                          completion={key:value for key,value in issue.items()
+                                      if key.startswith('MEMORY_') or key == 'LDS_MEMORY'}))
         for row in plan.lookups:
             evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
             evidence['primitives'].add(row['primitive'])
