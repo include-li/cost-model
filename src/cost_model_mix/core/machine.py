@@ -8,7 +8,6 @@ from ..models.native.extract import extract_kernel
 from ..models.native.cfg import build_cfg
 from ..models.native.memory_alignment import MemoryGeometryIndex
 from ..models.native.native_lds import native_address_geometry
-from ..models.resource_scopes import service_capacity
 from ..native_recurrence import _native_count, _source_count
 from ..native_expansion import physical_multiblock_count, regular_loop
 from ..scoring import Unscorable
@@ -341,9 +340,9 @@ def score_stage(model, record, instance, grid):
                 intervals[service_resource] = price.service_interval
             for resource, interval in intervals.items():
                 demand, longest = (total, peak) if resource == service_resource else (issued, int(issued > 0))
-                services[resource] = interval * demand / service_capacity(resource, context.effective_waves)
+                services[resource] = interval * demand / hardware.contract.service_capacity(resource, context.effective_waves)
                 local_demand = local_total if resource == service_resource else issued
-                issue[resource] = interval * max(longest, local_demand / service_capacity(resource, context.waves))
+                issue[resource] = interval * max(longest, local_demand / hardware.contract.service_capacity(resource, context.waves))
         inputs = list(inst.uses)
         outputs = list(inst.defs)
         waits=[]
@@ -351,8 +350,9 @@ def score_stage(model, record, instance, grid):
             for family, token in (('vmem', 'vmcnt'), ('lgkm', 'lgkmcnt')):
                 match = re.search(r'\b' + token + r'\((\d+)\)', inst.operands)
                 if match:
-                    waits.append((family,int(match[1])))
-                    if family == 'vmem' and int(match[1]) == 0:
+                    requested=int(match[1]); kept=min(63,requested)
+                    waits.append((family,kept))
+                    if family == 'vmem' and kept == 0:
                         reuse.complete()
             if inst.operands.strip()=='0':waits=[('vmem',0),('lgkm',0)];reuse.complete()
         if inst.kind=='barrier':waits.append(('lgkm',0))
@@ -364,7 +364,10 @@ def score_stage(model, record, instance, grid):
                     False, inst.index,issue=issue,request=request if issued else '',waits=tuple(waits),
                     in_order=True,gate=inst.kind in ('control','wait','barrier'),
                     completion={key:value for key,value in issue.items()
-                                if key.startswith('MEMORY_') or key == 'LDS_MEMORY'})
+                                if key.startswith('MEMORY_') or key == 'LDS_MEMORY'},
+                    issue_scope=price.issue_scope,
+                    service_scope=price.service_scope,
+                    counter=price.counter)
         if evidence_enabled():
             explanations.append({'instruction': inst.index, 'opcode': inst.opcode, 'price': price.as_dict(),
                                  'issued_waves': issued, 'services': services, 'geometry': geom, 'attribution': attribution})

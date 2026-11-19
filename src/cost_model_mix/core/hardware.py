@@ -8,6 +8,7 @@ from ..models.native.calibration import Calibration as MachineCalibration
 from ..models.memory_service import MemoryService
 from ..models.resource_scopes import service_capacity
 from ..models.ttgir.safety import InputError
+from .hardware_contract import HardwareContract
 
 
 class Hardware:
@@ -18,6 +19,7 @@ class Hardware:
         self.layer = layer
         self.primitive_prices = {}
         self.memory_service_contract = Bandwidth(self)
+        self.contract = HardwareContract.from_device(getattr(calibration, 'device', {}))
 
     def __getattr__(self, name):
         return getattr(self.base, name)
@@ -139,19 +141,15 @@ class Bandwidth(MemoryService):
 
 
 def residency(hardware, resource):
-    waves = resource['num_waves']
-    registers = math.ceil(max(1, resource['vgpr']) / hardware['allocation_granule_vgpr']) * hardware['allocation_granule_vgpr']
-    limits = [hardware['max_blocks_per_cu'], hardware['max_waves_per_cu'] // waves,
-              hardware['vgpr_words_per_cu'] // (registers * waves * hardware['wave_size'])]
-    if resource['shared_bytes']:
-        limits.append(hardware['lds_bytes_per_cu'] // resource['shared_bytes'])
-    return int(min(limits))
+    contract = hardware if isinstance(hardware, HardwareContract) else HardwareContract.from_device(hardware)
+    return contract.occupancy(resource)
 
 
-def normalized_services(plan, waves, *, wave_limits=True):
-    result = {key: value / service_capacity(key, waves) for key, value in plan.demand.items()}
+def normalized_services(plan, waves, *, wave_limits=True, contract=None):
+    capacity = contract.service_capacity if contract is not None else service_capacity
+    result = {key: value / capacity(key, waves) for key, value in plan.demand.items()}
     for key, value in getattr(plan, 'conditional_demand', {}).items():
-        result[key] = result.get(key, 0.) + value / service_capacity(key, waves)
+        result[key] = result.get(key, 0.) + value / capacity(key, waves)
     # Per-wave issue cannot be accelerated by idle waves in the same CTA.
     if wave_limits:
         for (resource, _), value in getattr(plan, 'wave_demand', {}).items():

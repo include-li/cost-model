@@ -21,6 +21,7 @@ from .geometry import analyze_memory
 from .cfg import build_cfg, schedule_paths
 
 from ..resources import Context,context as resource_context
+from ...core.hardware_contract import HardwareContract
 
 @dataclass
 class Region:
@@ -42,7 +43,11 @@ from .native_lds import native_lds_geometry
 
 class NativeModel:
 
-    def __init__(self,calibration):self.cal=calibration;self.scene_cache={};self.geometry_cache={}
+    def __init__(self,calibration):
+        self.cal=calibration
+        self.scene_cache={}
+        self.geometry_cache={}
+        self.hardware_contract=HardwareContract.from_device(getattr(calibration,'device',{}))
 
     def context(self,kernel,instance,upper_grid=None):
         return resource_context(self.cal,kernel,instance,upper_grid)
@@ -314,8 +319,7 @@ class NativeModel:
     def _service_capacity(self,resource,context):
         # Latency hiding and service capacity are separate. The initial resource
         # capacity envelope is bounded by available waves, not a tuned op weight.
-        from ..resource_scopes import service_capacity
-        return service_capacity(resource,context.effective_waves)
+        return self.hardware_contract.service_capacity(resource,context.effective_waves)
 
     def _active_service_capacity(self,resource,context,issued_waves):
         # Resident but statically idle waves cannot contribute parallel issue

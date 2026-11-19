@@ -7,18 +7,17 @@ placement policy is introduced. Unknown owners retain an explicit per-operation
 peak, not invented wave IDs or additive co-location.
 """
 import math
-from .ttgir_atomic_contracts import resource_capacity
-
-from ..resource_scopes import SIMD_RESOURCES
+from ..resource_scopes import SIMD_RESOURCES, issue_capacity as physical_issue_capacity
 
 FRONTEND = SIMD_RESOURCES
 
 
 def scoped_budget(plan):
     budget=getattr(plan,'issue_demand',{}) or plan.demand
-    if plan.demand.get('LDS_MEMORY',0.) and budget.get('LDS_MEMORY')!=plan.demand['LDS_MEMORY']:
-        budget=dict(budget,LDS_MEMORY=plan.demand['LDS_MEMORY'])
-    return budget
+    # LDS_MEMORY is a CU-shared completion service.  Its issue admission is
+    # already represented by the LGKM primitive and must not become a second
+    # logical-wave FIFO.
+    return {key:value for key,value in budget.items() if key in FRONTEND}
 
 
 def merge_work(target, source, multiplier=1., alternative=False):
@@ -88,16 +87,16 @@ def allocated(plan, family):
 def issue_capacity(plan, family, warps):
     if allocated(plan, family):
         # CU-wide aggregate bound plus separate, non-divided wave clocks.
-        return resource_capacity(family, warps)
+        return physical_issue_capacity(family, warps)
     issued = max((row.get('issued_waves', warps) for row in plan.lookups
                   if row.get('price', {}).get('resource') == family), default=warps)
-    return resource_capacity(family, issued)
+    return physical_issue_capacity(family, issued)
 
 
 def service_bounds(demand, wave_demand, unknown_peak, warps):
     out = {}
     for family, quantity in demand.items():
-        aggregate = quantity/resource_capacity(family, warps)
+        aggregate = quantity/physical_issue_capacity(family, warps) if family in FRONTEND else quantity
         values = [wave_demand.get((family, wave), 0.) for wave in range(warps)]
         # An anonymous operation must cost at least its average per issuing
         # wave, but its owners are not assumed to match other anonymous ops.
