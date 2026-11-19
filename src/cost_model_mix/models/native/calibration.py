@@ -294,6 +294,9 @@ class Calibration:
         if k=='wait':
             from ..primitive_tables import scalar_price
             return scalar_price(self,Price,wait=True)
+        if k == 'smem_load':
+            from ..primitive_tables import smem_price
+            return smem_price(self, Price)
         if k in ('control','salu'):
             from ..primitive_tables import scalar_price
             return scalar_price(self,Price)

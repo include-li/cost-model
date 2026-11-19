@@ -1,6 +1,5 @@
 """Conditioned independent prices; no operator timing or fitted coefficients."""
 import math
-import re
 from dataclasses import replace
 from functools import lru_cache
 from statistics import median
@@ -131,33 +130,12 @@ class Bandwidth(MemoryService):
     def bound(self, byte_count, op, cache, active_cus, opcode=None, *, full_packets=False):
         if byte_count <= 0:
             return None
-        key = (op, 'HBM' if op == 'store' else cache)
-        row = self.conditions.get((*key, opcode))
-        condition = 'exact_opcode' if row is not None else 'conservative_unmatched_width'
-        if row is None and full_packets and opcode and re.fullmatch(r'buffer_' + op + r'_dword(?:x[24])?', opcode):
-            # Buffer and global address generation are separately priced.
-            # Compose full aligned packets with the same-width channel, without promoting
-            # an alias to a measured condition of the buffer opcode itself.
-            row = self.conditions.get((*key, 'global_' + opcode[7:]))
-            if row is not None:
-                condition = 'same_width_backing_channel'
-        if row is None:
-            # A byte-channel service can be composed with an independently
-            # priced request frontend. Preserve the slowest measured channel
-            # service for the direction/level when this width is unmeasured.
-            available = [value for condition, value in self.conditions.items() if condition[:2] == key]
-            if not available or self.ticks_per_ns is None:
-                raise InputError('Missing independent memory channel: ' + str((opcode, key)))
-            row = min(available, key=lambda value: value['GBps'])
-        ticks = byte_count * active_cus * self.ticks_per_ns / row['GBps']
-        return 'MEMORY_' + key[1], ticks, {
-            'source': 'global_cache_lds/current/global_bandwidth.csv',
-            'requested_instruction': opcode, 'measured_instruction': row['instruction'],
-            'opcode_condition_matched': condition == 'exact_opcode', 'channel_condition': condition,
-            'requested_or_line_bytes': byte_count, 'cache_level': key[1],
-            'measured_GBps': row['GBps'], 'calibrated_timer_ticks_per_ns': self.ticks_per_ns,
-            'physical_channel_lower_ticks': ticks,
-            'contract': 'Measured byte service plus separate request issue; no extra additive memory latency.'}
+        result = super().bound(byte_count, op, cache, active_cus, opcode)
+        if result is None:
+            raise InputError('Missing independent memory channel: ' + str((opcode, op, cache)))
+        family, ticks, proof = result
+        proof.update(channel_condition='independent_byte_service_reference', full_aligned_packets=full_packets)
+        return family, ticks, proof
 
 
 def residency(hardware, resource):

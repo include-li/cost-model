@@ -7,14 +7,15 @@ from ..models.native.model import NativeModel
 from ..models.native.extract import extract_kernel
 from ..models.native.cfg import build_cfg
 from ..models.native.memory_alignment import MemoryGeometryIndex
-from ..models.native.native_lds import native_lds_geometry
+from ..models.native.native_lds import native_address_geometry
 from ..models.resource_scopes import service_capacity
 from ..native_recurrence import _native_count, _source_count
 from ..native_expansion import physical_multiblock_count, regular_loop
 from ..scoring import Unscorable
 from . import VERSION
 from .hardware import Hardware, CacheReuse, memory_identity, residency
-from .algebra import Work, Loop, Flow, phases, kernel_cost, walk
+from .algebra import Work, Loop, Flow, phases, walk
+from .calendar import replay
 from .memory import from_geometry, Region, private_geometry
 from ..models.memory_service import full_width_packets, packet_factors
 
@@ -156,11 +157,24 @@ def native_cache_key(inst, versions, memory, geometry, attribution, repeated):
     if inst.kind != 'vmem_load' or re.search(r'\b(?:slc|dlc)\b', inst.operands):
         return None
     if (not repeated and geometry and not geometry.get('unknown_control')
-            and attribution['method'] == 'compiler_source_location_kind_width'
+            and attribution and attribution['method'] == 'compiler_source_location_kind_width'
             and memory.complete and memory.spans and not memory.storage.endswith(':?')):
         # Within the same acyclic block: exact support, not an envelope or a
         # first-iteration address. No unproved cache-line alignment.
         return memory, None, (), 1
+    if geometry and geometry.get('native_relative_address') and not geometry.get('unknown_control'):
+        # The scalar base and soffset versions name a wave-relative address, not
+        # a distinct allocation. Keep that identity only for completed reuse,
+        # never use it to prove different native bases do not alias.
+        base = tuple((reg, versions.get(reg, 0)) for reg in geometry['native_scalar_base_registers'])
+        path = 'buffer' if inst.opcode.startswith('buffer_') else 'global'
+        region = from_geometry('?', geometry, {})
+        identity = Region('native:' + repr((path, base)), region.spans, region.complete)
+        # With a buffer descriptor of unknown bounds, only equal widths and
+        # equal request support prove equal OOB behavior. No spatial widening.
+        if path == 'buffer':
+            return identity, (inst.width, identity.spans), (), 1
+        return identity, None, (), 1
     return cache_address(inst, versions)
 
 
@@ -263,12 +277,15 @@ def score_stage(model, record, instance, grid):
         for loop,count in loops.values()]
     geometries = model.memory_geometry(kernel, instance, context)
     geometry = MemoryGeometryIndex(geometries)
-    banks, bank_proof = native_lds_geometry(Path(record['amdgcn']).read_text(), kernel.instructions,
-                                          context.waves, kernel.resources['wavefront_size'])
+    banks, native_addresses, bank_proof = native_address_geometry(
+        Path(record['amdgcn']).read_text(), kernel.instructions, context.waves,
+        kernel.resources['wavefront_size'], cfg=cfg)
     repeated = set().union(*(row['instructions'] for row in kernel.proved_loop_counts))
     explanations = []
     memory_attributions = Counter()
     channel_conditions = Counter()
+    traffic = Counter()
+    smem = Counter()
     reuse = CacheReuse(model.cal)
     versions = {}
 
@@ -276,6 +293,11 @@ def score_stage(model, record, instance, grid):
         geom, attribution = geometry.match(inst) if inst.kind in ('vmem_load', 'vmem_store', 'lds_load', 'lds_store', 'atomic', 'lds_atomic') else (None, None)
         if inst.kind.startswith('scratch'):
             geom=private_geometry(inst,context.waves,kernel.resources['wavefront_size'])
+        native_address = native_addresses.get(inst.index)
+        if native_address is not None and (geom is None or geom.get('attribution_bound')):
+            if geom is None or sum(w['lines'] for w in native_address['waves']) < sum(w['lines'] for w in geom['waves']):
+                geom = native_address
+                attribution = {'method': 'native_scalar_base_relative_offset', 'prior_attribution': attribution}
         waves = geom.get('waves') if geom else None
         if waves is not None:
             active_waves = sum(wave['active_lanes'] > 0 for wave in waves)
@@ -304,6 +326,11 @@ def score_stage(model, record, instance, grid):
             total, peak, local_total, byte_count, services, issue, conditions = memory_packet_work(
                 model.cal, inst, waves, issued, cache, context, geom)
             channel_conditions.update(conditions)
+            traffic['requested_line_bytes'] += byte_count
+            traffic['completed_reuse_line_request_bytes' if cache == 'L2' else 'unresolved_backing_line_request_bytes'] += byte_count
+        if inst.kind == 'smem_load':
+            smem['wave_requests'] += issued
+            smem['payload_bytes'] += issued * inst.width
         if inst.kind != 'barrier':
             # Wait arrival is a queue dependency below; decoding/issuing a
             # wait instruction uses the same scalar port as other s_* work.
@@ -330,7 +357,7 @@ def score_stage(model, record, instance, grid):
             if inst.operands.strip()=='0':waits=[('vmem',0),('lgkm',0)];reuse.complete()
         if inst.kind=='barrier':waits.append(('lgkm',0))
         request=('vmem' if inst.kind.startswith(('vmem','scratch')) or inst.kind=='atomic' else
-                 'lgkm' if inst.kind.startswith('lds') or inst.kind=='shuffle' and inst.opcode.startswith('ds_') else '')
+                 'lgkm' if inst.kind.startswith(('lds', 'smem')) or inst.kind=='shuffle' and inst.opcode.startswith('ds_') else '')
         node = Work(price.latency if issued or inst.kind in ('barrier', 'wait', 'salu', 'control') else 0.,
                     services, tuple(inputs), tuple(outputs), memory,
                     inst.kind.endswith('load'), inst.kind.endswith('store') or 'atomic' in inst.kind,
@@ -361,14 +388,18 @@ def score_stage(model, record, instance, grid):
     barriers = {inst.index for inst in kernel.instructions if inst.kind == 'barrier'}
     rows = phases(all_nodes, split_after=lambda work: work.source in barriers)
     blocks = math.ceil(math.prod(grid) / model.cal.device['compute_units'])
-    score = kernel_cost(rows, blocks, resident)
+    score, replay_proof = replay([(all_nodes, 1.)], blocks, resident)
     result = {'score': score, 'artifact_hashes': kernel.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'phases': rows, 'resident_blocks': resident,
-              'blocks_per_completion_CU': blocks}
+              'blocks_per_completion_CU': blocks, 'calendar': replay_proof}
     result['emitted_opcode_counts']=dict(Counter(inst.opcode for inst in kernel.instructions))
     result['static_memory_attributions'] = [{'kind': kind, 'geometry': geometry, 'cache': cache, 'instructions': count}
                                             for (kind, geometry, cache), count in sorted(memory_attributions.items())]
     result['static_backing_channel_conditions'] = dict(channel_conditions)
+    result['static_vmem_traffic'] = dict(traffic, contract=(
+        'Static request-line volumes before loop/control replay; unresolved backing work is not measured HBM traffic.'))
+    if smem:
+        result['static_smem'] = dict(smem, completion_price='unavailable; admission and LGKM/RAW order only')
     result['proved_loops']=[{'header':loop['header'],'latch':loop['latch'],'count':count} for loop,count in loops.values()]
     result['control_cost_contract']='feasible-path upper envelope' if any(
         len([child for child in block.successors if (block.id,child) not in cfg.backedges])>1

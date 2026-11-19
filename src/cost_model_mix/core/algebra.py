@@ -154,6 +154,13 @@ class Schedule:
             for field in ('control','finish','pc'):setattr(result,field,latest(getattr(result,field),getattr(state,field)))
         return result
 
+    def reserve(self, arrival, services):
+        """A single CTA has no contention outside its own port clocks."""
+        return arrival
+
+    def checkpoint(self, clock):
+        return clock
+
     def issue(self, work):
         arrival = latest(self.control, *(self.values.get(v, self.control) for v in work.inputs))
         if work.in_order:arrival=latest(arrival,self.pc)
@@ -174,6 +181,8 @@ class Schedule:
         occupancy = work.services if work.issue is None else work.issue
         issue = {key: value for key, value in occupancy.items() if value and not memory_backend(key)}
         start = latest(arrival, *(self.ports.get(key, {}) for key in issue))
+        compute = {key: value for key, value in work.services.items() if not memory_backend(key)}
+        start = self.reserve(start, compute)
         finish = delay(start, max(work.latency, max(issue.values(), default=0.)))
         for key, amount in issue.items():
             self.ports[key] = delay(start, amount)
@@ -184,6 +193,7 @@ class Schedule:
                 # and counter waits. The idle latency includes the first
                 # request's service, so do not add both to that request.
                 service = latest(start, self.ports.get(key, {}))
+                service = self.reserve(service, {key: work.services.get(key, 0.)})
                 self.ports[key] = delay(service, amount)
                 finish = latest(finish, delay(service, max(amount, work.latency)))
         for value in work.outputs:
@@ -198,7 +208,7 @@ class Schedule:
         # Even a reorderable source DAG has issued-work history: a control
         # transfer cannot pass an instruction that has not issued yet. It
         # need not wait for every independent result to complete, however.
-        self.pc=finish if work.gate else latest(self.pc,start)
+        self.pc = finish if work.gate else start if work.in_order else self.checkpoint(latest(self.pc, start))
         if work.request:
             family=work.request;limit=self.limits.get(family,0)
             queue=[self.pending.get((family,index),{}) for index in range(limit)]
@@ -207,7 +217,7 @@ class Schedule:
             if limit:
                 queue.append(finish)
                 for index,clock in enumerate(queue):self.pending[family,index]=clock
-        self.finish = latest(self.finish, finish)
+        self.finish = self.checkpoint(latest(self.finish, finish))
 
     def run(self, nodes):
         for family,count in counter_limits(nodes).items():
@@ -218,20 +228,23 @@ class Schedule:
                     self.pending[family,index+count-previous]=self.pending.pop((family,index),{})
             self.limits[family]=max(previous,count)
         for node in nodes:
-            if isinstance(node, Loop):
-                self.loop(node)
-            elif isinstance(node,Flow):
-                states={}
-                for block,body,parents in node.blocks:
-                    incoming=[states[parent] for parent in parents if parent in states]
-                    state=self.merge(incoming) if incoming else self.copy()
-                    states[block]=state.run(body)
-                exits=set(states)-{parent for _,_,parents in node.blocks for parent in parents}
-                result=self.merge([states[block] for block in states if block in exits])
-                self.__dict__.update(result.__dict__)
-            else:
-                self.issue(node)
+            self.run_node(node)
         return self
+
+    def run_node(self, node):
+        if isinstance(node, Loop):
+            self.loop(node)
+        elif isinstance(node, Flow):
+            states={}
+            for block,body,parents in node.blocks:
+                incoming=[states[parent] for parent in parents if parent in states]
+                state=self.merge(incoming) if incoming else self.copy()
+                states[block]=state.run(body)
+            exits=set(states)-{parent for _,_,parents in node.blocks for parent in parents}
+            result=self.merge([states[block] for block in states if block in exits])
+            self.__dict__.update(result.__dict__)
+        else:
+            self.issue(node)
 
     def loop(self, loop):
         if not loop.count:

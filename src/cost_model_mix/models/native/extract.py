@@ -68,6 +68,8 @@ def classify(op,operands):
         kind='atomic' if 'atomic' in op else 'vmem_load' if 'load' in op else 'vmem_store'
         if op.startswith('scratch_') or 'Folded Spill' in operands or 'Folded Reload' in operands:kind='scratch_load' if 'load' in op else 'scratch_store'
         return kind,width
+    smem=re.fullmatch(r's_load_dword(?:x(2|4|8|16))?',op)
+    if smem:return 'smem_load',4*int(smem[1] or 1)
     if op.startswith('s_'):
         return ('control' if any(x in op for x in ('branch','endpgm','setpc','swappc')) else 'salu'),0
     if any(x in op for x in ('exp_','log_','rcp_','rsq_','sqrt_','sin_','cos_','div_')):return 'sfu',0
@@ -231,14 +233,14 @@ def parse_assembly(text,loops):
         deps.update(last[r] for r in uses+defs if r in last)
         if kind=='wait':
             if 'vmcnt(0)' in operands or re.search(r'\b0\b',operands) and 'vmcnt' not in operands and 'lgkmcnt' not in operands:deps.update(memory['vmem']);memory['vmem']=[]
-            if 'lgkmcnt(0)' in operands:deps.update(memory['lgkm']);memory['lgkm']=[]
+            if 'lgkmcnt(0)' in operands or operands.strip()=='0':deps.update(memory['lgkm']);memory['lgkm']=[]
         if kind=='barrier':
             deps.update(memory['lgkm']);gate=[len(out)];memory['lgkm']=[]
         inst=Instruction(len(out),op,operands,block,defs,uses,tuple(sorted(deps)),kind,width,source_location=location)
         out.append(inst);blocks[block].append(inst.index)
         for r in defs:last[r]=inst.index
         if kind.startswith('vmem') or kind.startswith('scratch') or kind=='atomic':memory['vmem'].append(inst.index)
-        if kind.startswith('lds') or (kind=='shuffle' and op.startswith('ds_')):memory['lgkm'].append(inst.index)
+        if kind.startswith(('lds','smem')) or (kind=='shuffle' and op.startswith('ds_')):memory['lgkm'].append(inst.index)
     intervals=sorted(set((labels[dest],idx) for idx,dest in branches if dest in labels and labels[dest]<=idx),key=lambda x:(x[0],-x[1]))
     if loops and out:
         from .cfg import build_cfg

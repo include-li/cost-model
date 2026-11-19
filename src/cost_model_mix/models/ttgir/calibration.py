@@ -196,6 +196,9 @@ class Calibration:
         return atomic_price(self,Price,opcode,operands,unique_addresses)
 
     def price(self,inst,cache='L2',conflict=1):
+        if inst.kind == 'smem_load':
+            from ..primitive_tables import smem_price
+            return smem_price(self, Price)
         independent=getattr(self,'independent_calibration',None)
         if independent is not None and inst.kind in ('valu','conversion','lds_load','lds_store'):
             native=independent.price(inst,cache=cache,conflict=conflict)

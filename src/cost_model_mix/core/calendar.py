@@ -1,0 +1,245 @@
+"""Compile the shared CTA clocks to port admissions and replay resident CTAs.
+
+An admission waits for its actual producer clocks and the ports it uses,
+not for other ports used elsewhere in the CTA. Branch envelopes and compact
+loops retain their max-plus transfer; their shared service is still reserved
+as one conservative interval, without expanding unknown paths or iterations.
+"""
+import heapq
+import math
+from dataclasses import dataclass
+
+from .algebra import Flow, Loop, Schedule, counter_limits, delay, latest, work_totals
+
+
+def expose_mandatory_blocks(flow):
+    """Expose only blocks that occur on every path through an acyclic Flow.
+
+    Between two mandatory nodes all other nodes form a closed path envelope;
+    its exit join has the same clocks as the original edges to the next cut.
+    Bit masks are dominator sets in the already proved topological order.
+    """
+    blocks = flow.blocks
+    dom = {}
+    ancestors = {parent for _, _, incoming in blocks for parent in incoming}
+    mandatory = (1 << len(blocks)) - 1
+    for i, (block, _, parents) in enumerate(blocks):
+        shared = dom[parents[0]] if parents else 0
+        for parent in parents[1:]:
+            shared &= dom[parent]
+        dom[block] = shared | (1 << i)
+        if block not in ancestors:
+            mandatory &= dom[block]
+    if not mandatory:
+        return None
+    pending = []
+    partial = []
+
+    def flush():
+        if pending:
+            ids = {block for block, _, _ in pending}
+            partial.append(Flow(tuple((block, body, tuple(p for p in parents if p in ids))
+                                      for block, body, parents in pending)))
+            pending.clear()
+
+    for i, (block, body, parents) in enumerate(blocks):
+        if mandatory & (1 << i):
+            flush()
+            partial.extend(body)
+        else:
+            pending.append((block, body, parents))
+    flush()
+    return partial
+
+
+def live_in(nodes, defined=None):
+    """External RAW values of a scope, respecting joins and loop arguments."""
+    defined = set(defined or ())
+    live = set()
+    for node in nodes:
+        if isinstance(node, Flow):
+            outputs = {}
+            outgoing = {parent for _, _, parents in node.blocks for parent in parents}
+            for block, body, parents in node.blocks:
+                incoming = set.intersection(*(outputs[parent] for parent in parents)) if parents else defined
+                read, outputs[block] = live_in(body, incoming)
+                live.update(read)
+            exits = [defs for block, defs in outputs.items() if block not in outgoing]
+            if exits:
+                defined = set.intersection(*exits)
+        elif isinstance(node, Loop):
+            live.update(initial for _, initial, _, _ in node.carried if initial not in defined)
+            if node.count:
+                read, _ = live_in(node.body, defined | {arg for arg, _, _, _ in node.carried})
+                live.update(read)
+            defined.update(result for _, _, _, result in node.carried)
+        else:
+            live.update(value for value in node.inputs if value not in defined)
+            defined.update(node.outputs)
+    return live, defined
+
+
+class Timeline(Schedule):
+    def __init__(self, nodes):
+        super().__init__(counter_limits(nodes))
+        self.events = [({}, ())]  # Event zero is CTA admission.
+        self.opaque = 0
+        self.run(nodes)
+        self.events.append((self.finish, ()))  # Free the CTA slot at completion.
+
+    def reserve(self, arrival, services):
+        used = tuple(sorted((port, amount) for port, amount in services.items() if amount))
+        if not used:
+            return arrival
+        return self.event(arrival, used)
+
+    def event(self, clock, services=()):
+        index = len(self.events)
+        self.events.append((clock, services))
+        return {index: 0.}
+
+    def checkpoint(self, clock):
+        return self.event(clock) if len(clock) > 1 else clock
+
+    def run_node(self, node):
+        if not isinstance(node, (Flow, Loop)):
+            return super().run_node(node)
+        if isinstance(node, Flow):
+            exposed = expose_mandatory_blocks(node)
+            if exposed is not None:
+                for item in exposed:
+                    self.run_node(item)
+                return
+        elif not node.count:
+            return super().run_node(node)
+        self.opaque += 1
+        # Use the same state transfer, including pending counters and carried
+        # values. Do not dispatch both sides of an uncertain branch as work.
+        scope = self.copy()
+        services = work_totals([node])
+        incoming, _ = live_in([node])
+        ready = latest(self.pc, self.control, *(self.values[v] for v in incoming if v in self.values))
+        admitted = self.reserve(ready, services)
+        scope.control = admitted
+        scope.run_node(node)
+        # Do not free a CTA while the opaque scope still owes reserved work.
+        scope.finish = self.checkpoint(latest(scope.finish, delay(admitted, max(services.values(), default=0.))))
+        self.__dict__.update(scope.__dict__)
+
+    def graph(self):
+        uses = [[] for _ in self.events]
+        indegrees = []
+        for target, (clock, _) in enumerate(self.events):
+            if target and not clock:
+                clock = {0: 0.}
+            indegrees.append(len(clock))
+            for origin, delta in clock.items():
+                uses[origin].append((target, delta))
+        return uses, indegrees, [services for _, services in self.events]
+
+
+@dataclass
+class ActiveCTA:
+    graph: tuple
+    pending: list
+    arrivals: list
+
+
+def launch_classes(weights, blocks):
+    """Apportion one completion CU's modeled CTAs without sampling labels.
+
+    Largest remainder preserves the total. Interleave classes according to
+    their relative progress rather than inventing a measured CTA dispatch order.
+    """
+    total = math.fsum(weights)
+    parts = [w / total * blocks for w in weights]
+    counts = [int(p) for p in parts]
+    order = sorted(range(len(parts)), key=lambda i: (counts[i] - parts[i], i))
+    for i in order[:blocks - sum(counts)]:
+        counts[i] += 1
+    ready = [(0., i, n, 0) for i, n in enumerate(counts) if n]
+    heapq.heapify(ready)
+    while ready:
+        _, i, n, done = heapq.heappop(ready)
+        yield i
+        done += 1
+        if done < n:
+            heapq.heappush(ready, (done / n, i, n, done))
+
+
+# A replay execution bound, not a timing coefficient. Huge grids are run as
+# drained cohorts of the same event graph rather than expanding B × O(ops).
+_EVENT_BUDGET = 1 << 20
+
+
+def replay(domains, blocks, resident):
+    """Earliest-ready deterministic replay, not an instruction-issue oracle."""
+    if not blocks:
+        return 0., {'mode': 'port_events', 'opaque_control_scopes': 0}
+    if blocks == 1:
+        # No other CTA can delay admissions. Preserve the feasible completion
+        # envelope when a single modeled CTA could be any launch class.
+        def tail(nodes):
+            finish = Schedule().run(nodes).finish
+            return max(max(finish.values(), default=0.), max(work_totals(nodes).values(), default=0.))
+        return max(tail(nodes) for nodes, _ in domains), {'mode': 'single_cta'}
+    resident = max(1, min(resident, blocks))
+    timelines = [Timeline(nodes) for nodes, _ in domains]
+    graphs = [t.graph() for t in timelines]
+    weights = [weight for _, weight in domains]
+    cohort = min(blocks, max(resident, _EVENT_BUDGET // max(len(graph[1]) for graph in graphs)))
+    count, remainder = divmod(blocks, cohort)
+    score, classes = replay_cohort(graphs, weights, cohort, resident)
+    proof = {'mode': 'port_events', 'opaque_control_scopes': sum(t.opaque for t in timelines),
+             'representative_cu_ctas_by_launch_class': classes}
+    if cohort < blocks:
+        last_cost, last_classes = replay_cohort(graphs, weights, remainder, resident) if remainder else (0., [0] * len(classes))
+        score = count * score + last_cost
+        proof.update(mode='drained_port_event_cohorts', replayed_ctas_per_cohort=cohort,
+                     representative_cu_ctas_by_launch_class=[count * n + tail for n, tail in zip(classes, last_classes)])
+    return score, proof
+
+
+def replay_cohort(graphs, weights, blocks, resident):
+    classes = iter(launch_classes(weights, blocks))
+    calendar, ports, active = [], {}, {}
+    launched = end = 0
+    used_classes = [0] * len(graphs)
+
+    def launch(time):
+        nonlocal launched
+        kind = next(classes, None)
+        if kind is None:
+            return
+        graph = graphs[kind]
+        pending = graph[1].copy()
+        active[launched] = ActiveCTA(graph, pending, [time] * len(pending))
+        heapq.heappush(calendar, (time, launched, 0))
+        used_classes[kind] += 1
+        launched += 1
+
+    for _ in range(min(blocks, resident)):
+        launch(0.)
+    while calendar:
+        ready, cta, index = heapq.heappop(calendar)
+        state = active[cta]
+        successors, _, services = state.graph
+        if services[index]:
+            start = max(ready, max(ports.get(p, 0.) for p, _ in services[index]))
+            if calendar and start > calendar[0][0]:
+                heapq.heappush(calendar, (start, cta, index))
+                continue
+            for port, amount in services[index]:
+                ports[port] = start + amount
+            ready = start
+        if index == len(services) - 1:
+            del active[cta]
+            end = max(end, ready)
+            launch(ready)
+            continue
+        for child, delta in successors[index]:
+            state.arrivals[child] = max(state.arrivals[child], ready + delta)
+            state.pending[child] -= 1
+            if state.pending[child] == 0:
+                heapq.heappush(calendar, (state.arrivals[child], cta, child))
+    return max(end, max(ports.values(), default=0.)), used_classes

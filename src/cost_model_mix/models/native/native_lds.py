@@ -5,7 +5,7 @@ MFMA results and unsupported operations are unknown. Native CFG predecessor
 joins and backedges reach a fixed point before any address is exposed; the
 first loop iteration is not an invariant. No user address map is accepted.
 
-This analysis supplies LDS BANK addresses, not a new execution-count oracle.
+This analysis supplies LDS bank and optional VMEM wave-relative addresses.
 Conditional native paths remain possible and are not measured routing data.
 Dual-offset DS instructions retain their two independent address segments.
 """
@@ -229,23 +229,33 @@ class IntegerSlice:
         return result
 
 
-def native_lds_geometry(assembly,instructions,waves,wave_size=64):
+def native_lds_geometry(assembly, instructions, waves, wave_size=64):
+    rows, _, proof = native_address_geometry(assembly, instructions, waves, wave_size, vmem=False)
+    return rows, proof
+
+
+def native_address_geometry(assembly,instructions,waves,wave_size=64, *, vmem=True, cfg=None):
     """Return only complete address proofs, keyed by native instruction index.
 
     System SGPR workgroup IDs are unknown: no pid0-only scene is silently
     treated as a full launch. The GFX9 code object's X-only work-item setup is
     required; incompatible/missing ABIs produce no native override.
     """
-    if wave_size!=64 or not re.search(r'\.amdgcn_target\s+"[^"\n]*--gfx9\d+',assembly):return {},{'supported':False,'reason':'Not an emitted GFX9 Wave64 code object'}
+    if wave_size!=64 or not re.search(r'\.amdgcn_target\s+"[^"\n]*--gfx9\d+',assembly):return {},{},{'supported':False,'reason':'Not an emitted GFX9 Wave64 code object'}
     mode=re.search(r'\.amdhsa_system_vgpr_workitem_id\s+(\d+)',assembly)
-    if mode is None or mode[1]!='0':return {},{'supported':False,'reason':'X-only native work-item ABI not proven'}
-    if not any(inst.kind in ('lds_load','lds_store') for inst in instructions):
-        return {},{'supported':True,'fixed_point':None,'native_access_count':0,
-                   'analysis_not_required':'No eligible native LDS address obligation; not a computed CFG fixed point'}
-    lanes=waves*64;slice=IntegerSlice(lanes);cfg=build_cfg(instructions)
-    if not cfg.blocks:return {},{'supported':True,'fixed_point':True,'native_access_count':0}
+    if mode is None or mode[1]!='0':return {},{},{'supported':False,'reason':'X-only native work-item ABI not proven'}
     from .lds_slice import address_instructions
-    relevant=address_instructions(cfg)
+    from .vmem_slice import address_operands, relative_geometry
+    accesses = {inst.index: address for inst in instructions
+                if vmem and (address := address_operands(inst)) is not None}
+    if not accesses and not any(inst.kind in ('lds_load','lds_store') for inst in instructions):
+        return {},{},{'supported':True,'fixed_point':None,'native_access_count':0,
+                   'analysis_not_required':'No eligible native address obligation; not a computed CFG fixed point'}
+    lanes = waves * 64
+    slice = IntegerSlice(lanes)
+    cfg = cfg or build_cfg(instructions)
+    if not cfg.blocks:return {},{},{'supported':True,'fixed_point':True,'native_access_count':0}
+    relevant=address_instructions(cfg, accesses)
     seed={'v0':tuple(range(lanes)),'exec':(MASK64,)*lanes};incoming={};outgoing={};queue=deque([0]);queued={0};steps=0;limit=max(64,len(cfg.blocks)*(lanes+8))
     while queue:
         block=queue.popleft();queued.discard(block);parents=[outgoing[p] for p in cfg.blocks[block].predecessors if p in outgoing]
@@ -261,8 +271,8 @@ def native_lds_geometry(assembly,instructions,waves,wave_size=64):
             for successor in cfg.blocks[block].successors:
                 if successor not in queued:queue.append(successor);queued.add(successor)
         steps+=1
-        if steps>limit:return {},{'supported':True,'fixed_point':False,'reason':'Conservative CFG state did not converge; no preliminary addresses exposed'}
-    rows={}
+        if steps>limit:return {},{},{'supported':True,'fixed_point':False,'reason':'Conservative CFG state did not converge; no preliminary addresses exposed'}
+    rows, vmem_rows = {}, {}
     for block,state in incoming.items():
         state=dict(state)
         for inst in cfg.blocks[block].instructions:
@@ -288,7 +298,12 @@ def native_lds_geometry(assembly,instructions,waves,wave_size=64):
                     row=segments[0] if not dual else dict(kind=inst.kind,width=inst.width,base='native_LDS',lds_segments=segments,dual_byte_offsets=offsets)
                     row.update(source='Emitted GFX9 native integer register/CFG address slice',native_instruction_index=inst.index,native_opcode=inst.opcode,native_exec_unknown_lanes=sum(x is None for x in enabled),bank_address_only=True,abi_evidence='amdhsa_system_vgpr_workitem_id=0; GFX9 Wave64',fixed_point_proven=True)
                     rows[inst.index]=row
+            if inst.index in accesses:
+                result = relative_geometry(inst, accesses[inst.index], slice, state)
+                if result is not None:
+                    vmem_rows[inst.index] = result
             if inst.index in relevant:slice.apply(state,inst)
-    return rows,{'supported':True,'fixed_point':True,'iterations':steps,'native_access_count':len(rows),
+    return rows,vmem_rows,{'supported':True,'fixed_point':True,'iterations':steps,'native_access_count':len(rows),
+                 'native_relative_vmem_count':len(vmem_rows),
                  'address_slice_instructions':len(relevant),'native_instruction_count':len(instructions),
                  'conditional_paths':'All native scalar branch successors possible; no operator-data branch outcomes assumed','dual_offset_accesses':'Two element-scaled offsets; st64 multiplies each offset by 64; never contiguous-width geometry'}

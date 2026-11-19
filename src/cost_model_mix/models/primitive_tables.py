@@ -25,6 +25,12 @@ def scalar_price(cal,price_type,wait=False):
         'Scalar/control issue uses the target issue-width ratio; wait completion comes from counter dependencies, not an added empirical latency.')
 
 
+def smem_price(cal, price_type):
+    admission = scalar_price(cal, price_type)
+    return price_type(admission.interval, admission.interval, admission.resource, admission.source,
+                      'mechanism_derived', 'Scalar admission only; no independently measured SMEM completion price.')
+
+
 def atomic_price(cal,price_type,opcode,operands,unique_addresses=None):
     if not ('add' in opcode and ('u32' in opcode or opcode.startswith(('global_atomic_add','buffer_atomic_add','flat_atomic_add')))):return None
     space='LDS' if opcode.startswith('ds_') else 'GLOBAL'

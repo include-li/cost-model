@@ -33,17 +33,20 @@ class MemoryPriceConditions(unittest.TestCase):
         self.assertEqual((price.resource, price.interval), ('LGKM', 4.))
         self.assertEqual((price.service_resource, price.service_interval), ('LDS_MEMORY', 24.))
 
-    def test_same_width_backing_channel_preserves_exact_opcode_distinction(self):
+    def test_backing_channel_is_not_a_same_width_stream_alias(self):
         rate = Bandwidth(Tables([]))
         rate.ticks_per_ns = 2.
-        rate.conditions = {('load', 'HBM', 'global_load_dword'): {'GBps': 20., 'instruction': 'global_load_dword'},
-                           ('load', 'HBM', 'global_load_dwordx4'): {'GBps': 40., 'instruction': 'global_load_dwordx4'}}
-        _, ticks, proof = rate.bound(64, 'load', 'HBM', 10, 'buffer_load_dwordx4', full_packets=True)
-        self.assertEqual(ticks, 32.)
-        self.assertFalse(proof['opcode_condition_matched'])
-        self.assertEqual(proof['channel_condition'], 'same_width_backing_channel')
-        self.assertEqual(rate.bound(64, 'load', 'HBM', 10, 'buffer_load_ushort')[1], 64.)
-        self.assertEqual(rate.bound(64, 'load', 'HBM', 10, 'buffer_load_dwordx4')[1], 64.)
+        narrow = {'GBps': 20., 'instruction': 'global_load_dword'}
+        wide = {'GBps': 40., 'instruction': 'global_load_dwordx4'}
+        rate.peaks = {('load', 'HBM'): wide}
+        rate.conditions = {('load', 'HBM', narrow['instruction']): narrow,
+                           ('load', 'HBM', wide['instruction']): wide}
+        for opcode in ('buffer_load_dword', 'buffer_load_dwordx4', narrow['instruction']):
+            _, ticks, proof = rate.bound(64, 'load', 'HBM', 10, opcode, full_packets=True)
+            self.assertEqual(ticks, 32.)
+            self.assertEqual(proof['channel_condition'], 'independent_byte_service_reference')
+            self.assertEqual(proof['opcode_condition_matched'], opcode == narrow['instruction'])
+        self.assertEqual(proof['sustained_single_width_scenario_ticks'], 32.)
 
     def test_missing_byte_completion_uses_the_same_path_subword_class(self):
         price=self.price([completion(value=500),completion(value=510)])

@@ -1,4 +1,4 @@
-"""Conservative register liveness for LDS address/EXEC obligations.
+"""Conservative register liveness for native address/EXEC obligations.
 
 The fixed point includes native backedges. Predicated vector definitions read
 their old destination; implicit EXEC/VCC/SCC effects are retained. Payloads are
@@ -9,7 +9,8 @@ from collections import deque
 from .extract import registers
 
 
-def address_instructions(cfg):
+def address_instructions(cfg, vmem_addresses=None):
+    vmem_addresses = vmem_addresses or {}
     facts={};roots={}
     for block in cfg.blocks:
         for inst in block.instructions:
@@ -21,11 +22,14 @@ def address_instructions(cfg):
                 index=0 if inst.kind=='lds_store' else 1
                 if len(parts)>index:root.update(registers(parts[index]));root.update(special(parts[index]))
                 root.add('exec')
+            if inst.index in vmem_addresses:
+                root.update(registers(vmem_addresses[inst.index][0]))
+                root.add('exec')
             skipped=inst.kind in ('control','barrier','wait','instrumentation') or inst.kind.endswith('store')
             if not skipped and parts:
                 writes.update(registers(parts[0]));writes.update(special(parts[0]))
                 for part in parts[1:]:uses.update(registers(part));uses.update(special(part))
-                if op.startswith('v_'):
+                if op.startswith('v_') or inst.kind.startswith(('vmem','lds_load')):
                     uses.add('exec');uses.update(writes)
                 if op.startswith('v_cmpx'):writes.add('exec')
                 if op.startswith('v_cndmask') and len(parts)==3:uses.add('vcc')

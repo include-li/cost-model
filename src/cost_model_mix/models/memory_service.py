@@ -1,9 +1,7 @@
 """Measured memory-channel service, separate from frontend issue and RAW tail.
 
-Matched opcodes retain their independently measured width/cache condition.
-Only an unmatched opcode uses the fastest channel ceiling, explicitly as a
-byte-service lower bound rather than a measurement of that opcode. Tick/ns
-conversion comes from paired columns, never operator timing or a core clock.
+Opcode stream conditions and per-direction byte service are separate.
+Tick/ns conversion comes from paired columns, never operator timings.
 """
 from collections import defaultdict
 import math
@@ -48,21 +46,20 @@ class MemoryService:
         # a disclosed feasible scenario, never as the mixed-kernel point.
         peak=self.peaks[key]
         ticks=byte_count*active_cus*self.ticks_per_ns/peak['GBps']
-        channel=ticks
         scenario=(byte_count*active_cus*self.ticks_per_ns/row['GBps'])-ticks if matched and row['GBps']<peak['GBps'] else 0.
         return 'MEMORY_'+key[1],ticks,dict(
             source='global_cache_lds/current/global_bandwidth.csv',
-            measured_peak_instruction=peak['instruction'],cache_level=key[1],
+            measured_peak_instruction=peak['instruction'], reference_GBps=peak['GBps'],cache_level=key[1],
             requested_instruction=opcode,opcode_condition_matched=matched,
             operation=op,requested_or_line_bytes=byte_count,active_compute_units=active_cus,
             calibrated_timer_ticks_per_ns=self.ticks_per_ns,measured_GBps=row['GBps'],
             service_ticks_per_active_CU=ticks,
             sustained_single_width_scenario_ticks=scenario,
-            physical_channel_lower_ticks=channel,
-            contract=('Independently measured physical byte-channel ceiling for the cache level; '
-                      'the matched same-width sustained-stream condition is retained as an explicit '
+            physical_channel_lower_ticks=ticks,  # legacy consumer; not a bound on elapsed time
+            contract=('Fastest independently measured stream for this direction/cache level, used as a common byte-service reference; '
+                      'the exact opcode sustained-stream condition is retained as an explicit '
                       'slower scenario for pure-stream kernels, not as the mixed-width point'
-                      if matched else 'Unmatched opcode: fastest measured physical byte-channel bound only; no width-specific throughput claim'))
+                      if matched else 'Fastest measured stream reference only; no width-specific throughput claim'))
 
 
 def service(calibration):
