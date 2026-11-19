@@ -16,6 +16,7 @@ from . import VERSION
 from .hardware import Hardware, CacheReuse, memory_identity, residency
 from .algebra import Work, Loop, Flow, phases, kernel_cost, walk
 from .memory import from_geometry, Region, private_geometry
+from ..models.memory_service import full_width_packets, packet_factors
 
 
 class MachineModel(NativeModel):
@@ -163,19 +164,6 @@ def native_cache_key(inst, versions, memory, geometry, attribution, repeated):
     return cache_address(inst, versions)
 
 
-def full_width_packets(waves, wave_size, width, issued):
-    """Full-width backing-channel condition; do not infer it from opcode."""
-    if waves is None or not issued:
-        return False
-    active = [wave for wave in waves if wave['active_lanes']]
-    transfers = wave_size * width / 64
-    return len(active) == issued and all(
-        wave['active_lanes'] == wave_size and wave['lines'] == transfers
-        and wave.get('phase32_lines') == transfers
-        and not wave.get('unknown_lanes') and not wave.get('unknown_control_lanes')
-        for wave in active)
-
-
 def wave_transactions(hardware, inst, waves, issued, cache):
     """Per-wave measured/derived issue quanta, not a lookup at mean geometry."""
     store = inst.kind.endswith('store')
@@ -183,13 +171,38 @@ def wave_transactions(hardware, inst, waves, issued, cache):
     if waves is None:
         wave_size = hardware.device['wave_size']
         waves = [{'active_lanes': wave_size, 'lines': wave_size}] * issued
-    factors = [hardware.topology(inst.width, store, wave['active_lanes'], wave['lines'], cache=cache,
-                                 phase32_lines=wave.get('phase32_lines', wave['lines']), path=path)['factor']
-               for wave in waves if wave['active_lanes']]
+    factors = list(packet_factors(hardware, width=inst.width, store=store, waves=waves, cache=cache, path=path).values())
     oob_waves = max(0, issued - len(factors))
-    # An OOB instruction is decoded under EXEC, even though no bytes retire
-    # through the backing channel. Retain its frontend issue quantum only.
+    # OOB instructions use frontend issue but no bytes retire through HBM.
     return sum(factors) + oob_waves, max(factors + [int(oob_waves > 0)]), 64 * sum(wave['lines'] for wave in waves)
+
+
+def memory_packet_work(hardware, inst, waves, issued, cache, context, geometry):
+    """Sum physical service of proved launch classes, not of a mean wave."""
+    scenes = geometry.get('packet_domains') if geometry else None
+    if scenes is None:
+        scenes = [(1., waves, issued, False)]
+    wave_size = hardware.device['wave_size']
+    total = peak = raw_work = volume = 0.
+    services = {}
+    completion_port = {}
+    conditions = set()
+    for weight, members, active_waves, unknown in scenes:
+        demand, longest, size = wave_transactions(hardware, inst, members, active_waves, cache)
+        total += weight * demand
+        raw_work = max(raw_work, demand)
+        peak = max(peak, longest)
+        volume += weight * size
+        bandwidth = hardware.memory_service_contract.bound(
+            size, 'store' if inst.kind.endswith('store') else 'load', cache,
+            context.active_compute_units_estimate, inst.opcode,
+            full_packets=not unknown and full_width_packets(members, wave_size, inst.width, active_waves))
+        if bandwidth:
+            family, amount, proof = bandwidth
+            conditions.add(proof['channel_condition'])
+            services[family] = services.get(family, 0.) + weight * amount
+            completion_port[family] = max(completion_port.get(family, 0.), amount)
+    return total, peak, raw_work, volume, services, completion_port, conditions
 
 
 def score_stage(model, record, instance, grid):
@@ -284,9 +297,13 @@ def score_stage(model, record, instance, grid):
         if price is None:
             raise Unscorable('Missing independent opcode price: ' + inst.opcode, 'missing_primitive')
         is_vmem = inst.kind.startswith(('vmem', 'scratch'))
-        total, peak, byte_count = (wave_transactions(model.cal, inst, waves, issued, cache) if is_vmem
-                                   else (issued, int(issued > 0), 0))
         services, issue = {}, {}
+        total = local_total = issued
+        peak, byte_count = int(issued > 0), 0
+        if is_vmem and issued:
+            total, peak, local_total, byte_count, services, issue, conditions = memory_packet_work(
+                model.cal, inst, waves, issued, cache, context, geom)
+            channel_conditions.update(conditions)
         if inst.kind != 'barrier':
             # Wait arrival is a queue dependency below; decoding/issuing a
             # wait instruction uses the same scalar port as other s_* work.
@@ -298,17 +315,8 @@ def score_stage(model, record, instance, grid):
             for resource, interval in intervals.items():
                 demand, longest = (total, peak) if resource == service_resource else (issued, int(issued > 0))
                 services[resource] = interval * demand / service_capacity(resource, context.effective_waves)
-                issue[resource] = interval * max(longest, demand / service_capacity(resource, context.waves))
-        if is_vmem and issued:
-            bandwidth = model.cal.memory_service_contract.bound(byte_count, 'store' if inst.kind.endswith('store') else 'load',
-                                                               cache, context.active_compute_units_estimate, inst.opcode,
-                                                               full_packets=full_width_packets(
-                                                                   waves, kernel.resources['wavefront_size'], inst.width, issued))
-            if bandwidth:
-                family, amount, condition = bandwidth
-                channel_conditions[condition['channel_condition']] += 1
-                services[family] = amount
-                issue[family]=amount
+                local_demand = local_total if resource == service_resource else issued
+                issue[resource] = interval * max(longest, local_demand / service_capacity(resource, context.waves))
         inputs = list(inst.uses)
         outputs = list(inst.defs)
         waits=[]

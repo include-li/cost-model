@@ -130,9 +130,66 @@ class Traffic:
         return max(0.,dense-self.quantity)
 
 
-def attach(plan,calibration,quantity,op,cache,active_cus,opcode=None,conditional_quantity=0.):
+def full_width_packets(waves, wave_size, width, issued):
+    """Full-width backing-channel condition; do not infer it from opcode."""
+    if waves is None or not issued:
+        return False
+    active = [wave for wave in waves if wave['active_lanes']]
+    transfers = wave_size * width / 64
+    return len(active) == issued and all(
+        wave['active_lanes'] == wave_size and wave['lines'] == transfers
+        and wave.get('phase32_lines') == transfers
+        and not wave.get('unknown_lanes') and not wave.get('unknown_control_lanes')
+        for wave in active)
+
+
+def packet_factors(calibration, *, width, store, waves, cache, path):
+    """Price each participating wave before aggregating its physical request."""
+    return {wave: calibration.topology(width, store, row['active_lanes'], row['lines'], cache=cache,
+                                       phase32_lines=row.get('phase32_lines', row['lines']), path=path)['factor']
+            for wave, row in enumerate(waves) if row['active_lanes'] > 0}
+
+
+def packet_frontier(ready, owners, latency, issue_demand):
+    """Advance only the waves owning the packet, retaining its issue/RAW tail."""
+    if not owners:
+        return 0.
+    arrival = max(ready[wave] for wave in owners)
+    for wave in owners:
+        ready[wave] += max((value for (key, index), value in issue_demand.items() if index == wave), default=0.)
+    return arrival + latency
+
+
+class PacketTraffic:
+    """Per-op backing work of distinct lowered packets, not a footprint.
+
+    Line unions are maintained independently by Traffic to describe compulsory
+    coverage. Repeated requests may still fill/drain; caller-proved cache
+    completion, not set equality within an SSA op, chooses the cache scene.
+    """
+    def __init__(self):
+        self.bytes = defaultdict(float)
+
+    def add(self, waves, width, issued, *, wave_size=64, unknown=False):
+        matched = not unknown and full_width_packets(waves, wave_size, width, issued)
+        self.bytes[matched] += 64 * sum(wave['lines'] for wave in waves)
+        return matched
+
+    def quantities(self, compulsory):
+        # The line proof for a fully unknown base can be wider than the
+        # register-relative packet count; never promote that difference.
+        quantities = dict(self.bytes)
+        missing = max(0., compulsory - sum(quantities.values()))
+        if missing:
+            quantities[False] = quantities.get(False, 0.) + missing
+        return quantities
+
+
+def attach(plan,calibration,quantity,op,cache,active_cus,opcode=None,conditional_quantity=0., *, full_packets=False):
     if active_cus is None:return
-    result=service(calibration).bound(quantity,op,cache,active_cus,opcode)
+    channel=service(calibration)
+    result=(channel.bound(quantity,op,cache,active_cus,opcode,full_packets=True) if full_packets
+            else channel.bound(quantity,op,cache,active_cus,opcode))
     if result is None:return
     resource,work,proof=result
     plan.demand[resource]=plan.demand.get(resource,0.)+work

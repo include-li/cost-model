@@ -2,9 +2,9 @@
 
 当前默认核心：`graph-replay-cost.v2`，2026-11-19。对同一实例的完整 Layout 方案独立计价，成本越小越优。只针对 gfx936 / Wave64 的串行 Graph Replay；不预测 CPU launch 开销，不读取 tensor payload 或算子性能标签。
 
-**r31 定向归约/通道混合 9 池：9/9 返回，4/9 在冻结最优均值的 3% 内，目标未完成。** 100 项定向机制检查通过，目前没有后台评分。未跑其他 46 池，不是全域质量验收。唯一同版全 55 结果仍是 r7/v1 的 16/55。
+**r34 同版归约/通道混合九池：TTGIR 独立 3/9、完整 ISA 和实际 mix 4/9 进入冻结最优 3%，三条路径所返回的代表都未命中严格第一。** 109 项定向检查通过，目前没有后台评分。未跑其他 46 池，不是全域质量验收。
 
-[最新定向报告](docs/reduction-layout-optimization-20261119.md) · [当前交接](HANDOFF/README.md) · [结构](docs/design.md) · [输出与运行](docs/runtime-output-modes.md)
+[分层验收](docs/reduction-layer-ranking-20261119.md) · [当前交接](HANDOFF/README.md) · [结构](docs/design.md) · [输出与运行](docs/runtime-output-modes.md)
 
 ## 使用
 
@@ -29,7 +29,7 @@ PYTHONPATH=src python3 -m cost_model_mix predict \
 ## 选择合同
 
 - 对含 ownership-sensitive collective/layout conversion 的池完整 ISA 精化；其他池的 TTGIR 前沿保留全局最低、各物理实现 cohort 最低、不可评分候选及显式 B0。没有经验 top-k 或 B0 分数优惠。
-- ISA 只比较有效 ISA 分数。部分失败不阻止选择有效子集；全部失败则无模型赢家，不恢复 TTGIR 代表或补晋级后继层。
+- ISA 只比较有效 ISA 分数。部分失败不阻止选择有效子集；全部失败则无模型赢家。`layer_choices` 记录层独立的稳定代表；只有完整求分请求才能算该层独立的全池结果。
 - 精确相等才并列，最终按稳定 Layout 身份选择执行代表。两层不混排，身份不进入成本。
 - 有限未知分支使用可达路径成本包络，不猜概率；未证明有限次数的数据依赖重复仍结束整个算子判断。数据依赖掩码/gather 按已推导约束计价。
 - fast/evidence 共用评分和决策，fast 也保留全部候选的紧凑分数、状态和原因。未评分不填零。

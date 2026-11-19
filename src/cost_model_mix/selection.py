@@ -111,6 +111,8 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
                 'execution_status': 'completed', 'analysis_invoked': False, 'analysis_source': 'operator-stop',
                 'reason_code': 'runtime_data_dependent_control', 'reason': stop['reason']})
     selected = min(best, key=stable) if best else None
+    layer_choices = {name: min(tiers[0], key=stable) if tiers and not stop else None
+                     for name, tiers in ranking.items()}
     dispositions = {}
     for cid in ids:
         state = ('operator_stopped' if stop else 'unjudged' if cid in unknown
@@ -135,6 +137,7 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
         'full_pool_optimality_supported': bool(best) and not unknown,
         'selection_proof_obligations': {}, 'unjudged_layouts': unjudged,
         'candidate_scores': scores, 'candidate_dispositions': dispositions, 'layer_rankings': ranking,
+        'layer_choices': layer_choices,
         'partial_order': {'edges': [], 'same_level_does_not_mean_tied': True, 'complete_total_order_claimed': False},
         'promotions': promotions, 'ttgir_pruned_candidates': [cid for cid in ids if layer == 'isa' and cid not in scores['isa']],
         'candidate_count': len(ids), 'comparison_count': 0,

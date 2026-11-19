@@ -52,6 +52,18 @@ class SelectionContract(unittest.TestCase):
         self.assertIsNone(result['selected_candidate'])
         self.assertEqual(result['calls']['isa'], 2)
 
+    def test_layer_choices_use_stable_layout_identity_before_refinement(self):
+        req = request()
+        req['candidates'][0]['layout_identity'] = 'last'
+        req['candidates'][1]['layout_identity'] = 'first'
+        def score(candidate, layer):
+            return good(([1, 1, 2] if layer == 'ttgir' else [1, 2, 3])[int(candidate['id'])])
+        both = select(req, score)
+        source = select(req, score, mode='ttgir-only')
+        self.assertEqual(both['layer_choices'], {'ttgir': '1', 'isa': '0'})
+        self.assertEqual(source['selected_candidate'], both['layer_choices']['ttgir'])
+        self.assertEqual(fast_prediction(both)['layer_choices'], both['layer_choices'])
+
     def test_near_scores_are_not_ties(self):
         result = self.choose({'0': good(1), '1': good(1 + 1e-12), '2': good(2)}, {})
         self.assertEqual(result['calls']['isa'], 0)

@@ -1,6 +1,6 @@
 # 当前结构：graph-replay-cost.v2
 
-更新：2026-11-19。r31 只验证归约和通道混合九池，9/9 返回、4/9 近优；[结果](reduction-layout-optimization-20261119.md)。无最新全 55 验收。本文件说明实际实现，不将机制检查通过写成质量验收通过。
+更新：2026-11-19。r34 仅验收归约和通道混合九池，TTGIR 独立 3/9、完整 ISA 和 mix 4/9 近优，严格第一未达到；见[分层验收](reduction-layer-ranking-20261119.md)。无最新全 55 验收。机制检查通过不等于选优质量验收通过。
 
 ## 单一计算路径
 
@@ -26,9 +26,9 @@
 
 时钟用 max-plus 转移表达。已证明的循环通过紧凑转移合成，驻留 CTA 使用 ready-time 事件日历，状态精确重复时加速，不再固定轮转阻塞已就绪工作。VMEM/LGKM pending counter 与 native live-out 跨 CFG/循环边界保留。wave/CTA 发射与 CU 共享服务分别归一化；LDS/VMEM 后端排队延缓完成，但不阻塞独立前端发射。只在确证必经的同步点切分，保留未等待 counter。仍不保证复现真实硬件 warp 调度。
 
-TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选 ISA 或真实寄存器分配。ISA 使用自身产物与资源；只有位置、宽度、访问语义、循环次数/作用域及完整有限迭代分类全部匹配，才允许 finalized TTGIR LinearLayout 几何指导 native global access。LDS/EXEC 仍分析实际下降产物；两层成本不混排。无法覆盖的控制/下降/原语保留明确原因。
+TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选 ISA 或真实寄存器分配。ISA 使用自身产物与资源；只有位置、宽度、访问语义、循环次数/作用域及完整有限迭代分类全部匹配，才允许 finalized TTGIR LinearLayout 几何指导 native global access。LDS/EXEC 仍分析实际下降产物；两层成本不混排。TTGIR 在实例几何之外尊重固定版 lowering 的 AxisInfo 宽度约束；ISA 层先按已证明的 launch 类查询物理 packet 价格，再按类基数组合，不假定运行时概率。无法覆盖的控制/下降/原语保留明确原因。
 
-独立价格来自原有冻结数据。issue/completion 按路径、宽度、状态、策略等匹配，无就近几何查询。窄 scalar-subword 缺精确 completion 时仅在同路径/策略/方法家族内作保守组合，明确标注机制推导；16-wave barrier 仍缺价。不能直接匹配的事务拓扑逐 wave 按已证明 cohort 组合；同宽 buffer/global 通道组合需要证明满幅物理事务包，不能把数据类型或混合尾波的平均值当作资格。字节通道与发射端口是不同约束，completion 不作为额外带宽费用重复相加。
+独立价格来自原有冻结数据。issue/completion 按路径、宽度、状态、策略等匹配，无就近几何查询。窄 scalar-subword 缺精确 completion 时仅在同路径/策略/方法家族内作保守组合，明确标注机制推导；16-wave barrier 仍缺价。不能直接匹配的事务拓扑逐 wave 按已证明 cohort 组合；同宽 buffer/global 通道组合需要证明满幅物理事务包，不能把数据类型或混合尾波的平均值当作资格。字节通道与发射端口是不同约束，completion 不作为额外带宽费用重复相加。SSA line union 只跟踪 compulsory footprint；对无已完成复用证明的物理包分别计通道工作。
 
 未知访存不使用概率或随机地址。保留连续性、广播、地址相等和掩码约束，剩余请求保守取数。完成后的空间覆盖或相同 native 地址寄存器版本的子区间，以及容量/别名/执行帧证明共同决定 L2 复用；写入和互斥路径隔离使相关证明失效。LDS dual 指令保留两个真实 offset，不把不支持直接写成 64-way 已证冲突。不从 allocation 大小直接推断缓存命中，不隐式建模跨 kernel/stream 缓存重叠。
 
@@ -46,4 +46,4 @@ fast/evidence 使用相同评分和选择；fast 保留逐候选紧凑记录，e
 
 部分 TTGIR 控制/shape/循环携带值、extern lowering 和 typed liveness 仍有缺口；r25 的 combine 触发统一 Expr/int 执行异常，机制回归没有覆盖。recurrent/group_mm 已取得源码长度事实，后续绑定仍未完成。16-wave barrier 缺独立条件；聚合依赖、硬件服务和保守缓存事实仍可能造成排序偏差。
 
-目前没有最新 v2 全 55 指标。r31 的归约/通道混合定向结果仍未通过，四个近优结果之外均需继续对账。未复测 conv2d、dequantize 或 megamoe 等其他类别。历史 r7 的 16/55 不代表当前准确率，不拼接不同版本、可评分子集或 B0 回退来宣称达到 50/55。
+目前没有最新 v2 全 55 指标。r34 的归约/通道混合定向结果仍未通过，不因三个 TTGIR 近优结果而新增提早返回规则。未复测 conv2d、dequantize 或 megamoe 等其他类别。历史 r7 的 16/55 不代表当前准确率，不拼接不同版本、可评分子集或 B0 回退来宣称达到 50/55。
