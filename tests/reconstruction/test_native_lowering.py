@@ -87,6 +87,61 @@ s_endpgm"""
         self.assertIn('exec', inst[6].defs)
         self.assertIn('scc', inst[7].defs)
 
+    def test_independent_packet_owners_do_not_share_one_fifo(self):
+        from cost_model_mix.models.memory_service import packet_frontier
+        ready = [0., 0.]
+        early = packet_frontier(ready, {0: 1.}, 30., {('VMEM', 0): 8.})
+        parallel = packet_frontier(ready, {1: 1.}, 30., {('VMEM', 1): 5.})
+        same_wave = packet_frontier(ready, {0: 1.}, 30., {('VMEM', 0): 2.})
+        self.assertEqual((early, parallel, same_wave, ready), (30., 30., 38., [10., 5.]))
+
+    def test_native_channel_prices_full_and_tail_launch_classes_separately(self):
+        from cost_model_mix.core.machine import memory_packet_work
+        from cost_model_mix.models.memory_geometry import merge_domain_geometry
+        from cost_model_mix.models.native.memory_alignment import MemoryGeometryIndex
+
+        class Channel:
+            def bound(self, size, *args, full_packets):
+                return 'MEMORY_HBM', size / (4 if full_packets else 2), {'channel_condition': str(full_packets)}
+
+        scene = lambda lanes, lines: {'kind': 'vmem_load', 'width': 8, 'base': '%p',
+                                      'waves': [{'active_lanes': lanes, 'lines': lines, 'phase32_lines': lines}]}
+        full, tail = scene(64, 8), scene(32, 4)
+        geom, = merge_domain_geometry([([full], .75, 0), ([tail], .25, 1)])
+        self.assertEqual(geom['waves'][0]['active_lanes'], 56.)
+        self.assertEqual(len(geom['packet_domains']), 2)
+        self.assertNotIn('packet_domains', MemoryGeometryIndex.bound([geom, full]))
+        hardware = SimpleNamespace(device={'wave_size': 64}, memory_service_contract=Channel(),
+                                   topology=lambda width, store, lanes, lines, **kw: {'factor': float(lanes == 32) + 1.})
+        inst = SimpleNamespace(kind='vmem_load', opcode='buffer_load_dwordx2', width=8)
+        total, peak, raw, size, service, issue, _ = memory_packet_work(
+            hardware, inst, geom['waves'], 1, 'HBM', SimpleNamespace(active_compute_units_estimate=1), geom)
+        self.assertEqual((total, peak, raw, size), (1.25, 2., 2., 448.))
+        self.assertEqual((service['MEMORY_HBM'], issue['MEMORY_HBM']), (128., 128.))
+
+    def test_source_packet_service_does_not_merge_uncompleted_requests(self):
+        from cost_model_mix.models.memory_service import PacketTraffic
+        traffic = PacketTraffic()
+        complete = {'active_lanes': 64, 'lines': 8, 'phase32_lines': 8}
+        self.assertTrue(traffic.add([complete], 8, 1))
+        self.assertTrue(traffic.add([complete], 8, 1))
+        self.assertEqual(traffic.quantities(compulsory=512), {True: 1024.})
+        self.assertEqual(traffic.quantities(compulsory=1088), {True: 1024., False: 64.})
+
+    def test_source_runtime_contiguity_cannot_restore_lost_compiler_axis_info(self):
+        from cost_model_mix.models.ttgir.ttgir_hardware import pessimistic_axis_info
+
+        def value(opcode, *operands, text=''):
+            return SimpleNamespace(producer=SimpleNamespace(opcode=opcode, operands=operands, text=text))
+
+        joined = value('tt.join')
+        reshaped = value('tt.reshape', joined)
+        truncated = value('arith.trunci', reshaped)
+        self.assertTrue(pessimistic_axis_info(truncated, 'tt.contiguity'))
+        self.assertTrue(pessimistic_axis_info(reshaped, 'tt.constancy'))
+        self.assertFalse(pessimistic_axis_info(value('arith.addi', reshaped), 'tt.contiguity'))
+        self.assertFalse(pessimistic_axis_info(value('tt.reshape', joined, text='tt.contiguity=4'), 'tt.contiguity'))
+
     def test_backing_channel_condition_requires_proved_full_packets(self):
         wave = {'active_lanes': 64, 'lines': 16, 'phase32_lines': 16}
         self.assertTrue(full_width_packets([wave, wave], 64, 16, 2))

@@ -13,6 +13,7 @@ from ..models.ttgir.safety import InputError
 
 class Hardware:
     price_feasible_memory = True
+    packet_geometry = True
     def __init__(self, calibration, layer):
         self.base = calibration
         self.layer = layer

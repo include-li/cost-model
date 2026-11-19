@@ -130,6 +130,24 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
         if valid:
             best = min(valid, key=lambda cid: (float(valid[cid]['mean_us']), cid))
             row.update(best_observed=best, best_mean_us=float(valid[best]['mean_us']))
+        if 'layer_choices' in prediction:
+            row['layer_metrics'] = {}
+            for layer, cid in prediction['layer_choices'].items():
+                ranked = prediction['layer_rankings'][layer]
+                if cid is not None and (not ranked or cid not in ranked[0]):
+                    raise ValueError('Layer representative is not in the frozen best tier')
+                if layer == prediction['selection_layer'] and cid != selected:
+                    raise ValueError('Layer representative differs from executed selection')
+                latency = float(valid[cid]['mean_us']) if cid in valid else None
+                target = row.get('best_mean_us')
+                row['layer_metrics'][layer] = {
+                    'selected': cid, 'requested': prediction['calls'][layer],
+                    'complete_request': prediction['calls'][layer] == entry['candidates'],
+                    'scored': sum(map(len, ranked)),
+                    'top1': latency is not None and latency == target,
+                    'best_tier_contains_top1': any(c in valid and float(valid[c]['mean_us']) == target for c in ranked[0]) if ranked else False,
+                    'within_3pct': latency is not None and latency <= 1.03 * target,
+                    'regret': latency / target - 1 if latency is not None else None}
         if selected in valid:
             latency = float(valid[selected]['mean_us'])
             regret = latency / row['best_mean_us'] - 1.
@@ -208,6 +226,19 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
         'source_initializer_operators':[row['operator'] for row in rows if row['input_facts_sha256']],
         'completed_at': datetime.fromtimestamp((evidence / 'campaign/complete.json').stat().st_mtime,
                                               timezone(timedelta(hours=8))).isoformat()}
+    if any('layer_metrics' in row for row in rows):
+        summary['layer_metrics'] = {}
+        for layer in ('ttgir', 'isa'):
+            # When refinement prunes candidates, do not call the result
+            # an ISA-only full-pool evaluation. Keep the final mixed metric.
+            metrics = [row.get('layer_metrics', {}).get(layer, {}) for row in rows]
+            complete = [metric for metric in metrics if metric.get('complete_request')]
+            summary['layer_metrics'][layer] = {
+                'complete_requests': len(complete), 'evaluated_operators': len(rows),
+                'returned': sum(bool(metric['selected']) for metric in complete),
+                'top1': sum(metric['top1'] for metric in complete),
+                'best_tier_contains_top1': sum(metric['best_tier_contains_top1'] for metric in complete),
+                'near3': sum(metric['within_3pct'] for metric in complete)}
     destination.mkdir(parents=True, exist_ok=False)
     (destination / 'summary.json').write_text(json.dumps(summary, indent=2, ensure_ascii=False))
     (destination / 'operators.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))

@@ -21,6 +21,27 @@ from .ttgir_exchange import wave_decomposition
 from .ttgir_swizzle import shared_exchange_map,remove_register_broadcasts
 
 
+def pessimistic_axis_info(value, attribute):
+    """A verified loss of AxisInfo, not a second symbolic evaluator.
+
+    The pinned HCU extension only forwards ExtractSlice in addition to the
+    base AxisInfo visitors; shape pack/unpack ops below have no transfer.
+    Explicit hints and operations outside this proof are left to the usual
+    symbolic checks.
+    """
+    forwarding = {'arith.extsi', 'arith.extui', 'arith.trunci', 'tt.bitcast', 'ttg.convert_layout'}
+    while value is not None and value.producer is not None:
+        op = value.producer
+        if attribute in op.text:
+            return False
+        if op.opcode not in forwarding:
+            return op.opcode in {'tt.reshape', 'tt.join', 'tt.split', 'tt.cat'}
+        if len(op.operands) != 1:
+            return False
+        value = op.operands[0]
+    return False
+
+
 @dataclass
 class Plan:
     latency: float = 0.
@@ -337,6 +358,10 @@ class HardwareInference:
             summary=summarized_atomic(self,op,typ,pointer,mask,sample,registers,coordinate,in_bounds,canonical_owner)
             if summary is not None:return summary
         maximum = 1 if atomic else max(1,16//ebytes)
+        if getattr(self.cal, 'packet_geometry', False) and op.opcode in ('hcug.buffer_load', 'hcug.buffer_store'):
+            maximum = min(maximum, ll.contiguous_registers())
+            if pessimistic_axis_info(pointer[1], 'tt.contiguity') or pessimistic_axis_info(mask, 'tt.constancy'):
+                maximum = 1
         vector = min(maximum,registers)
         while vector > 1:
             valid = True
@@ -365,7 +390,11 @@ class HardwareInference:
         kind = ('lds_' if is_lds else '')+('atomic' if atomic else 'store' if store else 'load')
         if not is_lds and not atomic: kind = 'vmem_'+('store' if store else 'load')
         cache,cache_proof = self.cache_scene(base) if not is_lds else ('L2',{})
-        from ..memory_service import Traffic,attach,active_compute_units
+        from ..memory_service import PacketTraffic, Traffic, active_compute_units, attach, packet_factors, packet_frontier
+        physical_packets = getattr(self.cal, "packet_geometry", False) and not is_lds and not atomic
+        matched_packets = True
+        packets = PacketTraffic() if physical_packets else None
+        wave_ready = [0.] * waves
         argument=self.arguments.get(base)
         traffic=Traffic(store,getattr(argument,'alignment',1))
         suf = 'b128' if width == 16 else 'b64' if width == 8 else 'b32' if width >= 4 else ('b16' if store else 'u16') if width == 2 else ('b8' if store else 'u8')
@@ -404,7 +433,9 @@ class HardwareInference:
                                           and not getattr(self.cal,'price_feasible_memory',False))
                     if is_lds:
                         lds_lanes.append({'active':on,'unknown':offset is None,'constant':offset.const if offset else 0,'bank_terms':list(offset.terms) if offset else [],'symbol_group':repr(offset.terms) if offset else '?'})
-            request_key = (tuple(offsets),tuple(active))
+            # Value equality in a bound launch is not compiler CSE. Only
+            # duplicate logical SSA coordinates can eliminate a load packet.
+            request_key = (tuple(request_coordinates), tuple(compile_mask_states)) if physical_packets else (tuple(offsets),tuple(active))
             if not atomic and request_key in seen_requests: continue
             seen_requests.add(request_key)
             if not is_lds and not atomic:traffic.add(offsets,active,width,runtime_active)
@@ -454,6 +485,17 @@ class HardwareInference:
                 part = self.primitive(primitive,kind,1,width,issued,operands=operands)
             elif is_lds:
                 bank = self.cal.phase_conflict(primitive,geom); part = self.primitive(primitive,kind,1,width,issued,conflict=bank['factor']); geom['bank_conflict'] = bank
+            elif physical_packets:
+                part = self.primitive(primitive,kind,1,width,issued,cache=cache)
+                factors = packet_factors(self.cal, width=width, store=store, waves=geom['waves'], cache=cache,
+                                         path='buffer' if primitive.startswith('buffer') else 'global')
+                issued_cost = part.issue_demand.get('VMEM', 0.) / issued
+                if issued_cost:
+                    issue = issued_cost * sum(factors.values())
+                    part.issue_demand['VMEM'] = part.demand['VMEM'] = issue
+                geom['wave_issue_factors'] = factors
+                geom['cache_scene'] = {'level': cache, **cache_proof}
+                matched_packets &= packets.add(geom['waves'],width,issued,unknown=geom['unknown_control'])
             else:
                 # Price every feasible physical request. SSA identities retain
                 # equality/contradictions; unavailable data has no probability.
@@ -481,19 +523,31 @@ class HardwareInference:
                     geom['inferred_buffer_offset_predication'] = True
             # Independent memory requests overlap; retain a single tail plus
             # the issue/drain span, not sum(request latency).
-            interval = max((item['price']['interval'] for item in part.lookups),default=0.)
-            maximum_latency = max(maximum_latency,part.latency+issued_positions*interval)
             from .ttgir_issue_scope import assign_work
-            owners = {wave: 1.
-                      for wave, info in enumerate(geom['waves']) if info['active_lanes'] > 0}
+            owners = {wave: 1. for wave, info in enumerate(geom['waves']) if info['active_lanes'] > 0}
             assign_work(part, owners)
+            if physical_packets:
+                if issued_cost:
+                    part.wave_demand.update({('VMEM', wave): issued_cost * factor for wave, factor in factors.items()})
+                maximum_latency = max(maximum_latency, packet_frontier(wave_ready, owners, part.latency, part.wave_demand))
+            else:
+                interval = max((item['price']['interval'] for item in part.lookups),default=0.)
+                maximum_latency = max(maximum_latency,part.latency+issued_positions*interval)
             part._issue_scope_ready = True
             issued_positions += 1; out.add(part,serial=False); out.geometry.append(geom)
             out.issue_packets.append({'register_group':reg,'vector_elements':vector,'plan':part})
         if not is_lds and not atomic:
-            attach(out,self.cal,traffic.quantity,'store' if store else 'load',cache,
-                   active_compute_units(self.cal,self.eval.grid),primitive,
-                   conditional_quantity=traffic.conditional_quantity)
+            direction = 'store' if store else 'load'
+            units = active_compute_units(self.cal, self.eval.grid)
+            if packets is None:
+                attach(out,self.cal,traffic.quantity,direction,cache,units,primitive,
+                       conditional_quantity=traffic.conditional_quantity)
+            else:
+                quantities = packets.quantities(traffic.quantity)
+                for matched, quantity in quantities.items():
+                    attach(out,self.cal,quantity,direction,cache,units,primitive,full_packets=matched)
+                out.geometry.append({'physical_packet_bytes': sum(quantities.values()),
+                                     'compulsory_footprint_bytes': traffic.quantity})
         if cohort_capable:
             if not atomic_requests:return out
             shapes={counts for _,counts in atomic_requests}
@@ -522,7 +576,7 @@ class HardwareInference:
             out.reason=cohort.proof['contract']
             return out
         out.latency = maximum_latency
-        if not is_lds and not atomic:
+        if not is_lds and not atomic and (not physical_packets or matched_packets):
             from .ttgir_vmem_bursts import apply_burst_contract
             apply_burst_contract(self,out,width)
         out.reason = 'Vector width from symbolic consecutive lane-owned addresses, pointer divisibility and equal masks; requests use measured phase/transaction geometry.'

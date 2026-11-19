@@ -108,6 +108,23 @@ def wave_geometry(offsets, active_lanes, width, wave_size, line_size, normalize)
                       'offset_min': minimum if minimum is not None else 0,
                       'symbolic_phase_bound':any(bool(terms) for terms in groups)})
     return waves
+def packet_domain_classes(entries):
+    """Compress identical memory scenes, retaining finite class cardinality."""
+    fields = ('active_lanes', 'lines', 'phase32_lines', 'unknown_lanes', 'unknown_control_lanes')
+    totals = defaultdict(float)
+    for row, weight, _ in entries:
+        classes = row.get('packet_domains')
+        if classes is None:
+            waves = row.get('waves', ())
+            issued = row.get('issued_waves', sum(w['active_lanes'] > 0 for w in waves))
+            classes = [(1., waves, issued, bool(row.get('unknown_control')))]
+        for fraction, waves, issued, unknown in classes:
+            signature = tuple(tuple(wave.get(key, 0) for key in fields) for wave in waves)
+            totals[(signature, issued, unknown)] += weight * fraction
+    return [(weight, [dict(zip(fields, wave)) for wave in waves], issued, unknown)
+            for (waves, issued, unknown), weight in sorted(totals.items()) if weight]
+
+
 def merge_domain_geometry(samples):
     """Join source-identical accesses with exact launch-class weights.
 
@@ -147,6 +164,8 @@ def merge_domain_geometry(samples):
                     out[field]=sum(value['waves'][wave].get(field,0.)*weight for value,weight,_ in entries if wave<len(value.get('waves',())))
             waves.append(out)
         row['waves']=waves
+        if row.get('kind') in ('vmem_load', 'vmem_store'):
+            row['packet_domains'] = packet_domain_classes(entries)
         row['address_ranges_complete']=all(value.get('address_ranges_complete',False) for value,_,_ in entries)
         spans={}
         for value,_,_ in entries:
