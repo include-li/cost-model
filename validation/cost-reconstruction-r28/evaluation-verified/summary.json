@@ -1,0 +1,99 @@
+{
+  "scope": "focused complete pools; not full-55 acceptance",
+  "operators": 4,
+  "candidates": 1816,
+  "timed_candidates": 1816,
+  "job_failures": 0,
+  "model_returns": 4,
+  "return_rate": 1.0,
+  "runtime_control_stops": 0,
+  "other_no_return": 0,
+  "returned_with_valid_timing": 4,
+  "top1": 0,
+  "top1_all55": null,
+  "near3": 1,
+  "near3_all55": null,
+  "near3_tested": 0.25,
+  "near3_returned_timed": 0.25,
+  "regret_mean": 0.09636934109742656,
+  "regret_median": 0.10389786116620336,
+  "regret_p95": 0.1760293347321098,
+  "regret_max": 0.1760293347321098,
+  "scorable_subset_near3": 1,
+  "campaign_seconds": 644.3047839971259,
+  "pool_seconds_median": 131.31293130014092,
+  "pool_seconds_p95": 287.15141676319763,
+  "pool_seconds_max": 287.15141676319763,
+  "code_hash": "2421eb384d97640fb748a19269edc3a3f7e46a75ba6ee1e05f9baa8998665aa1",
+  "workers": 16,
+  "checks": [
+    {
+      "suite": "cache_lines",
+      "tests": 9,
+      "seconds": 0.003,
+      "exit": "0"
+    },
+    {
+      "suite": "core",
+      "tests": 19,
+      "seconds": 0.036,
+      "exit": "0"
+    },
+    {
+      "suite": "memory_prices",
+      "tests": 6,
+      "seconds": 0.001,
+      "exit": "0"
+    },
+    {
+      "suite": "native_loop_facts",
+      "tests": 10,
+      "seconds": 0.038,
+      "exit": "0"
+    },
+    {
+      "suite": "physics",
+      "tests": 16,
+      "seconds": 0.477,
+      "exit": "0"
+    }
+  ],
+  "checks_total": 60,
+  "all_checks_passed": true,
+  "score_counts": [
+    {
+      "layer": "isa",
+      "status": "scored",
+      "execution_status": "completed",
+      "count": 1483
+    },
+    {
+      "layer": "isa",
+      "status": "unscorable",
+      "execution_status": "completed",
+      "count": 333
+    },
+    {
+      "layer": "ttgir",
+      "status": "scored",
+      "execution_status": "completed",
+      "count": 1537
+    },
+    {
+      "layer": "ttgir",
+      "status": "unscorable",
+      "execution_status": "completed",
+      "count": 279
+    }
+  ],
+  "truth_sha256": "f1726e1b00626edcb19910f8a218eff6481e99c8c9ce8c9791ea297c78e874c8",
+  "pool_index_sha256": "c99b78650d55f3d58b3cd52701574c2ba5cfd0410cb0cd2ac35a5a67abe6e312",
+  "truth_validation": {
+    "verified_records": 1816,
+    "verified_samples": 72640,
+    "verified_transfer_manifests": 4
+  },
+  "predictions_frozen_before_label_access": true,
+  "source_initializer_operators": [],
+  "completed_at": "2026-11-19T03:24:23+08:00"
+}

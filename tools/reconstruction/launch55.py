@@ -9,6 +9,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument('epoch')
 parser.add_argument('--operators',nargs='+')
 parser.add_argument('--input-facts')
+parser.add_argument('--jobs', type=int, choices=range(1, 17), default=8, metavar='1..16')
 args = parser.parse_args()
 if not args.epoch.startswith('cost-reconstruction-') or '/' in args.epoch:
     raise ValueError('Invalid private epoch')
@@ -20,7 +21,7 @@ script = '\n'.join([
     'export PYTHONPATH=' + shlex.quote(root + '/cost_model/src'),
     '/work/modified/venv/bin/python -B ' + shlex.quote(root + '/cost_model/tools/reconstruction/run55.py') +
         ' /work/full-layout-e2e-20261113/cost-reconstruction-pools55 ' + shlex.quote(root + '/campaign') +
-        ' --jobs 8' + (' --operators '+shlex.join(args.operators) if args.operators else '') +
+        f' --jobs {args.jobs}' + (' --operators '+shlex.join(args.operators) if args.operators else '') +
         (' --input-facts '+shlex.quote(args.input_facts) if args.input_facts else '') +
         ' > ' + shlex.quote(root + '/campaign.log') + ' 2>&1',
     'campaign_status=$?',

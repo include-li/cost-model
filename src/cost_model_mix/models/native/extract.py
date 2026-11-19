@@ -178,7 +178,7 @@ def parse_assembly(text,loops):
             n,a,b=file_match.groups();files[int(n)]=str(__import__('pathlib').Path(a)/(b or '')) if b else a
         loc_match=re.match(r'\s*\.loc\s+(\d+)\s+(\d+)\s+(\d+)',line)
         if loc_match:
-            n,l,c=map(int,loc_match.groups());location=(files.get(n,''),l,c)
+            n,l,c=map(int,loc_match.groups());location=(files.get(n,''),l,c) if l else ()
         lm=re.match(r'^\s*(\.LBB[\w_]+):',line)
         if lm:block=lm.group(1);labels[block]=len(out);continue
         m=OP_RE.match(line)
@@ -201,7 +201,24 @@ def parse_assembly(text,loops):
             pieces=operands.split(',',2)
             if len(pieces)==3:defs=registers(pieces[0])+registers(pieces[1]);uses=registers(pieces[2])
         if op.startswith('v_div_fmas_'):uses=tuple(dict.fromkeys(uses+('vcc',)))
-        if op.startswith('v_cmp'):defs=tuple(dict.fromkeys(defs+('vcc',)))
+        if op.startswith('v_cmp'):
+            parts=operands.split(',')
+            # VOPC's destination can be implicit; VOP3 can target an SGPR
+            # pair instead of VCC. CMPX additionally updates EXEC.
+            explicit=registers(parts[0]) if len(parts)>=3 else ()
+            defs=explicit or ('vcc',)
+            uses=registers(','.join(parts[1:] if explicit else parts))
+            if op.startswith('v_cmpx'):
+                defs+=('exec',)
+        if op=='v_cndmask_b32' and len(operands.split(','))==3:
+            uses=tuple(dict.fromkeys(uses+('vcc',)))
+        if re.fullmatch(r'v_(?:addc?|subb?|subrev|subbrev)_co_u32',op):
+            parts=operands.split(',')
+            if len(parts)>=4:
+                defs=tuple(dict.fromkeys(registers(parts[0])+registers(parts[1])))
+                uses=registers(','.join(parts[2:]))
+        if re.fullmatch(r's_(?:add|sub)_[iu]32|s_(?:and|or|xor|andn2|orn2)_b(?:32|64)',op):
+            defs=tuple(dict.fromkeys(defs+('scc',)))
         if op.startswith('s_cmp'):defs=('scc',);uses=regs
         if op=='s_addk_i32':uses=tuple(dict.fromkeys(uses+defs));defs=tuple(dict.fromkeys(defs+('scc',)))
         if op.startswith(('v_mac_','v_fmac_')):uses=tuple(dict.fromkeys(uses+defs))

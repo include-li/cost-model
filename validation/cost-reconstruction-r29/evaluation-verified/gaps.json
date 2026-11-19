@@ -1,0 +1,88 @@
+[
+  {
+    "layer": "isa",
+    "reason_code": "missing_primitive",
+    "mechanism": "Missing independent barrier wave count: 16",
+    "records": 275,
+    "operators": [
+      "mean_pooling",
+      "mhc_bwd",
+      "mhc_pre"
+    ],
+    "examples": [
+      {
+        "operator": "mean_pooling",
+        "candidate": "0172bf80a0c8a249f9eb080ae10cbbbead192f8b94d2622eecba8c628815b4ba",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier",
+          "preflight": "dominating native instruction"
+        }
+      },
+      {
+        "operator": "mean_pooling",
+        "candidate": "01d7989101104bb42f6fb222c2132a3025eb5d2d422dd4d51b850abb291d3bae",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier",
+          "preflight": "dominating native instruction"
+        }
+      },
+      {
+        "operator": "mean_pooling",
+        "candidate": "0627de4f5c39529f26b54e15fec4a867bfb9e48ee72ca25bea3c4179796111d7",
+        "details": {
+          "failed_stage_index": 0,
+          "opcode": "s_barrier",
+          "preflight": "dominating native instruction"
+        }
+      }
+    ]
+  },
+  {
+    "layer": "ttgir",
+    "reason_code": "missing_primitive",
+    "mechanism": "s_barrier",
+    "records": 221,
+    "operators": [
+      "mean_pooling",
+      "mhc_bwd",
+      "mhc_pre"
+    ],
+    "examples": [
+      {
+        "operator": "mean_pooling",
+        "candidate": "0172bf80a0c8a249f9eb080ae10cbbbead192f8b94d2622eecba8c628815b4ba",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 87,
+          "unknown_work": {
+            "s_barrier": 32.0
+          }
+        }
+      },
+      {
+        "operator": "mean_pooling",
+        "candidate": "01d7989101104bb42f6fb222c2132a3025eb5d2d422dd4d51b850abb291d3bae",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 87,
+          "unknown_work": {
+            "s_barrier": 32.0
+          }
+        }
+      },
+      {
+        "operator": "mean_pooling",
+        "candidate": "0627de4f5c39529f26b54e15fec4a867bfb9e48ee72ca25bea3c4179796111d7",
+        "details": {
+          "failed_stage_index": 0,
+          "line": 87,
+          "unknown_work": {
+            "s_barrier": 32.0
+          }
+        }
+      }
+    ]
+  }
+]

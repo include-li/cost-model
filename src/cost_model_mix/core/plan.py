@@ -56,6 +56,7 @@ def score_plan(model, spec, instance, layer):
                 row.get('control_cost_contract')=='feasible-path upper envelope' for row in rows) else 'statically bound control',
             'hardware_parameters': model.cal.device,
             'refinement_key': [row.get('physical_signature') for row in rows] if layer=='ttgir' else None,
+            'native_refinement_required': layer == 'ttgir' and any(row.get('native_refinement_required') for row in rows),
             'scoring_policy': 'native-ranking', 'dpp_eligible': False,
             'assumptions': assumptions + ['No tensor payloads; unknown memory uses constrained feasible traffic',
                                          'Fixed source/ABI graph dispatch is an unpriced common additive term'],

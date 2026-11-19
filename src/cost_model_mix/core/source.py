@@ -369,6 +369,10 @@ def score_stage(model, record, instance, grid):
     result = {'score': cost, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
               'phases': combined, 'loops': [loop for row in reports for loop in row['loops']]}
+    # The source summary is not an ordering certificate after an
+    # ownership-sensitive collective or redistribution lowers to hardware.
+    result['native_refinement_required'] = any(
+        op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout') for op in program.operations)
     result['physical_signature']={'waves':program.warps,'resident_blocks':resident,
         'widths':sorted({tuple(width) for row in reports for width in row['widths']}),
         'banks':sorted({bank for row in reports for bank in row['banks']}),

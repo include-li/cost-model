@@ -120,6 +120,10 @@ def counter_limits(nodes):
     return result
 
 
+def memory_backend(resource):
+    return resource == 'LDS_MEMORY' or resource.startswith('MEMORY_')
+
+
 class Schedule:
     def __init__(self, limits=None):
         self.values = {}
@@ -167,12 +171,21 @@ class Schedule:
             for index,clock in enumerate(queue):self.pending[family,index]=clock
         if work.barrier:
             arrival = latest(arrival, self.finish)
-        issue=work.services if work.issue is None else work.issue
-        start = latest(arrival, *(self.ports.get(k, {}) for k, v in issue.items() if v))
+        occupancy = work.services if work.issue is None else work.issue
+        issue = {key: value for key, value in occupancy.items() if value and not memory_backend(key)}
+        start = latest(arrival, *(self.ports.get(key, {}) for key in issue))
         finish = delay(start, max(work.latency, max(issue.values(), default=0.)))
         for key, amount in issue.items():
-            if amount:
-                self.ports[key] = delay(start, amount)
+            self.ports[key] = delay(start, amount)
+        for key, amount in occupancy.items():
+            if amount and memory_backend(key):
+                # Admission consumes the issue port above, not an empty
+                # backing channel. Delayed service still delays consumers
+                # and counter waits. The idle latency includes the first
+                # request's service, so do not add both to that request.
+                service = latest(start, self.ports.get(key, {}))
+                self.ports[key] = delay(service, amount)
+                finish = latest(finish, delay(service, max(amount, work.latency)))
         for value in work.outputs:
             self.values[value] = finish
         if work.reads:
@@ -288,22 +301,27 @@ class Schedule:
                 getattr(self, kind)[target] = clock
 
 
-def phases(nodes):
+def phases(nodes, *, split_after=None):
     """Preserve synchronization boundaries and dependent loop tails."""
     result = []
     pending = []
     for node in nodes:
         pending.append(node)
-        if isinstance(node,Work) and node.barrier:
+        if isinstance(node, Work) and (node.barrier or split_after is not None and split_after(node)):
             result.append(pending)
             pending = []
     if pending:
         result.append(pending)
     out = []
     scheduled=Schedule(counter_limits(nodes));previous=0.
-    for group in result:
+    for index, group in enumerate(result):
         scheduled.run(group)
-        end=max(scheduled.finish.values(),default=0.)
+        # An emitted barrier gates the PC but does not necessarily drain
+        # every earlier asynchronous request. The final phase still pays
+        # for remaining completion. Source barriers explicitly drain.
+        boundary = group[-1]
+        emitted_cut = index + 1 < len(result) and split_after is not None and split_after(boundary)
+        end = max((scheduled.pc if emitted_cut else scheduled.finish).values(), default=0.)
         out.append({'tail': max(0.,end-previous),
                     'services': work_totals(group)})
         previous=end
