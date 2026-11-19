@@ -278,7 +278,10 @@ class Calibration:
     def barrier(self,waves):
         rows=self.tables.get('barrier_waitcnt/current/barrier_base.csv',[])
         if not rows:raise InputError('No barrier data')
-        w=min(set(int(r['waves']) for r in rows),key=lambda x:abs(x-waves))
+        available=set(int(r['waves']) for r in rows)
+        if int(waves) not in available:
+            raise InputError('No exact independent barrier wave count: '+str(waves))
+        w=int(waves)
         val=median([self.number(r,'net_cycles_per_barrier') for r in rows if int(r['waves'])==w])
         return Price(max(val,0),max(val,0),'SYNC','barrier_waitcnt/current/barrier_base.csv:waves='+str(w))
 

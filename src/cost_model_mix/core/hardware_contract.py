@@ -25,6 +25,10 @@ class HardwareContract:
     allocation_granule_vgpr: int = 4
     timer_unit: str = 'clock64_timer_tick'
     cycle_equivalence_proven: bool = False
+    # gfx936 is ISA major 9: vmcnt is six bits, while lgkmcnt is four bits.
+    # These are encoding limits, not claims about the number of requests a
+    # kernel should issue; the scheduler keeps older requests explicitly.
+    counter_limits: tuple = (('vmem', 63), ('lgkm', 15), ('expcnt', 7))
 
     def validate(self):
         if self.arch != "gfx936":
@@ -68,6 +72,9 @@ class HardwareContract:
         if resource in {"VALU", "SALU", "SFU", "MATRIX", "VMEM", "LGKM"}:
             return max(1.0, min(float(active_waves), float(self.simd_per_cu)))
         return 1.0
+
+    def counter_limit(self, counter):
+        return dict(self.counter_limits).get(counter)
 
     def service_capacity(self, resource, active_waves):
         """Back-end service capacity at the resource's physical scope."""

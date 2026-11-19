@@ -5,6 +5,7 @@ from dataclasses import dataclass,field,asdict
 from collections import Counter,defaultdict
 import re,json,math
 from .safety import allowed_path,sha256,load_json,project_metadata
+from ...core.hardware_contract import GFX936
 
 OP_RE=re.compile(r'^\s*((?:s|v|ds|buffer|global|flat|scratch)_[A-Za-z0-9_]+)\s*(.*)$')
 REG_RE=re.compile(r'(?<!\w)([sv])(?:\[(\d+):(\d+)\]|(\d+))(?!\w)|\b(vcc|exec|scc|m0)\b')
@@ -232,8 +233,16 @@ def parse_assembly(text,loops):
         deps=set(gate)
         deps.update(last[r] for r in uses+defs if r in last)
         if kind=='wait':
-            if 'vmcnt(0)' in operands or re.search(r'\b0\b',operands) and 'vmcnt' not in operands and 'lgkmcnt' not in operands:deps.update(memory['vmem']);memory['vmem']=[]
-            if 'lgkmcnt(0)' in operands or operands.strip()=='0':deps.update(memory['lgkm']);memory['lgkm']=[]
+            for family,token in (('vmem','vmcnt'),('lgkm','lgkmcnt')):
+                match=re.search(r'\b'+token+r'\((\d+)\)',operands)
+                if match:
+                    keep=min(GFX936.counter_limit(family),int(match[1]))
+                    pending=memory[family]
+                    drain=max(0,len(pending)-keep)
+                    deps.update(pending[:drain]);memory[family]=pending[drain:]
+            if operands.strip()=='0':
+                deps.update(memory['vmem']);memory['vmem']=[]
+                deps.update(memory['lgkm']);memory['lgkm']=[]
         if kind=='barrier':
             deps.update(memory['lgkm']);gate=[len(out)];memory['lgkm']=[]
         inst=Instruction(len(out),op,operands,block,defs,uses,tuple(sorted(deps)),kind,width,source_location=location)

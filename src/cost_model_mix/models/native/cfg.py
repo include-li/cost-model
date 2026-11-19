@@ -8,6 +8,7 @@ loop headers). Recurrences stay explicit; acyclic paths are not concatenated.
 from dataclasses import dataclass,field
 from collections import defaultdict,deque
 import re
+from ...core.hardware_contract import GFX936
 
 @dataclass
 class Block:
@@ -255,7 +256,7 @@ def schedule_paths(cfg,prices,issued_waves=None,request_waves=None):
                     for family,token in (('vmem','vmcnt'),('lgkm','lgkmcnt')):
                         match=re.search(r'\b'+token+r'\((\d+)\)',inst.operands)
                         if match:
-                            keep=int(match[1]);drain=max(len(pending[family])-keep,0)
+                            keep=min(GFX936.counter_limit(family),int(match[1]));drain=max(len(pending[family])-keep,0)
                             operand=max([operand]+[clock for _,clock in pending[family][:drain]])
                             pending[family]=pending[family][drain:]
                 if inst.kind=='barrier':
