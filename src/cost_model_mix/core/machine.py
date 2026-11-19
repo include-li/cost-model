@@ -14,7 +14,7 @@ from ..native_expansion import physical_multiblock_count, regular_loop
 from ..scoring import Unscorable
 from . import VERSION
 from .hardware import Hardware, CacheReuse, memory_identity, residency
-from .algebra import Work, Loop, Flow, Schedule, latest, phases, work_totals, kernel_cost, counter_limits, walk
+from .algebra import Work, Loop, Flow, phases, kernel_cost, walk
 from .memory import from_geometry, Region, private_geometry
 
 
@@ -73,29 +73,123 @@ def instruction_memory(inst,geometry,bank_geometry,instance):
     return from_geometry(base,geometry,instance,element_bytes=element_bytes)
 
 
-def native_flow(cfg,loops,block_work):
+def live_registers(cfg):
+    """Physical register liveness, including native backedges and exit uses."""
+    defined, exposed = {}, {}
+    for block in cfg.topological:
+        defs, uses = set(), set()
+        for inst in cfg.blocks[block].instructions:
+            uses.update(set(inst.uses) - defs)
+            defs.update(inst.defs)
+        defined[block], exposed[block] = defs, uses
+    live = {block: set() for block in cfg.topological}
+    while True:
+        changed = False
+        for block in reversed(cfg.topological):
+            successors = cfg.blocks[block].successors
+            needed = exposed[block] | (set().union(*(live.get(child, ()) for child in successors)) - defined[block])
+            if needed != live[block]:
+                live[block] = needed
+                changed = True
+        if not changed:
+            return live
+
+
+def linear_fragments(rows, boundary_blocks=frozenset()):
+    """Expose straight work and proved cuts, retaining all other CFG edges."""
+    if all(parents == ((rows[index - 1][0],) if index else ())
+           for index, (_, _, parents) in enumerate(rows)):
+        return [node for _, nodes, _ in rows for node in nodes]
+    fragments = []
+    pending = []
+    def flush():
+        if pending:
+            ids = {block for block, _, _ in pending}
+            fragments.append(Flow(tuple((block, body, tuple(p for p in parents if p in ids))
+                                        for block, body, parents in pending)))
+            pending.clear()
+    for block, body, parents in rows:
+        if block in boundary_blocks:
+            flush()
+            fragments.extend(body)
+        else:
+            pending.append((block, body, parents))
+    flush()
+    return fragments
+
+
+def native_flow(cfg, loops, block_work, *, boundary_blocks=frozenset()):
     """Compact a laminar natural-loop tree into the shared Loop/Flow algebra."""
-    scopes={header:set(loop['blocks']) for header,(loop,_) in loops.items()}
-    def region(members,owner=None):
-        rows=[];consumed=set()
+    scopes = {header: set(loop['blocks']) for header, (loop, _) in loops.items()}
+    live = live_registers(cfg) if loops else {}
+
+    def region(members, owner=None):
+        rows, consumed = [], set()
         for block in cfg.topological:
-            if block not in members or block in consumed:continue
-            parents=tuple(parent for parent in cfg.block_dependencies.get(block,()) if parent in members)
-            if block in loops and block!=owner:
-                scope=scopes[block]
-                if not scope<=members:raise Unscorable('Non-laminar native control scope','unsupported_native_loop')
-                body=[region(scope,block)]
-                used={value for work in walk(body) for value in work.inputs}
-                defined={value for work in walk(body) for value in work.outputs}
-                carried=tuple((value,value,value,value) for value in sorted(used&defined))
-                rows.append((block,[Loop(body,loops[block][1],carried,block)],tuple(parent for parent in parents if parent not in scope)))
+            if block not in members or block in consumed:
+                continue
+            parents = tuple(parent for parent in cfg.block_dependencies.get(block, ()) if parent in members)
+            if block in loops and block != owner:
+                scope = scopes[block]
+                if not scope <= members:
+                    raise Unscorable('Non-laminar native control scope', 'unsupported_native_loop')
+                body = region(scope, block)
+                defined = {value for work in walk(body) for value in work.outputs}
+                live_exits = set().union(*(live.get(child, ()) for node in scope
+                                           for child in cfg.blocks[node].successors if child not in scope))
+                carried = tuple((value, value, value, value) for value in sorted(defined & (live[block] | live_exits)))
+                rows.append((block, [Loop(body, loops[block][1], carried, block)],
+                             tuple(parent for parent in parents if parent not in scope)))
                 # Every outgoing edge from the collapsed loop observes the
                 # loop's completed transfer, including nested exit blocks.
-                rows.extend((index,[],(block,)) for index in cfg.topological if index in scope and index!=block)
+                rows.extend((index, [], (block,)) for index in cfg.topological if index in scope and index != block)
                 consumed.update(scope)
-            else:rows.append((block,block_work(block),parents))
-        return Flow(tuple(rows))
-    return [region(set(cfg.topological))]
+            else:
+                rows.append((block, block_work(block), parents))
+        return linear_fragments(rows, boundary_blocks if owner is None else frozenset())
+
+    return region(set(cfg.topological))
+
+
+def native_cache_key(inst, versions, memory, geometry, attribution, repeated):
+    if inst.kind != 'vmem_load' or re.search(r'\b(?:slc|dlc)\b', inst.operands):
+        return None
+    if (not repeated and geometry and not geometry.get('unknown_control')
+            and attribution['method'] == 'compiler_source_location_kind_width'
+            and memory.complete and memory.spans and not memory.storage.endswith(':?')):
+        # Within the same acyclic block: exact support, not an envelope or a
+        # first-iteration address. No unproved cache-line alignment.
+        return memory, None, (), 1
+    return cache_address(inst, versions)
+
+
+def full_width_packets(waves, wave_size, width, issued):
+    """Full-width backing-channel condition; do not infer it from opcode."""
+    if waves is None or not issued:
+        return False
+    active = [wave for wave in waves if wave['active_lanes']]
+    transfers = wave_size * width / 64
+    return len(active) == issued and all(
+        wave['active_lanes'] == wave_size and wave['lines'] == transfers
+        and wave.get('phase32_lines') == transfers
+        and not wave.get('unknown_lanes') and not wave.get('unknown_control_lanes')
+        for wave in active)
+
+
+def wave_transactions(hardware, inst, waves, issued, cache):
+    """Per-wave measured/derived issue quanta, not a lookup at mean geometry."""
+    store = inst.kind.endswith('store')
+    path = 'buffer' if inst.opcode.startswith('buffer') else 'global'
+    if waves is None:
+        wave_size = hardware.device['wave_size']
+        waves = [{'active_lanes': wave_size, 'lines': wave_size}] * issued
+    factors = [hardware.topology(inst.width, store, wave['active_lanes'], wave['lines'], cache=cache,
+                                 phase32_lines=wave.get('phase32_lines', wave['lines']), path=path)['factor']
+               for wave in waves if wave['active_lanes']]
+    oob_waves = max(0, issued - len(factors))
+    # An OOB instruction is decoded under EXEC, even though no bytes retire
+    # through the backing channel. Retain its frontend issue quantum only.
+    return sum(factors) + oob_waves, max(factors + [int(oob_waves > 0)]), 64 * sum(wave['lines'] for wave in waves)
 
 
 def score_stage(model, record, instance, grid):
@@ -158,7 +252,10 @@ def score_stage(model, record, instance, grid):
     geometry = MemoryGeometryIndex(geometries)
     banks, bank_proof = native_lds_geometry(Path(record['amdgcn']).read_text(), kernel.instructions,
                                           context.waves, kernel.resources['wavefront_size'])
+    repeated = set().union(*(row['instructions'] for row in kernel.proved_loop_counts))
     explanations = []
+    memory_attributions = Counter()
+    channel_conditions = Counter()
     reuse = CacheReuse(model.cal)
     versions = {}
 
@@ -166,16 +263,19 @@ def score_stage(model, record, instance, grid):
         geom, attribution = geometry.match(inst) if inst.kind in ('vmem_load', 'vmem_store', 'lds_load', 'lds_store', 'atomic', 'lds_atomic') else (None, None)
         if inst.kind.startswith('scratch'):
             geom=private_geometry(inst,context.waves,kernel.resources['wavefront_size'])
-        waves = geom.get('waves', []) if geom else []
-        issued = sum(wave['active_lanes'] > 0 for wave in waves) if waves else context.waves
-        scope = geometry.match_execution(inst)
-        if scope is not None:
-            issued = min(issued, scope['issued_waves'])
+        waves = geom.get('waves') if geom else None
+        if waves is not None:
+            active_waves = sum(wave['active_lanes'] > 0 for wave in waves)
+            issued = max(active_waves, geom.get('issued_waves', active_waves))
+        else:
+            scope = geometry.match_execution(inst)
+            issued = scope['issued_waves'] if scope is not None else context.waves
         conflict = 1.
         bank_geometry=banks.get(inst.index)
         if inst.kind in ('lds_load', 'lds_store'):
             conflict = model.cal.phase_conflict(inst.opcode, bank_geometry or geom)['factor']
-        reuse_key = cache_address(inst,versions)
+        memory = instruction_memory(inst, geom, bank_geometry, instance)
+        reuse_key = native_cache_key(inst, versions, memory, geom, attribution, inst.index in repeated)
         cache = reuse.scene(reuse_key) if inst.kind == 'vmem_load' else 'HBM'
         try:
             price = model.cal.barrier(context.waves) if inst.kind == 'barrier' else model.cal.price(inst, cache=cache, conflict=conflict)
@@ -183,31 +283,30 @@ def score_stage(model, record, instance, grid):
             raise Unscorable(str(error), 'missing_primitive', {'opcode': inst.opcode}) from error
         if price is None:
             raise Unscorable('Missing independent opcode price: ' + inst.opcode, 'missing_primitive')
-        factor = 1.
-        if inst.kind.startswith(('vmem', 'scratch')) and issued:
-            active = sum(wave['active_lanes'] for wave in waves) / issued if waves else 64
-            lines = sum(wave['lines'] for wave in waves) / issued if waves else 64
-            phase = sum(wave.get('phase32_lines', wave['lines']) for wave in waves) / issued if waves else 64
-            factor = model.cal.topology(inst.width, inst.kind.endswith('store'), active, lines,
-                                        cache=cache, phase32_lines=phase,
-                                        path='buffer' if inst.opcode.startswith('buffer') else 'global')['factor']
-        services = {}
-        issue = {}
+        is_vmem = inst.kind.startswith(('vmem', 'scratch'))
+        total, peak, byte_count = (wave_transactions(model.cal, inst, waves, issued, cache) if is_vmem
+                                   else (issued, int(issued > 0), 0))
+        services, issue = {}, {}
         if inst.kind != 'barrier':
-            services[price.resource] = price.interval * issued / service_capacity(price.resource, context.effective_waves)
-            issue[price.resource]=price.interval*max(1.,issued/service_capacity(price.resource,context.waves)) if issued else 0.
-            service_resource = price.service_resource or price.resource
+            # Wait arrival is a queue dependency below; decoding/issuing a
+            # wait instruction uses the same scalar port as other s_* work.
+            resource = 'SALU' if inst.kind == 'wait' else price.resource
+            service_resource = price.service_resource or resource
+            intervals = {resource: price.interval}
             if price.service_interval is not None:
-                services[service_resource] = price.service_interval * issued / service_capacity(service_resource, context.effective_waves)
-                issue[service_resource]=price.service_interval*max(1.,issued/service_capacity(service_resource,context.waves)) if issued else 0.
-            services[service_resource] *= factor
-            issue[service_resource]*=factor
-        if inst.kind.startswith(('vmem', 'scratch')) and issued:
-            byte_count = 64 * sum(wave['lines'] for wave in waves) if waves else 64 * 64 * issued
+                intervals[service_resource] = price.service_interval
+            for resource, interval in intervals.items():
+                demand, longest = (total, peak) if resource == service_resource else (issued, int(issued > 0))
+                services[resource] = interval * demand / service_capacity(resource, context.effective_waves)
+                issue[resource] = interval * max(longest, demand / service_capacity(resource, context.waves))
+        if is_vmem and issued:
             bandwidth = model.cal.memory_service_contract.bound(byte_count, 'store' if inst.kind.endswith('store') else 'load',
-                                                               cache, context.active_compute_units_estimate, inst.opcode)
+                                                               cache, context.active_compute_units_estimate, inst.opcode,
+                                                               full_packets=full_width_packets(
+                                                                   waves, kernel.resources['wavefront_size'], inst.width, issued))
             if bandwidth:
-                family, amount, _ = bandwidth
+                family, amount, condition = bandwidth
+                channel_conditions[condition['channel_condition']] += 1
                 services[family] = amount
                 issue[family]=amount
         inputs = list(inst.uses)
@@ -224,7 +323,6 @@ def score_stage(model, record, instance, grid):
         if inst.kind=='barrier':waits.append(('lgkm',0))
         request=('vmem' if inst.kind.startswith(('vmem','scratch')) or inst.kind=='atomic' else
                  'lgkm' if inst.kind.startswith('lds') or inst.kind=='shuffle' and inst.opcode.startswith('ds_') else '')
-        memory=instruction_memory(inst,geom,bank_geometry,instance)
         node = Work(price.latency if issued or inst.kind in ('barrier', 'wait', 'salu', 'control') else 0.,
                     services, tuple(inputs), tuple(outputs), memory,
                     inst.kind.endswith('load'), inst.kind.endswith('store') or 'atomic' in inst.kind,
@@ -233,7 +331,9 @@ def score_stage(model, record, instance, grid):
         if evidence_enabled():
             explanations.append({'instruction': inst.index, 'opcode': inst.opcode, 'price': price.as_dict(),
                                  'issued_waves': issued, 'services': services, 'geometry': geom, 'attribution': attribution})
-        if inst.kind.startswith(('vmem', 'scratch')) and issued:
+        if is_vmem and issued:
+            attribution_kind = attribution['method'] if attribution else ('private_geometry' if geom else 'unattributed')
+            memory_attributions[(inst.kind, attribution_kind, cache)] += 1
             reuse.touch(reuse_key, byte_count * math.prod(grid), inst.kind.endswith('store'))
         elif 'atomic' in inst.kind:
             reuse.touch(None, 0, True)
@@ -241,25 +341,26 @@ def score_stage(model, record, instance, grid):
             versions[reg] = inst.index + 1
         return node
 
-    limits={}
-    for inst in kernel.instructions:
-        for family,token in (('vmem','vmcnt'),('lgkm','lgkmcnt')):
-            match=re.search(r'\b'+token+r'\((\d+)\)',inst.operands) if inst.kind=='wait' else None
-            if match:limits[family]=max(limits.get(family,0),int(match[1]))
-    limits.setdefault('vmem',0);limits.setdefault('lgkm',0)
     def block_nodes(block):
         nonlocal reuse
-        reuse=CacheReuse(model.cal)
+        reuse = CacheReuse(model.cal)
         return [instruction(inst) for inst in cfg.blocks[block].instructions]
-    all_nodes=native_flow(cfg,loops,block_nodes)
-    state=Schedule(limits).run(all_nodes)
-    rows=[{'tail':max(state.finish.values(),default=0.),'services':work_totals(all_nodes)}]
+
+    loop_blocks = {block for loop, _ in loops.values() for block in loop['blocks']}
+    sync_blocks = {block for block in mandatory - loop_blocks
+                   if any(inst.kind == 'barrier' for inst in cfg.blocks[block].instructions)}
+    all_nodes = native_flow(cfg, loops, block_nodes, boundary_blocks=sync_blocks)
+    barriers = {inst.index for inst in kernel.instructions if inst.kind == 'barrier'}
+    rows = phases(all_nodes, split_after=lambda work: work.source in barriers)
     blocks = math.ceil(math.prod(grid) / model.cal.device['compute_units'])
     score = kernel_cost(rows, blocks, resident)
     result = {'score': score, 'artifact_hashes': kernel.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'phases': rows, 'resident_blocks': resident,
               'blocks_per_completion_CU': blocks}
     result['emitted_opcode_counts']=dict(Counter(inst.opcode for inst in kernel.instructions))
+    result['static_memory_attributions'] = [{'kind': kind, 'geometry': geometry, 'cache': cache, 'instructions': count}
+                                            for (kind, geometry, cache), count in sorted(memory_attributions.items())]
+    result['static_backing_channel_conditions'] = dict(channel_conditions)
     result['proved_loops']=[{'header':loop['header'],'latch':loop['latch'],'count':count} for loop,count in loops.values()]
     result['control_cost_contract']='feasible-path upper envelope' if any(
         len([child for child in block.successors if (block.id,child) not in cfg.backedges])>1

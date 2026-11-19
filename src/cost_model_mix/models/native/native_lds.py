@@ -128,6 +128,10 @@ class IntegerSlice:
         if op in ('v_mov_b32','s_mov_b32','s_mov_b64','v_mov_b64','s_movk_i32') and len(p)==2:
             values=self.get(state,p[1],bits)
             if op=='s_movk_i32':values=tuple(None if x is None else self.signed(x,16)&MASK32 for x in values)
+        elif op == 'v_bfrev_b32' and len(p) == 2:
+            # AMDGPU VOP1 bitreverse, not a byte permutation.
+            values = tuple(None if value is None else int(f'{value & MASK32:032b}'[::-1], 2)
+                           for value in self.get(state, p[1]))
         elif op=='v_readfirstlane_b32' and len(p)==2:
             source=self.get(state,p[1]);enabled=self.enabled(state);result=[]
             for start in range(0,self.lanes,64):
@@ -143,7 +147,7 @@ class IntegerSlice:
             values=tuple(y if c is not None and c&(1<<(i%64)) else x if c is not None else x if x==y else None for i,(x,y,c) in enumerate(zip(a,b,condition)))
         elif re.fullmatch(r'[sv]_(and|or|xor|andn2|orn2)_b(?:32|64)',op) and len(p)==3:
             values=self.binary(op.split('_')[1],self.get(state,p[1],bits),self.get(state,p[2],bits),bits)
-        elif op in ('v_or3_b32','v_add3_u32','v_lshl_or_b32','v_lshl_add_u32','v_and_or_b32') and len(p)==4:
+        elif op in ('v_or3_b32','v_add3_u32','v_lshl_or_b32','v_lshl_add_u32','v_and_or_b32','v_xad_u32') and len(p)==4:
             args=[self.get(state,x) for x in p[1:]];result=[]
             for a,b,c in zip(*args):
                 if any(x is None for x in (a,b,c)):result.append(None);continue
@@ -151,6 +155,7 @@ class IntegerSlice:
                 elif op=='v_add3_u32':r=a+b+c
                 elif op=='v_lshl_or_b32':r=(a<<(b&31))|c
                 elif op=='v_lshl_add_u32':r=(a<<(b&31))+c
+                elif op=='v_xad_u32':r=(a^b)+c
                 else:r=(a&b)|c
                 result.append(r&MASK32)
             values=tuple(result)

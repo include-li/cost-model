@@ -17,6 +17,21 @@ class NativeAddressTests(unittest.TestCase):
         row=next(iter(rows.values()));self.assertTrue(proof['fixed_point'])
         self.assertEqual([x['constant'] for x in row['lds_lane_offsets']], [i*4+16 for i in range(128)])
         self.assertTrue(row['bank_address_only'])
+    def test_bit_reverse_and_xor_add_retained_through_dual_lds_address(self):
+        text = """v_and_b32_e32 v1, 3, v0
+v_bfrev_b32_e32 v1, v1
+v_lshrrev_b32_e32 v1, 26, v1
+v_xad_u32 v2, v1, 32, 8
+ds_read2_b32 v[3:4], v2 offset1:32
+s_endpgm"""
+        rows, proof = analyze(text)
+        self.assertTrue(proof['fixed_point'])
+        row, = rows.values()
+        addresses = [((lo ^ 32) + 8) for lo in (0, 32, 16, 48)] * 16
+        self.assertEqual([part['constant'] for part in row['lds_segments'][0]['lds_lane_offsets']], addresses)
+        self.assertEqual([part['constant'] for part in row['lds_segments'][1]['lds_lane_offsets']],
+                         [base + 128 for base in addresses])
+
     def test_cfg_join_does_not_take_first_textual_predecessor(self):
         rows,_=analyze('s_cbranch_scc1 .LBB0_2\nv_mov_b32_e32 v1,0\ns_branch .LBB0_3\n.LBB0_2:\nv_mov_b32_e32 v1,128\n.LBB0_3:\nds_write_b32 v1,v2\ns_endpgm')
         self.assertEqual(rows,{})

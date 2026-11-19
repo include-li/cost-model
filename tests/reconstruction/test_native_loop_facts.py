@@ -8,7 +8,7 @@ from cost_model_mix.models.native.extract import parse_assembly, Instruction
 from cost_model_mix.models.native.cfg import build_cfg
 from cost_model_mix.native_recurrence import induction_instruction, affine_repetitions, _native_count, _source_count
 from cost_model_mix.native_expansion import physical_multiblock_count, regular_loop
-from cost_model_mix.core.machine import native_flow
+from cost_model_mix.core.machine import native_flow, wave_transactions
 from cost_model_mix.core.algebra import Work,Schedule,work_totals
 
 
@@ -92,6 +92,46 @@ class NativeLoopFacts(unittest.TestCase):
         self.assertEqual(affine_repetitions(0,1,10**9,'lt'),10**9)
         self.assertIsNone(affine_repetitions((1<<31)-2,2,(1<<31)-1,'lt'))
         self.assertIsNone(affine_repetitions(0,2,7,'lg'))
+
+    def test_native_loop_exports_a_register_used_only_after_exit(self):
+        text = """s_mov_b32 s0, 0
+.LBB0_1:
+ v_mov_b32 v4, v0
+ s_add_i32 s0, s0, 1
+ s_cmp_lt_i32 s0, 2
+ s_cbranch_scc1 .LBB0_1
+.LBB0_2:
+ v_add_f32 v6, v4, v1
+ s_endpgm
+"""
+        instructions, _, _ = parse_assembly(text, [])
+        cfg = build_cfg(instructions)
+        natural, = cfg.loop_carried
+        count = _native_count(cfg, natural)
+        self.assertEqual(count, 2)
+
+        def work(block):
+            return [Work(100. if inst.opcode == 'v_mov_b32' else 2., inputs=inst.uses,
+                         outputs=inst.defs, in_order=True, gate=inst.kind == 'control')
+                    for inst in cfg.blocks[block].instructions]
+
+        model = Schedule().run(native_flow(cfg, {natural['header']: (natural, count)}, work))
+        explicit = Schedule().run(work(0) + work(natural['header']) * count + work(cfg.topological[-1]))
+        self.assertEqual(model.values['v6'], explicit.values['v6'])
+        self.assertEqual(model.finish, explicit.finish)
+
+    def test_wave_geometry_is_not_averaged_before_pricing(self):
+        queries = []
+        def topology(width, store, active, lines, **_):
+            queries.append((active, lines))
+            return {'factor': 1. if lines == 1 else 4.}
+        cal = SimpleNamespace(topology=topology, device={'wave_size': 64})
+        inst = SimpleNamespace(kind='vmem_load', opcode='buffer_load_dword', width=4)
+        waves = [{'active_lanes': 8, 'lines': 1}, {'active_lanes': 64, 'lines': 16},
+                 {'active_lanes': 0, 'lines': 0}]
+        self.assertEqual(wave_transactions(cal, inst, waves, 2, 'HBM'), (5., 4., 17 * 64))
+        self.assertEqual(queries, [(8, 1), (64, 16)])
+        self.assertEqual(wave_transactions(cal, inst, waves, 3, 'HBM'), (6., 4., 17 * 64))
 
     def test_nested_native_loops_are_one_compact_recursive_transfer(self):
         text='''s_mov_b32 s0, 0

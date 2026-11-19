@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 
 from cost_model_mix.core.algebra import Work,Schedule
-from cost_model_mix.core.machine import instruction_memory
+from cost_model_mix.core.machine import full_width_packets, instruction_memory
 from cost_model_mix.core.memory import Region
 from cost_model_mix.models.bank_conflicts import phase_bound
 from cost_model_mix.models.native.extract import parse_assembly
@@ -64,6 +64,36 @@ class NativeLoweringFacts(unittest.TestCase):
     def test_counter_sharing_is_not_a_memory_alias(self):
         inst=parse_assembly('ds_bpermute_b32 v0,v1,v2',[])[0][0]
         self.assertEqual(instruction_memory(inst,None,None,{}),'')
+
+    def test_vcc_sgpr_carry_and_exec_are_distinct_native_dependencies(self):
+        text = """v_cmp_gt_u32_e64 s[4:5], v1, v2
+v_cndmask_b32_e64 v0, v1, v2, s[4:5]
+v_cmp_gt_u32_e32 vcc, v1, v2
+v_cndmask_b32_e32 v0, v1, v2
+v_add_co_u32_e64 v0, s[4:5], v1, v2
+v_addc_co_u32_e64 v0, vcc, v1, v2, s[4:5]
+v_cmpx_gt_u32_e64 s[2:3], v1, v2
+s_xor_b32 s7, s3, s4
+s_endpgm"""
+        inst, _, _ = parse_assembly(text, [])
+        self.assertEqual(inst[0].defs, ('s4', 's5'))
+        self.assertEqual(set(inst[1].uses), {'v1', 'v2', 's4', 's5', 'exec'})
+        self.assertEqual(inst[2].defs, ('vcc',))
+        self.assertIn('vcc', inst[3].uses)
+        self.assertEqual(inst[4].defs, ('v0', 's4', 's5'))
+        self.assertNotIn('s4', inst[4].uses)
+        self.assertEqual(inst[5].defs, ('v0', 'vcc'))
+        self.assertIn('s4', inst[5].uses)
+        self.assertIn('exec', inst[6].defs)
+        self.assertIn('scc', inst[7].defs)
+
+    def test_backing_channel_condition_requires_proved_full_packets(self):
+        wave = {'active_lanes': 64, 'lines': 16, 'phase32_lines': 16}
+        self.assertTrue(full_width_packets([wave, wave], 64, 16, 2))
+        self.assertFalse(full_width_packets([wave, dict(wave, active_lanes=48)], 64, 16, 2))
+        self.assertFalse(full_width_packets([wave, dict(wave, phase32_lines=17)], 64, 16, 2))
+        self.assertFalse(full_width_packets([wave], 64, 16, 2))
+        self.assertFalse(full_width_packets(None, 64, 16, 1))
 
     def test_implicit_fmac_matches_explicit_accumulator_dependencies(self):
         def clocks(opcode):

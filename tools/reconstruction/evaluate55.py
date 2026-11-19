@@ -85,6 +85,7 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
     counts = Counter()
     gaps = defaultdict(lambda: {'records': 0, 'operators': set(), 'examples': []})
     code_hashes = set()
+    worker_counts = set()
     for terminal in completed['results']:
         name = terminal['operator']
         entry = index[name]
@@ -98,6 +99,13 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
             if set(prediction['candidate_dispositions']) != set(labels[name]):
                 raise ValueError('Prediction candidate set differs')
             code_hashes.add(prediction['code_hash'])
+            if 'workers' in prediction:
+                workers = prediction['workers']
+                if type(workers) is not int or not 1 <= workers <= 16:
+                    raise ValueError('Invalid prediction worker count')
+                worker_counts.add(workers)
+                if len(worker_counts) > 1:
+                    raise ValueError('Worker count changed within the focused campaign')
             initializer_sha=prediction.get('input_facts_sha256')
             if initializer_sha:
                 closure=pool/'input-proof';receipt=read(closure/'receipt.json')
@@ -189,7 +197,7 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
         'scorable_subset_near3': sum(row.get('scorable_subset_within_3pct', False) for row in reliable),
         'campaign_seconds': completed['seconds'], 'pool_seconds_median': statistics.median(times),
         'pool_seconds_p95': percentile(times, .95), 'pool_seconds_max': max(times),
-        'code_hash': next(iter(code_hashes)), 'workers': 8,
+        'code_hash': next(iter(code_hashes)), 'workers': next(iter(worker_counts)) if len(worker_counts) == 1 else None,
         'checks': checks, 'checks_total': sum(row['tests'] for row in checks),
         'all_checks_passed': bool(checks) and all(row['exit'] == '0' for row in checks),
         'score_counts': [{'layer': key[0], 'status': key[1], 'execution_status': key[2], 'count': value}

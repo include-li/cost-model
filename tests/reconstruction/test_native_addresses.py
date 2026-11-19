@@ -19,6 +19,47 @@ entry:
 }}'''
 
 
+class BufferFloatingTypeFacts(unittest.TestCase):
+    def test_scalar_mangled_float_load_and_store_widths(self):
+        for mangled, llvm, width in (('f16', 'half', 2), ('bf16', 'bfloat', 2),
+                                     ('f32', 'float', 4), ('f64', 'double', 8)):
+            with self.subTest(typ=mangled):
+                text = (buffer_ir().replace('load.i16', 'load.' + mangled)
+                        .replace('store.i16', 'store.' + mangled)
+                        .replace('call i16 @llvm.amdgcn.raw', 'call ' + llvm + ' @llvm.amdgcn.raw')
+                        .replace('store.' + mangled + '(i16 %value', 'store.' + mangled + '(' + llvm + ' %value'))
+                access = LaneAnalyzer(text).run()
+                self.assertEqual([(row.kind, row.width) for row in access],
+                                 [('vmem_load', width), ('vmem_store', width)])
+
+
+class AffineBitAddressFacts(unittest.TestCase):
+    def test_symbolic_workgroup_shift_or_lane_retains_coalescing(self):
+        text = """define amdgpu_kernel void @k(ptr addrspace(1) %data) {
+entry:
+  %pid = call i32 @llvm.amdgcn.workgroup.id.x()
+  %lane = call i32 @llvm.amdgcn.workitem.id.x()
+  %group = shl i32 %pid, 6
+  %elem = or i32 %group, %lane
+  %idx = xor i32 %elem, 1
+  %byte = shl i32 %idx, 2
+  %desc = call ptr addrspace(8) @llvm.amdgcn.make.buffer.rsrc.p8.p1(ptr addrspace(1) %data, i16 0, i32 2147483646, i32 159744)
+  %load = call float @llvm.amdgcn.raw.ptr.buffer.load.f32(ptr addrspace(8) %desc, i32 %byte, i32 0, i32 0)
+  ret void
+}
+"""
+        row, = analyze_memory(text, 1, program_ids=(None, 0, 0), grid_shape=(64, 1, 1))
+        wave, = row['waves']
+        self.assertLessEqual(wave['lines'], 5)  # unresolved base alignment can add one boundary line
+        self.assertEqual(row['address_ranges'][0]['terms'], (('program_id:0', 256),))
+        self.assertEqual((row['address_ranges'][0]['lower'], row['address_ranges'][0]['upper']), (0, 256))
+
+    def test_symbolic_bits_overlapping_constant_are_not_folded(self):
+        from cost_model_mix.models.native.geometry import low_bit_update
+        from cost_model_mix.models.ttgir.geometry import Expr
+        self.assertIsNone(low_bit_update('or', Expr.symbol('unknown'), 8))
+
+
 class BufferMaskFacts(unittest.TestCase):
     def test_unknown_mask_keeps_feasible_contiguous_addresses(self):
         for sentinel in (-2147483648,-8):

@@ -73,23 +73,32 @@ def _intern_opaque(opcode, keys):
     return Expr.symbol('opaque:'+opcode+':'+repr(keys))
 
 
+def low_bit_update(op, affine, constant):
+    """OR/XOR a constant into low bits fixed by affine coefficients."""
+    if constant is None or constant < 0:
+        return None
+    period = 1 << constant.bit_length()
+    if any(coefficient % period for _, coefficient in affine.terms):
+        return None
+    base = affine.const
+    return affine.plus(((base | constant) if op == 'or' else (base ^ constant)) - base)
+
+
 def size_of(typ):
     typ=typ.strip()
     compact=re.fullmatch(r'v(\d+)(i\d+|f\d+|bf16)',typ)
     if compact:
-        scalar=compact.group(2)
-        width=2 if scalar=='bf16' else max(1,int(scalar[1:])//8)
-        return int(compact.group(1))*width
+        return int(compact.group(1))*size_of(compact.group(2))
     if typ.startswith('ptr'):return 8
     v=re.match(r'<(\d+) x (.+)>',typ)
     if v:return int(v.group(1))*size_of(v.group(2))
     a=re.match(r'\[(\d+) x (.+)\]',typ)
     if a:return int(a.group(1))*size_of(a.group(2))
-    if typ in ('half','bfloat'):return 2
+    if typ in ('half','bfloat','bf16'):return 2
     if typ=='float':return 4
     if typ=='double':return 8
-    m=re.match(r'i(\d+)',typ)
-    return max(1,int(m.group(1))//8) if m else 1
+    m=re.fullmatch(r'[if](\d+)',typ)
+    return max(1,(int(m.group(1))+7)//8) if m else 1
 
 @dataclass
 class Access:
@@ -408,6 +417,10 @@ class LaneAnalyzer:
             elif op in ('and','or','xor','urem','srem') and xv is not None and yv is not None:
                 try:z=Expr({'and':lambda:xv&yv,'or':lambda:xv|yv,'xor':lambda:xv^yv,'urem':lambda:xv%yv,'srem':lambda:xv%yv}[op]())
                 except ZeroDivisionError:z=Expr.symbol('invalid-remainder')
+            elif op in ('or', 'xor') and (xv is not None or yv is not None):
+                z = low_bit_update(op, x, yv) if yv is not None else low_bit_update(op, y, xv)
+                if z is None:
+                    z = Expr.symbol(op + ':' + x.key() + ':' + y.key())
             elif op=='and' and yv is not None and yv>=0 and yv&(yv+1)==0 and all(v%(yv+1)==0 for _,v in x.terms):z=Expr(x.const&yv)
             elif op in ('urem','srem') and yv and all(v%yv==0 for _,v in x.terms):z=Expr(x.const%yv)
             else:z=Expr.symbol(op+':'+x.key()+':'+y.key())
@@ -489,7 +502,7 @@ class LaneAnalyzer:
         if identifier in self.debug_cache:return self.debug_cache[identifier]
         raw=self.debug_metadata.get(identifier,'')
         line=re.search(r'\bline:\s*(\d+)',raw);column=re.search(r'\bcolumn:\s*(\d+)',raw);scope=re.search(r'\bscope:\s*!(\d+)',raw)
-        if not ('!DILocation' in raw and line and scope):return ()
+        if not ('!DILocation' in raw and line and int(line[1])>0 and scope):return ()
         def scope_file(key,seen):
             if key in seen:return None
             seen.add(key);value=self.debug_metadata.get(key,'')

@@ -1,5 +1,5 @@
 import unittest
-from cost_model_mix.core.algebra import Work, Loop, Schedule, kernel_cost
+from cost_model_mix.core.algebra import Work, Loop, Flow, Schedule, kernel_cost, phases
 from cost_model_mix.selection import select
 from cost_model_mix.execution import fast_prediction
 from cost_model_mix.core.source import check_control
@@ -31,6 +31,14 @@ class SelectionContract(unittest.TestCase):
         result = self.choose({str(i): good(i) for i in range(3)}, {})
         self.assertEqual(result['selected_candidate'], '0')
         self.assertEqual(result['calls']['isa'], 0)
+
+    def test_uncertified_ownership_alternative_refines_complete_pool(self):
+        source = {str(i): dict(good(i), refinement_key='same') for i in range(3)}
+        source['1']['native_refinement_required'] = True  # not the TTGIR minimum
+        result = self.choose(source, {'0': good(9), '1': good(2), '2': good(1)})
+        self.assertEqual(result['selected_candidate'], '2')
+        self.assertEqual(result['promotions'][0]['reason'], 'ownership_sensitive_lowering')
+        self.assertEqual(result['calls']['isa'], 3)
 
     def test_exact_ties_and_partial_native_failure(self):
         result = self.choose({'0': good(1), '1': good(1), '2': good(2)}, {'1': good(8)})
@@ -95,6 +103,18 @@ class AlgebraContract(unittest.TestCase):
                 slow.run(body)
             self.assertEqual(max(fast.finish.values()), max(slow.finish.values()), count)
 
+    def test_backing_channel_does_not_stop_frontend_or_hide_completion(self):
+        load = {'VMEM': 1., 'MEMORY_HBM': 10.}
+        nodes = [Work(20., issue=load, outputs=('x',), in_order=True, request='vmem'),
+                 Work(20., issue=load, outputs=('y',), in_order=True, request='vmem'),
+                 Work(1., issue={'VALU': 1.}, outputs=('independent',), in_order=True),
+                 Work(0., in_order=True, gate=True, waits=(('vmem', 0),)),
+                 Work(2., inputs=('x', 'y'), outputs=('done',), in_order=True)]
+        state = Schedule().run(nodes)
+        self.assertEqual(state.values['independent'], {0: 2.})
+        self.assertEqual(state.values['y'], {0: 30.})
+        self.assertEqual(state.values['done'], {0: 32.})
+
     def test_large_loop_has_closed_cost(self):
         body = [Work(7., {'alu': 2.}, inputs=('carry',), outputs=('out',))]
         state = Schedule().run([Loop(body, 10**9, (('carry', 'initial', 'out', 'result'),))])
@@ -105,6 +125,29 @@ class AlgebraContract(unittest.TestCase):
                  Work(5., {'mem': 1.}, reads=True, memory='shared', outputs=('x',)),
                  Work(3., {}, barrier=True), Work(7., {'alu': 1.})]
         self.assertEqual(max(Schedule().run(nodes).finish.values()), 55.)
+
+    def test_mandatory_reconvergence_can_expose_one_synchronization_phase(self):
+        from cost_model_mix.core.machine import linear_fragments
+        rows = ((0, [Work(1., gate=True)], ()),
+                (1, [Work(3., gate=True, outputs=('reg',))], (0,)),
+                (2, [Work(8., gate=True, outputs=('reg',))], (0,)),
+                (3, [Work(2., source='sync', gate=True)], (1, 2)),
+                (4, [Work(4., inputs=('reg',))], (3,)))
+        sections = linear_fragments(rows, {3})
+        modeled = Schedule().run(sections)
+        explicit = Schedule().run([Flow(rows)])
+        self.assertEqual(modeled.finish, explicit.finish)
+        self.assertEqual([p['tail'] for p in phases(sections, split_after=lambda w: w.source == 'sync')],
+                         [11., 4.])
+
+    def test_native_phase_cut_preserves_unwaited_vmem(self):
+        nodes = [Work(100., outputs=('data',), request='vmem', in_order=True),
+                 Work(5., source='barrier', waits=(('lgkm', 0),), in_order=True, gate=True),
+                 Work(20., in_order=True),
+                 Work(2., inputs=('data',), in_order=True)]
+        rows = phases(nodes, split_after=lambda work: work.source == 'barrier')
+        self.assertEqual([row['tail'] for row in rows], [5., 97.])
+        self.assertEqual(sum(row['tail'] for row in rows), max(Schedule().run(nodes).finish.values()))
 
     def test_finite_pipeline_matches_explicit_rounds(self):
         rows = [{'tail': 37., 'services': {'mem': 4.}}, {'tail': 8., 'services': {'alu': 6.}}]

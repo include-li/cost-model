@@ -70,19 +70,34 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
     run(ids, layer)
     best, unknown = classify(layer)
     frontier=set(best+unknown)
-    if mode=='mix' and not stop:
-        cohorts={}
-        for cid,row in scores['ttgir'].items():
-            if cid in unknown or not _valid(row) or row.get('refinement_key') is None:continue
-            key=identity(row['refinement_key']);group=cohorts.setdefault(key,[])
-            if not group or row['score']<scores['ttgir'][group[0]]['score']:cohorts[key]=[cid]
-            elif row['score']==scores['ttgir'][group[0]]['score']:group.append(cid)
-        for group in cohorts.values():frontier.update(group)
-        baseline=request.get('baseline_id')
-        if baseline in scores['ttgir']:frontier.add(baseline)
-    if not stop and mode == 'mix' and (len(frontier) != 1 or unknown):
+    needs_native = mode == 'mix' and not stop and any(
+        _valid(row) and row.get('native_refinement_required') for row in scores['ttgir'].values())
+    if needs_native:
+        # One graph alternative with uncaptured lowering is enough: mixing a
+        # cohort-pruned subset and independently scored alternatives would
+        # silently assume source dominance for the rest of this same pool.
+        frontier.update(ids)
+    elif mode == 'mix' and not stop:
+        cohorts = {}
+        unknown_ids = set(unknown)
+        for cid, row in scores['ttgir'].items():
+            if cid in unknown_ids or not _valid(row) or row.get('refinement_key') is None:
+                continue
+            key = identity(row['refinement_key'])
+            group = cohorts.setdefault(key, [])
+            if not group or row['score'] < scores['ttgir'][group[0]]['score']:
+                cohorts[key] = [cid]
+            elif row['score'] == scores['ttgir'][group[0]]['score']:
+                group.append(cid)
+        for group in cohorts.values():
+            frontier.update(group)
+        baseline = request.get('baseline_id')
+        if baseline in scores['ttgir']:
+            frontier.add(baseline)
+    if not stop and mode == 'mix' and (needs_native or len(frontier) != 1 or unknown):
         promoted = sorted(frontier, key=stable)
-        promotions.append({'reason': 'physical_implementations_and_unscorable', 'candidates': promoted})
+        reason = 'ownership_sensitive_lowering' if needs_native else 'physical_implementations_and_unscorable'
+        promotions.append({'reason': reason, 'candidates': promoted})
         run(promoted, 'isa')
         layer = 'isa'
         best, unknown = classify(layer)
