@@ -1,0 +1,98 @@
+"""Explicit gfx936 execution-domain contract.
+
+The cost model historically used one ``service_capacity`` function for both
+front-end issue and back-end completion.  That conflated independent SIMD
+issue lanes with CU/device shared services.  This module keeps the target
+facts and the scope rules in one place so TTGIR and native replay use the same
+hardware semantics.
+"""
+from dataclasses import dataclass
+import math
+
+
+@dataclass(frozen=True)
+class HardwareContract:
+    arch: str = "gfx936"
+    wave_size: int = 64
+    simd_per_cu: int = 4
+    compute_units: int = 80
+    max_waves_per_cu: int = 40
+    max_threads_per_cu: int = 2560
+    lds_bytes_per_cu: int = 65536
+    l2_bytes: int = 8388608
+    vgpr_words_per_cu: int = 196608
+    max_blocks_per_cu: int = 16
+    allocation_granule_vgpr: int = 4
+    timer_unit: str = 'clock64_timer_tick'
+    cycle_equivalence_proven: bool = False
+
+    def validate(self):
+        if self.arch != "gfx936":
+            raise ValueError("This hardware contract is currently pinned to gfx936")
+        if self.wave_size != 64 or self.simd_per_cu != 4:
+            raise ValueError("gfx936 contract requires Wave64 and four SIMD issue lanes")
+        if self.max_threads_per_cu != self.max_waves_per_cu * self.wave_size:
+            raise ValueError("Thread and wave residency limits disagree")
+        if any(value <= 0 for value in (self.compute_units, self.max_waves_per_cu,
+                                        self.lds_bytes_per_cu, self.vgpr_words_per_cu)):
+            raise ValueError("Hardware capacities must be positive")
+        if self.timer_unit != 'clock64_timer_tick':
+            raise ValueError("Calibration clock domain must remain explicit")
+        return self
+
+    @classmethod
+    def from_device(cls, device):
+        """Build a contract from the frozen device profile.
+
+        Only fields already present in the profile are consumed.  Missing
+        fields retain the pinned gfx936 defaults instead of being inferred
+        from operator timings.
+        """
+        data = dict(device or {})
+        return cls(
+            arch=str(data.get("gcnArchName", "gfx936")).split(":", 1)[0],
+            wave_size=int(data.get("wave_size", 64)),
+            simd_per_cu=int(data.get("simd_per_cu", 4)),
+            compute_units=int(data.get("compute_units", data.get("multi_processor_count", 80))),
+            max_waves_per_cu=int(data.get("max_waves_per_cu", 40)),
+            max_threads_per_cu=int(data.get("max_threads_per_cu", 2560)),
+            lds_bytes_per_cu=int(data.get("lds_bytes_per_cu", data.get("lds_bytes", 65536))),
+            l2_bytes=int(data.get("l2_bytes", 8388608)),
+            vgpr_words_per_cu=int(data.get("vgpr_words_per_cu", 196608)),
+            max_blocks_per_cu=int(data.get("max_blocks_per_cu", 16)),
+            allocation_granule_vgpr=int(data.get("allocation_granule_vgpr", 4)),
+        ).validate()
+
+    def issue_capacity(self, resource, active_waves):
+        """Front-end issue capacity for one CTA on the four SIMD lanes."""
+        if resource in {"VALU", "SALU", "SFU", "MATRIX", "VMEM", "LGKM"}:
+            return max(1.0, min(float(active_waves), float(self.simd_per_cu)))
+        return 1.0
+
+    def service_capacity(self, resource, active_waves):
+        """Back-end service capacity at the resource's physical scope."""
+        if resource in {"VALU", "SALU", "SFU", "MATRIX", "VMEM", "LGKM"}:
+            return self.issue_capacity(resource, active_waves)
+        # LDS transactions, atomics, synchronization and memory channels are
+        # shared services.  Their issue admission is modeled separately by
+        # LGKM/VMEM; completion must not be divided by four SIMD lanes.
+        if resource == "LDS_MEMORY" or resource == "LDS_ATOMIC_SHARED":
+            return 1.0
+        if resource == "SYNC" or resource.startswith("MEMORY_"):
+            return 1.0
+        return 1.0
+
+    def occupancy(self, resource):
+        vgpr = math.ceil(max(1, int(resource.get("vgpr", 0))) /
+                         self.allocation_granule_vgpr) * self.allocation_granule_vgpr
+        waves = max(1, int(resource.get("num_waves", 1)))
+        limits = [self.max_blocks_per_cu,
+                  self.max_waves_per_cu // waves,
+                  self.vgpr_words_per_cu // (vgpr * waves * self.wave_size)]
+        shared = int(resource.get("shared_bytes", 0))
+        if shared:
+            limits.append(self.lds_bytes_per_cu // shared)
+        return max(0, int(min(limits)))
+
+
+GFX936 = HardwareContract().validate()

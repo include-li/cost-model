@@ -1,6 +1,6 @@
 # 预测、输出与运行边界
 
-2026-11-18，默认核心 `graph-replay-cost.v2`。已按用户要求停止，当前结果见[进展报告](reconstruction-progress-20261118.md)，无最新版本全 55 验收。
+2026-11-20，默认核心 `graph-replay-cost.v3`。当前实现以 gfx936 硬件合同和单指令 primitive 事件回放为主；55 算子结果不是本轮验收目标。
 
 ```python
 from cost_model_mix.api import Predictor

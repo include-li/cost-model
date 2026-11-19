@@ -312,8 +312,14 @@ def extract(hw, region, evidence, multiplier=1):
         missing = {key: value for key, value in plan.unknown.items() if value}
         if missing:
             raise Unscorable('Unpriced lowered work', 'missing_primitive', {'line': op.source_line, 'unknown_work': missing})
-        services = normalized_services(plan, getattr(hw,'service_waves',hw.p.warps),wave_limits=False)
-        issue = normalized_services(plan, hw.p.warps)
+        contract=getattr(hw,'contract',None)
+        services = normalized_services(plan, getattr(hw,'service_waves',hw.p.warps),wave_limits=False,contract=contract)
+        issue = normalized_services(plan, hw.p.warps,contract=contract)
+        price_rows=[row.get('price',{}) for row in plan.lookups if row.get('price')]
+        primary_price=price_rows[0] if price_rows else {}
+        issue_scopes={row.get('issue_scope','') for row in price_rows if row.get('issue_scope')}
+        service_scopes={row.get('service_scope','') for row in price_rows if row.get('service_scope')}
+        counters={row.get('counter','') for row in price_rows if row.get('counter')}
         quantities = [plan.latency, *services.values()]
         if any(not math.isfinite(value) or value < 0 for value in quantities):
             raise Unscorable('Invalid primitive cost', 'invalid_cost_domain')
@@ -324,7 +330,10 @@ def extract(hw, region, evidence, multiplier=1):
                           plan.reads, plan.writes, bool(plan.barriers), op.source_line,issue=issue,
                           in_order=op.opcode in ('cf.br','cf.cond_br'),gate=op.opcode in ('cf.br','cf.cond_br'),
                           completion={key:value for key,value in issue.items()
-                                      if key.startswith('MEMORY_') or key == 'LDS_MEMORY'}))
+                                      if key.startswith('MEMORY_') or key == 'LDS_MEMORY'},
+                          issue_scope=next(iter(issue_scopes)) if len(issue_scopes)==1 else 'mixed',
+                          service_scope=next(iter(service_scopes)) if len(service_scopes)==1 else 'mixed',
+                          counter=next(iter(counters)) if len(counters)==1 else 'mixed'))
         for row in plan.lookups:
             evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
             evidence['primitives'].add(row['primitive'])

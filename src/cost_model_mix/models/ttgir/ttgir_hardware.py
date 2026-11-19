@@ -19,6 +19,7 @@ from .safety import InputError
 from .ttgir_demand import ElementDemand
 from .ttgir_exchange import wave_decomposition
 from .ttgir_swizzle import shared_exchange_map,remove_register_broadcasts
+from ...core.hardware_contract import HardwareContract
 
 
 def pessimistic_axis_info(value, attribute):
@@ -65,6 +66,9 @@ class Plan:
     eliminable_demand: dict = field(default_factory=dict)
     eliminable_latency: float = 0.
     conditional_demand: dict = field(default_factory=dict)
+    issue_scope: str = ''
+    service_scope: str = ''
+    counter: str = ''
 
     def add(self,other,serial=True):
         self.latency = self.latency+other.latency if serial else max(self.latency,other.latency)
@@ -82,6 +86,9 @@ class Plan:
         self.eliminable_latency+=other.eliminable_latency
         for key,value in other.conditional_demand.items():self.conditional_demand[key]=self.conditional_demand.get(key,0.)+value
         self.temporary_registers=tuple(max(a,b) for a,b in zip(self.temporary_registers,other.temporary_registers))
+        self.issue_scope = self.issue_scope or other.issue_scope
+        self.service_scope = self.service_scope or other.service_scope
+        self.counter = self.counter or other.counter
         return self
 
 
@@ -119,6 +126,7 @@ def _intersection(a,b):
 class HardwareInference:
     def __init__(self,program,calibration,instance=None,pid=(0,0,0),grid=(1,1,1),backend_scenario='separate_dpp'):
         self.p = program; self.cal = calibration; self.instance = instance or {}
+        self.contract = HardwareContract.from_device(getattr(calibration,'device',{}))
         if getattr(program,'analysis_policy',{}).get('runtime_data_estimates'):
             from .runtime_estimates import prepare_dependencies
             prepare_dependencies(program)
@@ -199,6 +207,9 @@ class HardwareInference:
             from .ttgir_memory_contracts import store_completion_price
             price,store_contract=store_completion_price(self.cal,price,key,width)
         out.demand[price.resource] = price.interval*count*waves if kind != 'barrier' else 0.
+        out.issue_scope = price.issue_scope
+        out.service_scope = price.service_scope
+        out.counter = price.counter
         out.issue_demand = dict(out.demand)
         if price.service_interval is not None and kind in ('lds_load','lds_store'):
             out.demand['LDS_MEMORY']=price.service_interval*count*waves

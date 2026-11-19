@@ -1,4 +1,4 @@
-# 当前结构：graph-replay-cost.v2
+# 当前结构：graph-replay-cost.v3
 
 更新：2026-11-19。最新 r36 九池复验未达标，TTGIR 独立 3/9、完整 ISA 和实际 mix 4/9 近优，严格第一均为 0/9，见[复验与回退说明](reduction-physical-replay-20261119.md)。无最新全 55 验收。
 

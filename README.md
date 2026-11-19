@@ -1,6 +1,6 @@
 # Graph Replay Layout Cost Model
 
-当前默认核心：`graph-replay-cost.v2`，2026-11-19。对同一实例的完整 Layout 方案独立计价，成本越小越优。只针对 gfx936 / Wave64 的串行 Graph Replay；不预测 CPU launch 开销，不读取 tensor payload 或算子性能标签。
+当前默认核心：`graph-replay-cost.v3`，2026-11-20。模型以 gfx936 / Wave64 硬件合同、单指令 primitive 价格和分作用域事件回放为基础；不预测 CPU launch 开销，不读取 tensor payload 或算子性能标签。
 
 **最新 r36 九池复验未达标：TTGIR 独立 3/9、完整 ISA 和实际 mix 4/9 进入冻结最优 3%，严格第一均为 0/9。** 115 项定向检查通过；实际 mix 平均超最优 13.53%，r34 为 6.86%，r36 是研究检查点而非整体准确率升级。未测其他 46 池。
 

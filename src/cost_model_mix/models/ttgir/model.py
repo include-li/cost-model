@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import math
 
 from ..resources import Context,context as resource_context
+from ...core.hardware_contract import HardwareContract
 
 @dataclass
 class Region:
@@ -19,7 +20,10 @@ class Region:
 
 class TTGIRBaseModel:
 
-    def __init__(self,calibration):self.cal=calibration;self.scene_cache={}
+    def __init__(self,calibration):
+        self.cal=calibration
+        self.scene_cache={}
+        self.hardware_contract=HardwareContract.from_device(getattr(calibration,'device',{}))
 
     def context(self,kernel,instance,upper_grid=None):
         return resource_context(self.cal,kernel,instance,upper_grid)
@@ -27,8 +31,7 @@ class TTGIRBaseModel:
     def _service_capacity(self,resource,context):
         # Latency hiding and service capacity are separate. The initial resource
         # capacity envelope is bounded by available waves, not a tuned op weight.
-        from ..resource_scopes import service_capacity
-        return service_capacity(resource,context.effective_waves)
+        return self.hardware_contract.service_capacity(resource,context.effective_waves)
 
     def _envelope(self,region,context):
         service={k:v/self._service_capacity(k,context) for k,v in region.resource_demand.items()}

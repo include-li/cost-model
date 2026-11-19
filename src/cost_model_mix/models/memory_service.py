@@ -45,7 +45,8 @@ class MemoryService:
         # byte-channel ceiling; the sustained same-width condition is kept as
         # a disclosed feasible scenario, never as the mixed-kernel point.
         peak=self.peaks[key]
-        ticks=byte_count*active_cus*self.ticks_per_ns/peak['GBps']
+        per_cu_ticks=byte_count*self.ticks_per_ns/peak['GBps']
+        ticks=per_cu_ticks*active_cus
         scenario=(byte_count*active_cus*self.ticks_per_ns/row['GBps'])-ticks if matched and row['GBps']<peak['GBps'] else 0.
         return 'MEMORY_'+key[1],ticks,dict(
             source='global_cache_lds/current/global_bandwidth.csv',
@@ -53,7 +54,10 @@ class MemoryService:
             requested_instruction=opcode,opcode_condition_matched=matched,
             operation=op,requested_or_line_bytes=byte_count,active_compute_units=active_cus,
             calibrated_timer_ticks_per_ns=self.ticks_per_ns,measured_GBps=row['GBps'],
-            service_ticks_per_active_CU=ticks,
+            channel_scope='device_shared',
+            per_active_cu_service_ticks=per_cu_ticks,
+            channel_service_ticks=ticks,
+            service_ticks_per_active_CU=per_cu_ticks,
             sustained_single_width_scenario_ticks=scenario,
             physical_channel_lower_ticks=ticks,  # legacy consumer; not a bound on elapsed time
             contract=('Fastest independently measured stream for this direction/cache level, used as a common byte-service reference; '

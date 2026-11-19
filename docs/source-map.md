@@ -1,6 +1,6 @@
 # 当前源码入口
 
-2026-11-18，默认核心 `graph-replay-cost.v2`。已按用户要求停止；当前结果见[进展报告](reconstruction-progress-20261118.md)，结构见[design.md](design.md)。
+2026-11-20，默认核心 `graph-replay-cost.v3`。当前结果以 gfx936 硬件合同重构为准，结构见[design.md](design.md)。
 
 路径相对于 `src/cost_model_mix/`：
 

@@ -11,6 +11,21 @@ import heapq
 from .memory import may_alias
 
 
+COUNTER_MAX = {'vmem': 63, 'lgkm': 63}
+
+
+@dataclass(frozen=True)
+class ExecutionEvent:
+    """Physical issue and completion evidence emitted by the replay clock."""
+    source: object
+    resource: str
+    scope: str
+    start: float
+    issue_end: float
+    completion: float
+    counter: str = ''
+
+
 def latest(*clocks):
     result = {}
     for clock in clocks:
@@ -64,6 +79,9 @@ class Work:
     # while a dependent consumer only waits for the slowest packet of this
     # instruction.  Keep that completion tail separate from total service.
     completion: object = None
+    issue_scope: str = ''
+    service_scope: str = ''
+    counter: str = ''
 
 
 @dataclass
@@ -136,16 +154,19 @@ class Schedule:
         self.reads = {}
         self.control = {0: 0.}
         self.finish = {0: 0.}
+        self.barrier_finish = {0: 0.}
         self.pc = {0: 0.}
         self.limits = dict(limits or {})
         self.pending = {}
         self.older = {}
+        self.execution_events = []
 
     def copy(self):
         result=Schedule(self.limits)
         for field in ('values','ports','stores','reads','pending','older'):
             setattr(result,field,dict(getattr(self,field)))
-        for field in ('control','finish','pc'):setattr(result,field,getattr(self,field))
+        result.execution_events = list(self.execution_events)
+        for field in ('control','finish','barrier_finish','pc'):setattr(result,field,getattr(self,field))
         return result
 
     @staticmethod
@@ -155,7 +176,8 @@ class Schedule:
             for field in ('values','ports','stores','reads','pending','older'):
                 values=getattr(result,field)
                 for key,clock in getattr(state,field).items():values[key]=latest(values.get(key,{}),clock)
-            for field in ('control','finish','pc'):setattr(result,field,latest(getattr(result,field),getattr(state,field)))
+            result.execution_events.extend(state.execution_events)
+            for field in ('control','finish','barrier_finish','pc'):setattr(result,field,latest(getattr(result,field),getattr(state,field)))
         return result
 
     def reserve(self, arrival, services):
@@ -173,6 +195,7 @@ class Schedule:
             if work.writes:
                 arrival = latest(arrival, *(clock for region,clock in self.reads.items() if may_alias(region,work.memory)))
         for family,keep in work.waits:
+            keep=max(0,min(int(keep),COUNTER_MAX.get(family,int(keep))))
             limit=self.limits.get(family,0)
             if keep>limit:raise ValueError('Counter queue was not prepared for its wait threshold')
             queue=[self.pending.get((family,index),{}) for index in range(limit)]
@@ -180,8 +203,9 @@ class Schedule:
             self.older[family]={}
             queue=[{}]*(limit-keep)+(queue[limit-keep:] if keep else [])
             for index,clock in enumerate(queue):self.pending[family,index]=clock
-        if work.barrier:
-            arrival = latest(arrival, self.finish)
+        # gfx936 s_barrier is a CTA rendezvous and issue-order gate.  It does
+        # not implicitly drain VMEM; explicit vmcnt waits remain separate.
+        arrival = latest(arrival, self.barrier_finish) if work.barrier else arrival
         occupancy = work.services if work.issue is None else work.issue
         issue = {key: value for key, value in occupancy.items() if value and not memory_backend(key)}
         start = latest(arrival, *(self.ports.get(key, {}) for key in issue))
@@ -201,6 +225,17 @@ class Schedule:
                 self.ports[key] = delay(service, amount)
                 completion = ((work.completion or {}).get(key, work.services.get(key, 0.)))
                 finish = latest(finish, delay(service, max(completion, work.latency)))
+                service_time=max(service.values(), default=0.) if isinstance(service, dict) else service
+                finish_time=max(finish.values(), default=0.) if isinstance(finish, dict) else finish
+                self.execution_events.append(ExecutionEvent(
+                    work.source, key,
+                    work.service_scope or ('device_shared' if key.startswith('MEMORY_') else 'cu_shared'),
+                    service_time, service_time + work.services.get(key, 0.), finish_time, work.request))
+        for key, amount in issue.items():
+            start_time=max(start.values(), default=0.) if isinstance(start, dict) else start
+            finish_time=max(finish.values(), default=0.) if isinstance(finish, dict) else finish
+            self.execution_events.append(ExecutionEvent(work.source, key, work.issue_scope or 'simd_issue',
+                                              start_time, start_time + amount, finish_time, work.counter))
         for value in work.outputs:
             self.values[value] = finish
         if work.reads:
@@ -209,6 +244,8 @@ class Schedule:
             self.stores[work.memory] = finish
         if work.barrier:
             self.control = finish
+        if work.barrier or any(not memory_backend(key) for key in occupancy) or 'LDS_MEMORY' in occupancy:
+            self.barrier_finish = self.checkpoint(latest(self.barrier_finish, finish))
         if work.gate:self.control=finish
         # Even a reorderable source DAG has issued-work history: a control
         # transfer cannot pass an instruction that has not issued yet. It
@@ -226,6 +263,8 @@ class Schedule:
 
     def run(self, nodes):
         for family,count in counter_limits(nodes).items():
+            if family in COUNTER_MAX:
+                count=min(COUNTER_MAX[family],count)
             previous=self.limits.get(family,0)
             if count>previous:
                 if self.older.get(family):raise ValueError('Cannot enlarge an already compressed counter queue')
@@ -260,7 +299,7 @@ class Schedule:
         # SSA temporaries are rebuilt once and never grow with the trip count.
         body = Schedule(self.limits)
         inputs = [self.control]
-        keys = [('control', None), ('finish', None), ('pc',None)]
+        keys = [('control', None), ('finish', None), ('barrier_finish',None), ('pc',None)]
         keys += [('ports', k) for k in sorted(set(self.ports) | set(resources(loop.body)))]
         memories = set(self.stores) | set(self.reads)
         memories.update(item.memory for item in walk(loop.body) if item.memory)
@@ -270,7 +309,7 @@ class Schedule:
         keys += [('values', arg) for arg, _, _, _ in loop.carried]
         carried = {arg: (initial, yielded, result) for arg, initial, yielded, result in loop.carried}
         for index, (kind, key) in enumerate(keys):
-            if kind in ('control', 'finish','pc'):
+            if kind in ('control', 'finish','barrier_finish','pc'):
                 value = getattr(self, kind)
                 setattr(body, kind, {index: 0.})
             else:
@@ -303,7 +342,7 @@ class Schedule:
         for index, (kind, key) in enumerate(keys):
             if kind == 'external':
                 transfer.append({index: 0.})
-            elif kind in ('control', 'finish','pc'):
+            elif kind in ('control', 'finish','barrier_finish','pc'):
                 transfer.append(getattr(body, kind))
             else:
                 output = carried[key][1] if kind == 'values' else key
@@ -312,7 +351,7 @@ class Schedule:
         for (kind, key), clock in zip(keys, output):
             if kind == 'external':
                 continue
-            if kind in ('control', 'finish','pc'):
+            if kind in ('control', 'finish','barrier_finish','pc'):
                 setattr(self, kind, clock)
             else:
                 target = carried[key][2] if kind == 'values' else key

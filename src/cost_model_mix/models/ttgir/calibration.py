@@ -5,6 +5,8 @@ from ..._resources import reference_root, resource_path, prediction_config
 from ..calibration_lookup import rows as _calibration_rows
 from ..primitive_tables import load_tables, cache_plateaus, topology
 from ..bank_conflicts import memoized_phase_conflict,phase_rows,serialized_bank_price
+from ..resource_scopes import issue_scope, service_scope, counter_for
+from ...core.hardware_contract import HardwareContract
 from pathlib import Path
 from dataclasses import dataclass,asdict
 from statistics import median
@@ -23,16 +25,29 @@ class Price:
     service_interval:object=None
     issue_batch_cycles:tuple=()
     service_resource:object=None
+    issue_scope:object=None
+    service_scope:object=None
+    counter:str=''
+
+    def __post_init__(self):
+        if self.issue_scope is None:
+            object.__setattr__(self, 'issue_scope', issue_scope(self.resource))
+        service_resource = self.service_resource or self.resource
+        if self.service_scope is None:
+            object.__setattr__(self, 'service_scope', service_scope(service_resource))
+        if not self.counter:
+            object.__setattr__(self, 'counter', counter_for(self.resource))
     def as_dict(self):
         values=(self.latency,self.interval,self.resource,self.source,self.evidence,self.notes,
-                self.service_interval,self.issue_batch_cycles,self.service_resource)
+                self.service_interval,self.issue_batch_cycles,self.service_resource,
+                self.issue_scope,self.service_scope,self.counter)
         scalar=lambda value:type(value) in (int,float,str,type(None))
         pairs=self.issue_batch_cycles
         immutable=(type(pairs) is tuple and all(type(row) is tuple and len(row)==2 and
                    all(type(v) in (int,float) for v in row) for row in pairs))
         if all(scalar(v) for v in values[:7]+values[8:]) and immutable:
             return dict(zip(('latency','interval','resource','source','evidence','notes','service_interval',
-                             'issue_batch_cycles','service_resource'),values))
+                             'issue_batch_cycles','service_resource','issue_scope','service_scope','counter'),values))
         return asdict(self)
 
 class Calibration:
@@ -231,5 +246,5 @@ class Calibration:
         if k=='instrumentation':return Price(0,0,'NONE','not a production primitive','mechanism_derived')
         return self.lane(inst.opcode)
 
-    def manifest(self):return {'source_root':str(self.root),'tables':self.hashes,'device':self.device,'cache_knees':self.cache_knees,'measurement_unit':self.measurement_contract.get('unit','legacy_clock64_timer_tick'),'generic_valu':self.generic_valu.as_dict(),
+    def manifest(self):return {'source_root':str(self.root),'tables':self.hashes,'device':self.device,'cache_knees':self.cache_knees,'measurement_unit':self.measurement_contract.get('unit','legacy_clock64_timer_tick'),'generic_valu':self.generic_valu.as_dict(),'hardware_contract':HardwareContract.from_device(self.device).__dict__,
         'independent_native_primitive_calibration':hasattr(self,'independent_calibration')}
