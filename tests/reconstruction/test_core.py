@@ -154,6 +154,18 @@ class AlgebraContract(unittest.TestCase):
         self.assertEqual(state.values['y'], {0: 30.})
         self.assertEqual(state.values['done'], {0: 32.})
 
+    def test_memory_service_total_does_not_become_one_packet_dependency_tail(self):
+        # A multi-wave memory instruction occupies the shared backing channel
+        # for its aggregate service, but a consumer waits for the slowest
+        # packet of that instruction.  The two quantities are different.
+        load = Work(1., {'MEMORY_HBM': 20.},
+                    issue={'MEMORY_HBM': 10.}, completion={'MEMORY_HBM': 10.},
+                    outputs=('x',), in_order=True, request='vmem')
+        use = Work(1., {'VALU': 1.}, inputs=('x',), outputs=('y',), in_order=True)
+        state = Schedule().run([load, use])
+        self.assertEqual(state.values['y'], {0: 11.})
+        self.assertEqual(state.ports['MEMORY_HBM'], {0: 10.})
+
     def test_large_loop_has_closed_cost(self):
         body = [Work(7., {'alu': 2.}, inputs=('carry',), outputs=('out',))]
         state = Schedule().run([Loop(body, 10**9, (('carry', 'initial', 'out', 'result'),))])

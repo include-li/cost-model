@@ -362,7 +362,9 @@ def score_stage(model, record, instance, grid):
                     services, tuple(inputs), tuple(outputs), memory,
                     inst.kind.endswith('load'), inst.kind.endswith('store') or 'atomic' in inst.kind,
                     False, inst.index,issue=issue,request=request if issued else '',waits=tuple(waits),
-                    in_order=True,gate=inst.kind in ('control','wait','barrier'))
+                    in_order=True,gate=inst.kind in ('control','wait','barrier'),
+                    completion={key:value for key,value in issue.items()
+                                if key.startswith('MEMORY_') or key == 'LDS_MEMORY'})
         if evidence_enabled():
             explanations.append({'instruction': inst.index, 'opcode': inst.opcode, 'price': price.as_dict(),
                                  'issued_waves': issued, 'services': services, 'geometry': geom, 'attribution': attribution})

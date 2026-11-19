@@ -60,6 +60,10 @@ class Work:
     waits: tuple = ()
     in_order: bool = False
     gate: bool = False
+    # Backend services can be aggregated across the CTA for port occupancy,
+    # while a dependent consumer only waits for the slowest packet of this
+    # instruction.  Keep that completion tail separate from total service.
+    completion: object = None
 
 
 @dataclass
@@ -195,7 +199,8 @@ class Schedule:
                 service = latest(start, self.ports.get(key, {}))
                 service = self.reserve(service, {key: work.services.get(key, 0.)})
                 self.ports[key] = delay(service, amount)
-                finish = latest(finish, delay(service, max(amount, work.latency)))
+                completion = ((work.completion or {}).get(key, work.services.get(key, 0.)))
+                finish = latest(finish, delay(service, max(completion, work.latency)))
         for value in work.outputs:
             self.values[value] = finish
         if work.reads:
