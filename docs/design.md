@@ -1,6 +1,6 @@
 # 当前结构：graph-replay-cost.v2
 
-更新：2026-11-19。r34 仅验收归约和通道混合九池，TTGIR 独立 3/9、完整 ISA 和 mix 4/9 近优，严格第一未达到；见[分层验收](reduction-layer-ranking-20261119.md)。无最新全 55 验收。机制检查通过不等于选优质量验收通过。
+更新：2026-11-19。最新 r36 九池复验未达标，TTGIR 独立 3/9、完整 ISA 和实际 mix 4/9 近优，严格第一均为 0/9，见[复验与回退说明](reduction-physical-replay-20261119.md)。无最新全 55 验收。
 
 ## 单一计算路径
 
@@ -14,7 +14,7 @@
 | `core/machine.py` | 发射的 ISA、寄存器/LDS 资源、地址/bank、wait 与自然循环树 |
 | `core/control.py`、`core/memory.py` | 可达 CFG/循环携带绑定；字节范围与必要内存依赖 |
 | `core/hardware.py` | 独立条件价格、issue/completion、字节服务、容量与缓存证明 |
-| `core/algebra.py` | 依赖/端口时钟、Flow/Loop 转移、有限驻留 ready-time 日历 |
+| `core/algebra.py`、`core/calendar.py` | 依赖/端口时钟、Flow/Loop 转移、有限驻留端口事件日历 |
 | `core/plan.py` | 每个真实 kernel 调用计费，按串行 Graph 合成完整方案 |
 | `selection.py` | 点分比较、物理实现精化前沿、失败/并列与稳定代表 |
 
@@ -24,11 +24,11 @@
 
 发射间隔控制资源下次接收工作的时间，完成延迟控制依赖就绪。独立资源可重叠，真正的字节区域 RAW/WAR/WAW、wait、barrier 约束保留。不能把整个 storage 的所有访问强制串行化，也不能把地址未知当作互不别名。
 
-时钟用 max-plus 转移表达。已证明的循环通过紧凑转移合成，驻留 CTA 使用 ready-time 事件日历，状态精确重复时加速，不再固定轮转阻塞已就绪工作。VMEM/LGKM pending counter 与 native live-out 跨 CFG/循环边界保留。wave/CTA 发射与 CU 共享服务分别归一化；LDS/VMEM 后端排队延缓完成，但不阻塞独立前端发射。只在确证必经的同步点切分，保留未等待 counter。仍不保证复现真实硬件 warp 调度。
+时钟用 max-plus 转移表达。已证明的循环通过紧凑转移合成，驻留 CTA 共享端口按依赖就绪事件重放，必经 CFG 块展开；分支包络和紧凑 loop 的服务仍用保守预约。超大网格使用同一事件图按排空的 CTA 批次重放，显式标记近似。VMEM/LGKM pending counter 与 native live-out 跨 CFG/循环边界保留。wave/CTA 发射与 CU 共享服务分别归一化；LDS/VMEM 后端排队延缓完成，但不阻塞独立前端发射。phase 统计仍保留必经同步点和未等待 counter，不再用整个 phase 同时占用多个端口来计价。仍不保证复现真实硬件 warp 调度。
 
 TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选 ISA 或真实寄存器分配。ISA 使用自身产物与资源；只有位置、宽度、访问语义、循环次数/作用域及完整有限迭代分类全部匹配，才允许 finalized TTGIR LinearLayout 几何指导 native global access。LDS/EXEC 仍分析实际下降产物；两层成本不混排。TTGIR 在实例几何之外尊重固定版 lowering 的 AxisInfo 宽度约束；ISA 层先按已证明的 launch 类查询物理 packet 价格，再按类基数组合，不假定运行时概率。无法覆盖的控制/下降/原语保留明确原因。
 
-独立价格来自原有冻结数据。issue/completion 按路径、宽度、状态、策略等匹配，无就近几何查询。窄 scalar-subword 缺精确 completion 时仅在同路径/策略/方法家族内作保守组合，明确标注机制推导；16-wave barrier 仍缺价。不能直接匹配的事务拓扑逐 wave 按已证明 cohort 组合；同宽 buffer/global 通道组合需要证明满幅物理事务包，不能把数据类型或混合尾波的平均值当作资格。字节通道与发射端口是不同约束，completion 不作为额外带宽费用重复相加。SSA line union 只跟踪 compulsory footprint；对无已完成复用证明的物理包分别计通道工作。
+独立价格来自原有冻结数据。issue/completion 按路径、宽度、状态、策略等匹配，无就近几何查询。窄 scalar-subword 缺精确 completion 时仅在同路径/策略/方法家族内作保守组合，明确标注机制推导；16-wave barrier 仍缺价。不能直接匹配的事务拓扑逐 wave 按已证明 cohort 组合；同方向/缓存条件的最快流量只作字节服务参考，不将同宽 global 流速别名为 buffer 通道。匹配的单宽 stream 保留为独立场景而不是总分；SMEM 独立保留 admission、RAW、LGKM，尚无完成价格。字节通道与发射端口是不同约束，completion 不作为额外带宽费用重复相加。SSA line union 只跟踪 compulsory footprint；对无已完成复用证明的物理包分别计通道工作。
 
 未知访存不使用概率或随机地址。保留连续性、广播、地址相等和掩码约束，剩余请求保守取数。完成后的空间覆盖或相同 native 地址寄存器版本的子区间，以及容量/别名/执行帧证明共同决定 L2 复用；写入和互斥路径隔离使相关证明失效。LDS dual 指令保留两个真实 offset，不把不支持直接写成 64-way 已证冲突。不从 allocation 大小直接推断缓存命中，不隐式建模跨 kernel/stream 缓存重叠。
 
@@ -46,4 +46,4 @@ fast/evidence 使用相同评分和选择；fast 保留逐候选紧凑记录，e
 
 部分 TTGIR 控制/shape/循环携带值、extern lowering 和 typed liveness 仍有缺口；r25 的 combine 触发统一 Expr/int 执行异常，机制回归没有覆盖。recurrent/group_mm 已取得源码长度事实，后续绑定仍未完成。16-wave barrier 缺独立条件；聚合依赖、硬件服务和保守缓存事实仍可能造成排序偏差。
 
-目前没有最新 v2 全 55 指标。r34 的归约/通道混合定向结果仍未通过，不因三个 TTGIR 近优结果而新增提早返回规则。未复测 conv2d、dequantize 或 megamoe 等其他类别。历史 r7 的 16/55 不代表当前准确率，不拼接不同版本、可评分子集或 B0 回退来宣称达到 50/55。
+目前没有最新 v2 全 55 指标。r36 的归约/通道混合定向结果仍未通过，并出现窄包与 TTGIR spill 缺口的显著回退，不新增提早返回规则。未复测 conv2d、dequantize 或 megamoe 等其他类别。历史 r7 的 16/55 不代表当前准确率，不拼接不同版本、可评分子集或 B0 回退来宣称达到 50/55。

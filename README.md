@@ -2,9 +2,9 @@
 
 当前默认核心：`graph-replay-cost.v2`，2026-11-19。对同一实例的完整 Layout 方案独立计价，成本越小越优。只针对 gfx936 / Wave64 的串行 Graph Replay；不预测 CPU launch 开销，不读取 tensor payload 或算子性能标签。
 
-**r34 同版归约/通道混合九池：TTGIR 独立 3/9、完整 ISA 和实际 mix 4/9 进入冻结最优 3%，三条路径所返回的代表都未命中严格第一。** 109 项定向检查通过，目前没有后台评分。未跑其他 46 池，不是全域质量验收。
+**最新 r36 九池复验未达标：TTGIR 独立 3/9、完整 ISA 和实际 mix 4/9 进入冻结最优 3%，严格第一均为 0/9。** 115 项定向检查通过；实际 mix 平均超最优 13.53%，r34 为 6.86%，r36 是研究检查点而非整体准确率升级。未测其他 46 池。
 
-[分层验收](docs/reduction-layer-ranking-20261119.md) · [当前交接](HANDOFF/README.md) · [结构](docs/design.md) · [输出与运行](docs/runtime-output-modes.md)
+[分层验收](docs/reduction-physical-replay-20261119.md) · [当前交接](HANDOFF/README.md) · [结构](docs/design.md) · [输出与运行](docs/runtime-output-modes.md)
 
 ## 使用
 

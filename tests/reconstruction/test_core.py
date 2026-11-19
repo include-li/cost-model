@@ -84,6 +84,33 @@ class SelectionContract(unittest.TestCase):
 
 
 class AlgebraContract(unittest.TestCase):
+    def test_ctas_have_distinct_port_windows_with_equal_work_and_tail(self):
+        from cost_model_mix.core.calendar import replay
+
+        def chain(pieces):
+            return [Work(time, {port: time}, inputs=(i,), outputs=(i + 1,))
+                    for i, (port, time) in enumerate(pieces)]
+
+        sequential = chain([('M', 4), ('C', 4)])
+        pipelined = chain([('M', 2), ('C', 2)] * 2)
+        self.assertEqual(phases(sequential), phases(pipelined))
+        self.assertEqual(replay([(sequential, 1.)], 2, 2)[0], 12.)
+        self.assertEqual(replay([(pipelined, 1.)], 2, 2)[0], 10.)
+
+    def test_mandatory_flow_cuts_do_not_sum_exclusive_arms(self):
+        from cost_model_mix.core.calendar import expose_mandatory_blocks, replay
+        before = Work(2., {'M': 2.}, outputs=('x',))
+        a = Work(3., {'C': 3.}, inputs=('x',), outputs=('y',))
+        b = Work(5., {'C': 5.}, inputs=('x',), outputs=('y',))
+        after = Work(2., {'M': 2.}, inputs=('y',))
+        flow = Flow(((0, [before], ()), (1, [a], (0,)), (2, [b], (0,)), (3, [after], (1, 2))))
+        nodes = expose_mandatory_blocks(flow)
+        self.assertEqual(nodes, [before, Flow(((1, [a], ()), (2, [b], ()))), after])
+        self.assertEqual(Schedule().run([flow]).finish, Schedule().run(nodes).finish)
+        cost, facts = replay([([flow], 1.)], 2, 2)
+        self.assertEqual(cost, 14.)
+        self.assertEqual(facts['opaque_control_scopes'], 1)
+
     def test_cache_hit_requires_completed_equal_addresses_and_capacity(self):
         reuse = CacheReuse(SimpleNamespace(cache_knees={'platform_ends': [64, 1024]}))
         reuse.touch('x', 128)

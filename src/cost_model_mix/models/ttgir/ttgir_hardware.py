@@ -353,6 +353,20 @@ class HardwareInference:
         sample = address(coordinate())
         is_lds = isinstance(sample,Pointer) and sample.address_space == 3
         base = sample.base if isinstance(sample,Pointer) else ''
+        if (not is_lds and getattr(self.cal, 'packet_geometry', False) and op.opcode == 'tt.load'
+                and not typ.shape and typ.bytes == 4 and isinstance(sample, Pointer) and sample.address_space == 1):
+            if not hasattr(self, 'entry_smem_sites'):
+                from .scalar_memory import entry_scalar_loads
+                self.entry_smem_sites = entry_scalar_loads(self.p, self.scalar_uniform)
+            if op.uid in self.entry_smem_sites:
+                plan = self.primitive('s_load_dword', 'smem_load', 1, waves=waves)
+                plan.memory_base, plan.reads = base, True
+                plan.geometry.append({'scalar_load_lowering': 'entry-live wave-uniform dword',
+                                      'compiler_rule': 'LLVM f6ded0b: AMDGPUAnnotateUniformValues / isUniformLoad',
+                                      'requested_payload_bytes': waves * 4,
+                                      'completion_price': 'unavailable; scalar admission only',
+                                      'merge_evidence': 'none; keep one request per source load and wave'})
+                return plan
         if is_lds and atomic and hasattr(self.cal,'atomic_burst_contract'):
             from .runtime_atomics import summarized_atomic
             summary=summarized_atomic(self,op,typ,pointer,mask,sample,registers,coordinate,in_bounds,canonical_owner)
@@ -386,7 +400,14 @@ class HardwareInference:
                 if not valid: break
             if valid: break
             vector //= 2
-        width = vector*ebytes; out = Plan(memory_base=base,reads=not store,writes=store or atomic)
+        width = vector * ebytes
+        out = Plan(memory_base=base, reads=not store, writes=store or atomic)
+        if not is_lds and getattr(self.cal, 'packet_geometry', False) and width == 8:
+            from .scalar_memory import low_word_load
+            if low_word_load(op, self.demand.users):
+                width = 4
+                out.geometry.append({'scalar_load_lowering': 'only low i32 word used',
+                                     'source_stride_bytes': ebytes, 'estimated_request_bytes': width})
         kind = ('lds_' if is_lds else '')+('atomic' if atomic else 'store' if store else 'load')
         if not is_lds and not atomic: kind = 'vmem_'+('store' if store else 'load')
         cache,cache_proof = self.cache_scene(base) if not is_lds else ('L2',{})

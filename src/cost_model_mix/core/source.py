@@ -14,7 +14,8 @@ from ..models.grid_domain import domain_points, coordinates, iteration_classes, 
 from ..scoring import Unscorable
 from ..models.static_memory import bind as bind_static_memory,uniform_trip_count
 from . import VERSION
-from .algebra import Work, Loop, Flow, phases, kernel_cost
+from .algebra import Work, Loop, Flow, phases
+from .calendar import replay
 from .hardware import Hardware, CacheReuse, memory_identity, normalized_services, residency
 from .memory import from_geometry
 from .control import condition, flow, loop_bindings, incoming_values
@@ -349,13 +350,15 @@ def score_stage(model, record, instance, grid):
     blocks = math.ceil(math.prod(grid) / model.cal.device['compute_units'])
     context=model.context(kernel,instance,grid)
     combined = []
-    reports = []
+    reports, domains = [], []
     for point, weight in domain_points(tuple(grid), program, instance):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=context.effective_waves
         hw.eval.tensor_shapes = instance.get('tensor_shapes', {})
         evidence = _facts(evidence_enabled())
-        rows = phases(extract(hw, program.root, evidence))
+        nodes = extract(hw, program.root, evidence)
+        domains.append((nodes, weight))
+        rows = phases(nodes)
         evidence['cache_bytes']=dict(hw.cache_bytes)
         for index, row in enumerate(rows):
             while len(combined) <= index:
@@ -365,10 +368,10 @@ def score_stage(model, record, instance, grid):
                 combined[index]['services'][key] = combined[index]['services'].get(key, 0.) + weight * value
         reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
                             domain_point=point, cardinality=round(weight * math.prod(grid))))
-    cost = kernel_cost(combined, blocks, resident)
+    cost, replay_proof = replay(domains, blocks, resident)
     result = {'score': cost, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
-              'phases': combined, 'loops': [loop for row in reports for loop in row['loops']]}
+              'phases': combined, 'calendar': replay_proof, 'loops': [loop for row in reports for loop in row['loops']]}
     # The source summary is not an ordering certificate after an
     # ownership-sensitive collective or redistribution lowers to hardware.
     result['native_refinement_required'] = any(

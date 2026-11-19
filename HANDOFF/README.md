@@ -1,24 +1,23 @@
 # Cost Model 当前交接
 
-更新：2026-11-19（北京时间）。**归约/通道混合 9 项的两层选优仍未达标。** 最新同一快照 r34：TTGIR 独立 3/9、完整 ISA 和实际 mix 均 4/9 在 3% 内；三条路径所返回的代表均 0/9 严格最优。109 项定向检查通过，812 个部署文件全量核对。当前队列均结束；未在本轮对其他 46 个池评分。
+更新：2026-11-19（北京时间）。**归约/通道混合 9 项的 ≤3% 目标未达标。** 最新完整九池快照 r36：TTGIR 独立 3/9、完整 ISA 和实际 mix 均 4/9；三条路径严格最优均 0/9。115 项定向检查、815 个部署文件哈希核对通过；无后台评分任务。r36 是研究检查点，实际 mix 误差均值 13.53%，劣于 r34 的 6.86%，不作为准确率升级。r35 TTGIR 4/9（严格 1/9），其余两层 4/9；结果独立，不混成一次验收。
 
-主报告：[分层验收](../docs/reduction-layer-ranking-20261119.md) · [r34 验证](../validation/cost-reconstruction-r34/evaluation-verified/summary.json) · [结构](../docs/design.md)。前一轮的完整 r31 状态独立保存在[历史报告](../docs/reduction-layout-optimization-20261119.md)，不拼接不同版本。
+主报告：[r35/r36 完整复验](../docs/reduction-physical-replay-20261119.md) · [r36 明细](../validation/cost-reconstruction-r36/evaluation-verified/operators.json) · [r34 根因审计](../docs/reduction-r34-ranking-root-cause-20261119.md) · [结构](../docs/design.md)。
 
-## 当前用户约束
+## 当前任务与约束
 
-- 固定范围：[归约/通道混合](../docs/layout-selection-failure-taxonomy-20261119.md) 9 个完整冻结池：`fused_add_rms_norm`、`fused_inv_rope_fp8_quant`、`hc_head_fused_kernel`、`mean_pooling`、`mhc_bwd`、`mhc_post`、`mhc_pre`、`rms_norm`、`rms_norm_w8a16_fp8`。重点是 TTGIR 从 IR 推导 lowering 后能独立选准，必须使用 ISA 时也要选准。并列报告严格最优与冻结均值 3% 内；显式回退不计成功。
-- TTGIR 不读候选 ISA，估计对应的物理指令和资源；ISA 用实际汇编与已验证的 IR 几何绑定，不用 TTGIR 分数。两层先各自冻结代表，后独立关联标签，不以合并或缩小分母掩盖误排。已请求全池时才称 ISA 独立完整池验收。
-- 先基于已观察事实写可证伪假设，集中改动再完整验证，约每 5 分钟查看；充分而非频繁的小跑分。只用已有独立硬件数据和原冻结池，不新增 GPU/原语测量，不改候选/精度，不按算子或实测赢家特判，不拟合权重。保持单一事实/估价/依赖/Graph 路径。
-- 用户准许在 `cost_model` 仓库做必要 Git 操作以保存进度。基线 `97bbc92`，前一轮工作区检查点 `0d0bccd`；当前验证版本和新报告留在本仓库。无推送、父项目变更或 LLVM 初始化。大型原始生成工件不入 Git。
+- 固定九池：`fused_add_rms_norm`、`fused_inv_rope_fp8_quant`、`hc_head_fused_kernel`、`mean_pooling`、`mhc_bwd`、`mhc_post`、`mhc_pre`、`rms_norm`、`rms_norm_w8a16_fp8`。目标实际选出的 9/9 在各自完整冻结池最优均值 3% 内；优先改善 TTGIR 独立选优，需要 ISA 时也须达标。严格最快和 ≤3% 同报，不以回退作成功。
+- 只用既有独立硬件数据及原冻结池。TTGIR 不读候选 ISA，ISA 不读 TTGIR 分数。部署、预测与标签评估分离。无算子/布局白名单、经验拟合参数、猜测 cache 命中率、扩大候选、改变精度或新增 GPU/原语测量。保持单一 Work/Flow/Loop 与 Graph 路径。成组修改后才试验，约每五分钟查看长任务，继续仅限九池。
+- 用户准许本子仓库的必要 Git 操作，少量提交；不推送、不改父项目、不开启 LLVM 初始化。r34 基线 `87deea0`。不可将 r36 当整体优于 r34 的生产替换。
 
-## 当前实现和证据
+## 最新实现、收益和限制
 
-- r34 九池 3192 候选、3191 个冻结计时。TTGIR 的达标是 `fused_add_rms_norm` +2.35%、`rms_norm` +0.78%、`rms_norm_w8a16_fp8` +0.29%；这三项同 ISA 返回的四个近优池有重叠，不相加。r32/r33 TTGIR 都是 0/9。ISA 的四项是 `fused_add_rms_norm` +2.28%、`hc_head_fused_kernel` +0.17%、`rms_norm` +0.43%、`rms_norm_w8a16_fp8` +0.29%，同 r33。ISA 与 TTGIR 的最低分档分别有 2/9、1/9 包含实测严格最优，不等于代表命中。
-- TTGIR 区分编译器的 AxisInfo 上限与实例地址相邻。`join→reshape→trunc` 的 `mhc_bwd` 见证从误推 dwordx4 改为实际 dword 类型。逐 wave 查事务条件、按本 wave FIFO；已推得的独立包分开计算通道服务，line union 单独记为 compulsory footprint，避免旧模型把一个 SSA op 下的多个物理请求无证合并。ISA 在同一物理口径上按可证 launch 类分别计价，归因有冲突保留保守包络。层分数仍不混排，没有按算子添加早退白名单。
-- ISA 未达标：`mhc_post` +5.81%、`mean_pooling` +8.90%、`mhc_bwd` +10.61%、`fused_inv_rope_fp8_quant` +15.63%、`mhc_pre` +17.60%。它们都有近优候选进入有效 ISA 排名，根因不再是覆盖。`mhc_bwd` TTGIR 的误差反而升到 +27.48%；TTGIR/native 的物理访存归因、可证明复用口径仍不一致。`mhc_post` 有 SMEM 合并但无独立完成价格。`mhc_pre` 的最优/误选仍有相同 global packet 包络但真实差别大。沿 lowering、队列和 cache 事实对账，不用当前赢家来改权重/并列规则。
-- 16-wave barrier 依然无独立条件。没有本版全 55 指标；唯一同版全域结果 r7/v1 16/55，不用于此次九池验收。历史其他类别结果和各自边界见旧报告；无本轮新证据。
+- r36 在同样 3,192 候选和 3,191 有效冻结均值上完整请求两层，实际四个达标为 `fused_add_rms_norm` +2.28%、`mhc_post` +1.69%、`rms_norm` +0.43%、`rms_norm_w8a16_fp8` +0.29%。TTGIR 过线的是三个 RMS 类；`fused_inv_rope_fp8_quant` +4.00%、`mhc_post` +5.81%。
+- 以 native SGPR base + per-lane byte offset 补缺失几何，`fused_inv_rope` 窄化读 64→至多 2 条线（不假设对齐）。已完成复用流量与 unresolved request lines 分栏；`mhc_bwd` 的近优大量 load 仍无归因，192 KiB 请求线不是 HBM 实测。TTGIR 从低位 SSA 用途推窄化，从入口未被写入且波统一的地址推 dword SMEM；ISA 显式保留 SMEM 的 RAW/LGKM。独立 SMEM 完成价仍缺，计划不猜源端 load merge。
+- 取消 buffer→global 同宽流别名，以同方向/缓存独立字节率作参考，恢复 `mhc_post` 的近优 ISA。`hc_head` ISA +56.75% 回退，说明新的共同字节参考未解释宽度、供给和缓存吞吐；TTGIR +1204.14% 的新误选是明确 spill 见证（源估 272 VGPR words，native 256 VGPR、1,692 B private/thread）。需区分源码的 spill/重物化缺口，不因硬件资源变化事后惩罚某个赢家。
+- 逐端口 CTA replay 保留发射窗口、wait 和 barrier。未知分支/循环保留显式保守预约；`mean_pooling` 锁步差明显减少但实测 +15.05%，`mhc_pre` 仍 +18.79%，`mhc_bwd` +10.61%，`fused_inv_rope` +15.90%。既有 16-wave barrier 价格缺口不解释这些全部误排。停止跨版本拼接或调整路由来掩盖排序问题。
 
-## 工件和运行
+## 工件与复验入口
 
-- 原始池 `/home/li/dcu/compiler/flagtree-layout/reports/layout-all-candidates-gpu123-20261117/`，无标签索引 `validation/pools55-20261117-r2/index.json`。r34 独立评估和回收 `validation/cost-reconstruction-r34/{evaluation-verified,evidence-receipt.json}`。假设与反例 `validation/reduction-layer-iteration-notes-20261119.md`。
-- 智源 `tle-dev-lihaide-20261023`，宿主 `/public-flash/lihaide/full-layout-e2e-20261113/`、容器 `/work/full-layout-e2e-20261113/`。`tools/reconstruction/deploy.py` 冻结部署，检查后 `launch55.py <epoch> --jobs 16 --operators <上述名单>`，禁止遗漏 `--operators` 扩成全 55；完成后 `collect.py` + `evaluate55.py --subset` 独立评估。`layer_choices` 是预测时已冻结的两层代表；`layer_metrics` 只把整池 ISA 请求计入 ISA 的独立统计。
+- 冻结池 `/home/li/dcu/compiler/flagtree-layout/reports/layout-all-candidates-gpu123-20261117/`。无标签索引 `validation/pools55-20261117-r2/index.json`。本轮 `validation/cost-reconstruction-r{35,36}/{evaluation-verified,evidence-receipt.json}`；生成大包和逐候选原始日志留工作区不入 Git。无本轮全 55 精度指标。
+- 智源 `tle-dev-lihaide-20261023`，宿主 `/public-flash/lihaide/full-layout-e2e-20261113/`，容器 `/work/full-layout-e2e-20261113/`。`tools/reconstruction/deploy.py` 冻结源码，定向机制检查通过后 `launch55.py <epoch> --jobs 16 --operators <九项名单>`，禁止漏掉 `--operators`；终态后 `collect.py` + `evaluate55.py --subset`。GPU 隐藏、算子串行/池内 CPU 并行、失败继续其余算子。

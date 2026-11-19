@@ -27,6 +27,61 @@ class NativeLoweringFacts(unittest.TestCase):
         row={'phase_groups':json.dumps([list(range(32)),list(range(32,64))]),'width_bytes':4}
         return SimpleNamespace(rows=lambda name,**conditions:[row] if conditions.get('instruction') in ('ds_read_b32','ds_write_b32') else [])
 
+    def test_wave_uniform_global_address_does_not_require_debug_match(self):
+        from cost_model_mix.models.native.native_lds import native_address_geometry
+        body = ('v_mov_b32 v17, 0\n'
+                'global_load_dword v9, v17, s[0:1]\n'
+                'global_load_dword v10, v6, s[0:1]\ns_endpgm')
+        inst = parse_assembly(body, [])[0]
+        asm = '.amdgcn_target "amdgcn-amd-amdhsa--gfx936"\n.amdhsa_system_vgpr_workitem_id 0\n' + body
+        _, rows, _ = native_address_geometry(asm, inst, 1)
+        w, = rows[1]['waves']
+        self.assertEqual(w['active_lanes'], 64)
+        self.assertLessEqual(w['lines'], 2)  # SGPR base alignment is unknown.
+        self.assertNotIn(2, rows)
+
+    def test_ttgir_low_word_proof_is_closed_under_multiply_not_shift(self):
+        from cost_model_mix.models.ttgir.scalar_memory import low_word_load
+        from cost_model_mix.models.ttgir.ttgir_ir import Reader
+        from collections import defaultdict
+        for operator, expected in (('muli', True), ('shrui', False)):
+            program = Reader('module attributes {"ttg.num-warps" = 1 : i32} {\n'
+                             'tt.func public @k(%ptr: !tt.ptr<i64>, %r: i64) {\n'
+                             '%x = tt.load %ptr : !tt.ptr<i64>\n'
+                             f'%p = arith.{operator} %x, %r : i64\n'
+                             '%q = arith.trunci %p : i64 to i32\n'
+                             'tt.return\n}\n}').read()
+            graph = defaultdict(list)
+            for op in program.operations:
+                for i, value in enumerate(op.operands):
+                    graph[value.uid].append((op, i))
+            load = next(op for op in program.operations if op.opcode == 'tt.load')
+            self.assertEqual(low_word_load(load, graph), expected)
+
+    def test_ttgir_smem_entry_proof_stops_at_a_possible_clobber(self):
+        from cost_model_mix.models.ttgir.scalar_memory import entry_scalar_loads
+        from cost_model_mix.models.ttgir.ttgir_ir import Reader
+        program = Reader('module attributes {"ttg.num-warps" = 1 : i32} {\n'
+                         'tt.func public @k(%ptr: !tt.ptr<f32>, %i: i32, %value: f32) {\n'
+                         '%p = tt.addptr %ptr, %i : !tt.ptr<f32>, i32\n'
+                         '%before = tt.load %p : !tt.ptr<f32>\n'
+                         'tt.store %ptr, %value : !tt.ptr<f32>\n'
+                         '%after = tt.load %p : !tt.ptr<f32>\n'
+                         'tt.return\n}\n}').read()
+        before, after = (op for op in program.operations if op.opcode == 'tt.load')
+        self.assertEqual(entry_scalar_loads(program, lambda v: v.argument), {before.uid})
+        self.assertNotIn(after.uid, entry_scalar_loads(program, lambda v: v.argument))
+        self.assertEqual(entry_scalar_loads(program, lambda _: False), set())
+
+    def test_smem_uses_scalar_registers_and_lgkm_counter(self):
+        load, wait, use = parse_assembly('s_load_dwordx16 s[8:23], s[0:1], 0x0\n'
+                                         's_waitcnt lgkmcnt(0)\n'
+                                         's_add_u32 s5, s22, 1', [])[0]
+        self.assertEqual((load.kind, load.width), ('smem_load', 64))
+        self.assertEqual(load.uses, ('s0', 's1'))
+        self.assertEqual(wait.deps, (load.index,))
+        self.assertIn(load.index, use.deps)
+
     def test_dual_offsets_use_element_size_and_st64_scaling(self):
         for suffix,offsets in (('b32',[8,68]),('st64_b32',[512,4352]),
                                ('b64',[16,136]),('st64_b64',[1024,8704])):
