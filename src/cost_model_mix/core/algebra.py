@@ -9,9 +9,10 @@ from dataclasses import dataclass, field
 import math
 import heapq
 from .memory import may_alias
+from .hardware_contract import GFX936
 
 
-COUNTER_MAX = {'vmem': 63, 'lgkm': 63}
+COUNTER_MAX = dict(GFX936.counter_limits)
 
 
 @dataclass(frozen=True)

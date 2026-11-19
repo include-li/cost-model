@@ -10,6 +10,8 @@ class HardwareContractTests(unittest.TestCase):
         self.assertEqual((GFX936.wave_size, GFX936.simd_per_cu), (64, 4))
         self.assertEqual(GFX936.timer_unit, 'clock64_timer_tick')
         self.assertFalse(GFX936.cycle_equivalence_proven)
+        self.assertEqual(GFX936.counter_limit('vmem'), 63)
+        self.assertEqual(GFX936.counter_limit('lgkm'), 15)
         self.assertEqual(issue_capacity('VALU', 8), 4.)
         self.assertEqual(service_capacity('LDS_MEMORY', 8), 1.)
         self.assertEqual(service_capacity('MEMORY_HBM', 8), 1.)
@@ -30,6 +32,11 @@ class HardwareContractTests(unittest.TestCase):
         barrier = Work(1., barrier=True, in_order=True, gate=True)
         state = Schedule().run([load, wait, barrier])
         self.assertGreaterEqual(max(state.control.values()), 100.)
+
+    def test_lgkm_wait_encoding_is_clamped_to_gfx9_four_bits(self):
+        request = Work(1., {'LDS_MEMORY': 1.}, request='lgkm', in_order=True)
+        state = Schedule().run([request, Work(0., waits=(('lgkm', 99),), in_order=True, gate=True)])
+        self.assertEqual(state.limits['lgkm'], 15)
 
     def test_execution_events_keep_issue_and_completion_visible(self):
         load = Work(1., {'MEMORY_HBM': 20.}, issue={'MEMORY_HBM': 10.},

@@ -10,6 +10,7 @@ from ..models.native.memory_alignment import MemoryGeometryIndex
 from ..models.native.native_lds import native_address_geometry
 from ..native_recurrence import _native_count, _source_count
 from ..native_expansion import physical_multiblock_count, regular_loop
+from .algebra import COUNTER_MAX
 from ..scoring import Unscorable
 from . import VERSION
 from .hardware import Hardware, CacheReuse, memory_identity, residency
@@ -227,6 +228,13 @@ def score_stage(model, record, instance, grid):
         return {'score': 0., 'zero_grid': True, 'artifact_hashes': kernel.hashes}
     if not kernel.instructions:
         raise Unscorable('Missing emitted instructions', 'missing_native_body')
+    # HCU gfx9's textual direct-to-LDS store spelling is not accepted by the
+    # device assembler.  Never price it as a second DMA engine if a malformed
+    # or intermediate artifact reaches native scoring.
+    if any(inst.opcode.startswith(('global_store', 'buffer_store')) and
+           re.search(r'\blds\b', inst.operands, re.I) for inst in kernel.instructions):
+        raise Unscorable('Unsupported direct-to-LDS store pseudo-instruction',
+                         'unsupported_direct_to_lds')
     if any(inst.opcode in ('s_swappc_b64', 's_call_b64', 's_setpc_b64') for inst in kernel.instructions):
         raise Unscorable('Native call graph is not expanded', 'unsupported_native_callgraph')
     resident = residency(model.cal.device, kernel.resources)
@@ -350,7 +358,7 @@ def score_stage(model, record, instance, grid):
             for family, token in (('vmem', 'vmcnt'), ('lgkm', 'lgkmcnt')):
                 match = re.search(r'\b' + token + r'\((\d+)\)', inst.operands)
                 if match:
-                    requested=int(match[1]); kept=min(63,requested)
+                    requested=int(match[1]); kept=min(COUNTER_MAX.get(family,requested),requested)
                     waits.append((family,kept))
                     if family == 'vmem' and kept == 0:
                         reuse.complete()
