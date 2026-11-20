@@ -1,6 +1,6 @@
 import unittest
 
-from cost_model_mix.core.algebra import Schedule, Work
+from cost_model_mix.core.algebra import Flow, Schedule, Work
 from cost_model_mix.core.hardware_contract import GFX936
 from cost_model_mix.models.resource_scopes import issue_capacity, resource_scope, service_capacity
 
@@ -41,11 +41,24 @@ class HardwareContractTests(unittest.TestCase):
     def test_execution_events_keep_issue_and_completion_visible(self):
         load = Work(1., {'MEMORY_HBM': 20.}, issue={'MEMORY_HBM': 10.},
                     completion={'MEMORY_HBM': 10.}, request='vmem')
-        state = Schedule().run([load])
+        state = Schedule(trace_events=True).run([load])
         self.assertEqual(len(state.execution_events), 1)
         event = state.execution_events[0]
         self.assertEqual(event.scope, 'device_shared')
         self.assertNotEqual(event.issue_end, event.completion)
+
+    def test_reconvergent_control_does_not_duplicate_diagnostics(self):
+        blocks = [(0, [Work(1., {'VALU': 1.})], ())]
+        for i in range(1, 25, 3):
+            blocks.extend(((i, [Work(1., {'VALU': 1.})], (i - 1,)),
+                           (i + 1, [Work(1., {'VALU': 1.})], (i - 1,)),
+                           (i + 2, [], (i, i + 1))))
+        nodes = [Flow(tuple(blocks))]
+        ordinary = Schedule().run(nodes)
+        diagnostic = Schedule(trace_events=True).run(nodes)
+        self.assertIsNone(ordinary.execution_events)
+        self.assertEqual(len(diagnostic.execution_events), 17)
+        self.assertEqual(ordinary.finish, diagnostic.finish)
 
 
 if __name__ == '__main__':
