@@ -148,7 +148,7 @@ def memory_backend(resource):
 
 
 class Schedule:
-    def __init__(self, limits=None):
+    def __init__(self, limits=None, *, trace_events=False):
         self.values = {}
         self.ports = {}
         self.stores = {}
@@ -160,13 +160,14 @@ class Schedule:
         self.limits = dict(limits or {})
         self.pending = {}
         self.older = {}
-        self.execution_events = []
+        self.execution_events = [] if trace_events else None
 
     def copy(self):
         result=Schedule(self.limits)
         for field in ('values','ports','stores','reads','pending','older'):
             setattr(result,field,dict(getattr(self,field)))
-        result.execution_events = list(self.execution_events)
+        # Diagnostics record visited events once; they are not flow state.
+        result.execution_events = self.execution_events
         for field in ('control','finish','barrier_finish','pc'):setattr(result,field,getattr(self,field))
         return result
 
@@ -177,7 +178,6 @@ class Schedule:
             for field in ('values','ports','stores','reads','pending','older'):
                 values=getattr(result,field)
                 for key,clock in getattr(state,field).items():values[key]=latest(values.get(key,{}),clock)
-            result.execution_events.extend(state.execution_events)
             for field in ('control','finish','barrier_finish','pc'):setattr(result,field,latest(getattr(result,field),getattr(state,field)))
         return result
 
@@ -226,17 +226,20 @@ class Schedule:
                 self.ports[key] = delay(service, amount)
                 completion = ((work.completion or {}).get(key, work.services.get(key, 0.)))
                 finish = latest(finish, delay(service, max(completion, work.latency)))
-                service_time=max(service.values(), default=0.) if isinstance(service, dict) else service
-                finish_time=max(finish.values(), default=0.) if isinstance(finish, dict) else finish
+                if self.execution_events is not None:
+                    service_time = max(service.values(), default=0.)
+                    finish_time = max(finish.values(), default=0.)
+                    self.execution_events.append(ExecutionEvent(
+                        work.source, key,
+                        work.service_scope or ('device_shared' if key.startswith('MEMORY_') else 'cu_shared'),
+                        service_time, service_time + work.services.get(key, 0.), finish_time, work.request))
+        if self.execution_events is not None and issue:
+            start_time = max(start.values(), default=0.)
+            finish_time = max(finish.values(), default=0.)
+            for key, amount in issue.items():
                 self.execution_events.append(ExecutionEvent(
-                    work.source, key,
-                    work.service_scope or ('device_shared' if key.startswith('MEMORY_') else 'cu_shared'),
-                    service_time, service_time + work.services.get(key, 0.), finish_time, work.request))
-        for key, amount in issue.items():
-            start_time=max(start.values(), default=0.) if isinstance(start, dict) else start
-            finish_time=max(finish.values(), default=0.) if isinstance(finish, dict) else finish
-            self.execution_events.append(ExecutionEvent(work.source, key, work.issue_scope or 'simd_issue',
-                                              start_time, start_time + amount, finish_time, work.counter))
+                    work.source, key, work.issue_scope or 'simd_issue', start_time,
+                    start_time + amount, finish_time, work.counter))
         for value in work.outputs:
             self.values[value] = finish
         if work.reads:
