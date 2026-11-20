@@ -348,9 +348,9 @@ def score_stage(model, record, instance, grid):
                 intervals[service_resource] = price.service_interval
             for resource, interval in intervals.items():
                 demand, longest = (total, peak) if resource == service_resource else (issued, int(issued > 0))
-                services[resource] = interval * demand / hardware.contract.service_capacity(resource, context.effective_waves)
+                services[resource] = interval * demand / model.cal.contract.service_capacity(resource, context.effective_waves)
                 local_demand = local_total if resource == service_resource else issued
-                issue[resource] = interval * max(longest, local_demand / hardware.contract.service_capacity(resource, context.waves))
+                issue[resource] = interval * max(longest, local_demand / model.cal.contract.service_capacity(resource, context.waves))
         inputs = list(inst.uses)
         outputs = list(inst.defs)
         waits=[]
