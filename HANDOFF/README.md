@@ -1,5 +1,14 @@
 # Cost Model 当前交接
 
+## 最新完整 55 项测评（2026-11-20）
+
+- 已完成：模型提交 `7c3ed97777195e2e2022507941bb1b694f724b9a`，父仓库引用提交 `4b6444e5f`。55 项、14,778 候选全部达到终态，2026-11-20 19:54:45（北京时间）完成，耗时 6,909.56 秒。默认 mix、池内 16 个 CPU worker、无新增 GPU 执行、未绑定额外 source initializer 事实。
+- 44/55 返回有效选择；严格最快 3/55（5.45%），冻结池实测最优均值 3% 内 25/55（45.45%）。44 个有选择算子的平均超最优 11.87%、中位数 1.59%；未返回仍计入 55 项分母。10 项因运行时数据决定控制流停止，另 1 项 `fused_deepseek_v4_qnorm_rope_kv_rope_insert` 未返回，存在 TTGIR 分析异常。
+- 作业级失败为 0，不代表所有候选评分成功：TTGIR 有 538 条 execution_failure；ISA 有 6 条 execution_failure、9 条 execution_timeout，均在结果中保留。其他不可评分条件见 gaps。两层分数不混排；ISA 只在 44 个池完整请求，不能宣称 ISA 独立全 55 测评。
+- 智源 962 项机制/集成/编译器接口检查通过；回收核对 817 个部署文件和 306 个证据文件，预测模型身份一致。独立核验全部 14,778 条记录、574,240 个冻结原始样本。
+- 权威汇总：[summary.json](../validation/cost-reconstruction-7c3ed97-full55/evaluation-full55-verified/summary.json)；[逐算子结果](../validation/cost-reconstruction-7c3ed97-full55/evaluation-full55-verified/operators.csv)；[评分缺口](../validation/cost-reconstruction-7c3ed97-full55/evaluation-full55-verified/gaps.json)。原 `evaluation-verified` 汇总被工具局部变量覆盖误标为子集，现已修复并独立复算；仅 scope、top1_all55、near3_all55 三个汇总字段改变，逐算子结果逐字节一致。模型与预测证据未改。
+- 测评前修复了 native replay 中未定义的 `hardware` 引用，以及诊断轨迹在 CFG join 复制共同前缀造成的内存耗尽；被替代的两次运行不纳入本次结果。当前无后台评分或 GPU 测试任务，回收与评估均已完成。
+
 ## 2026-11-20 硬件机制重构状态
 
 本轮已开始从算子池排序转向 gfx936/BW1000 硬件机制建模。当前代码目标是本地证据支持的 `gfx936 / Wave64 / 80 CU / 4 SIMD per CU / 40 waves per CU / 64 KiB LDS / 8 MiB L2`。商业 SKU 名称不作为模型事实；目标设备资料和 HCU compiler lowering 证据位于 `/home/li/dcu/flagos/HARDWARE.md` 与 `flagos/tle-dev/FlagTree/third_party/hcu/`。
@@ -23,6 +32,6 @@ HCU gfx9 lowering 还明确要求 direct-to-LDS global/buffer loads 使用 coale
 
 本轮没有新增多指令远程微基准。多条指令的 overlap、RAW、barrier 和 waitcnt 行为由单指令 calibration、HCU lowering 事实和事件调度推导；如后续需要远程验证，只允许直接对应单条 opcode/primitive 的测量。
 
-验证结果：本地 `unittest` 已通过 unit 211、native 112、reference-TTGIR 447；reconstruction 124 项中除 `test_initializer_trace` 因环境缺少 `torch` 无法导入外，其余通过。当前没有新的 55 算子精度结论，也没有远程 GPU 运行任务。
+验证以最新完整测评的远端 962 项检查为准，包含本地环境缺少 `torch` 时无法执行的 initializer 检查；报告范围修复另有 2 项本地数据处理回归检查通过。
 
 历史 r37-r40 归约池实验、55 算子冻结池和相关报告仍保存在仓库中，仅作为旧快照和回归资料，不作为本轮硬件建模目标或验收标准。

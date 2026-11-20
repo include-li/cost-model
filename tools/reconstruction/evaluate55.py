@@ -157,8 +157,8 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
                        median_regret=float(valid[selected]['median_us']) / median_best - 1.,
                        speedup_over_b0=float(valid[entry['baseline_id']]['mean_us']) / latency)
             scored = prediction['candidate_scores'].get(prediction['selection_layer'], {})
-            subset = [cid for cid, score in scored.items() if score.get('status') == 'scored' and cid in valid]
-            subset_best = min(float(valid[cid]['mean_us']) for cid in subset)
+            scored_timed_candidates = [cid for cid, score in scored.items() if score.get('status') == 'scored' and cid in valid]
+            subset_best = min(float(valid[cid]['mean_us']) for cid in scored_timed_candidates)
             row['scorable_subset_regret'] = latency / subset_best - 1.
             row['scorable_subset_within_3pct'] = latency <= 1.03 * subset_best
         elif selected:
