@@ -126,16 +126,56 @@ class Timeline(Schedule):
         scope.finish = self.checkpoint(latest(scope.finish, delay(admitted, max(services.values(), default=0.))))
         self.__dict__.update(scope.__dict__)
 
-    def graph(self):
-        uses = [[] for _ in self.events]
+    def graph(self, *, compact=False):
+        events = compact_clock_events(self.events) if compact else self.events
+        uses = [[] for _ in events]
         indegrees = []
-        for target, (clock, _) in enumerate(self.events):
+        for target, (clock, _) in enumerate(events):
             if target and not clock:
                 clock = {0: 0.}
             indegrees.append(len(clock))
             for origin, delta in clock.items():
                 uses[origin].append((target, delta))
-        return uses, indegrees, [services for _, services in self.events]
+        return uses, indegrees, [services for _, services in events]
+
+
+def compact_clock_events(events):
+    """Contract clocks that reserve no ports: max-plus edge substitution.
+
+    A checkpoint with neither dispatch nor retirement only broadcasts its
+    maximum predecessor time. Substituting that maximum at each reader
+    preserves all port arrival/retirement times, while participating event
+    order is still the original order. Never grow a dense fan-in × fan-out
+    graph just to remove a vertex. CTA admission and retirement are sticky.
+    """
+    incoming = [dict(c or ({0:0.} if i else {})) for i,(c,_) in enumerate(events)]
+    outgoing = [set() for _ in incoming]
+    for i,c in enumerate(incoming):
+        for prev in c:
+            outgoing[prev].add(i)
+    eliminated = set()
+    for i, (clock, ports) in enumerate(events[1:-1],1):
+        if ports:
+            continue
+        preds, readers = incoming[i], outgoing[i]
+        if len(preds) * len(readers) > len(preds) + len(readers):
+            continue
+        for child in readers:
+            target = incoming[child]
+            elapsed = target.pop(i)
+            for prev, shift in preds.items():
+                distance = shift + elapsed
+                if distance > target.get(prev, -math.inf):
+                    target[prev] = distance
+                outgoing[prev].add(child)
+        for prev in preds:
+            outgoing[prev].discard(i)
+        eliminated.add(i)
+    if not eliminated:
+        return events
+    keep = [i for i in range(len(events)) if i not in eliminated]
+    ids = {i:k for k,i in enumerate(keep)}
+    return [({ids[prev]:shift for prev,shift in incoming[i].items()}, events[i][1]) for i in keep]
 
 
 @dataclass
@@ -145,18 +185,20 @@ class ActiveCTA:
     arrivals: list
 
 
-def launch_classes(weights, blocks):
-    """Apportion one completion CU's modeled CTAs without sampling labels.
-
-    Largest remainder preserves the total. Interleave classes according to
-    their relative progress rather than inventing a measured CTA dispatch order.
-    """
+def apportion_classes(weights, blocks):
+    """Largest-remainder CTA counts, shared by replay and the event budget."""
     total = math.fsum(weights)
     parts = [w / total * blocks for w in weights]
     counts = [int(p) for p in parts]
     order = sorted(range(len(parts)), key=lambda i: (counts[i] - parts[i], i))
     for i in order[:blocks - sum(counts)]:
         counts[i] += 1
+    return counts
+
+
+def launch_classes(weights, blocks):
+    """Interleave launch classes at equal relative progress, without labels."""
+    counts = apportion_classes(weights, blocks)
     ready = [(0., i, n, 0) for i, n in enumerate(counts) if n]
     heapq.heapify(ready)
     while ready:
@@ -262,10 +304,14 @@ def replay_streaming_device(domains, blocks, compute_units, resident):
         return None, {'reason': 'opaque control scope has no streaming event order'}
     # The device FIFO does not repeatedly wake every blocked memory request.
     # Its budget is a CPU guard, not a latency or a candidate coefficient.
-    if blocks * max(len(t.events) for t in timelines) > 4 * _EVENT_BUDGET:
-        return None, {'reason': 'device event budget exceeded; use launch channel envelope'}
-    graphs = [t.graph() for t in timelines]
     weights = [weight for _, weight in domains]
+    graphs = [t.graph(compact=True) for t in timelines]
+    counts = apportion_classes(weights, blocks)
+    load = sum(n * len(g[1]) for n,g in zip(counts,graphs))
+    unreduced = sum(n * len(t.events) for n,t in zip(counts,timelines))
+    static_cost = {'estimated_dispatch_events':load, 'uncompressed_events':unreduced}
+    if load > 4 * _EVENT_BUDGET:
+        return None, dict(static_cost, reason='device event budget exceeded after clock contraction')
     compute_units = min(compute_units, blocks)
     classes = iter(launch_classes(weights, blocks))
     q, r = divmod(blocks, compute_units)
@@ -337,6 +383,6 @@ def replay_streaming_device(domains, blocks, compute_units, resident):
                     heapq.heappush(calendar, (state.arrivals[child], cta, child, ''))
     finish = max(end, max(device.values(), default=0.),
                  max((max(cu.values(), default=0.) for cu in per_cu), default=0.))
-    return finish, {'mode': 'streaming_device_ports', 'scheduled_ctas': launched,
+    return finish, {**static_cost, 'mode': 'streaming_device_ports', 'scheduled_ctas': launched,
                     'active_cus': compute_units, 'scheduled_events': phases_completed,
                     'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}

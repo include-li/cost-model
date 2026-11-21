@@ -1,0 +1,30 @@
+{
+  "schema": "gfx936-qualified-same-bank-dual-store-v1",
+  "opcode": "ds_write2_b64",
+  "offset_gap_bytes": 128,
+  "bank_route": "b64_full_32_banks_each_phase",
+  "gfx_arch": "gfx936",
+  "wave_lanes": 64,
+  "data_validation": "all correctness flags, retained source and emitted immediate counts",
+  "operator_timing_inputs": [],
+  "waves": [
+    1,
+    2,
+    4
+  ],
+  "qualified_waves": [
+    2,
+    4
+  ],
+  "requests": [
+    1,
+    4,
+    8
+  ],
+  "repeats": 12,
+  "inputs_sha256": {
+    "probe.cpp": "a67bd2c3390738ece1e4b5d3293144027d247e8804543c49e36be74c0790ab97",
+    "samples.csv": "8954a04779c2bb8da265661e72d9b58ff4a18baa7575249b058332f032470e7a",
+    "emitted.s": "e9214164bfcd4dcfef335b406f311681e9ca57e51833e0852e1403eab1d1fb03"
+  }
+}

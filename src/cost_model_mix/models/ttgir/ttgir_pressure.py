@@ -91,10 +91,14 @@ def packed_register_trace(operations, sizes, capacity):
     return result
 
 
+def can_trace_pressure(program):
+    return len(program.root.blocks)<=1 and not any(
+        op.regions and op.opcode not in ('tt.reduce','tt.scan') for op in program.root.operations)
+
+
 def pressure_trace(program, root, sizes, capacity, free_alias):
     """Build the source-supported schedule, or leave pressure time unknown."""
-    if (len(program.root.blocks) > 1
-            or any(op.regions and op.opcode not in ('tt.reduce', 'tt.scan') for op in program.root.operations)):
+    if not can_trace_pressure(program):
         return {}
     tracked = set()
     for op in program.root.operations:
@@ -119,3 +123,21 @@ def pressure_trace(program, root, sizes, capacity, free_alias):
     operations = [(op.uid, roots(op.operands), roots(op.results)) for op in program.root.operations
                   if not free_alias(op)]
     return packed_register_trace(operations, sizes, capacity)
+
+
+def width_adjusted_trace(program, recipe, scalar_load_roots, capacity):
+    """Use exactly the compiled packet width inferred in this TTGIR frame.
+
+    A scalar byte/ushort VMEM instruction defines a complete VGPR. Keeping
+    those discrete values until their consumer is the unpacked witness, not
+    an assertion that native register allocation cannot pack earlier.
+    """
+    if recipe is None:
+        return {}
+    roots, packed, loose, aliases = recipe
+    sizes = dict(packed)
+    for uid in scalar_load_roots:
+        value=roots[uid]
+        if value in loose:
+            sizes[value]=loose[value]
+    return pressure_trace(program,roots.__getitem__,sizes,capacity,lambda op:op.uid in aliases)

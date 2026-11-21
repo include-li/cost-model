@@ -87,6 +87,7 @@ class Work:
     shared_allocations: tuple = ()  # pre-allocation proof for source-local effects
     barrier_scope: str = ''        # source LDS queue fence distinct from a legacy raw gate
     device_packets: tuple = ()     # exact proved VMEM split for launch-level replay only
+    source_operation: object = None  # stable TTGIR op for post-lowering pressure insertion
 
 
 @dataclass

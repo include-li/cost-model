@@ -10,6 +10,7 @@ from ..models.ttgir.ttgir_hardware import HardwareInference
 from ..models.ttgir.ttgir_ir import Evaluator, known, SSAValueBinding, Pointer
 from ..models.ttgir.geometry import Expr
 from ..models.ttgir.runtime_estimates import prepare_dependencies, runtime_dependent
+from ..models.ttgir.ttgir_pressure import width_adjusted_trace
 from ..models.grid_domain import domain_points, coordinates, iteration_classes, DomainError
 from ..scoring import Unscorable
 from ..models.static_memory import bind as bind_static_memory,uniform_trip_count
@@ -17,6 +18,7 @@ from . import VERSION
 from .algebra import Work, Loop, Flow, phases
 from .calendar import replay
 from .hardware import Hardware, CacheReuse, memory_identity, normalized_services, residency
+from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
 from .memory import from_geometry, Region
 from .source_membar import local_barriers
 from .source_device_packets import device_stream, expand_memory, packet_proof
@@ -115,8 +117,8 @@ class SourceModel(TTGIRModel):
         key = identity(program.hashes)
         if key not in self.resource_cache:
             estimate = Inference(program, self.cal).resources()
-            self.resource_cache[key] = estimate, program.pressure_events
-        estimate, program.pressure_events = self.resource_cache[key]
+            self.resource_cache[key] = estimate, program.pressure_events, program.pressure_recipe
+        estimate, program.pressure_events, program.pressure_recipe = self.resource_cache[key]
         return program, SimpleNamespace(resources=dict(estimate), hashes=program.hashes, metadata={})
 
 
@@ -233,7 +235,7 @@ def replay_work(hw, op, plan, inputs, outputs):
                 issue_scope=uniform('issue_scope'), service_scope=uniform('service_scope'),
                 counter=uniform('counter'), lds_completion_tail=plan.lds_completion_tail,
                 shared_allocations=(storage,) if explicit_shared else (),
-                barrier_scope='lds_publication' if publication else '')
+                barrier_scope='lds_publication' if publication else '',source_operation=op.uid)
     if (getattr(hw, 'streaming_packet_view', False) and not explicit_shared
             and op.opcode in ('tt.load', 'hcug.buffer_load')
             and packet_proof(plan) is not None):
@@ -265,6 +267,49 @@ def private_work(hw, op, event, inputs, outputs, store, evidence, multiplier):
     evidence['primitives'].add(opcode)
     return Work(tail, budget, inputs, outputs, Region('global:private-cta'), not store, store,
                 source=op.source_line, issue=issue, issue_scope='simd_issue', service_scope='device_shared', counter='vmem')
+
+
+def scalar_narrow_load(op, plan):
+    if op.opcode not in ('tt.load','hcug.buffer_load') or len(op.results)!=1:
+        return False
+    typ=op.results[0].typ
+    if not typ.shape or typ.bytes>=4:
+        return False
+    loads=[row['primitive'] for row in plan.lookups if row.get('kind')=='vmem_load']
+    return bool(loads) and all(name.endswith(('ubyte','sbyte','ushort','sshort')) for name in loads)
+
+
+def materialization_pressure(hw, nodes, evidence):
+    recipe=getattr(hw.p,'pressure_recipe',None)
+    if recipe is None or not all(isinstance(node,Work) for node in nodes):
+        return nodes
+    scalar=getattr(hw,'scalar_pressure_loads',())
+    events=width_adjusted_trace(hw.p,recipe,scalar,GFX936_PACKED_VGPR_ADDRESSABLE)
+    if not events:
+        return nodes
+    out=[]
+    for uid,batch in groupby(nodes,key=lambda work:work.source_operation):
+        group=list(batch); pressure=events.get(uid)
+        if pressure is None:
+            out.extend(group);continue
+        op=SimpleNamespace(uid=uid,source_line=group[0].source)
+        prerequisite=()
+        if pressure.before:
+            prerequisite=(('pressure-eviction',uid),)
+            out.append(private_work(hw,op,pressure.before,tuple(v for v,_ in pressure.before),prerequisite,True,evidence,1))
+        if pressure.reloads:
+            done=(('pressure-refill',uid),)
+            out.append(private_work(hw,op,pressure.reloads,prerequisite,done,False,evidence,1))
+            # Keep this access grouped in device replay so a split request
+            # cannot bypass its newly exposed register refill dependency.
+            group[0]=replace(group[0],inputs=group[0].inputs+done,device_packets=())
+        out.extend(group)
+        if pressure.after:
+            inputs=group[-1].outputs+tuple(v for v,_ in pressure.after)
+            out.append(private_work(hw,op,pressure.after,inputs,(),True,evidence,1))
+    evidence['projected_pressure']={'stores':sum(w for e in events.values() for _,w in (*e.before,*e.after)),
+        'reloads':sum(w for e in events.values() for _,w in e.reloads), 'scalar_memory_results':len(scalar)}
+    return out
 
 
 def extract(hw, region, evidence, multiplier=1):
@@ -404,16 +449,8 @@ def extract(hw, region, evidence, multiplier=1):
             raise Unscorable('Unpriced lowered work', 'missing_primitive', {'line': op.source_line, 'unknown_work': missing})
         inputs = tuple(value.uid for value in op.operands)
         outputs = tuple(value.uid for value in op.results)
-        pressure = getattr(hw.p, 'pressure_events', {}).get(op.uid)
-        private_before = ()
-        if pressure and pressure.before:
-            private_before = (('pressure-eviction', op.uid),)
-            nodes.append(private_work(hw, op, pressure.before, tuple(v for v, _ in pressure.before),
-                                      private_before, True, evidence, multiplier))
-        if pressure and pressure.reloads:
-            ready = (('pressure-refill', op.uid),)
-            nodes.append(private_work(hw, op, pressure.reloads, private_before, ready, False, evidence, multiplier))
-            inputs += ready
+        if getattr(hw.p,'pressure_recipe',None) is not None and scalar_narrow_load(op,plan):
+            hw.scalar_pressure_loads.add(op.results[0].uid)
         # Shared layout conversions contain store/publication/load/reuse
         # phases. A barrier inside the op must not retroactively block its
         # earlier stores, or implicitly drain unrelated global memory.
@@ -422,9 +459,6 @@ def extract(hw, region, evidence, multiplier=1):
             incoming = inputs if index == 0 else (('source-phase', op.uid, index - 1),)
             outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
             nodes.append(replay_work(hw, op, part, incoming, outgoing))
-        if pressure and pressure.after:
-            nodes.append(private_work(hw, op, pressure.after, outputs + tuple(v for v, _ in pressure.after),
-                                      (), True, evidence, multiplier))
         services = local_services(hw, plan, hw.service_waves, False)
         for row in plan.lookups:
             evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
@@ -471,9 +505,10 @@ def score_stage(model, record, instance, grid):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=context.effective_waves
         hw.streaming_packet_view = launch_blocks > resident * units
+        hw.scalar_pressure_loads = set()
         hw.eval.tensor_shapes = instance.get('tensor_shapes', {})
         evidence = _facts(evidence_enabled())
-        nodes = extract(hw, program.root, evidence)
+        nodes = materialization_pressure(hw, extract(hw, program.root, evidence), evidence)
         if program.warps > 1:
             nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
             evidence['implicit_lds_publication'] = sites
@@ -491,7 +526,7 @@ def score_stage(model, record, instance, grid):
     local_ticks, replay_proof = replay(domains, blocks, resident)
     # An estimated private region does not have a proved whole-launch cache
     # window. Do not discount its traffic using the public buffer proof.
-    windows = None if program.pressure_events else AccessWindow(program, instance, grid).prove()
+    windows = None if any(row.get('projected_pressure') for row in reports) else AccessWindow(program, instance, grid).prove()
     cost, memory_proof = compose(model.cal, domains, grid, local_ticks, windows)
     if 'resident_read_model' not in memory_proof and launch_blocks > resident * units:
         channel_ticks = memory_proof['grid_memory_service_ticks'].get('MEMORY_HBM', 0.)
@@ -523,6 +558,7 @@ def score_stage(model, record, instance, grid):
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
     result['implicit_lds_publication']=[dict(site, domain_point=row['domain_point'])
         for row in reports for site in row.get('implicit_lds_publication', ())]
+    result['projected_pressure']=[row['projected_pressure'] for row in reports if 'projected_pressure' in row]
     result['control_cost_contract']='feasible-path upper envelope' if result['conditional_controls'] else 'statically bound control'
     if evidence_enabled():
         result['facts'] = reports

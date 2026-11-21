@@ -8,6 +8,7 @@ from ..primitive_tables import load_tables, cache_plateaus, topology
 from ..bank_conflicts import memoized_phase_conflict,phase_rows,serialized_bank_price
 from ..resource_scopes import issue_scope, service_scope, counter_for
 from ...core.hardware_contract import HardwareContract
+from .lds_dual_calibration import load_b64_dual
 from pathlib import Path
 from dataclasses import dataclass,asdict
 from statistics import median
@@ -71,6 +72,8 @@ class Calibration:
         self.tables,self.hashes,self.measurement_contract=load_tables(self.root,names,InputError)
         self.bw1000_narrow, self.bw1000_smem, self.bw1000_barrier = supplement.load(
             self.root, self.hashes, self.device, InputError)
+        self.lds_b64_dual = load_b64_dual(reference_root('ttgir')/'calibration/lds_dual_b64',
+                                          self.device,self.hashes,sha256,InputError)
         if device is None:self.hashes['declared_target_hardware_profile']=sha256(hardware)
         sfu_path=reference_root('ttgir')/'calibration/sfu_measurements.json'
         self.sfu={}
