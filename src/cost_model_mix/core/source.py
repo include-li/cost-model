@@ -19,9 +19,10 @@ from .algebra import Work, Loop, Flow, phases
 from .calendar import replay
 from .hardware import Hardware, CacheReuse, memory_identity, normalized_services, residency
 from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
-from .memory import from_geometry, Region
+from .memory import Region, from_geometry
 from .source_membar import local_barriers
 from .source_device_packets import device_stream, expand_memory, packet_proof
+from .source_cache_replay import Wire, wire_kind
 from .source_prefetch import layout_prefetch_body
 from .control import condition, flow, loop_bindings, incoming_values
 from .source_grid import AccessWindow, compose
@@ -138,6 +139,8 @@ class Inference(HardwareInference):
         child = super().runtime_context(bindings, evaluation_epoch)
         child.reuse = CacheReuse(self.cal)
         child.value_reads=dict(self.value_reads)
+        if hasattr(self, 'reload_bases'):
+            child.reload_bases = set(self.reload_bases)
         child.cache_bytes={'L2':0.,'HBM':0.}
         return child
 
@@ -227,6 +230,26 @@ def replay_work(hw, op, plan, inputs, outputs):
     publication = barrier and bool(price_rows) and all(row.get('kind') == 'barrier' for row in plan.lookups)
     storage = getattr(region, 'storage', '')
     explicit_shared = isinstance(storage, str) and storage.startswith('shared:') and not storage.endswith(':?')
+    wire = None
+    if getattr(hw, 'streaming_packet_view', False) and not explicit_shared:
+        charge = sum(proof.get('requested_or_line_bytes', 0) for row in plan.geometry for proof in (
+            row.get('memory_service_contract', {}), row.get('memory_conditional_service', {})))
+        if charge and charge == int(charge):
+            kind = ''
+            alignment = 1
+            packets = ()
+            if plan.reload_packets and isinstance(region, Region) and region.complete:
+                memory = {row['primitive'] for row in plan.lookups if row['kind'] in ('vmem_load', 'vmem_store')}
+                kind = wire_kind(op, next(iter(memory))) if len(memory) == 1 else ''
+                if kind:
+                    elem_bytes = argument.typ.loaded().bytes if argument is not None else 1
+                    backing = hw.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(plan.memory_base.lstrip('%'), {})
+                    delta = backing.get('offset', 0) * elem_bytes
+                    alignment = math.gcd(64, getattr(argument, 'alignment', 1), delta)
+                    packets = tuple((width, tuple((wave, terms, lo + delta, mask) for wave, terms, lo, mask in accesses))
+                                    for width, accesses in plan.reload_packets)
+            tail = max([plan.latency, *[v for k, v in issue.items() if k.startswith('MEMORY_')]])
+            wire = Wire(int(charge), tail, kind, alignment, packets)
     work = Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
                 request=request, waits=(('lgkm', 0),) if publication else (),
@@ -235,7 +258,7 @@ def replay_work(hw, op, plan, inputs, outputs):
                 issue_scope=uniform('issue_scope'), service_scope=uniform('service_scope'),
                 counter=uniform('counter'), lds_completion_tail=plan.lds_completion_tail,
                 shared_allocations=(storage,) if explicit_shared else (),
-                barrier_scope='lds_publication' if publication else '',source_operation=op.uid)
+                barrier_scope='lds_publication' if publication else '',source_operation=op.uid,wire=wire)
     if (getattr(hw, 'streaming_packet_view', False) and not explicit_shared
             and op.opcode in ('tt.load', 'hcug.buffer_load')
             and packet_proof(plan) is not None):
@@ -505,6 +528,9 @@ def score_stage(model, record, instance, grid):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=context.effective_waves
         hw.streaming_packet_view = launch_blocks > resident * units
+        if (hw.streaming_packet_view and program.target == 'hip:gfx936' and program.wave_size == 64 and
+                getattr(model.cal, 'vmem_store_reload_window', 0)):
+            hw.reload_bases = set()
         hw.scalar_pressure_loads = set()
         hw.eval.tensor_shapes = instance.get('tensor_shapes', {})
         evidence = _facts(evidence_enabled())
@@ -531,10 +557,22 @@ def score_stage(model, record, instance, grid):
     if 'resident_read_model' not in memory_proof and launch_blocks > resident * units:
         channel_ticks = memory_proof['grid_memory_service_ticks'].get('MEMORY_HBM', 0.)
         if channel_ticks >= local_ticks:
-            duration, device_proof = device_stream(domains, launch_blocks, units, resident)
+            use_cache=getattr(model.cal,'vmem_store_reload_window',0)
+            if use_cache:
+                reference=model.cal.memory_service_contract.bound(1,'load','L2',1)
+                l2=reference[1] if reference else 0.
+            else:
+                l2=0.
+            duration, device_proof = device_stream(domains, launch_blocks, units, resident,
+                                                    reuse_capacity=use_cache,l2_rate=l2)
             memory_proof['source_device_replay'] = device_proof
             if duration is not None:
-                cost = max(cost, duration)
+                if device_proof.get('forwarded_load_bytes'):
+                    memory_proof['pre_forwarding_grid_memory_service_ticks']=memory_proof['grid_memory_service_ticks']
+                    memory_proof['grid_memory_service_ticks']=device_proof['device_port_work']
+                    cost=max(local_ticks,duration)
+                else:
+                    cost = max(cost, duration)
                 memory_proof['source_device_replay_ticks'] = duration
     result = {'score': cost, **memory_proof, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,

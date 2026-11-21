@@ -71,6 +71,7 @@ class Plan:
     counter: str = ''
     lds_completion_tail: object = None
     ordered_phases: list = field(default_factory=list)
+    reload_packets: list = field(default_factory=list)  # non-serialized TTGIR address/predicate witnesses
 
     def add(self,other,serial=True):
         self.latency = self.latency+other.latency if serial else max(self.latency,other.latency)
@@ -453,12 +454,24 @@ class HardwareInference:
             primitive = path+('_atomic_add' if atomic else '_store_' if store else '_load_')
             if not atomic: primitive += ('dwordx4' if width == 16 else 'dwordx2' if width == 8 else 'dword' if width >= 4
                                         else ('short' if store else 'ushort') if width == 2 else ('byte' if store else 'ubyte'))
+        reload_kind = ''
+        reload_bases = getattr(self, 'reload_bases', None)
+        if reload_bases is not None and base and isinstance(sample, Pointer) and sample.address_space == 1:
+            from ...core.source_cache_replay import wire_kind
+            binding = self.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
+            storage = binding.get('storage', base)
+            reload_kind = wire_kind(op, primitive)
+            if reload_kind == 'buffer_store':
+                reload_bases.add(storage)
+            elif reload_kind == 'global_load' and storage not in reload_bases:
+                reload_kind = ''
         maximum_latency = 0.; issued_positions = 0; seen_requests = set()
         atomic_requests=[]
         cohort_capable=is_lds and atomic and hasattr(self.cal,'atomic_burst_contract')
         support=self.atomic_address_support(pointer,typ) if cohort_capable else None
         for reg in range(0,registers,vector):
             offsets,active = [],[]; lds_lanes = []; mask_states=[];compile_mask_states=[];request_coordinates=[];runtime_active=[]
+            reload_lanes = []
             for warp in range(waves):
                 for lane in range(64):
                     c = coordinate(reg,lane,warp); on = enabled(c,reg,lane,warp) and in_bounds(reg,lane,warp)
@@ -473,6 +486,16 @@ class HardwareInference:
                     compile_mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if compile_value is None else 'known_false' if compile_value==0 else 'known_true')
                     addr = address(c); offset = addr.offset.times(ebytes) if isinstance(addr,Pointer) else None
                     offsets.append(offset); active.append(on)
+                    if reload_kind and on:
+                        if (not isinstance(addr, Pointer) or addr.base != base or addr.address_space != 1 or
+                                type(offset.const) is not int or any(type(v) is not int for _, v in offset.terms)):
+                            reload_kind = ''
+                        else:
+                            predicate = self.eval.evaluate(mask, c) if mask is not None else True
+                            literal = known(predicate)
+                            if literal != 0:
+                                key = True if literal == 1 else predicate if isinstance(predicate, Expr) and predicate.terms else None
+                                reload_lanes.append((warp, offset.terms, offset.const, key))
                     # A lane kept active only because its mask bit provably
                     # depends on runtime data is feasible traffic, not known
                     # traffic. Non-runtime unresolved masks stay in the point.
@@ -593,6 +616,10 @@ class HardwareInference:
                 packet.update(footprint_growth=footprint_delta,
                               packet_line_bytes=64*sum(row['lines'] for row in geom['waves']))
             out.issue_packets.append(packet)
+            if reload_kind:
+                out.reload_packets.append((width, tuple(reload_lanes)))
+        if not reload_kind or len(out.reload_packets) != len(out.issue_packets):
+            out.reload_packets.clear()
         if not is_lds and not atomic:
             direction = 'store' if store else 'load'
             units = active_compute_units(self.cal, self.eval.grid)

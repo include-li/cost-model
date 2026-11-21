@@ -1,0 +1,22 @@
+{
+  "schema": "gfx936-verified-store-reload-cache-window-v1",
+  "gfx_arch": "gfx936",
+  "writer": "buffer_store_dwordx4",
+  "reader": "global_load_dword",
+  "bytes_per_line": 64,
+  "assembly_qualifier": "default",
+  "operator_timing_inputs": [],
+  "intervening_bytes": [
+    0,
+    1048576,
+    4194304,
+    8388608,
+    16777216
+  ],
+  "repeats": 11,
+  "files_sha256": {
+    "probe.cpp": "e2c4af67c6c84cf198aed6db326b23bc834dedc47700db0dc345c449d9dee6db",
+    "samples.csv": "06a68552ac562cca44e0ac3b2526144bb8f2d392e17e2db46b5b6b6915ab3d61",
+    "emitted.s": "b8a0f73cb72a3d4542521073454bec2ddc9bc178d28db044edfe7abee7cecaad"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "schema": "gfx936-independent-store-reload-v1",
+  "source_sha256": "e2c4af67c6c84cf198aed6db326b23bc834dedc47700db0dc345c449d9dee6db",
+  "operator_timing_inputs": [],
+  "modes": {
+    "0": "cold",
+    "1": "read primer",
+    "2": "partial-line dword store",
+    "3": "full-line dwordx4 stores"
+  },
+  "target_bytes": 4096,
+  "scrub_bytes": 33554432,
+  "intervening_bytes": [
+    0,
+    1048576,
+    4194304,
+    8388608,
+    16777216
+  ],
+  "reload_policy": [
+    "default",
+    "glc"
+  ],
+  "repeats": 11,
+  "warmups": 2,
+  "timer": "clock64 ticks; vmcnt(0) after the timed load",
+  "read_opcode": "global_load_dword",
+  "compile_defines": [
+    "TIMED_GLOBAL"
+  ]
+}

@@ -8,6 +8,7 @@ import math
 
 from .algebra import Work
 from .calendar import replay_streaming_device
+from .source_cache_replay import Wire, annotate_reload_pairs
 
 
 def packet_proof(plan):
@@ -62,22 +63,29 @@ def expand_memory(work, op, plan, charges):
         packets.append(Work(plan.issue_packets[index]['plan'].latency, services, work.inputs, (label,),
                             work.memory, reads=work.reads, writes=work.writes, source=work.source,
                             issue=issue, issue_scope=work.issue_scope, service_scope=work.service_scope,
-                            counter=work.counter))
+                            counter=work.counter,
+                            wire=Wire(int(amount),max(plan.issue_packets[index]['plan'].latency,cost)) if work.wire else None))
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.
     packets.append(Work(0., inputs=tuple(completion), outputs=work.outputs, source=work.source))
     return tuple(packets)
 
 
-def device_stream(domains, blocks, compute_units, resident):
+def device_stream(domains, blocks, compute_units, resident, *, reuse_capacity=0, l2_rate=0.):
     """Schedule a streaming launch only after single-CU cost is available."""
     if blocks <= compute_units * resident:
         return None, {'reason': 'whole launch fits initial residency'}
     expanded = []
+    grouped=[]
     count = 0
+    proofs=False
     for nodes, weight in domains:
         if any(not isinstance(n, Work) for n in nodes):
             return None, {'reason': 'unexpanded control scope'}
+        if reuse_capacity and l2_rate:
+            nodes,found=annotate_reload_pairs(nodes,l2_rate)
+            proofs|=found
+        grouped.append((nodes,weight))
         out = []
         for work in nodes:
             if work.device_packets:
@@ -86,11 +94,12 @@ def device_stream(domains, blocks, compute_units, resident):
             else:
                 out.append(work)
         expanded.append((out, weight))
-    score, evidence = replay_streaming_device(expanded, blocks, compute_units, resident)
+    window=reuse_capacity if proofs else 0
+    score, evidence = replay_streaming_device(expanded, blocks, compute_units, resident,reuse_capacity=window)
     if count and score is None and 'event budget' in evidence.get('reason',''):
         # Use the same device scheduling contract with aggregate access
         # arrivals when the extra packet expansion itself exceeds budget.
-        score, evidence = replay_streaming_device(domains, blocks, compute_units, resident)
+        score, evidence = replay_streaming_device(grouped, blocks, compute_units, resident,reuse_capacity=window)
         evidence['packets_budgeted_as_bursts'] = count
         count = 0
     return score, dict(evidence, source_packet_events=count)

@@ -1,0 +1,275 @@
+{
+  "scope": "standalone cache-residency diagnostic, GPU0 only",
+  "samples": 440,
+  "rows": [
+    {
+      "glc": 0,
+      "intervening_bytes": 0,
+      "modes": [
+        {
+          "median": 684,
+          "min": 664,
+          "max": 700
+        },
+        {
+          "median": 464,
+          "min": 384,
+          "max": 496
+        },
+        {
+          "median": 588,
+          "min": 572,
+          "max": 864
+        },
+        {
+          "median": 400,
+          "min": 368,
+          "max": 496
+        }
+      ]
+    },
+    {
+      "glc": 0,
+      "intervening_bytes": 1048576,
+      "modes": [
+        {
+          "median": 672,
+          "min": 576,
+          "max": 916
+        },
+        {
+          "median": 392,
+          "min": 368,
+          "max": 496
+        },
+        {
+          "median": 596,
+          "min": 572,
+          "max": 660
+        },
+        {
+          "median": 388,
+          "min": 372,
+          "max": 476
+        }
+      ]
+    },
+    {
+      "glc": 0,
+      "intervening_bytes": 4194304,
+      "modes": [
+        {
+          "median": 600,
+          "min": 584,
+          "max": 916
+        },
+        {
+          "median": 384,
+          "min": 368,
+          "max": 456
+        },
+        {
+          "median": 592,
+          "min": 576,
+          "max": 636
+        },
+        {
+          "median": 388,
+          "min": 364,
+          "max": 400
+        }
+      ]
+    },
+    {
+      "glc": 0,
+      "intervening_bytes": 8388608,
+      "modes": [
+        {
+          "median": 592,
+          "min": 576,
+          "max": 916
+        },
+        {
+          "median": 592,
+          "min": 576,
+          "max": 696
+        },
+        {
+          "median": 588,
+          "min": 580,
+          "max": 604
+        },
+        {
+          "median": 584,
+          "min": 572,
+          "max": 696
+        }
+      ]
+    },
+    {
+      "glc": 0,
+      "intervening_bytes": 16777216,
+      "modes": [
+        {
+          "median": 596,
+          "min": 580,
+          "max": 648
+        },
+        {
+          "median": 588,
+          "min": 576,
+          "max": 884
+        },
+        {
+          "median": 588,
+          "min": 576,
+          "max": 924
+        },
+        {
+          "median": 588,
+          "min": 576,
+          "max": 692
+        }
+      ]
+    },
+    {
+      "glc": 1,
+      "intervening_bytes": 0,
+      "modes": [
+        {
+          "median": 596,
+          "min": 576,
+          "max": 616
+        },
+        {
+          "median": 380,
+          "min": 368,
+          "max": 412
+        },
+        {
+          "median": 588,
+          "min": 576,
+          "max": 884
+        },
+        {
+          "median": 384,
+          "min": 368,
+          "max": 400
+        }
+      ]
+    },
+    {
+      "glc": 1,
+      "intervening_bytes": 1048576,
+      "modes": [
+        {
+          "median": 584,
+          "min": 568,
+          "max": 612
+        },
+        {
+          "median": 384,
+          "min": 376,
+          "max": 396
+        },
+        {
+          "median": 720,
+          "min": 584,
+          "max": 900
+        },
+        {
+          "median": 380,
+          "min": 368,
+          "max": 416
+        }
+      ]
+    },
+    {
+      "glc": 1,
+      "intervening_bytes": 4194304,
+      "modes": [
+        {
+          "median": 588,
+          "min": 572,
+          "max": 860
+        },
+        {
+          "median": 376,
+          "min": 368,
+          "max": 408
+        },
+        {
+          "median": 592,
+          "min": 576,
+          "max": 904
+        },
+        {
+          "median": 380,
+          "min": 372,
+          "max": 396
+        }
+      ]
+    },
+    {
+      "glc": 1,
+      "intervening_bytes": 8388608,
+      "modes": [
+        {
+          "median": 584,
+          "min": 576,
+          "max": 648
+        },
+        {
+          "median": 592,
+          "min": 572,
+          "max": 888
+        },
+        {
+          "median": 596,
+          "min": 580,
+          "max": 900
+        },
+        {
+          "median": 600,
+          "min": 580,
+          "max": 872
+        }
+      ]
+    },
+    {
+      "glc": 1,
+      "intervening_bytes": 16777216,
+      "modes": [
+        {
+          "median": 588,
+          "min": 572,
+          "max": 608
+        },
+        {
+          "median": 592,
+          "min": 576,
+          "max": 836
+        },
+        {
+          "median": 592,
+          "min": 580,
+          "max": 828
+        },
+        {
+          "median": 588,
+          "min": 580,
+          "max": 604
+        }
+      ]
+    }
+  ],
+  "files_sha256": {
+    "device.log": "769c1dc72ec25a3e6bc9c277113666f8515ec2c3bc7ab5f13a06db04b11133ba",
+    "gpu0.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "samples.csv": "917e5865c15a29354ac7dd00b26154aebdf8db0d3d7167dd3010a9f01b3106be",
+    "compile.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "probe.cpp": "738668cce8007a0a3a15d327166d325d422b93ca0568667b2b7d0e140ac94cd4",
+    "protocol.json": "85e0f0de716fc4de389bdc30d5aa889a8b7cc8b73c62549ab65f450081fa8a54",
+    "probe-hip-amdgcn-amd-amdhsa-gfx936.s": "177fdccf7cc975216365a5ba81362e5e08408ca0f0c1b66709774f65e13c79d2"
+  }
+}

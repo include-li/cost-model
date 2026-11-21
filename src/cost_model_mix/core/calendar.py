@@ -83,6 +83,8 @@ class Timeline(Schedule):
     def __init__(self, nodes):
         super().__init__(counter_limits(nodes))
         self.events = [({}, ())]  # Event zero is CTA admission.
+        self.wire_events = {}
+        self.active_wire = None
         self.opaque = 0
         self.run(nodes)
         self.events.append((self.finish, ()))  # Free the CTA slot at completion.
@@ -91,7 +93,17 @@ class Timeline(Schedule):
         used = tuple(sorted((port, amount) for port, amount in services.items() if amount))
         if not used:
             return arrival
+        if self.active_wire is not None and len(used)==1 and used[0][0].startswith('MEMORY_'):
+            # Service tuples survive the clock-only contraction unchanged.
+            self.wire_events[id(used)] = self.active_wire
         return self.event(arrival, used)
+
+    def issue(self, work):
+        self.active_wire=work.wire
+        try:
+            return super().issue(work)
+        finally:
+            self.active_wire=None
 
     def event(self, clock, services=()):
         index = len(self.events)
@@ -287,7 +299,7 @@ def replay_cohort(graphs, weights, blocks, resident):
     return max(end, max(ports.values(), default=0.)), used_classes
 
 
-def replay_streaming_device(domains, blocks, compute_units, resident):
+def replay_streaming_device(domains, blocks, compute_units, resident, *, reuse_capacity=0):
     """Replay affine/acyclic CTA work with CU-local resources and shared HBM/L2.
 
     A device service slot wakes one FIFO request, not every blocked CTA.
@@ -296,6 +308,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident):
     overlap this model is intended to witness.
     """
     from collections import defaultdict, deque
+    from .source_cache_replay import ReuseClock
     if not blocks or not any(key.startswith('MEMORY_')
                              for nodes, _ in domains for key in work_totals(nodes)):
         return None, {'reason': 'no streaming device work'}
@@ -312,6 +325,20 @@ def replay_streaming_device(domains, blocks, compute_units, resident):
     static_cost = {'estimated_dispatch_events':load, 'uncompressed_events':unreduced}
     if load > 4 * _EVENT_BUDGET:
         return None, dict(static_cost, reason='device event budget exceeded after clock contraction')
+    wire_graphs=[]
+    if reuse_capacity:
+        for t,g in zip(timelines,graphs):
+            wire_graphs.append({i:t.wire_events.get(id(p)) for i,p in enumerate(g[2])
+                               if len(p)==1 and p[0][0].startswith('MEMORY_')})
+        if any(w is None for g in wire_graphs for w in g.values()):
+            reuse_capacity=0
+            static_cost['store_reload_reason']='incomplete device traffic bytes'
+    ledger=ReuseClock(max((w.tail for g in wire_graphs for w in g.values()),default=0.)) if reuse_capacity else None
+    port_work = defaultdict(float)
+    serialized_hbm_order = 0.
+    forwarded=attempts=qualified=0
+    reuse_min=math.inf
+    reuse_max=0
     compute_units = min(compute_units, blocks)
     classes = iter(launch_classes(weights, blocks))
     q, r = divmod(blocks, compute_units)
@@ -319,6 +346,8 @@ def replay_streaming_device(domains, blocks, compute_units, resident):
     per_cu = [{} for _ in remaining]
     calendar = []
     active = {}
+    live_wires = {}
+    stores = {}
     device = {}
     waiting = defaultdict(deque)
     launched = 0
@@ -330,9 +359,13 @@ def replay_streaming_device(domains, blocks, compute_units, resident):
         if remaining[cu] == 0:
             return
         remaining[cu] -= 1
-        graph = graphs[next(classes)]
+        kind = next(classes)
+        graph = graphs[kind]
         pending = graph[1].copy()
         active[launched] = (cu, ActiveCTA(graph, pending, [time] * len(pending)))
+        if ledger is not None:
+            live_wires[launched]=wire_graphs[kind]
+            stores[launched]={}
         heapq.heappush(calendar, (time, launched, 0, ''))
         launched += 1
 
@@ -358,6 +391,34 @@ def replay_streaming_device(domains, blocks, compute_units, resident):
                     heapq.heappush(calendar, (max(ready, busy), -1, -1, port))
                 queue.append((cta, index))
                 continue
+            physical = amount
+            if ledger is not None:
+                wire = live_wires[cta][index]
+                if wire.tag is not None:
+                    stores[cta][wire.tag] = ledger.stamp(ready)
+                if port == 'MEMORY_HBM' and wire.reload_of in stores[cta]:
+                    attempts += 1
+                    distance = ledger.total - stores[cta][wire.reload_of] + wire.bytes
+                    reuse_min = min(reuse_min, distance)
+                    reuse_max = max(reuse_max, distance)
+                    if distance <= reuse_capacity:
+                        qualified += 1
+                        if (wire.hot_ticks <= amount * wire.hot_bytes / wire.bytes and
+                                wire.hot_ticks <= wire.tail and
+                                device.get('MEMORY_L2', 0.) <= ready and not waiting['MEMORY_L2']):
+                            # Keep the original HBM FIFO admission as a
+                            # conservative ordering point. A full L2 hit no
+                            # longer occupies HBM. For a mixed request route
+                            # L2 first; delay the HBM credit by exactly that
+                            # service, without reporting it as HBM work.
+                            physical = amount * (wire.bytes - wire.hot_bytes) / wire.bytes
+                            amount = physical + (wire.hot_ticks if physical else 0.)
+                            device['MEMORY_L2'] = ready + wire.hot_ticks
+                            port_work['MEMORY_L2'] += wire.hot_ticks
+                            serialized_hbm_order += wire.hot_ticks if physical else 0.
+                            forwarded += wire.hot_bytes
+                ledger.admit(ready, wire.bytes)
+            port_work[port] += physical
             device[port] = ready + amount
             if waiting[port]:
                 heapq.heappush(calendar, (device[port], -1, -1, port))
@@ -373,6 +434,8 @@ def replay_streaming_device(domains, blocks, compute_units, resident):
         phases_completed += 1
         if index == len(services) - 1:
             del active[cta]
+            if ledger is not None:
+                del live_wires[cta]; del stores[cta]
             end = max(end, ready)
             launch(cu, ready)
         else:
@@ -383,6 +446,13 @@ def replay_streaming_device(domains, blocks, compute_units, resident):
                     heapq.heappush(calendar, (state.arrivals[child], cta, child, ''))
     finish = max(end, max(device.values(), default=0.),
                  max((max(cu.values(), default=0.) for cu in per_cu), default=0.))
-    return finish, {**static_cost, 'mode': 'streaming_device_ports', 'scheduled_ctas': launched,
+    proof={**static_cost, 'mode': 'streaming_device_ports', 'scheduled_ctas': launched,
                     'active_cus': compute_units, 'scheduled_events': phases_completed,
                     'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}
+    if ledger is not None:
+        proof.update(reload_considered=attempts,reload_within_window=qualified,forwarded_load_bytes=forwarded,
+                     qualified_store_reload_window_bytes=reuse_capacity,
+                     reload_min_intervening_bytes=None if reuse_min==math.inf else reuse_min,
+                     reload_max_intervening_bytes=reuse_max, device_port_work=dict(port_work),
+                     mixed_request_hbm_order_ticks=serialized_hbm_order)
+    return finish,proof
