@@ -294,6 +294,7 @@ def score_stage(model, record, instance, grid):
     channel_conditions = Counter()
     traffic = Counter()
     smem = Counter()
+    smem_completion = Counter()
     reuse = CacheReuse(model.cal)
     versions = {}
 
@@ -339,6 +340,7 @@ def score_stage(model, record, instance, grid):
         if inst.kind == 'smem_load':
             smem['wave_requests'] += issued
             smem['payload_bytes'] += issued * inst.width
+            smem_completion[price.evidence] += 1
         if inst.kind != 'barrier':
             # Wait arrival is a queue dependency below; decoding/issuing a
             # wait instruction uses the same scalar port as other s_* work.
@@ -418,7 +420,7 @@ def score_stage(model, record, instance, grid):
     result['static_vmem_traffic'] = dict(traffic, contract=(
         'Static request-line volumes before loop/control replay; unresolved backing work is not measured HBM traffic.'))
     if smem:
-        result['static_smem'] = dict(smem, completion_price='unavailable; admission and LGKM/RAW order only')
+        result['static_smem'] = dict(smem, completion_price_evidence=dict(smem_completion))
     result['proved_loops']=[{'header':loop['header'],'latch':loop['latch'],'count':count} for loop,count in loops.values()]
     result['control_cost_contract']='feasible-path upper envelope' if any(
         len([child for child in block.successors if (block.id,child) not in cfg.backedges])>1

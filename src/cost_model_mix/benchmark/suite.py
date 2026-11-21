@@ -28,7 +28,8 @@ def run(pool_path,config_path,output,modes=None):
     # Freeze every requested layer and primitive input, not just source code.
     freeze[str(Path(pool_path).resolve())]=digest(pool_path)
     freeze[str(Path(config_path).resolve())]=digest(config_path)
-    freeze.update({str(p):digest(p) for p in Path(prediction_config(config['prediction'])['calibration_root']).rglob('*.csv')})
+    calibration_root = Path(prediction_config(config['prediction'])['calibration_root'])
+    freeze.update({str(p):digest(p) for p in calibration_root.rglob('*') if p.suffix in ('.csv', '.json') and p.is_file()})
     for group in pool['groups']:
         if group['status']!='ready':continue
         freeze[group['request']]=digest(group['request'])

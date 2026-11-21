@@ -772,6 +772,7 @@
     "batches/3/wave_cross_lane/wave_summary.csv": "f1db11008a81398239befd433cb427f6e2f9f3292bd2c8ee97f8ba4285b77e2f",
     "provenance/legacy320-original-method.csv": "7e43398ab08506b8ee97bcf2e029baf99a5969406aaa817d70912577b6faa12f",
     "provenance/bandwidth-launch-audit.json": "10679f73682351ca64759d766425fc7b9399ff25acfe21c48c10cbee2ef9a39b",
-    "provenance/campaign-comparison.md": "c89b791ce5b9c9358745c9577da3425f27820c5ef78742374e02c59561168478"
+    "provenance/campaign-comparison.md": "c89b791ce5b9c9358745c9577da3425f27820c5ef78742374e02c59561168478",
+    "supplement-16wave-smem-narrow/measurements.json": "bb2d9f5a199ae36b6f456891b4902f970c3dd1e0254edcc404bf281db0c7a42b"
   }
 }
