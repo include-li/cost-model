@@ -1,6 +1,6 @@
 # 当前源码入口
 
-2026-11-20，默认核心 `graph-replay-cost.v3`。当前结果以 gfx936 硬件合同重构为准，结构见[design.md](design.md)。
+2026-11-21，默认核心 `graph-replay-cost.v4`。当前结果以 gfx936 硬件合同重构为准，结构见[design.md](design.md)。
 
 路径相对于 `src/cost_model_mix/`：
 
@@ -8,6 +8,7 @@
 |---|---|
 | `api.py` | Predictor、读取保护、内容身份、预算和候选缓存 |
 | `scoring.py`、`compiler_graph.py` | caller/ABI 与完整方案适配；默认转入新核心 |
+| `core/grid_memory.py`、`models/native/buffer_ranges.py` | 设备通道工作量、冷读驻留条件与 LLVM 字节窗口 |
 | `core/hardware.py` | 硬件价格、服务、容量与缓存复用 |
 | `core/source.py`、`core/machine.py` | 各层事实提取 |
 | `core/control.py`、`core/memory.py` | 有限 CFG/循环携带绑定；地址区域依赖 |

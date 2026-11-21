@@ -2,6 +2,7 @@
 Loaded indices remain symbolic. Equal loads and affine offsets preserve groups,
 so gather coalescing need not assume that every runtime address is unknowable.
 """
+import math
 from dataclasses import dataclass,field
 from collections import defaultdict
 from fractions import Fraction
@@ -116,6 +117,9 @@ class Access:
     unknown_control:bool=False
     known_active:list=field(default_factory=list)
     source_location:tuple=()
+    raw_byte_window:tuple=()
+    buffer_resource:bool=False
+
     def geometry(self,wave_size=64,line_size=64):
         from ..memory_geometry import wave_geometry,address_ranges
         waves=wave_geometry(self.offsets,self.active,self.width,wave_size,line_size,expression)
@@ -132,6 +136,18 @@ class Access:
             # Runtime-data-dependent lanes stay feasible in `waves`; the
             # compile-proven lane set is the knowable service point.
             result['known_waves']=wave_geometry(self.offsets,self.known_active,self.width,wave_size,line_size,expression)
+        if self.buffer_resource:
+            result['requires_buffer_resource'] = True
+        if self.raw_byte_window:
+            lo, hi = self.raw_byte_window
+            # The descriptor base has an unknown line phase. The inclusive
+            # union of every possible byte can straddle one extra line.
+            span = hi - lo + self.width
+            limit = 1 + (span + line_size - 2) // line_size
+            for row in waves + result.get('known_waves', []):
+                row['lines'] = min(row['lines'], limit)
+                row['phase32_lines'] = min(row['phase32_lines'], math.ceil(wave_size / 32) * limit)
+            result['raw_byte_offset_window'] = self.raw_byte_window
         if self.atomic_operation:
             result['atomic_operation']=self.atomic_operation;result['returns_value']=self.returns_value
             # Distinct symbolic values do not prove distinct runtime addresses.
@@ -381,6 +397,12 @@ class LaneAnalyzer:
                 mapping[dst]=self.compact_values([expression(value) if value is not None else previous for value,previous in zip(folded,old)])
 
     def phi_value(self,dst,rhs,control=False):
+        if not control:
+            from .parsed_ir import uniform_entry_inductions
+            recurrence = uniform_entry_inductions(self.text).get(dst)
+            if recurrence:
+                initial, step = recurrence
+                return self.broadcast(Expr(initial, (('loop-iteration:'+dst, step),)))
         incoming=re.findall(r'\[\s*([^,]+),\s*%([-\w.$]+)\s*\]',rhs)
         values=[]
         for token,parent in incoming:
@@ -606,6 +628,11 @@ class LaneAnalyzer:
                     conditional[lane]=not (xoob and yoob)
         offsets=self.binary('add',offsets,scalar)
         a=self.record_access('vmem_'+operation,width,self.root(desc),offsets,dst,text)
+        a.buffer_resource = True
+        descriptor = self.buffer_descriptors.get(desc_symbols[-1], {}) if desc_symbols else {}
+        if form == 'raw' and descriptor.get('linear_raw') and all(expression(x).known() == 0 for x in scalar):
+            from .buffer_ranges import definitions, raw_window
+            a.raw_byte_window = raw_window(args[offset_i], bound, width, definitions(self.text)) or ()
         a.issued=list(a.active)
         if bound is not None:
             # AMD raw-buffer offsets are unsigned32. The lowered masked load
@@ -691,7 +718,9 @@ class LaneAnalyzer:
                     args=match.group(1).split(',')
                     bound_values=self.value(args[2]) if len(args)>2 else []
                     known=bound_values[0].known() if bound_values and isinstance(bound_values[0],Expr) else None
-                    self.buffer_descriptors[dst]={'bound':known,'pointer':self.root(args[0])}
+                    linear_raw = (len(args) == 4 and args[1].strip() == 'i16 0'
+                                  and args[3].strip() == 'i32 159744')
+                    self.buffer_descriptors[dst]={'bound':known,'pointer':self.root(args[0]),'linear_raw':linear_raw}
                     self.values[dst]=self.value(args[0]);self.roots[dst]={self.root(args[0])}
                     continue
             boolean=re.match(r'(and|or|xor)\s+i1\s+(.+?),\s*(.+?)(?:,\s*!.*)?$',rhs)

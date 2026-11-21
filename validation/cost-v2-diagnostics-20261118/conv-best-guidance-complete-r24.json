@@ -1,1 +1,0 @@
-{"code_hash": "7dbcffba76ca6c3f42663cf81bf8faa48676df1943d2fc814f429e8ad2b0c79c", "native_loop_proofs": [{"source_location": ["/work/layout-all-candidates-gpu123-20261117/operators/conv2d/work/source0/operator_jit.py", 25, 21], "count": 9}], "accepted": true, "rows": 14, "failures": [], "error": null, "diagnostic_scope": "complete guidance proof"}

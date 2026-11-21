@@ -1,6 +1,6 @@
 # 预测、输出与运行边界
 
-2026-11-20，默认核心 `graph-replay-cost.v3`。当前实现以 gfx936 硬件合同和单指令 primitive 事件回放为主；55 算子结果不是本轮验收目标。
+2026-11-21，默认核心 `graph-replay-cost.v4`。当前实现以 gfx936 硬件合同和单指令 primitive 事件回放为主；55 算子结果不是本轮验收目标。
 
 ```python
 from cost_model_mix.api import Predictor

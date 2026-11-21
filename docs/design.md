@@ -1,6 +1,6 @@
-# 当前结构：graph-replay-cost.v3
+# 当前结构：graph-replay-cost.v4
 
-更新：2026-11-19。最新 r36 九池复验未达标，TTGIR 独立 3/9、完整 ISA 和实际 mix 4/9 近优，严格第一均为 0/9，见[复验与回退说明](reduction-physical-replay-20261119.md)。无最新全 55 验收。
+更新于 2026-11-21。ISA 回放区分本地依赖与整卡后端服务，三个完整访存池命中 1/3。[机制与验证](full55-returned-layout-misses-7c3ed97.md)
 
 ## 单一计算路径
 
@@ -13,6 +13,7 @@
 | `core/source.py` | TTGIR SSA、物理 lowering、ownership/地址事实、有限控制包络 |
 | `core/machine.py` | 发射的 ISA、寄存器/LDS 资源、地址/bank、wait 与自然循环树 |
 | `core/control.py`、`core/memory.py` | 可达 CFG/循环携带绑定；字节范围与必要内存依赖 |
+| `core/grid_memory.py`、`models/native/buffer_ranges.py` | 设备通道工作量、冷读驻留条件与 LLVM 字节窗口 |
 | `core/hardware.py` | 独立条件价格、issue/completion、字节服务、容量与缓存证明 |
 | `core/algebra.py`、`core/calendar.py` | 依赖/端口时钟、Flow/Loop 转移、有限驻留端口事件日历 |
 | `core/plan.py` | 每个真实 kernel 调用计费，按串行 Graph 合成完整方案 |

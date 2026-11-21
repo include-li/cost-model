@@ -80,8 +80,9 @@ dist/
 /validation/score60-center-native-only-v1/predictions/
 /validation/score60-center-native-only-v1/hot-predictions/
 
-# Handoff and scratch project documentation
+# Local handoff documentation and validation artifacts
 /HANDOFF/
+/validation/
 
 # Keep only the project README among root-level Markdown files
 /*.md

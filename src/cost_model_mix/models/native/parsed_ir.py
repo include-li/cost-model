@@ -85,3 +85,78 @@ def shared_reaching_payloads(text):
             if kind == 'store': reaching.update(payload)
             else: result[payload] = frozenset(reaching)
     return result
+
+
+@lru_cache(maxsize=8)
+def uniform_entry_inductions(text):
+    """Prove a uniform i32 induction for a converged, single-latch entry loop.
+
+    A constant initial value and step alone are insufficient in a divergent
+    CFG. Admit an unconditional entry edge (or a single-block inner loop) and a finite acyclic body
+    that reconverges at a latch controlled solely by this induction.
+    """
+    if len(re.findall(r'^define\b', text, re.M)) != 1:
+        return {}
+    lines = structure(text)[0]
+    edges = {}
+    defs = {}
+    block = 'entry'
+    entry_target = None
+    first_label = True
+    for line in lines:
+        label = re.match(r'^([-\w.$]+):', line)
+        if label:
+            block = label[1]
+            if first_label and 'entry' not in edges:
+                entry_target = block
+            first_label = False
+        definition = re.match(r'(%[-\w.$]+) = (.+)', line)
+        if definition:
+            defs[definition[1]] = block, definition[2].split(', !', 1)[0]
+        if line.startswith('br '):
+            edges[block] = line.split(', !', 1)[0]
+        if line.startswith(('switch ', 'indirectbr ', 'invoke ', 'callbr ')):
+            return {}
+    entry = entry_target or 'entry'
+    edge = re.fullmatch(r'br label %([-\w.$]+)', edges.get(entry, ''))
+    if not edge:
+        return {}
+    entry_loop = edge[1]
+    result = {}
+    for name, (owner, expr) in defs.items():
+        header = owner
+        if not expr.startswith('phi i32 '):
+            continue
+        arms = re.findall(r'\[\s*(-?\d+|%[-\w.$]+), %([-\w.$]+)\s*\]', expr)
+        if len(arms) != 2:
+            continue
+        arms.sort(key=lambda arm: arm[0].startswith('%'))
+        (start, preheader), (nxt, latch) = arms
+        if header != entry_loop and not (
+            header == latch and edges.get(preheader) == 'br label %' + header
+        ):
+            continue
+        if not start.isdecimal() or nxt not in defs or defs[nxt][0] != latch:
+            continue
+        step_match = re.fullmatch(r'add(?: (?:nsw|nuw))* i32 '+re.escape(name)+r', (\d+)', defs[nxt][1])
+        branch = re.fullmatch(r'br i1 (%[-\w.$]+), label %'+re.escape(header)+r', label %([-\w.$]+)', edges.get(latch,''))
+        if not step_match or not branch or branch[1] not in defs:
+            continue
+        compare = re.fullmatch(r'icmp [us]lt i32 (%[-\w.$]+), (\d+)', defs[branch[1]][1])
+        if not compare or compare[1] not in (name, nxt):
+            continue
+        step = int(step_match[1])
+        if step == 0 or max(int(start), int(compare[2])) + 2*step >= 1 << 31:
+            continue
+        # Every route from the header must end at the latch. Build the set
+        # of blocks guaranteed to reach it without a side exit or backedge.
+        joins = {latch}
+        parents = {k:set(re.findall(r'label %([-\w.$]+)', line)) for k,line in edges.items()}
+        while True:
+            extra = {k for k, succ in parents.items() if k not in joins and succ and succ <= joins}
+            if not extra:
+                break
+            joins.update(extra)
+        if header in joins and branch[2] not in joins and entry != latch:
+            result[name] = int(start), step
+    return result
