@@ -458,14 +458,18 @@ class HardwareInference:
                                         else ('short' if store else 'ushort') if width == 2 else ('byte' if store else 'ubyte'))
         reload_kind = ''
         reload_bases = getattr(self, 'reload_bases', None)
-        if reload_bases is not None and base and isinstance(sample, Pointer) and sample.address_space == 1:
+        paired_read = (getattr(self.cal, 'vmem_line_burst', False) and getattr(self, 'streaming_packet_view', False) and
+                       self.p.target == 'hip:gfx936' and self.p.wave_size == 64 and waves == 1 and
+                       op.opcode == 'tt.load' and primitive == 'global_load_dwordx4' and registers == 4 * vector)
+        if ((reload_bases is not None or paired_read) and base and isinstance(sample, Pointer) and
+                sample.address_space == 1):
             from ...core.source_cache_replay import wire_kind
             binding = self.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
             storage = binding.get('storage', base)
             reload_kind = wire_kind(op, primitive)
-            if reload_kind == 'buffer_store':
+            if reload_kind == 'buffer_store' and reload_bases is not None:
                 reload_bases.add(storage)
-            elif reload_kind == 'global_load' and storage not in reload_bases:
+            elif reload_kind == 'global_load' and not paired_read and storage not in (reload_bases or ()):
                 reload_kind = ''
         maximum_latency = 0.; issued_positions = 0; seen_requests = set()
         atomic_requests=[]
@@ -630,8 +634,29 @@ class HardwareInference:
                        conditional_quantity=traffic.conditional_quantity)
             else:
                 quantities = packets.quantities(traffic.quantity)
-                for matched, quantity in quantities.items():
-                    attach(out,self.cal,quantity,direction,cache,units,primitive,full_packets=matched)
+                first_fill = None
+                if paired_read and reload_kind == 'global_load' and cache == 'HBM':
+                    from .vmem_line_burst import paired_line_fill
+                    binding = self.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
+                    # The actual current ABI argument is aligned; a known
+                    # view origin may reduce the storage-relative alignment.
+                    align = math.gcd(64, getattr(self.arguments.get(base), 'alignment', 1),
+                                      binding.get('offset', 0)*ebytes)
+                    if align >= 16:
+                        first_fill = paired_line_fill(out.reload_packets, align)
+                request_bytes = sum(quantities.values())
+                if first_fill is not None and 0 < first_fill < request_bytes:
+                    repeats = int(request_bytes - first_fill)
+                    attach(out,self.cal,first_fill,direction,'HBM',units,primitive)
+                    attach(out,self.cal,repeats,direction,'L2',units,primitive)
+                    out.geometry.append({'read_line_burst': {'line_bytes': 64, 'issued_packets': 4, 'waves': 1,
+                        'packet_request_bytes': int(request_bytes), 'first_fill_bytes': first_fill,
+                        'repeated_request_bytes': repeats, 'worst_phase_alignment_bytes': align,
+                        'service_bytes_by_port': (('MEMORY_HBM', first_fill), ('MEMORY_L2', repeats)),
+                        'contract': 'measured paired-line burst scene; not a counter-observed fill or a shorter VMEM RAW'}})
+                else:
+                    for matched, quantity in quantities.items():
+                        attach(out,self.cal,quantity,direction,cache,units,primitive,full_packets=matched)
                 # The packet geometry is pointer-relative. If the ABI only
                 # proves e.g. 16 B alignment, a different 64 B base phase
                 # can grow the compulsory footprint beyond the relative

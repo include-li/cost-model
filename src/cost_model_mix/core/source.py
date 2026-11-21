@@ -251,7 +251,13 @@ def replay_work(hw, op, plan, inputs, outputs):
                     packets = tuple((width, tuple((wave, terms, lo + delta, mask) for wave, terms, lo, mask in accesses))
                                     for width, accesses in plan.reload_packets)
             tail = max([plan.latency, *[v for k, v in issue.items() if k.startswith('MEMORY_')]])
-            wire = Wire(int(charge), tail, kind, alignment, packets)
+            split = next((row['read_line_burst']['service_bytes_by_port'] for row in plan.geometry
+                          if 'read_line_burst' in row), ())
+            if split:
+                # Do not apply an additional store-prime discount to the same burst.
+                wire = Wire(int(charge), tail, port_bytes=split)
+            else:
+                wire = Wire(int(charge), tail, kind, alignment, packets)
     work = Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
                 request=request, waits=(('lgkm', 0),) if publication else (),
@@ -495,6 +501,8 @@ def extract(hw, region, evidence, multiplier=1):
             evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
             evidence['primitives'].add(row['primitive'])
         for row in plan.geometry:
+            if 'read_line_burst' in row:
+                evidence.setdefault('read_line_bursts', []).append(dict(row['read_line_burst'], line=op.source_line))
             if 'width' in row:evidence['widths'].add((row.get('kind',''),row['width']))
             bank=row.get('bank_conflict', row.get('lds_phase', {}))
             if 'factor' in bank:evidence['banks'].add(bank['factor'])
@@ -607,7 +615,7 @@ def score_stage(model, record, instance, grid):
         for opcode,count in row['instructions'].items():instructions[opcode]+=count*row['cardinality']/math.prod(grid)
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
-    for kind in ('register_reduction_frontiers', 'operand_frontiers'):
+    for kind in ('register_reduction_frontiers', 'operand_frontiers', 'read_line_bursts'):
         proofs = [dict(site, domain_point=row['domain_point']) for row in reports for site in row.get(kind, ())]
         if proofs:
             result[kind] = proofs

@@ -96,7 +96,7 @@ class Timeline(Schedule):
             return arrival
         if self.active_wire is not None and len(used)==1 and used[0][0].startswith('MEMORY_'):
             # Service tuples survive the clock-only contraction unchanged.
-            self.wire_events[id(used)] = self.active_wire
+            self.wire_events[id(used)] = self.active_wire.port(used[0][0])
         return self.event(arrival, used)
 
     def issue(self, work):

@@ -68,7 +68,7 @@ def _fragments(layout, registers, vector_mask, wave_count, non_k, tile_reps, k_r
 def _read_frontier(hw, work, mapping, prefix_plan, normalized):
     """Bounds from the measured issue/RAW and bank-work prefixes."""
     if (not work.lds_completion_tail or work.barrier or not work.reads or work.writes or
-            len(work.outputs) != 1 or not work.shared_allocations):
+            len(work.outputs) != 1 or not getattr(work.memory, 'storage', '').startswith('shared:')):
         return None
     n = len(prefix_plan.registers)
     token = ('ds-result', work.source_operation)
