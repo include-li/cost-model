@@ -17,7 +17,7 @@ from . import VERSION
 from .algebra import Work, Loop, Flow, phases
 from .calendar import replay
 from .hardware import Hardware, CacheReuse, memory_identity, normalized_services, residency
-from .memory import from_geometry
+from .memory import from_geometry, Region
 from .control import condition, flow, loop_bindings, incoming_values
 from .source_grid import AccessWindow, compose
 
@@ -111,8 +111,10 @@ class SourceModel(TTGIRModel):
         program = self.program(record)
         key = identity(program.hashes)
         if key not in self.resource_cache:
-            self.resource_cache[key] = Inference(program, self.cal).resources()
-        return program, SimpleNamespace(resources=dict(self.resource_cache[key]), hashes=program.hashes, metadata={})
+            estimate = Inference(program, self.cal).resources()
+            self.resource_cache[key] = estimate, program.pressure_events
+        estimate, program.pressure_events = self.resource_cache[key]
+        return program, SimpleNamespace(resources=dict(estimate), hashes=program.hashes, metadata={})
 
 
 class Inference(HardwareInference):
@@ -218,6 +220,30 @@ def replay_work(hw, op, plan, inputs, outputs):
                             if key.startswith('MEMORY_') or key == 'LDS_MEMORY'},
                 issue_scope=uniform('issue_scope'), service_scope=uniform('service_scope'),
                 counter=uniform('counter'), lds_completion_tail=plan.lds_completion_tail)
+
+
+def private_work(hw, op, event, inputs, outputs, store, evidence, multiplier):
+    """Price an unproved private-cache scene via independent VMEM primitives.
+
+    A private dword is lane-interleaved within a wave on gfx936. One grouped
+    transfer per slot/wave is the conservative scalar lowering. No backend
+    slot width, L2 residency or actual spilled instruction is assumed.
+    """
+    opcode = 'scratch_store_dword' if store else 'scratch_load_dword'
+    words = sum(count for _, count in event)
+    price = hw.cal.vmem(opcode, 4, 'HBM', store)
+    requests = words * hw.p.warps
+    occupancy = requests * price.interval
+    budget = {'VMEM':occupancy / hw.cal.contract.issue_capacity('VMEM', hw.service_waves)}
+    issue = {'VMEM':max(words * price.interval, occupancy / hw.cal.contract.issue_capacity('VMEM', hw.p.warps))}
+    channel, ticks, _ = hw.cal.memory_service_contract.bound(requests * hw.p.wave_size * 4,
+        'store' if store else 'load', 'HBM', 1)
+    budget[channel] = issue[channel] = ticks
+    tail = price.latency + (words - 1) * price.interval
+    evidence['instructions'][opcode] += multiplier * requests
+    evidence['primitives'].add(opcode)
+    return Work(tail, budget, inputs, outputs, Region('global:private-cta'), not store, store,
+                source=op.source_line, issue=issue, issue_scope='simd_issue', service_scope='device_shared', counter='vmem')
 
 
 def extract(hw, region, evidence, multiplier=1):
@@ -355,6 +381,16 @@ def extract(hw, region, evidence, multiplier=1):
             raise Unscorable('Unpriced lowered work', 'missing_primitive', {'line': op.source_line, 'unknown_work': missing})
         inputs = tuple(value.uid for value in op.operands)
         outputs = tuple(value.uid for value in op.results)
+        pressure = getattr(hw.p, 'pressure_events', {}).get(op.uid)
+        private_before = ()
+        if pressure and pressure.before:
+            private_before = (('pressure-eviction', op.uid),)
+            nodes.append(private_work(hw, op, pressure.before, tuple(v for v, _ in pressure.before),
+                                      private_before, True, evidence, multiplier))
+        if pressure and pressure.reloads:
+            ready = (('pressure-refill', op.uid),)
+            nodes.append(private_work(hw, op, pressure.reloads, private_before, ready, False, evidence, multiplier))
+            inputs += ready
         # Shared layout conversions contain store/publication/load/reuse
         # phases. A barrier inside the op must not retroactively block its
         # earlier stores, or implicitly drain unrelated global memory.
@@ -363,6 +399,9 @@ def extract(hw, region, evidence, multiplier=1):
             incoming = inputs if index == 0 else (('source-phase', op.uid, index - 1),)
             outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
             nodes.append(replay_work(hw, op, part, incoming, outgoing))
+        if pressure and pressure.after:
+            nodes.append(private_work(hw, op, pressure.after, outputs + tuple(v for v, _ in pressure.after),
+                                      (), True, evidence, multiplier))
         services = local_services(hw, plan, hw.service_waves, False)
         for row in plan.lookups:
             evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
@@ -421,7 +460,9 @@ def score_stage(model, record, instance, grid):
         reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
                             domain_point=point, cardinality=round(weight * math.prod(grid))))
     local_ticks, replay_proof = replay(domains, blocks, resident)
-    windows = AccessWindow(program, instance, grid).prove()
+    # An estimated private region does not have a proved whole-launch cache
+    # window. Do not discount its traffic using the public buffer proof.
+    windows = None if program.pressure_events else AccessWindow(program, instance, grid).prove()
     cost, memory_proof = compose(model.cal, domains, grid, local_ticks, windows)
     result = {'score': cost, **memory_proof, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,

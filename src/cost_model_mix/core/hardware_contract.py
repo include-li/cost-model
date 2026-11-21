@@ -103,3 +103,8 @@ class HardwareContract:
 
 
 GFX936 = HardwareContract().validate()
+
+# Architectural ordinary vector register namespace, independently verified
+# with the DTK gfx936 assembler (v255 legal; v256 rejected). This is not
+# the CU-wide register file size and does not constrain native parse facts.
+GFX936_PACKED_VGPR_ADDRESSABLE = 256
