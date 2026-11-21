@@ -1,0 +1,26 @@
+{
+  "schema": "bw1000-independent-wave-stride-control-v1",
+  "operator_timing_inputs": [],
+  "parent_sha256": "64b70a21042b3d0fc71daf2a6ae291ec8e49aff510675c3fc2b43ab6f2bb766c",
+  "source_sha256": "29d33d3abb23be9c1103e3df4ec03ddc502af2eaff2ad10adbbd469edff6ceab",
+  "opcode": "ds_read_b64",
+  "OP_ID": 6,
+  "bank_degree": 1,
+  "bytes_between_wave_bases": [
+    128,
+    8192
+  ],
+  "waves": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "requests_per_wave": [
+    8,
+    16
+  ],
+  "warmup_pairs": 2,
+  "repeats": 12,
+  "time_contract": "same-wave clock64; report the slowest control-subtracted wave for each condition"
+}

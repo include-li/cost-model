@@ -1,8 +1,8 @@
 # Graph Replay Layout Cost Model
 
-当前默认核心：`graph-replay-cost.v8`，2026-11-22。模型在 gfx936 / Wave64 上区分 LDS 的 LGKM 发射、CU bank 服务和返回依赖，依共享地址推导访存包，分别合成 CTA 回放和整卡访存。不会读取 tensor payload 或性能标签，也不预测 CPU launch 开销。
+当前默认核心：`graph-replay-cost.v14`，2026-11-22。模型在 gfx936 / Wave64 上从 TTGIR 推导 LDS 访存包、轮换槽对齐和 bank 服务，区分单 wave 发射/返回与实测并发服务，并对可分析的打包 VGPR 溢出估计 private 流量。不会读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
 
-**TTGIR-only 六个 LDS 失选池回归：1,019/1,019 可评分，2/6 落在实测最快的 3% 内（v5 为 0/6）。** `fp8_fp4_paged_mqa_logits` +1.17%，`router_gemm` +1.06%；尚未达到 6/6。984 项检查通过，没有新增 GPU 执行。见[证据、实现与逐池结果](docs/bw1000-ttgir-lds-20261122.md)。最近完整 55 池仍是 v3；[v4 全局访存三池](docs/full55-returned-layout-misses-7c3ed97.md#全局访存模型改动与三池复验)和 [v5 BW1000 校准](docs/bw1000-supplement-calibration-20261121.md)为不同范围的历史锚点。
+**TTGIR-only 六个 LDS 失选池：1,019/1,019 可评分，3/6 落在实测最快的 3% 内（v8 为 2/6）；尚未达到 6/6。** `flash_mla_sparse_fwd` 命中严格最快，`fp8_fp4_paged_mqa_logits` +1.17%，`router_gemm` +1.06%；`chunk_gdn2` 有回退。996 项检查通过。见[证据、实现与逐池结果](docs/bw1000-ttgir-lds-continuation-20261122.md)。最近完整 55 池仍是 v3；[v8 六池](docs/bw1000-ttgir-lds-20261122.md)和[v5 BW1000 校准](docs/bw1000-supplement-calibration-20261121.md)为历史锚点。
 
 [分层验收](docs/reduction-physical-replay-20261119.md) · [当前交接](HANDOFF/README.md) · [结构](docs/design.md) · [输出与运行](docs/runtime-output-modes.md)
 

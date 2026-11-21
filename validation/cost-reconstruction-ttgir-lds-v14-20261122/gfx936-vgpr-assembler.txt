@@ -1,0 +1,26 @@
+<stdin>:1:11: error: register index is out of range
+v_mov_b32 v256, v1
+          ^
+<stdin>:1:11: error: register index is out of range
+v_mov_b32 v511, v1
+          ^
+<stdin>:1:11: error: invalid operand for instruction
+v_mov_b32 a0, v1
+          ^
+v255
+	.text
+	.amdgcn_target "amdgcn-amd-amdhsa--gfx936"
+	v_mov_b32_e32 v255, v1                  ; encoding: [0x01,0x03,0xfe,0x7f]
+assembler_exit=0
+v256
+	.text
+	.amdgcn_target "amdgcn-amd-amdhsa--gfx936"
+assembler_exit=1
+v511
+	.text
+	.amdgcn_target "amdgcn-amd-amdhsa--gfx936"
+assembler_exit=1
+a0
+	.text
+	.amdgcn_target "amdgcn-amd-amdhsa--gfx936"
+assembler_exit=1

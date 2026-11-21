@@ -1,0 +1,70 @@
+{
+  "scope": "independent ds_read_b64 c1 only; GPU0 guarded by existing project lock and idle check; no operator timing read",
+  "timer": "clock64_timer_tick",
+  "paired_records_per_stride": [
+    720,
+    720
+  ],
+  "conditions": {
+    "128": {
+      "1": {
+        "completion_delta_N8": 444.0,
+        "completion_delta_N16": 464.0,
+        "late_slope_ticks": 2.5
+      },
+      "2": {
+        "completion_delta_N8": 96.0,
+        "completion_delta_N16": 192.0,
+        "late_slope_ticks": 12.0
+      },
+      "4": {
+        "completion_delta_N8": 156.0,
+        "completion_delta_N16": 316.0,
+        "late_slope_ticks": 20.0
+      },
+      "8": {
+        "completion_delta_N8": 276.0,
+        "completion_delta_N16": 564.0,
+        "late_slope_ticks": 36.0
+      }
+    },
+    "8192": {
+      "1": {
+        "completion_delta_N8": 452.0,
+        "completion_delta_N16": 464.0,
+        "late_slope_ticks": 1.5
+      },
+      "2": {
+        "completion_delta_N8": 100.0,
+        "completion_delta_N16": 204.0,
+        "late_slope_ticks": 13.0
+      },
+      "4": {
+        "completion_delta_N8": 160.0,
+        "completion_delta_N16": 328.0,
+        "late_slope_ticks": 21.0
+      },
+      "8": {
+        "completion_delta_N8": 280.0,
+        "completion_delta_N16": 576.0,
+        "late_slope_ticks": 37.0
+      }
+    }
+  },
+  "artifacts_sha256": {
+    "gpu0.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "gpu0.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "probe.cpp": "29d33d3abb23be9c1103e3df4ec03ddc502af2eaff2ad10adbbd469edff6ceab",
+    "protocol.json": "d223f9535117cee799394bb287d3742ef6bd06627a4d386a5004f697cf8f86fd",
+    "wave-128.csv": "c2414c5440a2cee5179f5603573b5accfd30f1481424101fe9e3b5b7ffd8f8b2",
+    "wave-128.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "wave-128.device": "12d2f7b7cc61f754026fb7f8f96b1c3ceb66fbf15e19fe413b724edc3b293317",
+    "compile-retry-128.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "compile-retry-128.log": "160a7db5deb63b58bbffd3fcb762d004e6cfdfa3d9bdc75cbb220e9e6527c57b",
+    "wave-8192.csv": "0f6f9aa2c31a633a0b271b8a7cb2f0a06e570e4a2603c6b4effd154f1b58b39a",
+    "wave-8192.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "wave-8192.device": "12d2f7b7cc61f754026fb7f8f96b1c3ceb66fbf15e19fe413b724edc3b293317",
+    "compile-retry-8192.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "compile-retry-8192.log": "160a7db5deb63b58bbffd3fcb762d004e6cfdfa3d9bdc75cbb220e9e6527c57b"
+  }
+}
