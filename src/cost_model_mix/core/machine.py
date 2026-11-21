@@ -16,6 +16,7 @@ from . import VERSION
 from .hardware import Hardware, CacheReuse, memory_identity, residency
 from .algebra import Work, Loop, Flow, phases, walk
 from .calendar import replay
+from .grid_memory import account_memory
 from .memory import from_geometry, Region, private_geometry
 from ..models.memory_service import full_width_packets, packet_factors
 
@@ -209,7 +210,7 @@ def memory_packet_work(hardware, inst, waves, issued, cache, context, geometry):
         volume += weight * size
         bandwidth = hardware.memory_service_contract.bound(
             size, 'store' if inst.kind.endswith('store') else 'load', cache,
-            context.active_compute_units_estimate, inst.opcode,
+            1, inst.opcode,
             full_packets=not unknown and full_width_packets(members, wave_size, inst.width, active_waves))
         if bandwidth:
             family, amount, proof = bandwidth
@@ -402,7 +403,12 @@ def score_stage(model, record, instance, grid):
     rows = phases(all_nodes, split_after=lambda work: work.source in barriers)
     blocks = math.ceil(math.prod(grid) / model.cal.device['compute_units'])
     score, replay_proof = replay([(all_nodes, 1.)], blocks, resident)
-    result = {'score': score, 'artifact_hashes': kernel.hashes, 'resources': kernel.resources,
+    # A producer wave does not wait for every active CU to retire an
+    # identical request. The calendar carries local packet/RAW clocks. Charge
+    # aggregate channel occupation once for the actual launch, including its
+    # partial last CU round. Phases already include loop and path multiplicity.
+    score, memory_proof = account_memory(model, kernel, instance, grid, all_nodes, rows, score)
+    result = {'score': score, **memory_proof, 'artifact_hashes': kernel.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'phases': rows, 'resident_blocks': resident,
               'blocks_per_completion_CU': blocks, 'calendar': replay_proof}
     result['emitted_opcode_counts']=dict(Counter(inst.opcode for inst in kernel.instructions))

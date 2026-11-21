@@ -107,7 +107,7 @@ def walk(nodes):
         else:yield node
 
 
-def work_totals(nodes):
+def work_totals(nodes, include=None):
     result = {}
     for node in nodes:
         if isinstance(node,Flow):
@@ -116,12 +116,13 @@ def work_totals(nodes):
                 demand={}
                 for parent in parents:
                     for key,value in ends.get(parent,{}).items():demand[key]=max(demand.get(key,0.),value)
-                for key,value in work_totals(body).items():demand[key]=demand.get(key,0.)+value
+                for key,value in work_totals(body, include).items():demand[key]=demand.get(key,0.)+value
                 ends[block]=demand
             work={}
             for demand in ends.values():
                 for key,value in demand.items():work[key]=max(work.get(key,0.),value)
-        else:work = work_totals(node.body) if isinstance(node, Loop) else node.services
+        elif isinstance(node, Loop):work = work_totals(node.body, include)
+        else:work = node.services if include is None or include(node) else {}
         count = node.count if isinstance(node, Loop) else 1
         for key, value in work.items():
             result[key] = result.get(key, 0.) + count * value

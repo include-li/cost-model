@@ -66,14 +66,22 @@ class MemoryGeometryIndex:
 
     def match(self,instruction):
         key=native_key(instruction);source=tuple(instruction.source_location)
-        sequence=self.by_source.get((key,source),[]) if source and source[0] else []
+        # A raw/structured buffer intrinsic carries a resource descriptor and
+        # bounds semantics. A gfx9 GLOBAL instruction cannot implement that
+        # MUBUF address mode. Ordinary pointer accesses remain eligible for
+        # buffer lowering; the implication is deliberately one-way.
+        def compatible(rows):
+            if getattr(instruction, 'opcode', '').startswith('global_'):
+                return [row for row in rows if not row.get('requires_buffer_resource')]
+            return rows
+        sequence=compatible(self.by_source.get((key,source),[])) if source and source[0] else []
         if sequence:
             row=self.bound(sequence)
             return row,{'method':'compiler_source_compatible_geometry_bound' if row.get('attribution_bound') else 'compiler_source_location_kind_width','llvm_source_location':list(source),'compatible_source_access_count':len(sequence),
                         'occurrence_cycle_assumption':False,'reason':'Exact source-compatible geometry, or its explicit feasible envelope; no instruction-order cycling.'}
         if source and source[0] and instruction.kind in self.known_kind_source:
             return None,{'method':'unresolved_compiler_source_geometry','native_source_location':list(source),'reason':'No LLVM lane access of the same native kind/width/return semantics at this actual source location. Do not use an unrelated access only because its opcode width matches.'}
-        sequence=self.by_key.get(key,[])
+        sequence=compatible(self.by_key.get(key,[]))
         if sequence:
             return self.bound(sequence),{'method':'unattributed_geometry_bound','reason':'Source attribution unavailable; retain all compatible geometries as a bound, never choose a textual occurrence.'}
         return None,{'method':'no_compatible_lane_access','reason':'No same-kind/width LLVM access; native operation remains in the hardware model with the explicitly disclosed scene.'}
