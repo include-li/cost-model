@@ -15,9 +15,14 @@ args = parser.parse_args()
 if not args.epoch.startswith('cost-reconstruction-') or '/' in args.epoch:
     raise ValueError('Invalid private epoch')
 root = '/work/full-layout-e2e-20261113/' + args.epoch
+ready = 'test "$(head -c 20 ' + shlex.quote(root + '/cost_model/checks/complete.exit') + ')" = 0'
+preflight = run('docker exec tle-dev-lihaide-20261023 bash -c ' + shlex.quote(
+    ready + ' && test ! -e ' + shlex.quote(root + '/campaign') + ' && test ! -e ' + shlex.quote(root + '/campaign.exit')))
+if preflight.returncode:
+    raise RuntimeError('Checks must pass and campaign must not exist before launch. ' + preflight.stderr.decode()[:500])
 script = '\n'.join([
     'source /work/env.sh',
-    'test "$(head -c 20 ' + shlex.quote(root + '/cost_model/checks/complete.exit') + ')" = 0 || exit 1',
+    ready + ' || exit 1',
     'export HIP_VISIBLE_DEVICES= ROCR_VISIBLE_DEVICES= PYTHONDONTWRITEBYTECODE=1',
     'export PYTHONPATH=' + shlex.quote(root + '/cost_model/src'),
     '/work/modified/venv/bin/python -B ' + shlex.quote(root + '/cost_model/tools/reconstruction/run55.py') +

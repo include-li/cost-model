@@ -1,0 +1,64 @@
+"""Whole-grid service is not replicated in each individual CTA dependency."""
+from types import SimpleNamespace
+import unittest
+
+from cost_model_mix.core.algebra import Loop, Work
+from cost_model_mix.core.hardware_contract import GFX936
+from cost_model_mix.core.source import local_services
+from cost_model_mix.core.source_grid import AccessWindow, compose
+from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+from cost_model_mix.models.ttgir.ttgir_ir import Reader
+
+
+PRELUDE = '''#b = #ttg.blocked<{sizePerThread = [1], threadsPerWarp = [64], warpsPerCTA = [1], order = [0]}>
+module attributes {"ttg.num-warps" = 1 : i32} {
+ tt.func public @kernel(%src: !tt.ptr<i32>, %dst: !tt.ptr<i32>) {
+  %zero = arith.constant 0 : i32
+  %n = arith.constant 3 : i32
+  %one = arith.constant 1 : i32
+  %T = arith.constant 64 : i32
+  %c = tt.get_program_id x : i32
+  %row = arith.muli %c, %T : i32
+  %col = tt.make_range {start = 0 : i32, end = 64 : i32} : tensor<64xi32, #b>
+'''
+BODY = '''  %last = scf.for %i = %zero to %n step %one iter_args(%pos = %row) -> (i32) : i32 {
+    %off = tt.splat %pos : i32 -> tensor<64xi32, #b>
+    %idx = arith.addi %off, %col : tensor<64xi32, #b>
+    %v = hcug.buffer_load %src[%idx] : tensor<64xi32, #b>
+    hcug.buffer_store %v, %dst[%idx] : tensor<64xi32, #b>
+    %next = arith.addi %pos, %T : i32
+    scf.yield %next : i32
+  }
+'''
+
+
+class SourceGridTests(unittest.TestCase):
+    def prove(self, body, store='b'):
+        ir = Reader(PRELUDE + body + ' tt.return\n }\n}').read()
+        instance = {'provenance': {'compiler_buffer_bindings': {'src': {'storage': 'a'}, 'dst': {'storage': store}}}}
+        return AccessWindow(ir, instance, (16,)).prove()
+
+    def test_window_must_cover_all_ctas_and_carried_offsets(self):
+        window = self.prove(BODY)
+        self.assertEqual(window, {'load': 18 * 64 * 4 + 64, 'store': 18 * 64 * 4 + 64})
+        self.assertIsNone(self.prove(BODY, store='a'))
+        self.assertIsNone(self.prove(BODY.replace('%v, %dst[%idx]', '%v, %dst[%v]')))
+
+    def test_local_channel_admission_not_scaled_by_grid_parallelism(self):
+        hw = SimpleNamespace(cal=SimpleNamespace(contract=GFX936), active_cus=16)
+        p = Plan(demand={'MEMORY_HBM': 32., 'LDS_MEMORY': 3., 'VMEM': 4.})
+        self.assertEqual(local_services(hw, p, 4, False), {'MEMORY_HBM': 2., 'LDS_MEMORY': 3., 'VMEM': 1.})
+
+    def test_launch_composition_checks_cold_capacity_and_direction(self):
+        channel = SimpleNamespace(bound=lambda n, op, cache, *args: ('MEMORY_'+cache, n*(.1 if cache=='HBM' else .02), {}))
+        cal = SimpleNamespace(cache_knees={'platform_ends': [16, 1024]}, contract=GFX936,
+                              memory_service_contract=channel)
+        read = Work(3., {'MEMORY_HBM': 5.}, reads=True)
+        write = Work(1., {'MEMORY_HBM': 2.}, writes=True)
+        domains = [([Loop([read], 4), write], .5), ([read, write], .5)]
+        score, proof = compose(cal, domains, (16,), 80., None)
+        self.assertEqual(score, 232.)
+        score, proof = compose(cal, domains, (16,), 80., {'load': 128, 'store': 64})
+        self.assertEqual(score, 80.)
+        self.assertAlmostEqual(proof['grid_memory_service_ticks']['MEMORY_HBM'], 44.8)
+        self.assertAlmostEqual(proof['grid_memory_service_ticks']['MEMORY_L2'], 40.)
