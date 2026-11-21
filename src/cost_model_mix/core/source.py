@@ -18,6 +18,7 @@ from .algebra import Work, Loop, Flow, phases
 from .calendar import replay
 from .hardware import Hardware, CacheReuse, memory_identity, normalized_services, residency
 from .memory import from_geometry, Region
+from .source_membar import local_barriers
 from .control import condition, flow, loop_bindings, incoming_values
 from .source_grid import AccessWindow, compose
 
@@ -214,12 +215,23 @@ def replay_work(hw, op, plan, inputs, outputs):
         argument = hw.arguments.get(plan.memory_base)
         region = from_geometry(plan.memory_base, plan.geometry, hw.instance,
                                element_bytes=argument.typ.loaded().bytes if argument is not None else 1)
+    # LDS and SMEM share the gfx936 LGKM counter. An aggregate plan is
+    # represented by its latest completion; this is sufficient for cnt(0),
+    # but not for claiming a candidate's exact partial wait instruction.
+    request = 'lgkm' if services.get('LDS_MEMORY', 0.) or issue.get('LGKM', 0.) else ''
+    barrier = bool(plan.barriers)
+    publication = barrier and bool(price_rows) and all(row.get('kind') == 'barrier' for row in plan.lookups)
+    storage = getattr(region, 'storage', '')
+    explicit_shared = isinstance(storage, str) and storage.startswith('shared:') and not storage.endswith(':?')
     return Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
-                bool(plan.barriers), op.source_line, issue=issue, in_order=control, gate=control,
+                barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
+                request=request, waits=(('lgkm', 0),) if publication else (),
                 completion={key: value for key, value in issue.items()
                             if key.startswith('MEMORY_') or key == 'LDS_MEMORY'},
                 issue_scope=uniform('issue_scope'), service_scope=uniform('service_scope'),
-                counter=uniform('counter'), lds_completion_tail=plan.lds_completion_tail)
+                counter=uniform('counter'), lds_completion_tail=plan.lds_completion_tail,
+                shared_allocations=(storage,) if explicit_shared else (),
+                barrier_scope='lds_publication' if publication else '')
 
 
 def private_work(hw, op, event, inputs, outputs, store, evidence, multiplier):
@@ -448,6 +460,9 @@ def score_stage(model, record, instance, grid):
         hw.eval.tensor_shapes = instance.get('tensor_shapes', {})
         evidence = _facts(evidence_enabled())
         nodes = extract(hw, program.root, evidence)
+        if program.warps > 1:
+            nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
+            evidence['implicit_lds_publication'] = sites
         domains.append((nodes, weight))
         rows = phases(nodes)
         evidence['cache_bytes']=dict(hw.cache_bytes)
@@ -484,6 +499,8 @@ def score_stage(model, record, instance, grid):
         for opcode,count in row['instructions'].items():instructions[opcode]+=count*row['cardinality']/math.prod(grid)
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
+    result['implicit_lds_publication']=[dict(site, domain_point=row['domain_point'])
+        for row in reports for site in row.get('implicit_lds_publication', ())]
     result['control_cost_contract']='feasible-path upper envelope' if result['conditional_controls'] else 'statically bound control'
     if evidence_enabled():
         result['facts'] = reports
