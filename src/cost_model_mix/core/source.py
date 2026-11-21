@@ -19,6 +19,8 @@ from .calendar import replay
 from .hardware import Hardware, CacheReuse, memory_identity, normalized_services, residency
 from .memory import from_geometry, Region
 from .source_membar import local_barriers
+from .source_device_packets import device_stream, expand_memory, packet_proof
+from .source_prefetch import layout_prefetch_body
 from .control import condition, flow, loop_bindings, incoming_values
 from .source_grid import AccessWindow, compose
 
@@ -223,7 +225,7 @@ def replay_work(hw, op, plan, inputs, outputs):
     publication = barrier and bool(price_rows) and all(row.get('kind') == 'barrier' for row in plan.lookups)
     storage = getattr(region, 'storage', '')
     explicit_shared = isinstance(storage, str) and storage.startswith('shared:') and not storage.endswith(':?')
-    return Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
+    work = Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
                 request=request, waits=(('lgkm', 0),) if publication else (),
                 completion={key: value for key, value in issue.items()
@@ -232,6 +234,13 @@ def replay_work(hw, op, plan, inputs, outputs):
                 counter=uniform('counter'), lds_completion_tail=plan.lds_completion_tail,
                 shared_allocations=(storage,) if explicit_shared else (),
                 barrier_scope='lds_publication' if publication else '')
+    if (getattr(hw, 'streaming_packet_view', False) and not explicit_shared
+            and op.opcode in ('tt.load', 'hcug.buffer_load')
+            and packet_proof(plan) is not None):
+        charges = [(local_services(hw, packet['plan'], hw.service_waves, False),
+                    local_services(hw, packet['plan'], hw.p.warps, True)) for packet in plan.issue_packets]
+        work.device_packets = expand_memory(work, op, plan, charges)
+    return work
 
 
 def private_work(hw, op, event, inputs, outputs, store, evidence, multiplier):
@@ -312,6 +321,8 @@ def extract(hw, region, evidence, multiplier=1):
             if count == 0:
                 nodes.append(Loop([], 0, carries, op.source_line))
                 continue
+            iteration_body, latch_conversions = (layout_prefetch_body(hw, op, body, terminal)
+                                                  if count > 1 else (body, ()))
             bindings,symbol_bounds,steps=loop_bindings(hw.p,op,hw.eval,int(count),proof)
             groups=None
             if op.opcode=='scf.for' and all(step is not None for uid,step in steps.items()
@@ -340,7 +351,7 @@ def extract(hw, region, evidence, multiplier=1):
                         for child_region in op.regions:
                             cycle.extend(Work(0.,inputs=(arg.uid,),outputs=(alias.uid,)) for arg,alias in zip(op.loop_arguments,child_region.arguments))
                             cycle.extend(extract(child,child_region,evidence,multiplier*repetitions))
-                    else:cycle.extend(extract(child,body,evidence,multiplier*repetitions))
+                    else:cycle.extend(extract(child,iteration_body,evidence,multiplier*repetitions))
                     for level,amount in child.cache_bytes.items():hw.cache_bytes[level]+=amount*repetitions
                 bindings_ready=tuple((arg,result if previous else initial,yielded,result) for arg,initial,yielded,result in carries)
                 nodes.append(Loop(cycle,repetitions,bindings_ready,op.source_line));previous=True
@@ -350,7 +361,7 @@ def extract(hw, region, evidence, multiplier=1):
                 child.eval.symbol_bounds=bounds
                 nodes.extend(Work(0.,inputs=(result.uid,),outputs=(arg.uid,)) for arg,result in zip(op.regions[0].arguments,op.results))
                 nodes.extend(extract(child,op.regions[0],evidence,multiplier))
-            evidence['loops'].append({'line': op.source_line, 'count': count,
+            evidence['loops'].append({'line': op.source_line, 'count': count, 'latch_layout_lines':latch_conversions,
                                       'geometry': 'proved affine/residue classes' if groups[0][0][0] is not None else 'common affine iteration with bounded unknown carries',
                                       'geometry_classes':sum(len(indices) for indices,_ in groups)})
             continue
@@ -450,13 +461,16 @@ def score_stage(model, record, instance, grid):
         # price hypothetical spill traffic; use the single-resident scenario.
         estimate['residency_evidence'] = 'single CTA scenario; pre-allocation pressure exceeds capacity'
         resident = 1
-    blocks = math.ceil(math.prod(grid) / model.cal.device['compute_units'])
+    launch_blocks = math.prod(grid)
+    units = model.cal.device['compute_units']
+    blocks = math.ceil(launch_blocks / units)
     context=model.context(kernel,instance,grid)
     combined = []
     reports, domains = [], []
     for point, weight in domain_points(tuple(grid), program, instance):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=context.effective_waves
+        hw.streaming_packet_view = launch_blocks > resident * units
         hw.eval.tensor_shapes = instance.get('tensor_shapes', {})
         evidence = _facts(evidence_enabled())
         nodes = extract(hw, program.root, evidence)
@@ -479,6 +493,14 @@ def score_stage(model, record, instance, grid):
     # window. Do not discount its traffic using the public buffer proof.
     windows = None if program.pressure_events else AccessWindow(program, instance, grid).prove()
     cost, memory_proof = compose(model.cal, domains, grid, local_ticks, windows)
+    if 'resident_read_model' not in memory_proof and launch_blocks > resident * units:
+        channel_ticks = memory_proof['grid_memory_service_ticks'].get('MEMORY_HBM', 0.)
+        if channel_ticks >= local_ticks:
+            duration, device_proof = device_stream(domains, launch_blocks, units, resident)
+            memory_proof['source_device_replay'] = device_proof
+            if duration is not None:
+                cost = max(cost, duration)
+                memory_proof['source_device_replay_ticks'] = duration
     result = {'score': cost, **memory_proof, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
               'phases': combined, 'calendar': replay_proof, 'loops': [loop for row in reports for loop in row['loops']]}

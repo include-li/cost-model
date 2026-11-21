@@ -86,6 +86,7 @@ class Work:
     lds_completion_tail: object = None
     shared_allocations: tuple = ()  # pre-allocation proof for source-local effects
     barrier_scope: str = ''        # source LDS queue fence distinct from a legacy raw gate
+    device_packets: tuple = ()     # exact proved VMEM split for launch-level replay only
 
 
 @dataclass
