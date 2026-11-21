@@ -243,3 +243,100 @@ def replay_cohort(graphs, weights, blocks, resident):
             if state.pending[child] == 0:
                 heapq.heappush(calendar, (state.arrivals[child], cta, child))
     return max(end, max(ports.values(), default=0.)), used_classes
+
+
+def replay_streaming_device(domains, blocks, compute_units, resident):
+    """Replay affine/acyclic CTA work with CU-local resources and shared HBM/L2.
+
+    A device service slot wakes one FIFO request, not every blocked CTA.
+    Leaves compact/uncertain loops to their existing conservative envelope;
+    treating an opaque loop as a single all-card reservation would deny the
+    overlap this model is intended to witness.
+    """
+    from collections import defaultdict, deque
+    if not blocks or not any(key.startswith('MEMORY_')
+                             for nodes, _ in domains for key in work_totals(nodes)):
+        return None, {'reason': 'no streaming device work'}
+    timelines = [Timeline(nodes) for nodes, _ in domains]
+    if any(t.opaque for t in timelines):
+        return None, {'reason': 'opaque control scope has no streaming event order'}
+    # The device FIFO does not repeatedly wake every blocked memory request.
+    # Its budget is a CPU guard, not a latency or a candidate coefficient.
+    if blocks * max(len(t.events) for t in timelines) > 4 * _EVENT_BUDGET:
+        return None, {'reason': 'device event budget exceeded; use launch channel envelope'}
+    graphs = [t.graph() for t in timelines]
+    weights = [weight for _, weight in domains]
+    compute_units = min(compute_units, blocks)
+    classes = iter(launch_classes(weights, blocks))
+    q, r = divmod(blocks, compute_units)
+    remaining = [q + int(cu < r) for cu in range(compute_units)]
+    per_cu = [{} for _ in remaining]
+    calendar = []
+    active = {}
+    device = {}
+    waiting = defaultdict(deque)
+    launched = 0
+    end = 0.
+    phases_completed = 0
+
+    def launch(cu, time):
+        nonlocal launched
+        if remaining[cu] == 0:
+            return
+        remaining[cu] -= 1
+        graph = graphs[next(classes)]
+        pending = graph[1].copy()
+        active[launched] = (cu, ActiveCTA(graph, pending, [time] * len(pending)))
+        heapq.heappush(calendar, (time, launched, 0, ''))
+        launched += 1
+
+    for slot in range(min(resident, q + bool(r))):
+        for cu in range(compute_units):
+            launch(cu, 0.)
+    while calendar:
+        ready, cta, index, wake = heapq.heappop(calendar)
+        if wake:
+            queue = waiting[wake]
+            if not queue:
+                continue
+            cta, index = queue.popleft()
+        cu, state = active[cta]
+        successors, _, services = state.graph
+        ports = services[index]
+        if len(ports) == 1 and ports[0][0].startswith('MEMORY_'):
+            port, amount = ports[0]
+            busy = device.get(port, 0.)
+            if not wake and (busy > ready or waiting[port]):
+                queue = waiting[port]
+                if not queue:
+                    heapq.heappush(calendar, (max(ready, busy), -1, -1, port))
+                queue.append((cta, index))
+                continue
+            device[port] = ready + amount
+            if waiting[port]:
+                heapq.heappush(calendar, (device[port], -1, -1, port))
+        elif ports:
+            local = per_cu[cu]
+            start = max(ready, max(local.get(port, 0.) for port, _ in ports))
+            if calendar and start > calendar[0][0]:
+                heapq.heappush(calendar, (start, cta, index, ''))
+                continue
+            for port, amount in ports:
+                local[port] = start + amount
+            ready = start
+        phases_completed += 1
+        if index == len(services) - 1:
+            del active[cta]
+            end = max(end, ready)
+            launch(cu, ready)
+        else:
+            for child, delta in successors[index]:
+                state.arrivals[child] = max(state.arrivals[child], ready + delta)
+                state.pending[child] -= 1
+                if state.pending[child] == 0:
+                    heapq.heappush(calendar, (state.arrivals[child], cta, child, ''))
+    finish = max(end, max(device.values(), default=0.),
+                 max((max(cu.values(), default=0.) for cu in per_cu), default=0.))
+    return finish, {'mode': 'streaming_device_ports', 'scheduled_ctas': launched,
+                    'active_cus': compute_units, 'scheduled_events': phases_completed,
+                    'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}

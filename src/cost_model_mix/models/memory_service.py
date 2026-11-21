@@ -111,6 +111,11 @@ class Traffic:
             if runtime:self._record(self.conditional_bytes,self.conditional_lines,offset,width)
             else:self._record(self.bytes,self.lines,offset,width)
 
+    def footprint_counts(self):
+        """The current line-union bytes for every admissible base phase."""
+        return tuple((residue, self.unknown + 64 * len(self.lines.get(residue, ())))
+                     for residue in range(0, 64, self.alignment))
+
     @staticmethod
     def _quantity(store,unknown,bytes_set,lines):
         return unknown+64*max(map(len,lines.values()),default=0)

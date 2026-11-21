@@ -1,0 +1,61 @@
+"""The measured device budget is preserved when exposing VMEM packets."""
+import unittest
+from types import SimpleNamespace
+
+from cost_model_mix.core.algebra import Work, Schedule
+from cost_model_mix.core.source_device_packets import packet_proof, expand_memory, device_stream
+from cost_model_mix.models.memory_service import Traffic
+from cost_model_mix.models.ttgir.geometry import Expr
+
+
+def plan():
+    return SimpleNamespace(issue_packets=tuple({'register_group':n,'plan':SimpleNamespace(latency=20.)} for n in (0,2)),
+        geometry=[{'register_group':0,'waves':[{'lines':1}]}, {'register_group':2,'waves':[{'lines':3}]},
+                  {'physical_packet_bytes':256}])
+
+
+class DevicePackets(unittest.TestCase):
+    def test_same_bytes_and_join_after_both_load_responses(self):
+        p = plan()
+        op = SimpleNamespace(uid=47)
+        work = Work(40.,{'VMEM':6.,'MEMORY_HBM':12.},outputs=(91,), reads=True)
+        parts = expand_memory(work,op,p,[({'VMEM':3.},{'VMEM':3.})]*2)
+        self.assertEqual([x.services.get('MEMORY_HBM',0.) for x in parts], [3.,9.,0.])
+        self.assertEqual(sum(x.services.get('VMEM',0.) for x in parts),6.)
+        self.assertEqual(parts[-1].inputs,(('device-packet',47,0),('device-packet',47,1)))
+        s = Schedule().run(parts)
+        self.assertGreaterEqual(max(s.values[91].values()),23.)
+
+    def test_incomplete_payload_geometry_does_not_fabricate_packets(self):
+        p=plan();p.geometry[1]['unknown_control']=True
+        self.assertIsNone(packet_proof(p))
+        p=plan();p.geometry[-1]['physical_packet_bytes']=320
+        self.assertIsNone(packet_proof(p))
+
+    def test_stream_with_bounded_cta_slots_and_one_device_port(self):
+        op=SimpleNamespace(uid=1); w=Work(40.,{'VMEM':6.,'MEMORY_HBM':12.},outputs=(91,),reads=True)
+        w.device_packets=expand_memory(w,op,plan(),[({'VMEM':3.},{'VMEM':3.})]*2)
+        domains=[([w],1.)]
+        self.assertIsNone(device_stream(domains,2,2,1)[0])
+        t,p=device_stream(domains,4,2,1)
+        self.assertEqual(p['scheduled_ctas'],4)
+        self.assertEqual(p['source_packet_events'],2)
+        self.assertGreaterEqual(t,48.)
+
+    def test_first_touches_partition_uncertain_base_phase_without_dropping_bytes(self):
+        traffic = Traffic(alignment=16)
+        changes = []
+        for start in (0, 128):
+            before = dict(traffic.footprint_counts())
+            traffic.add([Expr(start + 16*x) for x in range(4)], [True]*4, 16)
+            changes.append(dict((phase, size - before[phase]) for phase,size in traffic.footprint_counts()))
+        residue, quantity = max(traffic.footprint_counts(), key=lambda pair:(pair[1],-pair[0]))
+        self.assertEqual((residue,quantity),(16,256))
+        example = plan(); example.geometry[-1]['device_packet_quotas'] = tuple(x[residue] for x in changes)
+        self.assertEqual(packet_proof(example),(128,128))
+
+    def test_grouped_access_is_still_scheduled_when_split_is_unavailable(self):
+        work = Work(40.,{'VMEM':6.,'MEMORY_HBM':12.},reads=True)
+        _, witness = device_stream([([work],1.)],4,2,1)
+        self.assertEqual(witness['scheduled_ctas'],4)
+        self.assertEqual(witness['source_packet_events'],0)
