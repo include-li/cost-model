@@ -6,3 +6,5 @@ tests/fixtures/** -text -whitespace
 
 # Verified CSV receipts retain the producer's CRLF line endings.
 validation/cost-reconstruction-r*/evaluation-verified/*.csv -text whitespace=cr-at-eol
+
+validation/cost-reconstruction-ttgir-lds-*/evaluation/*.csv -text whitespace=cr-at-eol
