@@ -762,24 +762,36 @@ class HardwareInference:
                         out.add(self.reduction_combiner(combiner,outputs))
         if warp_bits:
             from .ttgir_reduce_shared import ReductionScratch
-            scratch=ReductionScratch(self,op,axis,warp_reduce)
-            out.scratch_bytes=scratch.elements*sum(v.typ.bytes for v in op.operands)
-            out.add(scratch.initial_store())
-            out.add(self.primitive('s_barrier','barrier'))
-            # Pure arithmetic combine regions are speculatively inlined by
-            # ReduceScanCommon::applyCombineOp even when threadIsNeeded is
-            # false. Only the scratch loads/stores have that memory guard.
+            scratch = ReductionScratch(self, op, axis, warp_reduce)
+            prefix = out
+            out = Plan(scratch_bytes=scratch.elements * sum(v.typ.bytes for v in op.operands))
+
+            def phase(plan):
+                out.add(plan)
+                out.ordered_phases.append(plan)
+
+            phase(prefix)
+            phase(scratch.initial_store())
+            phase(self.primitive('s_barrier', 'barrier'))
+            # Only the scratch load/store is guarded by participating lanes;
+            # pure arithmetic is inlined even when a wave has no scratch IO.
             for round_index in range(scratch.rounds):
-                out.add(scratch.partial('lds_load',round_index))
+                phase(scratch.partial('lds_load', round_index))
+                combine = Plan()
                 for bit in reversed(range(warp_bits)):
-                    stride=1<<bit;updates=1 if stride<=2 else 2;fuse=legal and stride<=2;eligible_steps+=int(fuse)
-                    if components==1:out.add(self.dpp_combine(combiner,1,updates,fuse))
+                    stride = 1 << bit
+                    updates = 1 if stride <= 2 else 2
+                    fuse = legal and stride <= 2
+                    eligible_steps += int(fuse)
+                    if components == 1:
+                        combine.add(self.dpp_combine(combiner, 1, updates, fuse))
                     else:
-                        out.add(self.primitive('v_mov_b32_dpp','shuffle',components*updates,4))
-                        out.add(self.reduction_combiner(combiner))
-                out.add(scratch.partial('lds_store',round_index))
-            out.add(self.primitive('s_barrier','barrier'))
-            out.add(scratch.broadcast_load())
+                        combine.add(self.primitive('v_mov_b32_dpp', 'shuffle', components * updates, 4))
+                        combine.add(self.reduction_combiner(combiner))
+                phase(combine)
+                phase(scratch.partial('lds_store', round_index))
+            phase(self.primitive('s_barrier', 'barrier'))
+            phase(scratch.broadcast_load())
         out.geometry.append({'reduction_axis':axis,'intra_thread_extent':register_reduce,'intra_wave_extent':lane_reduce,'cross_wave_extent':warp_reduce,
                              'payload_32bit_components':components,'full_wave_target_fastpath':full_wave,'scratch_bytes':out.scratch_bytes,'scan':False,
                              'source':'TTGIR combiner and ownership; pinned HCU ReduceOpToLLVM/TargetInfo/Utility',

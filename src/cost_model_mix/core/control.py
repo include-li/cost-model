@@ -119,10 +119,20 @@ def loop_bindings(program,op,evaluator,count,proof,index=None):
         step=affine_step(evaluator,body_argument,value)
         steps[argument.uid]=step
         initial=evaluator.snapshot_binding(argument.initial)
-        if count==1:binding=initial
+        if count == 1 or step == 0:
+            binding = initial
         elif step is not None:
-            delta=iteration.times(step) if isinstance(iteration,Expr) else index*step
-            binding=AffineBinding(initial,delta)
+            delta = iteration.times(step) if isinstance(iteration, Expr) else index * step
+            # Snapshotting scalar SSA returns its immutable value, not a
+            # lazy tensor binding. Preserve scalar/pointer affine states
+            # without constructing an AffineBinding around a raw Expr.
+            if isinstance(initial, SSAValueBinding):
+                binding = AffineBinding(initial, delta)
+            elif isinstance(initial, Pointer):
+                binding = Pointer(initial.base, initial.offset.plus(delta),
+                                  initial.element_bytes, initial.address_space)
+            else:
+                binding = Expr().plus(initial).plus(delta)
         else:
             axes=tuple(sorted(coordinate_axes(value,program)))
             binding=LoopValue(evaluator.fork(),argument.initial,'carried:'+str(op.uid)+':'+str(argument.uid)+':'+repr(evaluator.evaluation_epoch),axes)

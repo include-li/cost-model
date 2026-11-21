@@ -1,0 +1,215 @@
+"""TTGIR-only launch service separated from a CTA's local completion clocks."""
+from collections import Counter, defaultdict
+import math
+import re
+
+from ..models.grid_domain import coordinates
+from ..models.ttgir.geometry import Expr
+from ..models.ttgir.runtime_facts import AffineBinding, SSAValueBinding
+from ..models.ttgir.ttgir_ir import Evaluator
+from .algebra import work_totals
+from .control import loop_bindings
+
+
+class AccessWindow:
+    """Small integer interval pass in a symbolic, full-launch TTGIR frame.
+
+    Only ordinary raw-buffer requests with an ABI-bound scalar base, bounded
+    byte offsets and disjoint read/write storage are eligible. No actual
+    data, candidate LLIR, ISA or cache hits enter the proof.
+    """
+    forwards = frozenset(('tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.reshape',
+                          'tt.trans', 'ttg.convert_layout'))
+    arithmetic = frozenset(('arith.addi', 'arith.subi', 'arith.muli', 'arith.andi', 'arith.remui',
+                            'arith.divui', 'arith.remsi', 'arith.divsi', 'arith.minsi', 'arith.maxsi',
+                            'arith.minui', 'arith.maxui'))
+
+    def __init__(self, program, instance, grid):
+        self.program = program
+        self.grid = tuple(grid)
+        self.bindings = instance.get('provenance', {}).get('compiler_buffer_bindings', {})
+        self.eval = Evaluator(program, instance.get('sizes', {}), coordinates(None, grid), grid)
+        self.memo = {}
+        self.frames = [self.eval]  # Frame identities in memo keys remain live.
+        self.spans = {}
+
+    def expr(self, evaluator, expression):
+        if type(expression) is int:
+            return expression, expression
+        if not isinstance(expression, Expr):
+            return None
+        ranges = {f'program_id:{i}': (0, n - 1) for i, n in enumerate(evaluator.grid)}
+        ranges.update(getattr(evaluator, 'symbol_bounds', {}))
+        lo = hi = expression.const
+        for name, coeff in expression.terms:
+            if name not in ranges:
+                return None
+            ends = [coeff * x for x in ranges[name]]
+            lo += min(ends)
+            hi += max(ends)
+        return lo, hi
+
+    def binding(self, evaluator, bound):
+        if isinstance(bound, AffineBinding):
+            base, step = self.binding(evaluator, bound.source), self.expr(evaluator, bound.delta)
+            return None if base is None or step is None else (base[0] + step[0], base[1] + step[1])
+        if type(bound) is SSAValueBinding:
+            return self.interval(bound.evaluator, bound.value)
+        return self.expr(evaluator, bound)
+
+    def interval(self, evaluator, value):
+        key = id(evaluator), value.uid
+        if key not in self.memo:
+            self.memo[key] = None
+            bounds = self._interval(evaluator, value)
+            # Keep modular wrap and signed reinterpretation out of base
+            # windows; do not turn overflow into a smaller access window.
+            if bounds is not None and -(1 << (value.typ.bits - 1)) <= bounds[0] <= bounds[1] < (1 << (value.typ.bits - 1)):
+                self.memo[key] = bounds
+        return self.memo[key]
+
+    def _interval(self, evaluator, value):
+        if value.uid in evaluator.bindings:
+            return self.binding(evaluator, evaluator.bindings[value.uid])
+        op = value.producer
+        if op is None or op.opcode in ('tt.get_program_id', 'tt.get_num_programs', 'arith.constant'):
+            if op is not None and '[' in op.attrs.get('literal', ''):
+                return None
+            result = evaluator.evaluate(value, (0,) * len(value.typ.shape))
+            return self.expr(evaluator, result)
+        code = op.opcode
+        if code == 'tt.make_range':
+            return op.attrs['start'], op.attrs['end'] - 1
+        if code in self.forwards or code in ('arith.extsi', 'arith.extui', 'arith.trunci', 'arith.index_cast'):
+            a = self.interval(evaluator, op.operands[0])
+            return a if code != 'arith.extui' or a is None or a[0] >= 0 else None
+        if code == 'arith.select' and len(op.operands) == 3:
+            a, b = (self.interval(evaluator, v) for v in op.operands[1:])
+            return (min(a[0], b[0]), max(a[1], b[1])) if a is not None and b is not None else None
+        if code not in self.arithmetic or len(op.operands) != 2:
+            return None
+        a, b = (self.interval(evaluator, v) for v in op.operands)
+        if a is None or b is None:
+            return None
+        lo, hi = a
+        bot, top = b
+        if code == 'arith.addi':
+            return lo + bot, hi + top
+        if code == 'arith.subi':
+            return lo - top, hi - bot
+        if code == 'arith.muli':
+            endpoints = [x * y for x in a for y in b]
+            return min(endpoints), max(endpoints)
+        if code[-2:] == 'ui' and min(lo, bot) < 0:
+            return None
+        if code.startswith('arith.min'):
+            return min(lo, bot), min(hi, top)
+        if code.startswith('arith.max'):
+            return max(lo, bot), max(hi, top)
+        if code == 'arith.andi' and bot == top and bot >= 0:
+            return 0, bot
+        if lo >= 0 and bot == top and bot > 0:
+            if code.startswith('arith.div'):
+                return lo // bot, hi // bot
+            if code.startswith('arith.rem'):
+                return (lo % bot, hi % bot) if lo // bot == hi // bot else (0, bot - 1)
+        return None
+
+    def record(self, evaluator, op):
+        store = op.opcode == 'hcug.buffer_store'
+        start = 1 if store else 0
+        if len(op.operands) < start + 2:
+            return False
+        base, offset = op.operands[start:start + 2]
+        value = op.operands[0] if store else op.results[0]
+        bound = self.bindings.get(base.name.lstrip('%')) if base.argument and base.typ.pointer else None
+        # Explicit bypass/cache policies and volatile accesses are not the
+        # same memory service condition as a default coherent raw descriptor.
+        if not bound or not bound.get('storage') or base.typ.loaded().bytes != value.typ.bytes or re.search(
+                r'\b(?:volatile|isVolatile|cacheModifier|evictionPolicy|glc|slc|dlc|cv|cg|cs|wt|wb)\b', op.text):
+            return False
+        limits = self.interval(evaluator, offset)
+        if limits is None or limits[0] < 0:
+            return False
+        width = value.typ.bytes
+        origin = int(bound.get('offset', 0)) * width
+        lo, hi = origin + width * limits[0], origin + width * (limits[1] + 1)
+        if lo < 0 or hi - origin >= (1 << 31):
+            return False  # HCU raw-buffer byte offset is signed-i32 bounded.
+        key = bound['storage'], 'store' if store else 'load'
+        a, b = self.spans.get(key, (lo, hi))
+        self.spans[key] = min(a, lo), max(b, hi)
+        return True
+
+    def region(self, evaluator, region):
+        for op in region.operations:
+            code = op.opcode
+            if code in ('hcug.buffer_load', 'hcug.buffer_store'):
+                if not self.record(evaluator, op):
+                    return False
+            elif code in ('tt.load', 'tt.store'):
+                # Explicit address space 3 cannot touch global backing.
+                if not op.operands or not re.search(r',\s*3\s*>', op.operands[0].typ.element):
+                    return False
+            elif ('atomic' in code or 'async' in code or 'load_to_local' in code or
+                  code in ('tt.call', 'tt.extern_elementwise', 'tt.elementwise_inline_asm')):
+                return False
+            elif code in ('scf.for', 'scf.while'):
+                count, proof = evaluator.loop_count(op)
+                if count == 0:
+                    continue
+                if count is None or code != 'scf.for':
+                    return False
+                bindings, bounds, _ = loop_bindings(self.program, op, evaluator, int(count), proof)
+                child = evaluator.fork(bindings, evaluator.evaluation_epoch + ((op.uid, 'launch-window'),))
+                child.symbol_bounds = bounds
+                self.frames.append(child)
+                if not self.region(child, op.regions[-1]):
+                    return False
+                continue
+            if any(not self.region(evaluator, sub) for sub in op.regions):
+                return False
+        return True
+
+    def prove(self):
+        if not self.bindings or not self.region(self.eval, self.program.root):
+            return None
+        owners = defaultdict(set)
+        size = Counter()
+        for (storage, mode), (lo, hi) in self.spans.items():
+            owners[mode].add(storage)
+            size[mode] += 64 * ((hi - lo + 126) // 64)  # Unknown line base phase.
+        if not size['load'] or owners['load'] & owners['store']:
+            return None
+        return dict(size)
+
+
+def compose(calibration, domains, grid, local_ticks, windows):
+    """Combine full-launch shared work and independent local clock once."""
+    count = math.prod(grid)
+    service = Counter()
+    reading = 0.
+    writing = 0.
+    for nodes, weight in domains:
+        for channel, ticks in work_totals(nodes).items():
+            if channel.startswith('MEMORY_'):
+                service[channel] += count * weight * ticks
+        if windows is not None:
+            reading += count * weight * work_totals(nodes, lambda w: w.reads).get('MEMORY_HBM', 0.)
+            writing += count * weight * work_totals(nodes, lambda w: w.writes).get('MEMORY_HBM', 0.)
+    evidence = {'local_replay_ticks': local_ticks, 'streaming_grid_memory_service_ticks': dict(service),
+                'memory_overlap_contract': 'CTA dependency/issue replay and independent whole-grid channels'}
+    plateaus = calibration.cache_knees.get('platform_ends', ())
+    limit = min(calibration.contract.l2_bytes, plateaus[1]) if len(plateaus) > 1 else 0
+    if windows and sum(windows.values()) <= limit and reading > 0:
+        channel = calibration.memory_service_contract
+        hbm = channel.bound(1, 'load', 'HBM', 1)[1]
+        l2 = channel.bound(1, 'load', 'L2', 1)[1]
+        cold = min(reading, windows['load'] * hbm)
+        service['MEMORY_HBM'] = min(service['MEMORY_HBM'], writing + cold)
+        service['MEMORY_L2'] += reading * l2 / hbm
+        evidence['resident_read_model'] = {'line_window_bytes': windows, 'capacity_bytes': limit,
+                                           'cold_fill_ticks': cold,
+                                           'assumption': 'No conflict/interference eviction of finite read-only window; writes remain streaming'}
+    evidence['grid_memory_service_ticks'] = dict(service)
+    return max([local_ticks, *service.values()]), evidence

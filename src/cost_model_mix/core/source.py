@@ -19,6 +19,7 @@ from .calendar import replay
 from .hardware import Hardware, CacheReuse, memory_identity, normalized_services, residency
 from .memory import from_geometry
 from .control import condition, flow, loop_bindings, incoming_values
+from .source_grid import AccessWindow, compose
 
 
 POLICY = dict(runtime_data_estimates=True, sample_loop_geometry=True,
@@ -122,6 +123,8 @@ class Inference(HardwareInference):
         self.current_scene = 'HBM'
         self.mechanism_facts = {}
         self.value_reads={}
+        from ..models.memory_service import active_compute_units
+        self.active_cus = active_compute_units(self.cal, self.eval.grid)
         self.cache_bytes={'L2':0.,'HBM':0.}
 
     def runtime_context(self, bindings, evaluation_epoch):
@@ -157,7 +160,7 @@ class Inference(HardwareInference):
             self.cache_bytes[scene]+=lines*64
             self.reuse.touch(key, lines * 64 * math.prod(self.eval.grid), plan.writes)
             if plan.reads:consumed.add(key)
-        elif plan.writes:
+        elif plan.writes and not plan.memory_base.startswith('shared:'):
             self.reuse.touch(None, 0, True)
         for result in op.results:self.value_reads[result.uid]=set(consumed)
         if plan.barriers:self.reuse.complete(consumed)
@@ -182,10 +185,19 @@ def _merge_facts(target, rows, instruction_counts=None):
     target['instructions'].update(instruction_counts)
 
 
+def local_services(hw, plan, waves, wave_limits):
+    amounts = normalized_services(plan, waves, wave_limits=wave_limits, contract=hw.cal.contract)
+    # Source packet plans include device service multiplied by active CUs.
+    # A local consumer waits on its own request only. Whole-grid occupation
+    # is composed after CTA replay, without duplicating it in every clock.
+    active_cus = getattr(hw, 'active_cus', None) or 1
+    return {key: ticks / active_cus if key.startswith('MEMORY_') else ticks
+            for key, ticks in amounts.items()}
+
+
 def replay_work(hw, op, plan, inputs, outputs):
-    contract = hw.cal.contract
-    services = normalized_services(plan, hw.service_waves, wave_limits=False, contract=contract)
-    issue = normalized_services(plan, hw.p.warps, contract=contract)
+    services = local_services(hw, plan, hw.service_waves, False)
+    issue = local_services(hw, plan, hw.p.warps, True)
     price_rows = [row['price'] for row in plan.lookups if row.get('price')]
 
     def uniform(field):
@@ -351,7 +363,7 @@ def extract(hw, region, evidence, multiplier=1):
             incoming = inputs if index == 0 else (('source-phase', op.uid, index - 1),)
             outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
             nodes.append(replay_work(hw, op, part, incoming, outgoing))
-        services = normalized_services(plan, hw.service_waves, wave_limits=False, contract=hw.cal.contract)
+        services = local_services(hw, plan, hw.service_waves, False)
         for row in plan.lookups:
             evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
             evidence['primitives'].add(row['primitive'])
@@ -408,8 +420,10 @@ def score_stage(model, record, instance, grid):
                 combined[index]['services'][key] = combined[index]['services'].get(key, 0.) + weight * value
         reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
                             domain_point=point, cardinality=round(weight * math.prod(grid))))
-    cost, replay_proof = replay(domains, blocks, resident)
-    result = {'score': cost, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
+    local_ticks, replay_proof = replay(domains, blocks, resident)
+    windows = AccessWindow(program, instance, grid).prove()
+    cost, memory_proof = compose(model.cal, domains, grid, local_ticks, windows)
+    result = {'score': cost, **memory_proof, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
               'phases': combined, 'calendar': replay_proof, 'loops': [loop for row in reports for loop in row['loops']]}
     # The source summary is not an ordering certificate after an
