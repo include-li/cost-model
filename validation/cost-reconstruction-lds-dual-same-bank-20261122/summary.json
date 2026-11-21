@@ -1,0 +1,126 @@
+{
+  "scope": "independent DS2 same-bank offset experiment; GPU0 only; no layout times read",
+  "samples": {
+    "op-11-1": {
+      "rows": 504,
+      "incorrect_rows": 0,
+      "exit": 0
+    },
+    "op-11-2": {
+      "rows": 504,
+      "incorrect_rows": 252,
+      "exit": 1
+    },
+    "op-13-1": {
+      "rows": 504,
+      "incorrect_rows": 168,
+      "exit": 1
+    },
+    "op-13-2": {
+      "rows": 504,
+      "incorrect_rows": 168,
+      "exit": 1
+    }
+  },
+  "cases": {
+    "op-11-1": {
+      "1": [
+        [
+          1,
+          [
+            36.0,
+            52.0
+          ]
+        ],
+        [
+          4,
+          [
+            96.0,
+            292.0
+          ]
+        ],
+        [
+          8,
+          [
+            408.0,
+            408.0
+          ]
+        ]
+      ],
+      "2": [
+        [
+          1,
+          [
+            36.0,
+            60.0
+          ]
+        ],
+        [
+          4,
+          [
+            96.0,
+            120.0
+          ]
+        ],
+        [
+          8,
+          [
+            176.0,
+            200.0
+          ]
+        ]
+      ],
+      "4": [
+        [
+          1,
+          [
+            52.0,
+            76.0
+          ]
+        ],
+        [
+          4,
+          [
+            172.0,
+            196.0
+          ]
+        ],
+        [
+          8,
+          [
+            332.0,
+            356.0
+          ]
+        ]
+      ]
+    }
+  },
+  "files_sha256": {
+    "gpu0.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "gpu0-supervisor.log": "c407d9ff8a9240f04b1fba40dc5e1887a2f554e8d076053318df2f92ebdc708a",
+    "gpu0.log": "c3d9ffc224262722cc58505ad67e01b0b5649418595dfbad8c98e3a294bafb9d",
+    "compile-qualified.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "probe.cpp": "a67bd2c3390738ece1e4b5d3293144027d247e8804543c49e36be74c0790ab97",
+    "protocol.json": "b2fab65b0218bb8c48d9532862240793d771b83bafa493670cc096bc819d99b8",
+    "op-11-1/samples.csv": "8954a04779c2bb8da265661e72d9b58ff4a18baa7575249b058332f032470e7a",
+    "op-11-1/gpu0.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "op-11-1/device.log": "abc54e4a9d439dbb30720e890c00954902e36865327fea5e15ac6245cce3eb2d",
+    "op-11-1/compile-qualified.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "op-11-1/probe-hip-amdgcn-amd-amdhsa-gfx936.s": "e9214164bfcd4dcfef335b406f311681e9ca57e51833e0852e1403eab1d1fb03",
+    "op-11-2/samples.csv": "6d1866fddd73b5c512d98314444967831c8d4e2d042bbbefcb4054513d904fbc",
+    "op-11-2/gpu0.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "op-11-2/device.log": "abc54e4a9d439dbb30720e890c00954902e36865327fea5e15ac6245cce3eb2d",
+    "op-11-2/compile-qualified.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "op-11-2/probe-hip-amdgcn-amd-amdhsa-gfx936.s": "dae8048106519ab3ff6a807e931a54feb47f73b446831ba7c56e729a23b2f984",
+    "op-13-1/samples.csv": "dac3bd55496b547608b6a976ec67ce583affcb4805026e61659384c94af91667",
+    "op-13-1/gpu0.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "op-13-1/device.log": "abc54e4a9d439dbb30720e890c00954902e36865327fea5e15ac6245cce3eb2d",
+    "op-13-1/compile-qualified.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "op-13-1/probe-hip-amdgcn-amd-amdhsa-gfx936.s": "5fe34187627546ab08c11067758c82ab743836a2680f0a088f86b740e8ebbbe7",
+    "op-13-2/samples.csv": "cc7fdf0c94780503a0de330ff73dbf5df9b8719064b6225a8bd85375b7a668dc",
+    "op-13-2/gpu0.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "op-13-2/device.log": "abc54e4a9d439dbb30720e890c00954902e36865327fea5e15ac6245cce3eb2d",
+    "op-13-2/compile-qualified.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "op-13-2/probe-hip-amdgcn-amd-amdhsa-gfx936.s": "051997cc44bc8ce9a817e368e47dcf1423696d6060d66fb28b0c2b0b3f17e9ae"
+  }
+}

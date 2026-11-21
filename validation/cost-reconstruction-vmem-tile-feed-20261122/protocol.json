@@ -1,0 +1,26 @@
+{
+  "schema": "gfx936-independent-vmem-feed-v1",
+  "source_sha256": "7e1bb2ee5de9d61f7be061f391e1dddf4f66ac8e5ff05c8882f0cd337c1294ed",
+  "operator_timing_inputs": [],
+  "opcode": "buffer_load_dwordx2 and x4",
+  "tile_bytes": 8192,
+  "launch_blocks": 4096,
+  "rotating_inputs": 2,
+  "read_footprint_bytes": 33554432,
+  "waves": [
+    1,
+    2,
+    4
+  ],
+  "width_bytes": [
+    8,
+    16
+  ],
+  "reserved_lds": [
+    0,
+    8192
+  ],
+  "repeats": 9,
+  "warmups": 2,
+  "timer": "HIP-event ms"
+}

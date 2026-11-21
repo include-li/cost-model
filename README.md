@@ -1,10 +1,8 @@
 # Graph Replay Layout Cost Model
 
-当前默认核心：`graph-replay-cost.v14`，2026-11-22。模型在 gfx936 / Wave64 上从 TTGIR 推导 LDS 访存包、轮换槽对齐和 bank 服务，区分单 wave 发射/返回与实测并发服务，并对可分析的打包 VGPR 溢出估计 private 流量。不会读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
+当前默认核心：`graph-replay-cost.v22`，2026-11-22。gfx936 / Wave64 模型按 TTGIR 推导地址和 LDS phase，使用独立实测的合格双地址包价格，按窄 VMEM 包更新寄存器压力；整卡回放保留物理端口事件并压缩依赖时钟。不会读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
 
-**TTGIR-only 六个 LDS 失选池：1,019/1,019 可评分，3/6 落在实测最快的 3% 内（v8 为 2/6）；尚未达到 6/6。** `flash_mla_sparse_fwd` 命中严格最快，`fp8_fp4_paged_mqa_logits` +1.17%，`router_gemm` +1.06%；`chunk_gdn2` 有回退。996 项检查通过。见[证据、实现与逐池结果](docs/bw1000-ttgir-lds-continuation-20261122.md)。最近完整 55 池仍是 v3；[v8 六池](docs/bw1000-ttgir-lds-20261122.md)和[v5 BW1000 校准](docs/bw1000-supplement-calibration-20261121.md)为历史锚点。
-
-[LDS 发布、循环预取与整卡逐包实验 v20](docs/bw1000-ttgir-lds-schedule-20261122.md)：改善了 `chunk_gdn2` 与 `mean_pooling`，但 flash 回退，只有 2/6；不切换默认版本。
+**TTGIR-only 六个 LDS 失选池：1,019/1,019 可评分，3/6 落在实测最快的 3% 内，尚未达到 6/6。** `flash_mla_sparse_fwd` 严格最快，`fp8_fp4_paged_mqa_logits` +1.17%，`router_gemm` +1.06%；其余三项 +7.94%～+9.34%。相对 v14，平均超最优由 21.78% 降至 4.73%。1,016 项检查通过，无新算子 GPU 跑分。[机制、证据与逐池结果](docs/bw1000-ttgir-lds-packet-calendar-20261122.md)。最近完整 55 池仍是 v3；[v14 基线](docs/bw1000-ttgir-lds-continuation-20261122.md)、[v20 调度实验](docs/bw1000-ttgir-lds-schedule-20261122.md)为历史锚点。
 
 [分层验收](docs/reduction-physical-replay-20261119.md) · [当前交接](HANDOFF/README.md) · [结构](docs/design.md) · [输出与运行](docs/runtime-output-modes.md)
 

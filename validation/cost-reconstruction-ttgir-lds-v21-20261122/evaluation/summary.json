@@ -1,0 +1,135 @@
+{
+  "scope": "focused complete pools; not full-55 acceptance",
+  "operators": 2,
+  "candidates": 568,
+  "timed_candidates": 568,
+  "job_failures": 0,
+  "model_returns": 2,
+  "return_rate": 1.0,
+  "runtime_control_stops": 0,
+  "other_no_return": 0,
+  "returned_with_valid_timing": 2,
+  "top1": 0,
+  "top1_all55": null,
+  "near3": 0,
+  "near3_all55": null,
+  "near3_tested": 0.0,
+  "near3_returned_timed": 0.0,
+  "regret_mean": 0.08402111012305735,
+  "regret_median": 0.08402111012305735,
+  "regret_p95": 0.08864676288331008,
+  "regret_max": 0.08864676288331008,
+  "scorable_subset_near3": 0,
+  "campaign_seconds": 453.9468837361783,
+  "pool_seconds_median": 224.33470587339252,
+  "pool_seconds_p95": 365.3490564827807,
+  "pool_seconds_max": 365.3490564827807,
+  "code_hash": "d09eac3c6e087c65f114387a95585d2e71ad5ea04985ea6fd3fcdecc8e30d9a1",
+  "workers": 16,
+  "checks": [
+    {
+      "suite": "compiler-compiler_graph",
+      "tests": 4,
+      "seconds": 0.018,
+      "exit": "0"
+    },
+    {
+      "suite": "compiler-model_boundary",
+      "tests": 15,
+      "seconds": 0.085,
+      "exit": "0"
+    },
+    {
+      "suite": "compiler-model_execution",
+      "tests": 4,
+      "seconds": 0.34,
+      "exit": "0"
+    },
+    {
+      "suite": "compiler-model_submodule",
+      "tests": 5,
+      "seconds": 6.959,
+      "exit": "0"
+    },
+    {
+      "suite": "compiler-pipeline_efficiency",
+      "tests": 14,
+      "seconds": 0.167,
+      "exit": "0"
+    },
+    {
+      "suite": "compiler-selection_contract",
+      "tests": 12,
+      "seconds": 0.181,
+      "exit": "0"
+    },
+    {
+      "suite": "integration",
+      "tests": 8,
+      "seconds": 17.646,
+      "exit": "0"
+    },
+    {
+      "suite": "native",
+      "tests": 112,
+      "seconds": 0.909,
+      "exit": "0"
+    },
+    {
+      "suite": "reconstruction",
+      "tests": 178,
+      "seconds": 7.555,
+      "exit": "0"
+    },
+    {
+      "suite": "reference_ttgir",
+      "tests": 447,
+      "seconds": 15.156,
+      "exit": "0"
+    },
+    {
+      "suite": "unit",
+      "tests": 213,
+      "seconds": 6.056,
+      "exit": "0"
+    }
+  ],
+  "checks_total": 1012,
+  "all_checks_passed": true,
+  "score_counts": [
+    {
+      "layer": "ttgir",
+      "status": "scored",
+      "execution_status": "completed",
+      "count": 568
+    }
+  ],
+  "truth_sha256": "f1726e1b00626edcb19910f8a218eff6481e99c8c9ce8c9791ea297c78e874c8",
+  "pool_index_sha256": "c99b78650d55f3d58b3cd52701574c2ba5cfd0410cb0cd2ac35a5a67abe6e312",
+  "truth_validation": {
+    "verified_records": 568,
+    "verified_samples": 22720,
+    "verified_transfer_manifests": 2
+  },
+  "predictions_frozen_before_label_access": true,
+  "source_initializer_operators": [],
+  "completed_at": "2026-11-22T05:47:31+08:00",
+  "layer_metrics": {
+    "ttgir": {
+      "complete_requests": 2,
+      "evaluated_operators": 2,
+      "returned": 2,
+      "top1": 0,
+      "best_tier_contains_top1": 0,
+      "near3": 0
+    },
+    "isa": {
+      "complete_requests": 0,
+      "evaluated_operators": 2,
+      "returned": 0,
+      "top1": 0,
+      "best_tier_contains_top1": 0,
+      "near3": 0
+    }
+  }
+}

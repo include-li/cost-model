@@ -1,0 +1,124 @@
+{
+  "scope": "independent tiled raw buffer read feed; GPU0 only",
+  "rows": [
+    {
+      "waves": 1,
+      "width_bytes": 8,
+      "reserved_lds": 0,
+      "median_ms": 0.0240010004,
+      "min_ms": 0.0236799996,
+      "max_ms": 0.0284800008,
+      "GBps": 1398.0430582385225
+    },
+    {
+      "waves": 1,
+      "width_bytes": 8,
+      "reserved_lds": 8192,
+      "median_ms": 0.0272000004,
+      "min_ms": 0.0270399991,
+      "max_ms": 0.0273599997,
+      "GBps": 1233.6188053879587
+    },
+    {
+      "waves": 1,
+      "width_bytes": 16,
+      "reserved_lds": 0,
+      "median_ms": 0.0275209993,
+      "min_ms": 0.0275199991,
+      "max_ms": 0.0280000009,
+      "GBps": 1219.2301461960358
+    },
+    {
+      "waves": 1,
+      "width_bytes": 16,
+      "reserved_lds": 8192,
+      "median_ms": 0.0272000004,
+      "min_ms": 0.0270409994,
+      "max_ms": 0.0275199991,
+      "GBps": 1233.6188053879587
+    },
+    {
+      "waves": 2,
+      "width_bytes": 8,
+      "reserved_lds": 0,
+      "median_ms": 0.0278409999,
+      "min_ms": 0.0278399996,
+      "max_ms": 0.0281600002,
+      "GBps": 1205.2164836220554
+    },
+    {
+      "waves": 2,
+      "width_bytes": 8,
+      "reserved_lds": 8192,
+      "median_ms": 0.0272010006,
+      "min_ms": 0.0272000004,
+      "max_ms": 0.027361,
+      "GBps": 1233.5734443533668
+    },
+    {
+      "waves": 2,
+      "width_bytes": 16,
+      "reserved_lds": 0,
+      "median_ms": 0.027361,
+      "min_ms": 0.0273599997,
+      "max_ms": 0.0276810005,
+      "GBps": 1226.359855268448
+    },
+    {
+      "waves": 2,
+      "width_bytes": 16,
+      "reserved_lds": 8192,
+      "median_ms": 0.0270399991,
+      "min_ms": 0.0270399991,
+      "max_ms": 0.0273599997,
+      "GBps": 1240.9183844980232
+    },
+    {
+      "waves": 4,
+      "width_bytes": 8,
+      "reserved_lds": 0,
+      "median_ms": 0.0272000004,
+      "min_ms": 0.0268799998,
+      "max_ms": 0.0272000004,
+      "GBps": 1233.6188053879587
+    },
+    {
+      "waves": 4,
+      "width_bytes": 8,
+      "reserved_lds": 8192,
+      "median_ms": 0.0270399991,
+      "min_ms": 0.0268789995,
+      "max_ms": 0.0272000004,
+      "GBps": 1240.9183844980232
+    },
+    {
+      "waves": 4,
+      "width_bytes": 16,
+      "reserved_lds": 0,
+      "median_ms": 0.0272000004,
+      "min_ms": 0.0270399991,
+      "max_ms": 0.0273599997,
+      "GBps": 1233.6188053879587
+    },
+    {
+      "waves": 4,
+      "width_bytes": 16,
+      "reserved_lds": 8192,
+      "median_ms": 0.0268799998,
+      "min_ms": 0.0267200004,
+      "max_ms": 0.0268799998,
+      "GBps": 1248.304771192744
+    }
+  ],
+  "samples": 108,
+  "files_sha256": {
+    "device.log": "fd51c61437df28bb099ec58dbad376372c83d7e9f0ace0bc1c3821ab8dd72594",
+    "gpu0.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "gpu0-supervisor.log": "c407d9ff8a9240f04b1fba40dc5e1887a2f554e8d076053318df2f92ebdc708a",
+    "samples.csv": "f26f986108bf2763a0f296ef3b55f33788fab7763c90f0b9ee63cab81b713ac3",
+    "compile.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "probe.cpp": "7e1bb2ee5de9d61f7be061f391e1dddf4f66ac8e5ff05c8882f0cd337c1294ed",
+    "protocol.json": "e484cafa83cf09d7f2de2b90bdcb412242149d2777fee3fe3b75a1018d13fe55",
+    "probe-hip-amdgcn-amd-amdhsa-gfx936.s": "10bf4d9dd271fa3a76f5549471e67a6148540e06c66ed7ba6210df505e0224fb"
+  }
+}
