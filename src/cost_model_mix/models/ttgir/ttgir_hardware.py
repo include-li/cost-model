@@ -72,6 +72,8 @@ class Plan:
     lds_completion_tail: object = None
     ordered_phases: list = field(default_factory=list)
     reload_packets: list = field(default_factory=list)  # non-serialized TTGIR address/predicate witnesses
+    lds_packet_stream: object = None
+    register_reduce_suffix: object = None
 
     def add(self,other,serial=True):
         self.latency = self.latency+other.latency if serial else max(self.latency,other.latency)
@@ -787,8 +789,8 @@ class HardwareInference:
         single=len(combiner)==1 and len(op.operands)==1 and len(op.results)==1 and typ.bits<=32
         legal=single and typ.element in ('f32','i32') and combiner[0].opcode in ('arith.addf','arith.subf','arith.mulf','arith.maxnumf','arith.minnumf','arith.addi','arith.andi','arith.ori','arith.xori')
         out=Plan();eligible_steps=0
-        if register_reduce>1:
-            out.add(self.reduction_combiner(combiner,outputs*(register_reduce-1),serial_depth=register_reduce-1))
+        local_fold = (self.reduction_combiner(combiner, outputs*(register_reduce-1), serial_depth=register_reduce-1)
+                      if register_reduce>1 else None)
         # Pinned TargetUtils classifies gfx936 as CDNA3; TargetInfo::warpReduce
         # overrides generic XOR for a full-wave single-combiner reduction.
         full_wave=single and lane_reduce==64 and self.p.target=='hip:gfx936'
@@ -815,6 +817,9 @@ class HardwareInference:
                     else:
                         out.add(self.primitive('v_mov_b32_dpp','shuffle',outputs*components*updates,4))
                         out.add(self.reduction_combiner(combiner,outputs))
+        warp_plan = out
+        if local_fold is not None:
+            out = Plan().add(local_fold).add(warp_plan)
         if warp_bits:
             from .ttgir_reduce_shared import ReductionScratch
             scratch = ReductionScratch(self, op, axis, warp_reduce)
@@ -847,6 +852,10 @@ class HardwareInference:
                 phase(scratch.partial('lds_store', round_index))
             phase(self.primitive('s_barrier', 'barrier'))
             phase(scratch.broadcast_load())
+        if (getattr(self, 'streaming_packet_view', False) and single and typ.element == 'f32' and
+                combiner[0].opcode == 'arith.addf' and local_fold is not None and
+                op.operands[0].producer is not None and op.operands[0].producer.opcode == 'arith.extf'):
+            out.register_reduce_suffix = (warp_plan, axis, register_reduce, outputs)
         out.geometry.append({'reduction_axis':axis,'intra_thread_extent':register_reduce,'intra_wave_extent':lane_reduce,'cross_wave_extent':warp_reduce,
                              'payload_32bit_components':components,'full_wave_target_fastpath':full_wave,'scratch_bytes':out.scratch_bytes,'scan':False,
                              'source':'TTGIR combiner and ownership; pinned HCU ReduceOpToLLVM/TargetInfo/Utility',

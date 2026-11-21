@@ -65,6 +65,7 @@ class PacketLayout:
     width: int
     registers: tuple
     invariant_bank_shape: bool
+    vector_mask: int = 0
 
 
 @lru_cache(maxsize=1024)
@@ -97,8 +98,38 @@ def packet_layout(ll, mapping, shape, element_bytes, alignment):
     # names without changing the conflict degree or a read broadcast.
     invariant = (is_binary and shape == ll.shape and alignment % 4 == 0 and
                  all(all(0 <= x < n for x, n in zip(v, shape)) for axis in ll.bases for v in axis))
-    return PacketLayout(element_bytes << len(vector_bits), tuple(regs), invariant)
+    return PacketLayout(element_bytes << len(vector_bits), tuple(regs), invariant, sum(1 << b for b in vector_bits))
 
+
+
+@dataclass(frozen=True)
+class ReadPacketStream:
+    registers: tuple
+    vector_mask: int
+    burst: BankBurst
+
+
+def stream_order(layout, mapping, packets):
+    """Project LowerLocalLdSt's vector and additive-stride column actions.
+
+    Called only for full tiles with no affine offset touching their low bits.
+    Zero register columns are already removed; the vector columns form the
+    inner identity tile. Remaining additive columns precede the XOR suffix.
+    """
+    outside = tuple(mapping.offset(b) for axis in layout.bases[1:] for b in axis)
+    used = 0
+    for b in outside:
+        used |= b
+    front, back = [], []
+    for i, coord in enumerate(layout.bases[0]):
+        if not any(coord) or packets.vector_mask & (1 << i):
+            continue
+        column = mapping.offset(coord)
+        (front if not column & used or column in outside else back).append(i)
+    registers = [0]
+    for i in front + back:
+        registers.extend(r | (1 << i) for r in tuple(registers))
+    return tuple(registers)
 
 def local_transfer(hw, op):
     from .ttgir_hardware import Plan
@@ -179,6 +210,12 @@ def local_transfer(hw, op):
                                           'allocation': base,
                                           'address_map': 'composed shared offset GF(2) tile'},
                          'width': packets.width, 'kind': kind})
+    if (getattr(hw, 'source_operand_frontiers', False) and not store and packets.invariant_bank_shape and
+            isinstance(desc, MemDesc) and value.typ.element == 'bf16' and 'dot_op<' in hw.p.layouts.raw(typ.layout) and
+            len(bursts) == 1 and bursts[0][1] == len(packets.registers) and bursts[0][1] > 1):
+        tile = math.prod(dtype.shape) * typ.bytes
+        if offset.const % tile == 0 and all(coef % tile == 0 for _, coef in offset.terms):
+            out.lds_packet_stream = ReadPacketStream(stream_order(ll, mapping, packets), packets.vector_mask, bursts[0][0])
     out.memory_base = base
     out.reads = not store
     out.writes = store

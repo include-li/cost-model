@@ -1,0 +1,67 @@
+"""Early operand results must not bypass physical services or publication."""
+from types import SimpleNamespace
+import unittest
+
+from cost_model_mix.core.algebra import Schedule, Work
+from cost_model_mix.core.calendar import live_in
+from cost_model_mix.core.memory import Region
+from cost_model_mix.core.source_operand_frontier import _fragments
+from cost_model_mix.core.source_reduce_frontier import _locally_reduced
+from cost_model_mix.models.ttgir.linear_layout import LinearLayout
+from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+from cost_model_mix.models.ttgir.ttgir_local_lds import PacketLayout, SharedMap, stream_order
+
+
+class LDSOperandFrontier(unittest.TestCase):
+    def test_prefix_waits_for_bank_and_own_raw_without_releasing_tail(self):
+        mem = Region('shared:7', (((), 0, 256),), True)
+        before = Work(0., {'LDS_MEMORY': 30.})
+        load = Work(10., {'LDS_MEMORY': 20., 'LGKM': 3.}, outputs=('whole',), reads=True,
+                    memory=mem, request='lgkm', lds_completion_tail=5., lds_results=(('prefix', 7., 8.),))
+        multiply = Work(8., {'MATRIX': 2.}, inputs=('prefix',), outputs=('out',))
+        publish = Work(4., outputs=('published',), barrier=True, waits=(('lgkm', 0),),
+                       barrier_scope='lds_publication')
+        nodes = [before, load, multiply, publish]
+        sched = Schedule().run(nodes)
+        self.assertEqual(max(sched.values['prefix'].values()), 38.)
+        self.assertEqual(max(sched.values['out'].values()), 46.)
+        self.assertEqual(max(sched.values['whole'].values()), 55.)
+        self.assertEqual(max(sched.values['published'].values()), 59.)
+        self.assertFalse(live_in(nodes)[0])
+
+    def test_fragment_lanes_M_and_K_are_complete_and_transposed_correctly(self):
+        a = LinearLayout((16, 32), (((0, 1), (0, 2), (0, 16)),
+            ((1, 0), (2, 0), (4, 0), (8, 0), (0, 4), (0, 8)), (), ()))
+        b = LinearLayout((32, 16), tuple(tuple((y, x) for x, y in src) for src in a.bases))
+        expect = (((0, 0), 1), ((0, 1), 2))
+        self.assertEqual(_fragments(a, (0, 4), 3, 1, 0, 1, 2, 1), expect)
+        self.assertEqual(_fragments(b, (0, 4), 3, 1, 1, 1, 2, 1), expect)
+        self.assertEqual(_fragments(a, (4, 0), 3, 1, 0, 1, 2, 1), tuple((p, 3-r) for p, r in expect))
+        self.assertIsNone(_fragments(a, (0, 4), 1, 1, 0, 1, 2, 1))  # cannot visit all coords
+        self.assertIsNone(_fragments(a, (0,), 3, 1, 0, 1, 2, 1))  # missing second K step
+
+    def test_packet_order_prefers_additive_register_columns(self):
+        ll = LinearLayout((8,), (((1,), (6,), (4,)), ((2,),), (), ()))
+        shared = SharedMap((0,), (1,), 1, 1, 1)
+        p = PacketLayout(4, (0, 2, 4, 6), True, 1)
+        self.assertEqual(stream_order(ll, shared, p), (0, 4, 2, 6))
+
+
+class LocalReduceFrontier(unittest.TestCase):
+    def test_local_fold_waits_only_for_registers_of_same_slice(self):
+        ll = LinearLayout((2, 2), (((0, 1), (1, 0)), (), (), ()))
+        early = {i: ('cast', i) for i in range(4)}
+        val = SimpleNamespace(typ=1)
+        op = SimpleNamespace(operands=(val,), results=(val,), uid=19)
+        reduction = Work(18., inputs=('all-f32',), outputs=('out',), source_lowering=(op,
+            SimpleNamespace(register_reduce_suffix=(Plan(), 0, 2, 2))))
+        hw = SimpleNamespace(layout=lambda v: ll, primitive=lambda *args: Plan(latency=8.))
+        def lower(_, __, plan, ins, outs):
+            return Work(plan.latency, inputs=ins, outputs=outs)
+        out = _locally_reduced(hw, reduction, early, lower)
+        self.assertEqual(len(out), 3)
+        self.assertEqual(out[0].inputs, (early[0], early[2]))
+        self.assertEqual(out[1].inputs, (early[1], early[3]))
+        self.assertEqual(out[2].inputs, (out[0].outputs[0], out[1].outputs[0]))
+        self.assertEqual(out[2].outputs, reduction.outputs)
+        self.assertIsNone(_locally_reduced(hw, reduction, {0: early[0], 1: early[1]}, lower))
