@@ -12,6 +12,12 @@ from ..models.ttgir.safety import InputError
 from .hardware_contract import HardwareContract
 
 
+def _lds_service_scope(price):
+    if price is None or price.service_interval is None:
+        return price
+    return replace(price, service_resource='LDS_MEMORY', service_scope='cu_shared')
+
+
 class Hardware:
     price_feasible_memory = True
     packet_geometry = True
@@ -34,13 +40,62 @@ class Hardware:
         kwargs = dict(cache=cache, conflict=conflict)
         if self.layer == 'isa':
             kwargs['atomic_unique_addresses'] = atomic_unique_addresses
-        return cls.price(self, inst, **kwargs)
+        price = cls.price(self, inst, **kwargs)
+        if inst.kind in ('lds_load', 'lds_store'):
+            return _lds_service_scope(price)
+        return price
 
     def lds(self, opcode, width, conflict=1):
         price = self.base.lds(opcode, width, conflict)
         # The native/source tables expose issue and completed-burst work as
         # different metrics. Do not overwrite the LGKM enqueue resource.
-        return replace(price, service_resource='LDS_MEMORY') if price.service_interval is not None else price
+        return _lds_service_scope(price)
+
+    def source_lds_price(self, inst, phases):
+        """Service of a static wave packet, decomposed into bank phases.
+
+        Calibration measures homogeneous, full-wave bank degrees. A wave's
+        service is the sum of its phases, not its worst phase repeated at all
+        lanes. Interpolate inside the measured degree brackets; above the
+        last bracket account for extra bank rounds, not another enqueue and
+        another entire RAW/wait sequence for each round.
+        """
+        peak = max(phases)
+        base = self.price(inst, conflict=1)
+        if base is None or base.service_interval is None:
+            return self.price(inst, conflict=max(1, peak))
+        if all(degree == 1 for degree in phases):
+            return base
+        # This curve is present only for condition-matched independent LDS
+        # probes, not arbitrary width-family fallbacks.
+        raw = getattr(getattr(self.base, 'independent_calibration', None), 'native_lds', {})
+        profiles = raw.get(inst.opcode, {}).get('bank_profiles', {})
+        if not all(str(n) in profiles for n in (1, 2, 4, 8)):
+            return self.price(inst, conflict=max(1, peak))
+        # Noise cannot imply that an added bank round reduces service/RAW.
+        points = [(0, 0., 0.)]
+        for degree in (1, 2, 4, 8):
+            row = self.price(inst, conflict=degree)
+            points.append((degree, max(row.service_interval, points[-1][1]),
+                           max(row.latency, points[-1][2])))
+
+        def cost(degree, column):
+            a, b = next(((a, b) for a, b in zip(points, points[1:])
+                         if a[0] <= degree <= b[0]), tuple(points[-2:]))
+            return a[column] + (degree - a[0]) * (b[column] - a[column]) / (b[0] - a[0])
+
+        service = math.fsum(cost(degree, 1) for degree in phases) / len(phases)
+        # Fixed instruction return overhead plus the larger independently
+        # observed RAW or service increments of the occupied phases.
+        latency = base.latency + max(0., service - base.service_interval,
+            math.fsum(cost(n, 2) - base.latency for n in phases if n) / len(phases))
+        anchor = next(n for n in (1, 2, 4, 8, math.inf) if n >= peak)
+        issue = self.price(inst, conflict=min(8, anchor))
+        return replace(issue, latency=latency, service_interval=service,
+                       source=base.source + ':wave-bank-phases',
+                       evidence='condition_matched_phase_service_model',
+                       notes='Independent homogeneous BW1000 bank profiles, summed over active phases; '
+                             'no repeated enqueue/RAW for high bank degree. Heterogeneous phases are modeled, not measured.')
 
     def vmem(self, opcode, width, cache='HBM', store=False, policy='default', address_mode='offen'):
         if not store:

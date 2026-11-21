@@ -45,7 +45,7 @@ def score(candidate, layer):
         return _predictor._score_candidate(_request, candidate, layer)
 
 
-def one(entry, output, jobs, input_facts=None):
+def one(entry, output, jobs, input_facts=None, mode='mix'):
     output.mkdir(parents=True, exist_ok=False)
     payload = Path(entry['request']).read_bytes()
     if hashlib.sha256(payload).hexdigest() != entry['request_sha256']:
@@ -116,7 +116,7 @@ def one(entry, output, jobs, input_facts=None):
             return rows
 
         with execution_scope('fast'):
-            result = predictor._predict(request, mode='mix', score_batch=batch)
+            result = predictor._predict(request, mode=mode, score_batch=batch)
     result['analysis_seconds'] = time.monotonic() - started
     result['workers'] = jobs
     result['baseline_id']=entry['baseline_id']
@@ -140,6 +140,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--jobs', type=int, default=8)
     parser.add_argument('--input-facts',type=Path)
+    parser.add_argument('--mode', choices=('mix', 'ttgir-only', 'isa-only'), default='mix')
     selection=parser.add_mutually_exclusive_group()
     selection.add_argument('--operator')
     selection.add_argument('--operators',nargs='+',help='Focused serial campaign; complete pools, no candidate filtering')
@@ -151,7 +152,7 @@ def main():
         raise ValueError('Unexpected frozen pool domain')
     if args.operator:
         entry = next(row for row in index if row['operator'] == args.operator)
-        one(entry, args.output, args.jobs,args.input_facts)
+        one(entry, args.output, args.jobs, args.input_facts, args.mode)
         return 0
     if args.operators:
         wanted=set(args.operators)
@@ -165,7 +166,7 @@ def main():
         destination = args.output / entry['operator']
         with (args.output / (entry['operator'] + '.log')).open('wb') as log:
             command=[sys.executable, '-B', str(Path(__file__).resolve()), str(args.pools),
-                str(destination), '--jobs', str(args.jobs), '--operator', entry['operator']]
+                str(destination), '--jobs', str(args.jobs), '--operator', entry['operator'], '--mode', args.mode]
             if args.input_facts is not None:command+=['--input-facts',str(args.input_facts)]
             code = subprocess.run(command,
                 stdout=log, stderr=subprocess.STDOUT).returncode

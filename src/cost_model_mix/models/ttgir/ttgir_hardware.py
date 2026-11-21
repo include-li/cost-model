@@ -69,6 +69,8 @@ class Plan:
     issue_scope: str = ''
     service_scope: str = ''
     counter: str = ''
+    lds_completion_tail: object = None
+    ordered_phases: list = field(default_factory=list)
 
     def add(self,other,serial=True):
         self.latency = self.latency+other.latency if serial else max(self.latency,other.latency)
@@ -89,6 +91,8 @@ class Plan:
         self.issue_scope = self.issue_scope or other.issue_scope
         self.service_scope = self.service_scope or other.service_scope
         self.counter = self.counter or other.counter
+        if other.lds_completion_tail is not None:
+            self.lds_completion_tail = max(self.lds_completion_tail or 0., other.lds_completion_tail)
         return self
 
 
@@ -181,17 +185,22 @@ class HardwareInference:
         # values must not specialize emitted arithmetic or mask vectorization.
         return out
 
-    def primitive(self,key,kind,count=1.,width=0,waves=None,cache='L2',conflict=1,operands='',serial_depth=1,notes=''):
+    def primitive(self,key,kind,count=1.,width=0,waves=None,cache='L2',conflict=1,operands='',serial_depth=1,notes='',bank_phases=()):
         out = Plan(); waves = float(self.p.warps if waves is None else waves)
         count = max(float(count),0.)
         if count == 0 or waves == 0: return out
         try:
             prices=self.cal.primitive_prices if getattr(self.cal,'cache_immutable_prices',False) else None
-            price_key=(key,kind,width,cache,conflict,operands,max(1,int(waves)) if kind=='barrier' else None)
+            price_key=(key,kind,width,cache,conflict,operands,max(1,int(waves)) if kind=='barrier' else None,bank_phases)
             if prices is not None and price_key in prices:price=prices[price_key]
             else:
                 if kind == 'barrier': price = self.cal.barrier(max(1,int(waves)))
-                else: price = self.cal.price(SimpleNamespace(opcode=key,kind=kind,width=width,operands=operands),cache=cache,conflict=conflict)
+                else:
+                    inst = SimpleNamespace(opcode=key,kind=kind,width=width,operands=operands)
+                    if bank_phases and hasattr(self.cal, 'source_lds_price'):
+                        price = self.cal.source_lds_price(inst, bank_phases)
+                    else:
+                        price = self.cal.price(inst,cache=cache,conflict=conflict)
                 if prices is not None and price is not None:
                     if len(prices)>=512:prices.clear()
                     prices[price_key]=price
@@ -213,6 +222,7 @@ class HardwareInference:
         out.issue_demand = dict(out.demand)
         if price.service_interval is not None and kind in ('lds_load','lds_store'):
             out.demand['LDS_MEMORY']=price.service_interval*count*waves
+            out.lds_completion_tail=max(0., price.latency-price.service_interval)
         from .ttgir_issue_scope import FRONTEND
         if price.resource in FRONTEND and out.demand[price.resource]:
             if waves == self.p.warps:
@@ -614,36 +624,9 @@ class HardwareInference:
         out.reason = 'Vector width from symbolic consecutive lane-owned addresses, pointer divisibility and equal masks; requests use measured phase/transaction geometry.'
         return out
 
-    def _shared_geometry(self,typ,ll,vector,offset_function):
-        rows = []
-        for warp in range(self.p.warps):
-            for lane in range(64):
-                c = ll.apply(lane=lane,warp=warp)
-                offset = offset_function(c)
-                rows.append({'active':all(x<n for x,n in zip(c,typ.shape)),'unknown':False,'constant':offset,'bank_terms':[],'symbol_group':''})
-        return {'lds_lane_offsets':rows,'source':'TTGIR ownership and inferred shared address map','width':vector*typ.bytes}
-
-    def local_memory(self,op):
-        store = op.opcode in ('ttg.local_store','ttg.local_alloc')
-        if op.opcode == 'ttg.local_alloc' and not op.operands: return Plan()
-        value = op.operands[0] if store else op.results[0]
-        descriptor = op.results[0] if op.opcode == 'ttg.local_alloc' else op.operands[1] if store else op.operands[0]
-        desc = self.eval.evaluate(descriptor)
-        typ = value.typ; ll = self.layout(typ)
-        vector = min(max(1,16//typ.bytes),ll.contiguous_registers())
-        if isinstance(desc,MemDesc):
-            try:
-                offsets = lambda c:self.p.layouts.shared_offset(desc.shape,desc.layout,c)*typ.bytes+desc.offset.const
-                first = self._shared_geometry(typ,ll,vector,offsets)
-            except InputError: first = None
-        else: first = None
-        primitive = ('ds_write_' if store else 'ds_read_')+('b128' if vector*typ.bytes >= 16 else 'b64' if vector*typ.bytes == 8 else 'b32' if vector*typ.bytes >= 4 else ('b16' if store else 'u16') if typ.bytes == 2 else ('b8' if store else 'u8'))
-        conflict = self.cal.phase_conflict(primitive,first) if first else {'factor':1,'evidence':'scenario_assumed','reason':'Shared offset map unavailable'}
-        count = math.ceil(ll.extent('register')/vector)
-        out = self.primitive(primitive,'lds_store' if store else 'lds_load',count,vector*typ.bytes,conflict=conflict['factor'])
-        if first: out.geometry.append({'shared_access':first,'lds_phase':conflict,'vector_elements':vector})
-        out.memory_base = desc.base if isinstance(desc,MemDesc) else ''; out.reads = not store; out.writes = store
-        return out
+    def local_memory(self, op):
+        from .ttgir_local_lds import local_transfer
+        return local_transfer(self, op)
 
     def conversion(self,op):
         source,dest = op.operands[0].typ,op.results[0].typ
@@ -676,51 +659,33 @@ class HardwareInference:
         # repetition: store -> publication -> load -> reuse fence. Requests
         # within a direction/repetition are independent, but are a real burst,
         # not a list of drained single-request calibration scenes.
-        directions={True:defaultdict(list),False:defaultdict(list)}
-        for is_store,layout,typ in ((True,a,source),(False,b,dest)):
+        from .ttgir_lds_requests import append_packet, issue_bursts, packet_profiles
+        from .ttgir_local_lds import ds_opcode
+        directions = {True: defaultdict(list), False: defaultdict(list)}
+        phase_evidence = []
+        for is_store, layout in ((True, a), (False, b)):
             layout = remove_register_broadcasts(layout)
-            for register,vector,repetition in exchange.register_groups(layout):
-                width = vector*max(1,exchange.bitwidth//8)
-                suffix='b128' if width>=16 else 'b64' if width==8 else 'b32' if width>=4 else ('b16' if is_store else 'u16') if width==2 else ('b8' if is_store else 'u8')
-                primitive = ('ds_write_' if is_store else 'ds_read_')+suffix
-                geometry=exchange.geometry(layout,register,vector,self.p.warps,is_store)
-                conflict=self.cal.phase_conflict(primitive,geometry)
-                from .ttgir_lds_requests import issuing_waves
-                owners=issuing_waves(geometry,self.p.warps)
-                if owners:directions[is_store][repetition].append((primitive,width,conflict,owners))
+            for register, vector, repetition in exchange.register_groups(layout):
+                width = vector * max(1, exchange.bitwidth // 8)
+                primitive = ds_opcode(is_store, width)
+                geometry = exchange.geometry(layout, register, vector, self.p.warps, store=is_store)
+                bursts, conflict = packet_profiles(self, primitive, width, geometry)
+                for burst in bursts:
+                    append_packet(directions[is_store][repetition], burst)
+                phase_evidence.append({'shared_primitive': primitive, 'repetition': repetition,
+                                       'vector_bytes': width, 'lds_phase': conflict})
+        def phase(plan):
+            out.add(plan)
+            out.ordered_phases.append(plan)
         for repetition in range(exchange.repetition_count):
             if repetition and not wave_shared:
-                out.add(self.primitive('s_barrier','barrier'))
-            for is_store in (True,False):
-                accesses=directions[is_store][repetition]
-                # Combine only contiguous homogeneous requests. No synthetic
-                # cross-opcode/conflict burst price is invented; heterogeneous
-                # segments retain their independently calibrated contracts.
-                bursts=[]
-                for primitive,width,conflict,owners in accesses:
-                    key=(primitive,width,conflict['factor'],owners)
-                    if bursts and bursts[-1][0]==key:bursts[-1][1].append(conflict)
-                    else:bursts.append((key,[conflict]))
-                part=Plan();max_latency=0.;issue_clock=defaultdict(float)
-                for (primitive,width,factor,owners),conflicts in bursts:
-                    count=len(conflicts)
-                    request=self.primitive(primitive,'lds_store' if is_store else 'lds_load',count,width,waves=len(owners),conflict=factor,
-                        notes='TTGIR ownership composed with source-pinned shared-swizzle map; contiguous independent requests in one scratch repetition priced as a measured LDS burst.')
-                    from .ttgir_issue_scope import assign_work
-                    assign_work(request,{wave:1. for wave in owners})
-                    request._issue_scope_ready=True
-                    interval=max((row['price']['interval'] for row in request.lookups),default=0.)
-                    start=max((issue_clock[key] for key,work in request.wave_demand.items() if work),default=0.)
-                    max_latency=max(max_latency,start+request.latency)
-                    for key,work in request.wave_demand.items():issue_clock[key]=start+work
-                    part.add(request,serial=False)
-                    for conflict in conflicts:
-                        part.geometry.append({'shared_primitive':primitive,'repetition':repetition,'vector_bytes':width,'lds_phase':conflict})
-                    part.geometry.append({'lds_request_burst':{'primitive':primitive,'repetition':repetition,
-                         'requests_per_wave':count,'bank_conflict':factor,'direction':'store' if is_store else 'load','issuing_waves':list(owners),
-                        'mixed_segment_queue_interaction':'not inferred from homogeneous independent microbench'}})
-                part.latency=max_latency;out.add(part)
-                if is_store and not wave_shared:out.add(self.primitive('s_barrier','barrier'))
+                phase(self.primitive('s_barrier', 'barrier'))
+            for is_store in (True, False):
+                phase(issue_bursts(self, 'lds_store' if is_store else 'lds_load',
+                                   directions[is_store][repetition]))
+                if is_store and not wave_shared:
+                    phase(self.primitive('s_barrier', 'barrier'))
+        out.geometry.extend(phase_evidence)
         out.geometry.append({'shared_exchange_map':exchange.as_dict(),'shared_conversion_scratch_bytes':out.scratch_bytes,
                              'register_repetitions':exchange.repetition_count,'common_shared_vector_elements':1<<len(exchange.vector),'warp_synchronous':wave_shared,
                              'swizzle_evidence':'source-pinned GF(2) map and measured gfx936 read/write phase geometry'})
@@ -1188,7 +1153,7 @@ class HardwareInference:
         if code == 'tle.exclusive_cumsum':
             from .ttgir_cumsum import exclusive_cumsum
             return exclusive_cumsum(self,op)
-        if code == 'gpu.barrier':return self.primitive('s_barrier','barrier')
+        if code in ('gpu.barrier', 'ttg.local_barrier'):return self.primitive('s_barrier','barrier')
         if code == 'tt.dot': return self.matrix(op)
         if code in ('cf.br','cf.cond_br'): return self.primitive('s_branch','control',1,waves=self.p.warps,notes='Scalar control instructions execute in each wave.')
         return self.arithmetic(op)
@@ -1301,7 +1266,11 @@ class HardwareInference:
             storage_words[key] = max(storage_words.get(key,0),words)
             packed_words[key]=max(packed_words.get(key,0),min(words,register_words(self.p,value.typ,packed=True)))
             remaining[key] += self.uses[uid]
-        live = {}; peak = 0; packed_peak=0; shared = {}; shared_peak = 0; scratch_peak = 0
+        from .ttgir_shared_liveness import live_shared
+        shared_live, largest_allocation = live_shared(self.p)
+        live = {}; peak = 0; packed_peak = 0; scratch_peak = 0
+        explicit_peak = max(shared_live.values(), default=0)
+        shared_peak = explicit_peak
         for op in self.p.operations:
             if op.opcode in ('tt.reduce.return','tt.scan.return'): continue
             before=sum(live.values())
@@ -1318,15 +1287,10 @@ class HardwareInference:
                         live[key] = storage_words[key]
             peak = max(peak,sum(live.values()))
             packed_peak=max(packed_peak,sum(packed_words.get(key,words) for key,words in live.items()))
-            if op.opcode == 'ttg.local_alloc' and op.results:
-                v = op.results[0]; shared[v.uid] = v.typ.size*v.typ.bytes
-            if op.opcode == 'ttg.local_dealloc' and op.operands: shared.pop(op.operands[0].uid,None)
-            shared_peak = max(shared_peak,sum(shared.values()))
+            scratch = 0
             if op.opcode=='tle.exclusive_cumsum' and op.operands:
                 value=op.operands[0]
                 scratch=(value.typ.size+self.p.warps+1)*value.typ.bytes
-                scratch_peak=max(scratch_peak,scratch)
-                shared_peak=max(shared_peak,sum(shared.values())+scratch)
             if op.opcode == 'ttg.convert_layout':
                 a,b = self.layout(op.operands[0].typ),self.layout(op.results[0].typ)
                 kind=a.conversion_to(b)['kind'];needs_shared=kind=='workgroup'
@@ -1334,18 +1298,21 @@ class HardwareInference:
                     try:needs_shared=wave_decomposition(a,b,max(op.results[0].typ.bits,8))['algorithm']=='warp_shared'
                     except InputError:needs_shared=True
                 if needs_shared:
-                    try:scratch_peak=max(scratch_peak,shared_exchange_map(a,b,max(op.results[0].typ.bits,8)).scratch_bytes)
+                    try:scratch=shared_exchange_map(a,b,max(op.results[0].typ.bits,8)).scratch_bytes
                     except InputError:pass  # pricing path exposes the unsupported map
             if op.opcode in ('tt.reduce','tt.scan') and op.operands:
                 v = op.operands[0]; ll = self.layout(v.typ); axis = op.attrs.get('axis',0)
                 wb = len(_span_solver([b[axis] for b in ll.bases[2]]))
                 if wb:
-                    if op.opcode=='tt.scan':scratch_peak=max(scratch_peak,self.scan(op).scratch_bytes)
-                    else:scratch_peak=max(scratch_peak,(v.typ.size//v.typ.shape[axis])*(1 << wb)*sum(operand.typ.bytes for operand in op.operands))
+                    if op.opcode=='tt.scan':scratch=self.scan(op).scratch_bytes
+                    else:scratch=(v.typ.size//v.typ.shape[axis])*(1 << wb)*sum(operand.typ.bytes for operand in op.operands)
+            scratch_peak = max(scratch_peak, scratch)
+            shared_peak = max(shared_peak, shared_live.get(op.uid, 0) + scratch)
         # Integer addresses/ranges already participate in typed liveness. No
         # fixed reserve and no automatic halfword packing are allocation facts.
         return {'num_waves':self.p.warps,'wavefront_size':self.p.wave_size,'vgpr':max(peak,1),'vgpr_lower':max(packed_peak,1),'vgpr_upper':max(peak,1),'sgpr':0,'private_bytes':0,
-                'fixed_lds_bytes':0,'shared_bytes':max(shared_peak,scratch_peak),'max_workgroup_size':self.p.warps*self.p.wave_size,
+                'fixed_lds_bytes':0,'shared_bytes':shared_peak,'max_workgroup_size':self.p.warps*self.p.wave_size,
                 'resource_evidence':'TTGIR symbolic typed-liveness/scratch estimate; no backend resource metadata',
-                'resource_estimate_details':{'live_vgpr_words_peak':peak,'live_vgpr_words_peak_range':[packed_peak,peak],'address_exec_reserve_words':0,'reserve_provisional':False,'explicit_shared_peak':shared_peak,'transient_scratch_peak':scratch_peak,
+                'resource_estimate_details':{'live_vgpr_words_peak':peak,'live_vgpr_words_peak_range':[packed_peak,peak],'address_exec_reserve_words':0,'reserve_provisional':False,'explicit_shared_peak':explicit_peak,'transient_scratch_peak':scratch_peak,
+                                             'largest_explicit_allocation':largest_allocation,'shared_lifetime':'alias-extended last use and scratch interference before HCU allocation',
                                              'allocator_exact':False,'spill_prediction':'not yet priced: typed liveness is not physical allocation'}}

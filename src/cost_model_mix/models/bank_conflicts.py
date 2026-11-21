@@ -124,20 +124,24 @@ def phase_bound(calibration,opcode,geometry,*,write_broadcast=False):
             source='Wave64 maximum conflicting requests',distribution_assumed=False,
             notes='No conflict-free guess; serialize measured cohorts for unavailable bank geometry.')
     phases=json.loads(rows[0]['phase_groups']);width=int(rows[0]['width_bytes'])
-    degrees=[];unresolved=0;symbolic=0;read='read' in opcode
+    degrees=[];per_wave=[];unresolved=0;symbolic=0;read='read' in opcode
     for start in range(0,len(lanes),64):
         block=lanes[start:start+64]
+        slots=[]
         for phase in phases:
             members=[block[index] for index in phase if index<len(block) and block[index].get('active') and not block[index].get('unknown')]
             missing=sum(index<len(block) and block[index].get('active') and block[index].get('unknown',False) for index in phase)
             unresolved+=missing
             pattern=_canonical_phase(members,read or write_broadcast)
             symbolic+=int(any(terms for _,_,terms in pattern))
-            degrees.append(_phase_degree(read,math.ceil(width/4),pattern,write_broadcast)+missing*math.ceil(width/4))
-    degree=max(degrees or [1])
+            slots.append((_phase_degree(read, math.ceil(width/4), pattern, write_broadcast) if members else 0)
+                         + missing * math.ceil(width/4))
+        per_wave.append(tuple(slots))
+        degrees.extend(slots)
+    degree=max(1, max(degrees, default=0))
     factor=next((value for value in (1,2,4,8,16,32,64,128) if value>=degree),degree)
     return dict(factor=factor,predicted_phase_degree=degree,unresolved_requests=unresolved,
-        symbolic_phases=symbolic,source='global_cache_lds/current/lds_phase_model.csv',
+        symbolic_phases=symbolic,phase_degrees_per_wave=tuple(per_wave),source='global_cache_lds/current/lds_phase_model.csv',
         bank_count=32,bank_width=4,distribution_assumed=False,
         evidence='word_bank_family_bound' if family else 'affine_bank_residue_bound' if symbolic else 'static_phase_geometry',
         phase_model_source_opcode=family or opcode,narrow_phase_directly_measured=False if family else None,

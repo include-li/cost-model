@@ -5,6 +5,8 @@ import unittest
 
 from cost_model_mix.core.algebra import Flow, Schedule, work_totals
 from cost_model_mix.core.hardware import CacheReuse
+from cost_model_mix.core.hardware_contract import GFX936
+from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 from cost_model_mix.core.source import extract, check_control, _facts
 from cost_model_mix.models.ttgir.ttgir_ir import Reader, Evaluator
 
@@ -13,7 +15,8 @@ class HardwareFixture:
     """Synthetic latencies independent of any operator or calibration file."""
     def __init__(self,program,evaluator=None):
         self.p=program;self.eval=evaluator or Evaluator(program)
-        self.cal=SimpleNamespace(cache_knees={'platform_ends':[64,1024]})
+        self.cal=SimpleNamespace(cache_knees={'platform_ends':[64,1024]},contract=GFX936)
+        self.service_waves=program.warps
         self.cache_bytes={'HBM':0.,'L2':0.};self.instance={};self.arguments={}
         self.reuse=CacheReuse(self.cal)
 
@@ -24,7 +27,7 @@ class HardwareFixture:
         latency={'tt.load':100.,'arith.cmpi':4.,'arith.addf':10.,'arith.mulf':20.,
                  'cf.br':1.,'cf.cond_br':1.}.get(op.opcode,0.)
         resource='VMEM' if op.opcode=='tt.load' else 'VALU'
-        return SimpleNamespace(latency=latency,demand={resource:1.} if latency else {},
+        return Plan(latency=latency,demand={resource:1.} if latency else {},
             unknown={},memory_base='',reads=False,writes=False,barriers=0,
             lookups=[{'primitive':op.opcode,'inferred_instructions_per_wave':1.,'issued_waves':1.}] if latency else [],
             geometry=[])

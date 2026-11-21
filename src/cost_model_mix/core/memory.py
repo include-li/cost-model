@@ -34,6 +34,9 @@ def from_geometry(base, geometry, instance, *, shared=False, element_bytes=1):
         storage=('shared:' if shared else 'global:')+str(binding.get('storage',base or '?'))
         offset=binding.get('offset',0)*element_bytes
     rows=geometry if isinstance(geometry,list) else [geometry] if geometry else []
+    local_spans = [row['lds_region_span'] for row in rows if 'lds_region_span' in row]
+    if local_spans and storage.startswith('shared:'):
+        return Region(storage, tuple(local_spans), True)
     rows=[row for row in rows if 'waves' in row]
     complete=bool(rows) and all(row.get('address_ranges_complete',False) for row in rows)
     spans=set()
