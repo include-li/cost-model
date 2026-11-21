@@ -1,7 +1,8 @@
 """Simulated packed register lifetime independently of any operator labels."""
 import unittest
+from types import SimpleNamespace
 
-from cost_model_mix.models.ttgir.ttgir_pressure import SpillEvent, packed_register_trace
+from cost_model_mix.models.ttgir.ttgir_pressure import SpillEvent, packed_register_trace, pressure_trace
 
 
 class TTGIRPressure(unittest.TestCase):
@@ -20,3 +21,28 @@ class TTGIRPressure(unittest.TestCase):
 
     def test_unused_virtual_result_does_not_use_slots(self):
         self.assertEqual(packed_register_trace([(1, (), (5,))], {5:100}, 4), {})
+
+    def test_exchange_payload_is_tracked_across_its_later_use(self):
+        typ = SimpleNamespace(shape=(256,), pointer=False, element='bf16', storage='register')
+        a, b, c = [SimpleNamespace(uid=i, typ=typ) for i in range(1,4)]
+        def op(uid, opcode, args, defs):
+            return SimpleNamespace(uid=uid, opcode=opcode, operands=args, results=defs, regions=())
+        program = SimpleNamespace(root=SimpleNamespace(blocks={},operations=[
+            op(10, 'tt.load', (), (a,)), op(11, 'ttg.convert_layout', (a,), (b,)),
+            op(12, 'tt.load', (), (c,)), op(13, 'tt.store', (c,), ()), op(14, 'tt.store', (b,), ())]))
+        self.assertEqual(pressure_trace(program,lambda x:x,{1:3,2:3,3:3},4,lambda _:False), {
+            12: SpillEvent(after=((2,2),)), 14: SpillEvent(reloads=((2,2),))})
+        self.assertEqual(pressure_trace(program,lambda x:1 if x==2 else x,{1:3,3:3},4,lambda op:op.uid==11), {
+            12: SpillEvent(after=((1,2),)), 14: SpillEvent(reloads=((1,2),))})
+
+    def test_loaded_index_transform_remains_real_even_if_source_dies(self):
+        typ=SimpleNamespace(shape=(256,),pointer=False,element='i32',storage='register')
+        a,b,c,d=[SimpleNamespace(uid=i,typ=typ) for i in range(1,5)]
+        def op(uid,opc,args,defs):
+            return SimpleNamespace(uid=uid,opcode=opc,operands=args,results=defs,regions=())
+        program=SimpleNamespace(root=SimpleNamespace(blocks={},operations=[
+            op(10,'tt.make_range',(),(d,)),op(11,'tt.load',(),(a,)),
+            op(12,'arith.select',(a,d),(b,)),op(13,'tt.load',(),(c,)),
+            op(14,'tt.store',(c,),()),op(15,'tt.store',(b,d),())]))
+        self.assertEqual(pressure_trace(program,lambda x:x,{1:3,2:3,3:3,4:40},4,lambda _:False), {
+            13: SpillEvent(after=((2,2),)),15: SpillEvent(reloads=((2,2),))})

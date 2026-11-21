@@ -84,6 +84,9 @@ class Work:
     service_scope: str = ''
     counter: str = ''
     lds_completion_tail: object = None
+    shared_allocations: tuple = ()  # pre-allocation proof for source-local effects
+    barrier_scope: str = ''        # source LDS queue fence distinct from a legacy raw gate
+    device_packets: tuple = ()     # exact proved VMEM split for launch-level replay only
 
 
 @dataclass
@@ -208,7 +211,14 @@ class Schedule:
             for index,clock in enumerate(queue):self.pending[family,index]=clock
         # gfx936 s_barrier is a CTA rendezvous and issue-order gate.  It does
         # not implicitly drain VMEM; explicit vmcnt waits remain separate.
-        arrival = latest(arrival, self.barrier_finish) if work.barrier else arrival
+        if work.barrier_scope == 'lds_publication':
+            # All waves must have *issued* their older instructions. The
+            # explicit lgkm(0) above waits for LDS results. Unrelated VALU
+            # writeback and outstanding VMEM responses are not implicitly
+            # awaited by an LDS barrier.
+            arrival = latest(arrival, self.pc, *(t for k,t in self.ports.items() if not memory_backend(k)))
+        elif work.barrier:
+            arrival = latest(arrival, self.barrier_finish)
         occupancy = work.services if work.issue is None else work.issue
         issue = {key: value for key, value in occupancy.items() if value and not memory_backend(key)}
         start = latest(arrival, *(self.ports.get(key, {}) for key in issue))

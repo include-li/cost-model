@@ -9,7 +9,13 @@ from dataclasses import dataclass
 
 
 PACKED_DATA = frozenset(('tt.load', 'hcug.buffer_load', 'ttg.local_load', 'tt.dot',
-                         'tt.reduce', 'tt.scan'))
+                         'tt.reduce', 'tt.scan', 'ttg.convert_layout'))
+PACKED_ARITH = frozenset(('arith.addf', 'arith.subf', 'arith.mulf', 'arith.divf',
+                         'arith.extf', 'arith.truncf', 'tt.fp_to_fp', 'tt.clampf',
+                         'arith.select', 'arith.addi', 'arith.subi', 'arith.muli',
+                         'arith.andi', 'arith.ori', 'arith.xori', 'arith.shli',
+                         'arith.shrsi', 'arith.shrui', 'arith.fptosi', 'arith.fptoui',
+                         'arith.sitofp', 'arith.uitofp'))
 
 
 @dataclass(frozen=True)
@@ -90,9 +96,20 @@ def pressure_trace(program, root, sizes, capacity, free_alias):
     if (len(program.root.blocks) > 1
             or any(op.regions and op.opcode not in ('tt.reduce', 'tt.scan') for op in program.root.operations)):
         return {}
-    tracked = {root(v.uid) for op in program.root.operations if op.opcode in PACKED_DATA
-               for v in op.results if v.typ.shape and not v.typ.pointer and v.typ.element != 'i1'
-               and v.typ.storage == 'register' and sizes.get(root(v.uid), 0) > 0}
+    tracked = set()
+    for op in program.root.operations:
+        if free_alias(op):
+            continue
+        # Conversion/arithmetic of a packed data payload can stay live
+        # after the load itself dies. Ignoring it models cheap/free
+        # rematerialization without its now-dead operand. Affine address
+        # scaffolding is still excluded: only already-loaded/computed
+        # data can seed a newly materialized tensor value here.
+        derived = (op.opcode in PACKED_ARITH or op.opcode.startswith('math.')) and any(
+            root(v.uid) in tracked for v in op.operands)
+        if op.opcode in PACKED_DATA or derived:
+            tracked.update(root(v.uid) for v in op.results if v.typ.shape and not v.typ.pointer and v.typ.element != 'i1'
+                           and v.typ.storage == 'register' and sizes.get(root(v.uid), 0) > 0)
     if sum(sizes[x] for x in tracked) <= capacity:
         return {}
 

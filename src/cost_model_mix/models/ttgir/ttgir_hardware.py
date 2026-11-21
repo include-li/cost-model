@@ -485,7 +485,13 @@ class HardwareInference:
             request_key = (tuple(request_coordinates), tuple(compile_mask_states)) if physical_packets else (tuple(offsets),tuple(active))
             if not atomic and request_key in seen_requests: continue
             seen_requests.add(request_key)
-            if not is_lds and not atomic:traffic.add(offsets,active,width,runtime_active)
+            footprint_delta = ()
+            if not is_lds and not atomic:
+                before = traffic.footprint_counts() if physical_packets else ()
+                traffic.add(offsets,active,width,runtime_active)
+                if before:
+                    after = traffic.footprint_counts()
+                    footprint_delta = tuple((r, new - old) for (r, new), (_, old) in zip(after,before))
             # TTGIR already has the complete bank-term rows below. Avoid
             # building and hashing the legacy LLVM rows only to overwrite them.
             geom = Access(kind,width,base,offsets,active,op.block,str(op.uid),'TTGIR symbolic ownership').geometry(include_lds_offsets=False)
@@ -582,7 +588,11 @@ class HardwareInference:
                 maximum_latency = max(maximum_latency,part.latency+issued_positions*interval)
             part._issue_scope_ready = True
             issued_positions += 1; out.add(part,serial=False); out.geometry.append(geom)
-            out.issue_packets.append({'register_group':reg,'vector_elements':vector,'plan':part})
+            packet = {'register_group':reg,'vector_elements':vector,'plan':part}
+            if physical_packets:
+                packet.update(footprint_growth=footprint_delta,
+                              packet_line_bytes=64*sum(row['lines'] for row in geom['waves']))
+            out.issue_packets.append(packet)
         if not is_lds and not atomic:
             direction = 'store' if store else 'load'
             units = active_compute_units(self.cal, self.eval.grid)
@@ -593,8 +603,21 @@ class HardwareInference:
                 quantities = packets.quantities(traffic.quantity)
                 for matched, quantity in quantities.items():
                     attach(out,self.cal,quantity,direction,cache,units,primitive,full_packets=matched)
+                # The packet geometry is pointer-relative. If the ABI only
+                # proves e.g. 16 B alignment, a different 64 B base phase
+                # can grow the compulsory footprint beyond the relative
+                # packet sum. Allocate that envelope to packet arrivals
+                # using first touches at ONE common maximizing phase.
+                if traffic.quantity > sum(packets.bytes.values()) and out.issue_packets:
+                    residue, _ = max(traffic.footprint_counts(),key=lambda row:(row[1],-row[0]))
+                    quotas = tuple(dict(p['footprint_growth']).get(residue, 0) for p in out.issue_packets)
+                    packet_contract = 'first touches at a common maximum-footprint base phase'
+                else:
+                    quotas = tuple(p['packet_line_bytes'] for p in out.issue_packets)
+                    packet_contract = 'physical request lines of each packet'
                 out.geometry.append({'physical_packet_bytes': sum(quantities.values()),
-                                     'compulsory_footprint_bytes': traffic.quantity})
+                                     'compulsory_footprint_bytes': traffic.quantity,
+                                     'device_packet_quotas':quotas,'device_packet_contract':packet_contract})
         if cohort_capable:
             if not atomic_requests:return out
             shapes={counts for _,counts in atomic_requests}
@@ -1263,8 +1286,18 @@ class HardwareInference:
                 parent[uid] = parent[parent[uid]]; uid = parent[uid]
             return uid
         def merge(uid,storage): parent[root(uid)] = root(storage)
+        conversions = {op.uid: (self.layout(op.operands[0].typ), self.layout(op.results[0].typ))
+                       for op in self.p.operations if op.opcode == 'ttg.convert_layout'}
+        conversion_kinds = {uid: a.conversion_to(b)['kind'] for uid, (a, b) in conversions.items()}
+
+        def register_alias(op):
+            # The same proof used by conversion pricing: a per-thread
+            # register permutation is a view. Inter-lane/CTA redistribution
+            # actually materializes a differently owned payload.
+            return free_alias(op) or conversion_kinds.get(op.uid) == 'register'
+
         for op in self.p.operations:
-            if free_alias(op) and op.operands:
+            if register_alias(op) and op.operands:
                 for value in op.results: merge(value.uid,op.operands[0].uid)
             if op.opcode in ('scf.for','scf.while'):
                 body = op.regions[-1] if op.regions else None
@@ -1297,7 +1330,7 @@ class HardwareInference:
             for value in op.operands:
                 key = root(value.uid); remaining[key] -= 1
                 if remaining[key] <= 0: live.pop(key,None)
-            if not free_alias(op) and op.opcode not in ('arith.constant','ub.poison'):
+            if not register_alias(op) and op.opcode not in ('arith.constant','ub.poison'):
                 for value in op.results:
                     key = root(value.uid)
                     if value.typ.storage == 'register' and (value.typ.shape or not value.typ.pointer) and remaining[key] > 0:
@@ -1309,8 +1342,8 @@ class HardwareInference:
                 value=op.operands[0]
                 scratch=(value.typ.size+self.p.warps+1)*value.typ.bytes
             if op.opcode == 'ttg.convert_layout':
-                a,b = self.layout(op.operands[0].typ),self.layout(op.results[0].typ)
-                kind=a.conversion_to(b)['kind'];needs_shared=kind=='workgroup'
+                a,b = conversions[op.uid]
+                kind=conversion_kinds[op.uid];needs_shared=kind=='workgroup'
                 if kind=='wave':
                     try:needs_shared=wave_decomposition(a,b,max(op.results[0].typ.bits,8))['algorithm']=='warp_shared'
                     except InputError:needs_shared=True
@@ -1329,7 +1362,7 @@ class HardwareInference:
         # fixed reserve and no automatic halfword packing are allocation facts.
         from .ttgir_pressure import pressure_trace
         from ...core.hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
-        self.p.pressure_events = (pressure_trace(self.p, root, packed_words, GFX936_PACKED_VGPR_ADDRESSABLE, free_alias)
+        self.p.pressure_events = (pressure_trace(self.p, root, packed_words, GFX936_PACKED_VGPR_ADDRESSABLE, register_alias)
                                   if packed_peak > GFX936_PACKED_VGPR_ADDRESSABLE else {})
         events = self.p.pressure_events.values()
         writes = sum(words for e in events for _, words in (*e.before, *e.after))
