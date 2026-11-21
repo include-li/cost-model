@@ -4,6 +4,8 @@
 
 **TTGIR-only 六个 LDS 失选池：1,019/1,019 可评分，3/6 落在实测最快的 3% 内（v8 为 2/6）；尚未达到 6/6。** `flash_mla_sparse_fwd` 命中严格最快，`fp8_fp4_paged_mqa_logits` +1.17%，`router_gemm` +1.06%；`chunk_gdn2` 有回退。996 项检查通过。见[证据、实现与逐池结果](docs/bw1000-ttgir-lds-continuation-20261122.md)。最近完整 55 池仍是 v3；[v8 六池](docs/bw1000-ttgir-lds-20261122.md)和[v5 BW1000 校准](docs/bw1000-supplement-calibration-20261121.md)为历史锚点。
 
+[LDS 发布、循环预取与整卡逐包实验 v20](docs/bw1000-ttgir-lds-schedule-20261122.md)：改善了 `chunk_gdn2` 与 `mean_pooling`，但 flash 回退，只有 2/6；不切换默认版本。
+
 [分层验收](docs/reduction-physical-replay-20261119.md) · [当前交接](HANDOFF/README.md) · [结构](docs/design.md) · [输出与运行](docs/runtime-output-modes.md)
 
 ## 使用

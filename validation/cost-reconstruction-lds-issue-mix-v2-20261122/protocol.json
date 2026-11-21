@@ -1,0 +1,23 @@
+{
+  "schema": "gfx936-independent-lds-valu-issue-mix-v1",
+  "operator_timing_inputs": [],
+  "mode": {
+    "0": "control",
+    "1": "LDS",
+    "2": "VALU",
+    "3": "interleaved independent LDS and VALU"
+  },
+  "waves": [
+    1,
+    4,
+    8
+  ],
+  "N": [
+    8,
+    16
+  ],
+  "repeats": 12,
+  "warmups_each": 2,
+  "source_sha256": "8a1992e0db865362dd4c2f4c9d4aabf38b808710d59b97bedffe935c528bb827",
+  "timer": "inline s_memtime, explicit lgkmcnt(0); no operator payload"
+}

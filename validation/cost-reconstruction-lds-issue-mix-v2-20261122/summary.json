@@ -1,0 +1,106 @@
+{
+  "samples": 1248,
+  "scope": "one CTA, independent LDS and VALU, GPU0 only",
+  "arch": "pci=0000:09:00 arch=gfx936:sramecc+:xnack-",
+  "conditions": {
+    "1": {
+      "8": {
+        "1": {
+          "issue_delta_ticks": 32.0,
+          "drain_delta_ticks": 308.0
+        },
+        "2": {
+          "issue_delta_ticks": 32.0,
+          "drain_delta_ticks": 32.0
+        },
+        "3": {
+          "issue_delta_ticks": 374.0,
+          "drain_delta_ticks": 378.0
+        }
+      },
+      "16": {
+        "1": {
+          "issue_delta_ticks": 344.0,
+          "drain_delta_ticks": 360.0
+        },
+        "2": {
+          "issue_delta_ticks": 64.0,
+          "drain_delta_ticks": 286.0
+        },
+        "3": {
+          "issue_delta_ticks": 488.0,
+          "drain_delta_ticks": 492.0
+        }
+      }
+    },
+    "4": {
+      "8": {
+        "1": {
+          "issue_delta_ticks": 62.0,
+          "drain_delta_ticks": 200.0
+        },
+        "2": {
+          "issue_delta_ticks": 32.0,
+          "drain_delta_ticks": 32.0
+        },
+        "3": {
+          "issue_delta_ticks": 266.0,
+          "drain_delta_ticks": 270.0
+        }
+      },
+      "16": {
+        "1": {
+          "issue_delta_ticks": 260.0,
+          "drain_delta_ticks": 268.0
+        },
+        "2": {
+          "issue_delta_ticks": 64.0,
+          "drain_delta_ticks": 258.0
+        },
+        "3": {
+          "issue_delta_ticks": 252.0,
+          "drain_delta_ticks": 256.0
+        }
+      }
+    },
+    "8": {
+      "8": {
+        "1": {
+          "issue_delta_ticks": 120.0,
+          "drain_delta_ticks": 128.0
+        },
+        "2": {
+          "issue_delta_ticks": 56.0,
+          "drain_delta_ticks": 56.0
+        },
+        "3": {
+          "issue_delta_ticks": 124.0,
+          "drain_delta_ticks": 128.0
+        }
+      },
+      "16": {
+        "1": {
+          "issue_delta_ticks": 248.0,
+          "drain_delta_ticks": 256.0
+        },
+        "2": {
+          "issue_delta_ticks": 120.0,
+          "drain_delta_ticks": 120.0
+        },
+        "3": {
+          "issue_delta_ticks": 252.0,
+          "drain_delta_ticks": 256.0
+        }
+      }
+    }
+  },
+  "files_sha256": {
+    "gpu0.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "compile.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "compile.log": "cb673c94e93e4e9dfa07bcfd5bf445e1be9d71e3ad9c8fd685ab81c1496e956f",
+    "device.log": "beb4709727c021d7cc4f1f19686713169e391799dd10d9ee8c503594327f39db",
+    "probe.cpp": "8a1992e0db865362dd4c2f4c9d4aabf38b808710d59b97bedffe935c528bb827",
+    "protocol.json": "2ff221d3dd6d34f426751a1871cb1119613b16f0aba1b4d36649252a6c01573d",
+    "samples.csv": "366e534e6c4fab0da00a454296777416dba8129d4643d597ab9a73debd1e6ad8"
+  }
+}
