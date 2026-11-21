@@ -1327,9 +1327,19 @@ class HardwareInference:
             shared_peak = max(shared_peak, shared_live.get(op.uid, 0) + scratch)
         # Integer addresses/ranges already participate in typed liveness. No
         # fixed reserve and no automatic halfword packing are allocation facts.
+        from .ttgir_pressure import pressure_trace
+        from ...core.hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
+        self.p.pressure_events = (pressure_trace(self.p, root, packed_words, GFX936_PACKED_VGPR_ADDRESSABLE, free_alias)
+                                  if packed_peak > GFX936_PACKED_VGPR_ADDRESSABLE else {})
+        events = self.p.pressure_events.values()
+        writes = sum(words for e in events for _, words in (*e.before, *e.after))
+        reloads = sum(words for e in events for _, words in e.reloads)
         return {'num_waves':self.p.warps,'wavefront_size':self.p.wave_size,'vgpr':max(peak,1),'vgpr_lower':max(packed_peak,1),'vgpr_upper':max(peak,1),'sgpr':0,'private_bytes':0,
                 'fixed_lds_bytes':0,'shared_bytes':shared_peak,'max_workgroup_size':self.p.warps*self.p.wave_size,
                 'resource_evidence':'TTGIR symbolic typed-liveness/scratch estimate; no backend resource metadata',
                 'resource_estimate_details':{'live_vgpr_words_peak':peak,'live_vgpr_words_peak_range':[packed_peak,peak],'address_exec_reserve_words':0,'reserve_provisional':False,'explicit_shared_peak':explicit_peak,'transient_scratch_peak':scratch_peak,
                                              'largest_explicit_allocation':largest_allocation,'shared_lifetime':'alias-extended last use and scratch interference before HCU allocation',
-                                             'allocator_exact':False,'spill_prediction':'not yet priced: typed liveness is not physical allocation'}}
+                                             'allocator_exact':False,
+                                             'packed_private_traffic_witness':{'store_words_per_lane':writes,'reload_words_per_lane':reloads,
+                                                  'physical_vgpr_namespace':GFX936_PACKED_VGPR_ADDRESSABLE,
+                                                  'contract':'single-block packed data materialization, not observed spill placement'}}}
