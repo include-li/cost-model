@@ -3,6 +3,7 @@ Only microbenchmark data is loaded here; operator results are forbidden.
 """
 from ..._resources import reference_root, resource_path, prediction_config
 from ..calibration_lookup import rows as _calibration_rows
+from .. import bw1000_supplement as supplement
 from ..primitive_tables import load_tables, cache_plateaus, topology
 from ..bank_conflicts import memoized_phase_conflict,phase_rows,serialized_bank_price
 from ..resource_scopes import issue_scope, service_scope, counter_for
@@ -68,6 +69,8 @@ class Calibration:
         self.device=device if device is not None else json.loads(hardware.read_text())
         names=('lane_local/lane_summary.csv','wave_cross_lane/wave_summary.csv','mma/stats.csv','global_cache_lds/current/lds_core_performance.csv','global_cache_lds/current/lds_extended_performance.csv','global_cache_lds/current/lds_phase_model.csv','global_cache_lds/current/lds_throughput.csv','global_cache_lds/current/cache_capacity_curve.csv','global_cache_lds/current/global_dependent_latency.csv','global_cache_lds/current/global_bandwidth.csv','buffer_global/issue_summary.csv','buffer_global/issue_batches.csv','buffer_global/load_latency.csv','buffer_global/topology_summary.csv','buffer_global/active_lane_summary.csv','buffer_global/alignment_summary.csv','buffer_global/multiwave_summary.csv','barrier_waitcnt/current/barrier_base.csv')
         self.tables,self.hashes,self.measurement_contract=load_tables(self.root,names,InputError)
+        self.bw1000_narrow, self.bw1000_smem, self.bw1000_barrier = supplement.load(
+            self.root, self.hashes, self.device, InputError)
         if device is None:self.hashes['declared_target_hardware_profile']=sha256(hardware)
         sfu_path=reference_root('ttgir')/'calibration/sfu_measurements.json'
         self.sfu={}
@@ -163,6 +166,11 @@ class Calibration:
 
 
     def vmem(self,opcode,width,cache='L2',store=False,policy='default',address_mode='offen'):
+        if not store:
+            price = supplement.narrow_price(self, Price, opcode, width, cache, policy, address_mode)
+            if price is not None:
+                return price
+        address_mode = supplement.legacy_address_mode(address_mode)
         op='store' if store else 'load'
         path='buffer' if opcode.startswith(('buffer','scratch')) else 'global'
         rows=self.rows('buffer_global/issue_summary.csv',path=path,op=op,width_bytes=width)
@@ -200,6 +208,9 @@ class Calibration:
         return Price(self.number(rows[0],'effective_cycle_per_mmac_median'),self.number(issue[0],'effective_cycle_per_mmac_median'),'MATRIX','mma/stats.csv:'+kind,'measured' if kind in opcode else 'mechanism_derived','Non-BF16 floating format initially uses measured same-shape MMAC family; exact critical gaps require local-source audit/refinement.')
 
     def barrier(self,waves):
+        price = supplement.barrier_price(self, Price, waves)
+        if price is not None:
+            return price
         rows=self.tables.get('barrier_waitcnt/current/barrier_base.csv',[])
         if not rows:raise InputError('No barrier data')
         w=min(set(int(r['waves']) for r in rows),key=lambda x:abs(x-waves))
@@ -213,7 +224,7 @@ class Calibration:
     def price(self,inst,cache='L2',conflict=1):
         if inst.kind == 'smem_load':
             from ..primitive_tables import smem_price
-            return smem_price(self, Price)
+            return smem_price(self, Price, inst)
         independent=getattr(self,'independent_calibration',None)
         if independent is not None and inst.kind in ('valu','conversion','lds_load','lds_store'):
             native=independent.price(inst,cache=cache,conflict=conflict)
@@ -228,7 +239,7 @@ class Calibration:
         if k.startswith('vmem') or k.startswith('scratch'):
             glc=bool(re.search(r'\bglc\b',inst.operands));slc=bool(re.search(r'\bslc\b',inst.operands))
             policy='glc_slc' if glc and slc else 'glc' if glc else 'slc' if slc else 'default'
-            address='idxen_offen' if 'idxen' in inst.operands and 'offen' in inst.operands else 'idxen' if 'idxen' in inst.operands else 'offen'
+            address=supplement.vmem_address_mode(inst.opcode, inst.operands)
             return self.vmem(inst.opcode,inst.width,'L1' if k.startswith('scratch') else cache,k.endswith('store'),policy,address)
         if k=='barrier':return self.barrier(1)
         if k=='wait':

@@ -370,12 +370,12 @@ class HardwareInference:
                 from .scalar_memory import entry_scalar_loads
                 self.entry_smem_sites = entry_scalar_loads(self.p, self.scalar_uniform)
             if op.uid in self.entry_smem_sites:
-                plan = self.primitive('s_load_dword', 'smem_load', 1, waves=waves)
+                plan = self.primitive('s_load_dword', 'smem_load', 1, width=4, waves=waves)
                 plan.memory_base, plan.reads = base, True
                 plan.geometry.append({'scalar_load_lowering': 'entry-live wave-uniform dword',
                                       'compiler_rule': 'LLVM f6ded0b: AMDGPUAnnotateUniformValues / isUniformLoad',
                                       'requested_payload_bytes': waves * 4,
-                                      'completion_price': 'unavailable; scalar admission only',
+                                      'completion_price': plan.lookups[-1]['price']['evidence'] if plan.lookups else 'unavailable',
                                       'merge_evidence': 'none; keep one request per source load and wave'})
                 return plan
         if is_lds and atomic and hasattr(self.cal,'atomic_burst_contract'):

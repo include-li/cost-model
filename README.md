@@ -1,8 +1,8 @@
 # Graph Replay Layout Cost Model
 
-当前默认核心：`graph-replay-cost.v4`，2026-11-21。模型以 gfx936 / Wave64 硬件合同、单指令 primitive 价格和分作用域事件回放为基础；不预测 CPU launch 开销，不读取 tensor payload 或算子性能标签。
+当前默认核心：`graph-replay-cost.v5`，2026-11-21。模型以 gfx936 / Wave64 硬件合同、单指令 primitive 价格和分作用域事件回放为基础；不预测 CPU launch 开销，不读取 tensor payload 或算子性能标签。
 
-**最新全局访存三池复验命中 1/3**。conv2d、cp_gather_indexer_k_quant_cache、megamoe 分别超最优 1.19%、24.75%、26.43%。970 项检查通过。完整 55 池基线对应上一版本。详见[硬件依据、逐项判断与复验](docs/full55-returned-layout-misses-7c3ed97.md)。
+**v4 全局访存三池复验命中 1/3**。conv2d、cp_gather_indexer_k_quant_cache、megamoe 分别超最优 1.19%、24.75%、26.43%。970 项检查通过。完整 55 池基线对应上一版本。详见[硬件依据、逐项判断与复验](docs/full55-returned-layout-misses-7c3ed97.md)。v5 接入独立实测并完成 [BW1000 覆盖与缺口审计](docs/bw1000-supplement-calibration-20261121.md)，尚无同版本全池质量结果。
 
 [分层验收](docs/reduction-physical-replay-20261119.md) · [当前交接](HANDOFF/README.md) · [结构](docs/design.md) · [输出与运行](docs/runtime-output-modes.md)
 

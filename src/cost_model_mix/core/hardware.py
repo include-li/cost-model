@@ -6,6 +6,7 @@ from statistics import median
 from ..models.ttgir.calibration import Calibration as SourceCalibration, Price
 from ..models.native.calibration import Calibration as MachineCalibration
 from ..models.memory_service import MemoryService
+from ..models import bw1000_supplement as supplement
 from ..models.resource_scopes import service_capacity
 from ..models.ttgir.safety import InputError
 from .hardware_contract import HardwareContract
@@ -42,6 +43,11 @@ class Hardware:
         return replace(price, service_resource='LDS_MEMORY') if price.service_interval is not None else price
 
     def vmem(self, opcode, width, cache='HBM', store=False, policy='default', address_mode='offen'):
+        if not store:
+            price = supplement.narrow_price(self, Price, opcode, width, cache, policy, address_mode)
+            if price is not None:
+                return price
+        address_mode = supplement.legacy_address_mode(address_mode)
         path = 'buffer' if opcode.startswith(('buffer', 'scratch')) else 'global'
         op = 'store' if store else 'load'
         rows = self.rows('buffer_global/issue_summary.csv', path=path, op=op, width_bytes=width)
@@ -114,6 +120,9 @@ class Hardware:
                 'evidence': 'measured_exact_geometry' if exact and refs else 'serialized_transaction_cohorts'}
 
     def barrier(self, waves):
+        price = supplement.barrier_price(self, Price, waves)
+        if price is not None:
+            return price
         rows = self.rows('barrier_waitcnt/current/barrier_base.csv', waves=waves)
         if not rows:
             raise InputError('Missing independent barrier wave count: ' + str(waves))

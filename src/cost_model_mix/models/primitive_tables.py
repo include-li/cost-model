@@ -25,10 +25,14 @@ def scalar_price(cal,price_type,wait=False):
         'Scalar/control issue uses the target issue-width ratio; wait completion comes from counter dependencies, not an added empirical latency.')
 
 
-def smem_price(cal, price_type):
+def smem_price(cal, price_type, inst):
+    from .bw1000_supplement import smem_completion_price
+    price = smem_completion_price(cal, price_type, inst)
+    if price is not None:
+        return price
     admission = scalar_price(cal, price_type)
     return price_type(admission.interval, admission.interval, admission.resource, admission.source,
-                      'mechanism_derived', 'Scalar admission only; no independently measured SMEM completion price.')
+                      'mechanism_derived', 'Scalar admission only; no matching independent SMEM completion price.', counter='lgkm')
 
 
 def atomic_price(cal,price_type,opcode,operands,unique_addresses=None):
