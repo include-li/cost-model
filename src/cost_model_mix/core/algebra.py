@@ -89,6 +89,8 @@ class Work:
     device_packets: tuple = ()     # exact proved VMEM split for launch-level replay only
     source_operation: object = None  # stable TTGIR op for post-lowering pressure insertion
     wire: object = None              # physical device bytes and optional memory effect proof
+    source_lowering: object = None  # optional source-only packet proof inputs
+    lds_results: tuple = ()         # (SSA token, issue/RAW clock, bank-return clock)
 
 
 @dataclass
@@ -229,6 +231,7 @@ class Schedule:
         finish = delay(start, max(work.latency, max(issue.values(), default=0.)))
         for key, amount in issue.items():
             self.ports[key] = delay(start, amount)
+        lds_start = None
         for key, amount in occupancy.items():
             if amount and memory_backend(key):
                 # Admission consumes the issue port above, not an empty
@@ -240,6 +243,7 @@ class Schedule:
                 self.ports[key] = delay(service, amount)
                 completion = ((work.completion or {}).get(key, work.services.get(key, 0.)))
                 if key == 'LDS_MEMORY' and work.lds_completion_tail is not None:
+                    lds_start = service
                     # The bank port serves the whole batch once. Its return
                     # tail follows bank service, not the backed-up duration
                     # of the entire op (which also includes issue/RAW).
@@ -262,6 +266,11 @@ class Schedule:
                     start_time + amount, finish_time, work.counter))
         for value in work.outputs:
             self.values[value] = finish
+        for value, issue_raw, service_raw in work.lds_results:
+            # An extra result can be consumed early, but neither the whole
+            # allocation effect nor the LGKM fence is shortened.
+            self.values[value] = (latest(delay(start, issue_raw), delay(lds_start, service_raw))
+                                  if lds_start is not None else finish)
         if work.reads:
             self.reads[work.memory] = latest(self.reads.get(work.memory, {}), finish)
         if work.writes:

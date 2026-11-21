@@ -76,6 +76,7 @@ def live_in(nodes, defined=None):
         else:
             live.update(value for value in node.inputs if value not in defined)
             defined.update(node.outputs)
+            defined.update(token for token, _, _ in node.lds_results)
     return live, defined
 
 

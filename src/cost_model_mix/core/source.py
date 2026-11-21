@@ -23,6 +23,8 @@ from .memory import Region, from_geometry
 from .source_membar import local_barriers
 from .source_device_packets import device_stream, expand_memory, packet_proof
 from .source_cache_replay import Wire, wire_kind
+from .source_operand_frontier import expose_frontiers
+from .source_reduce_frontier import expose_register_reductions
 from .source_prefetch import layout_prefetch_body
 from .control import condition, flow, loop_bindings, incoming_values
 from .source_grid import AccessWindow, compose
@@ -481,7 +483,13 @@ def extract(hw, region, evidence, multiplier=1):
         for index, part in enumerate(parts):
             incoming = inputs if index == 0 else (('source-phase', op.uid, index - 1),)
             outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
-            nodes.append(replay_work(hw, op, part, incoming, outgoing))
+            work = replay_work(hw, op, part, incoming, outgoing)
+            if index == 0 and (plan.lds_packet_stream is not None or
+                               getattr(hw, 'source_operand_frontiers', False) and op.opcode == 'tt.dot' or
+                               getattr(hw, 'streaming_packet_view', False) and
+                               (work.device_packets or op.opcode == 'arith.extf' or plan.register_reduce_suffix is not None)):
+                work.source_lowering = (op, plan)
+            nodes.append(work)
         services = local_services(hw, plan, hw.service_waves, False)
         for row in plan.lookups:
             evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
@@ -528,6 +536,7 @@ def score_stage(model, record, instance, grid):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=context.effective_waves
         hw.streaming_packet_view = launch_blocks > resident * units
+        hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
         if (hw.streaming_packet_view and program.target == 'hip:gfx936' and program.wave_size == 64 and
                 getattr(model.cal, 'vmem_store_reload_window', 0)):
             hw.reload_bases = set()
@@ -535,6 +544,10 @@ def score_stage(model, record, instance, grid):
         hw.eval.tensor_shapes = instance.get('tensor_shapes', {})
         evidence = _facts(evidence_enabled())
         nodes = materialization_pressure(hw, extract(hw, program.root, evidence), evidence)
+        if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
+            if hw.streaming_packet_view:
+                nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work)
+            nodes = expose_frontiers(hw, nodes, evidence.setdefault('operand_frontiers', []), replay_work, local_services)
         if program.warps > 1:
             nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
             evidence['implicit_lds_publication'] = sites
@@ -594,6 +607,10 @@ def score_stage(model, record, instance, grid):
         for opcode,count in row['instructions'].items():instructions[opcode]+=count*row['cardinality']/math.prod(grid)
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
+    for kind in ('register_reduction_frontiers', 'operand_frontiers'):
+        proofs = [dict(site, domain_point=row['domain_point']) for row in reports for site in row.get(kind, ())]
+        if proofs:
+            result[kind] = proofs
     result['implicit_lds_publication']=[dict(site, domain_point=row['domain_point'])
         for row in reports for site in row.get('implicit_lds_publication', ())]
     result['projected_pressure']=[row['projected_pressure'] for row in reports if 'projected_pressure' in row]
