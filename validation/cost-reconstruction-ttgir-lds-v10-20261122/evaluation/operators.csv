@@ -1,0 +1,2 @@
+operator,candidates,timed_candidates,selected,selection_layer,seconds,top1,within_3pct,regret,best_mean_us,selected_mean_us,median_regret,scorable_subset_regret,speedup_over_b0,exit_code
+mean_pooling,216,216,0fc035c506de84b3d2e9358a0c5b1ff32f2e3f0ab0ce1bab1f1d264f3e5bdef3,ttgir,162.94880962278694,False,False,0.12358318356484,73.50352518260479,82.58732482790947,0.08351937275103705,0.12358318356484,0.9547143030187304,0

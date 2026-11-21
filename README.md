@@ -1,8 +1,8 @@
 # Graph Replay Layout Cost Model
 
-当前默认核心：`graph-replay-cost.v5`，2026-11-21。模型以 gfx936 / Wave64 硬件合同、单指令 primitive 价格和分作用域事件回放为基础；不预测 CPU launch 开销，不读取 tensor payload 或算子性能标签。
+当前默认核心：`graph-replay-cost.v8`，2026-11-22。模型在 gfx936 / Wave64 上区分 LDS 的 LGKM 发射、CU bank 服务和返回依赖，依共享地址推导访存包，分别合成 CTA 回放和整卡访存。不会读取 tensor payload 或性能标签，也不预测 CPU launch 开销。
 
-**v4 全局访存三池复验命中 1/3**。conv2d、cp_gather_indexer_k_quant_cache、megamoe 分别超最优 1.19%、24.75%、26.43%。970 项检查通过。完整 55 池基线对应上一版本。详见[硬件依据、逐项判断与复验](docs/full55-returned-layout-misses-7c3ed97.md)。v5 接入独立实测并完成 [BW1000 覆盖与缺口审计](docs/bw1000-supplement-calibration-20261121.md)，尚无同版本全池质量结果。
+**TTGIR-only 六个 LDS 失选池回归：1,019/1,019 可评分，2/6 落在实测最快的 3% 内（v5 为 0/6）。** `fp8_fp4_paged_mqa_logits` +1.17%，`router_gemm` +1.06%；尚未达到 6/6。984 项检查通过，没有新增 GPU 执行。见[证据、实现与逐池结果](docs/bw1000-ttgir-lds-20261122.md)。最近完整 55 池仍是 v3；[v4 全局访存三池](docs/full55-returned-layout-misses-7c3ed97.md#全局访存模型改动与三池复验)和 [v5 BW1000 校准](docs/bw1000-supplement-calibration-20261121.md)为不同范围的历史锚点。
 
 [分层验收](docs/reduction-physical-replay-20261119.md) · [当前交接](HANDOFF/README.md) · [结构](docs/design.md) · [输出与运行](docs/runtime-output-modes.md)
 
@@ -42,4 +42,4 @@ PYTHONPATH=src python3 -m cost_model_mix predict \
 
 `tools/reconstruction/` 提供独立流程：准备全部 55 池的无标签输入、部署冻结快照、串行运行机制/接口检查、逐算子评分、回收收据、在预测冻结后独立评估。
 
-`run55.py` 算子间串行、池内按私有 CPU 配额设置并行 worker，某项失败后继续下一项；`progress.json` 与 `complete.json` 保存终态。`--operators` 选择定向完整池，`--input-facts` 绑定初始化证明；定向评估使用 `evaluate55.py --subset`，不生成全域准确率。证据与未完成项见交接。当前无后台队列；不得把定向评估写作全域结果。不要把原有 hard81/score60 历史性能命令当成本轮授权范围。
+`run55.py` 算子间串行、池内按私有 CPU 配额设置并行 worker，某项失败后继续下一项；`progress.json` 与 `complete.json` 保存终态。`--mode ttgir-only` 可只评分 TTGIR；`--operators` 选择定向完整池，`--input-facts` 绑定初始化证明；定向评估使用 `evaluate55.py --subset`，不生成全域准确率。证据与未完成项见交接。当前无后台队列；不得把定向评估写作全域结果。不要把原有 hard81/score60 历史性能命令当成本轮授权范围。
