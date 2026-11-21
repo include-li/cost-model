@@ -28,6 +28,13 @@ class Wire:
     reload_of: object = None
     hot_bytes: int = 0
     hot_ticks: float = 0.
+    port_bytes: tuple = ()  # optional explicit split; never forward an already mixed burst
+
+    def port(self, resource):
+        if not self.port_bytes:
+            return self
+        amount = next((n for name, n in self.port_bytes if name == resource), 0)
+        return Wire(amount, self.tail) if amount else None
 
 
 def wire_kind(op, primitive):

@@ -1,0 +1,21 @@
+{
+  "gpu": 0,
+  "pci": "0000:09:00.0",
+  "isa": "gfx936",
+  "waves_per_cta": 1,
+  "ctas": 8192,
+  "cta_stride_bytes": 8192,
+  "validated_lanes": [
+    0,
+    63
+  ],
+  "phase_bytes": [
+    0,
+    16,
+    32,
+    48
+  ],
+  "repeats": 7,
+  "scrub_bytes": 33554432,
+  "proof": "One independent Wave64; global_load_dwordx4 four adjacent instructions, default or GLC, two lanes per 64B line. Paired vs disjoint address offsets; no user kernel or timing labels."
+}

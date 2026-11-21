@@ -1,0 +1,25 @@
+{
+  "schema": "gfx936-global-read-line-burst-v1",
+  "gfx_arch": "gfx936",
+  "op": "global_load_dwordx4",
+  "wave_size": 64,
+  "waves_per_cta": 1,
+  "requests_per_wave": 4,
+  "line_bytes": 64,
+  "phases_bytes": [
+    0,
+    16,
+    32,
+    48
+  ],
+  "repeats": 7,
+  "ctas": 8192,
+  "cta_stride_bytes": 8192,
+  "scrub_bytes": 33554432,
+  "operator_timing_inputs": [],
+  "files_sha256": {
+    "emitted.s": "54326637fcc97e1b32f8bd882a3950c280831e29f98fc0cd84a8b4981a80a7d0",
+    "probe.cpp": "3de1683f99618a2e9f4c87c8fa5cc38866855fdba66ab8dd2bcc85315fe4c5ab",
+    "samples.csv": "6afed8eb2a891daa31ff430033a07b687410e45d42a587bffa4e2c81cb5f0342"
+  }
+}

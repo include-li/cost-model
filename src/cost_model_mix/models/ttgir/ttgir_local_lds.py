@@ -211,11 +211,13 @@ def local_transfer(hw, op):
                                           'address_map': 'composed shared offset GF(2) tile'},
                          'width': packets.width, 'kind': kind})
     if (getattr(hw, 'source_operand_frontiers', False) and not store and packets.invariant_bank_shape and
-            isinstance(desc, MemDesc) and value.typ.element == 'bf16' and 'dot_op<' in hw.p.layouts.raw(typ.layout) and
+            dtype.allocation_shape[-len(dtype.shape):] == dtype.shape and
+            value.typ.element == 'bf16' and 'dot_op<' in hw.p.layouts.raw(typ.layout) and
             len(bursts) == 1 and bursts[0][1] == len(packets.registers) and bursts[0][1] > 1):
-        tile = math.prod(dtype.shape) * typ.bytes
-        if offset.const % tile == 0 and all(coef % tile == 0 for _, coef in offset.terms):
-            out.lds_packet_stream = ReadPacketStream(stream_order(ll, mapping, packets), packets.vector_mask, bursts[0][0])
+        # SharedMemoryObject::getMaskSpanOffsets returns zero when only the
+        # leading stage dimension can differ. This proof concerns lowering
+        # of a tile, not the absolute LDS address or resolution of aliasing.
+        out.lds_packet_stream = ReadPacketStream(stream_order(ll, mapping, packets), packets.vector_mask, bursts[0][0])
     out.memory_base = base
     out.reads = not store
     out.writes = store

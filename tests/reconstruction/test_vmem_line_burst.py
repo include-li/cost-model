@@ -1,0 +1,55 @@
+"""Same-Wave64 repeated lines retain normal VMEM RAW and separate service."""
+import hashlib
+from pathlib import Path
+import unittest
+
+from cost_model_mix.core.source_cache_replay import Wire
+from cost_model_mix.models.ttgir.geometry import Expr
+from cost_model_mix.models.ttgir.vmem_line_burst import load_burst, paired_line_fill
+
+
+def four_packets():
+    atom = Expr.symbol('this-exact-runtime-predicate')
+    out = []
+    for group in range(2):
+        points = tuple((0, (('row:' + str(group * 8 + row), 256),), 64*line + sector, atom)
+                       for row in range(8) for line in range(4) for sector in (0, 32))
+        out.extend(((16, points), (16, tuple((w, t, a + 16, p) for w,t,a,p in points))))
+    return out
+
+
+class ReadLineBurst(unittest.TestCase):
+    def test_same_w64_matching_four_packets_pay_one_fill_per_line(self):
+        packets = four_packets()
+        self.assertEqual(paired_line_fill(packets, 64), 4096)
+        self.assertEqual(paired_line_fill(packets, 16), 5120)
+        self.assertIsNone(paired_line_fill(packets, 8))
+        self.assertIsNone(paired_line_fill(packets[:2], 64))
+
+    def test_rejects_different_predicates_missing_lane_or_shifted_geometry(self):
+        for change in ('predicate', 'lane', 'offset', 'affine'):
+            packets = four_packets()
+            edits = list(packets[1][1])
+            w, t, o, m = edits[0]
+            if change == 'predicate':
+                edits[0] = (w, t, o, Expr.symbol('different-ssa-value'))
+            elif change == 'lane':
+                edits.pop()
+            elif change == 'offset':
+                edits[0] = (w, t, o + 16, m)
+            else:
+                edits[0] = (w, (('row:else', 256),), o, m)
+            packets[1] = (16, tuple(edits))
+            self.assertIsNone(paired_line_fill(packets, 64), change)
+
+    def test_real_sample_contract_and_mixed_wire_without_second_discount(self):
+        data = Path(__file__).resolve().parents[2] / 'data/prepared/reference/ttgir/calibration/vmem_line_burst'
+        hashes = {}
+        digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+        self.assertTrue(load_burst(data, {'gcnArchName':'gfx936'}, hashes, digest, ValueError))
+        self.assertEqual(len(hashes), 4)
+        self.assertFalse(load_burst(data, {'gcnArchName':'gfx942'}, {}, digest, ValueError))
+        w = Wire(8192, 120., port_bytes=(('MEMORY_HBM', 5120), ('MEMORY_L2', 3072)))
+        self.assertEqual(w.port('MEMORY_HBM'), Wire(5120, 120.))
+        self.assertEqual(w.port('MEMORY_L2'), Wire(3072, 120.))
+        self.assertIsNone(w.port('MEMORY_X'))
