@@ -83,6 +83,7 @@ class Work:
     issue_scope: str = ''
     service_scope: str = ''
     counter: str = ''
+    lds_completion_tail: object = None
 
 
 @dataclass
@@ -226,7 +227,13 @@ class Schedule:
                 service = self.reserve(service, {key: work.services.get(key, 0.)})
                 self.ports[key] = delay(service, amount)
                 completion = ((work.completion or {}).get(key, work.services.get(key, 0.)))
-                finish = latest(finish, delay(service, max(completion, work.latency)))
+                if key == 'LDS_MEMORY' and work.lds_completion_tail is not None:
+                    # The bank port serves the whole batch once. Its return
+                    # tail follows bank service, not the backed-up duration
+                    # of the entire op (which also includes issue/RAW).
+                    finish = latest(finish, delay(service, amount + work.lds_completion_tail))
+                else:
+                    finish = latest(finish, delay(service, max(completion, work.latency)))
                 if self.execution_events is not None:
                     service_time = max(service.values(), default=0.)
                     finish_time = max(finish.values(), default=0.)

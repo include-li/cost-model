@@ -221,10 +221,20 @@ class PriorSignature:
         try:
             bound=evaluator.bindings.get(value.uid)
             if isinstance(bound,AffineBinding):
-                source=bound.source;delta=bound.delta
-                while isinstance(source,AffineBinding):delta+=source.delta;source=source.source
-                inner=self.affine(source.evaluator,source.value)
-                result=None if inner is None else (inner[0],inner[1]+delta)
+                source = bound.source
+                delta = bound.delta
+                while isinstance(source, AffineBinding):
+                    delta = Expr().plus(delta).plus(source.delta)
+                    source = source.source
+                inner = self.affine(source.evaluator, source.value)
+                if inner is not None:
+                    delta = Expr().plus(delta)
+                    # Only the constant enters the alignment/line translation
+                    # cache. A common induction atom is part of the address
+                    # function, not a Python integer or a known alignment.
+                    shift = self.expression(Expr(0, delta.terms)) if delta.terms else None
+                    result = (token('iteration-shift', inner[0], shift) if shift else inner[0],
+                              inner[1] + delta.const)
             elif isinstance(bound,SSAValueBinding):result=self.affine(bound.evaluator,bound.value)
             elif value.uid in evaluator.bindings and isinstance(bound,Pointer):
                 form=self.expression(Expr(0,bound.offset.terms))

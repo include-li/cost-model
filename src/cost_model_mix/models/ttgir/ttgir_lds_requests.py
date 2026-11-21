@@ -1,10 +1,6 @@
-"""Independent LDS request phases with their actual issuing wave owners.
-
-Publication, reuse fences and value recurrences are caller boundaries. Requests
-inside one phase share an issue/drain burst, rather than each waiting for the
-previous request's completion. No address geometry is rescanned here.
-"""
+"""Issue and service of independent gfx936 LDS packets in one fenced phase."""
 from collections import defaultdict
+from dataclasses import dataclass
 
 from .ttgir_issue_scope import assign_work
 
@@ -19,48 +15,85 @@ def issuing_waves(geometry, warps):
     return tuple(w for w in range(warps) if any(row.get('active', True) for row in lanes[w*64:(w+1)*64]))
 
 
-def independent_phase(hardware, requests):
-    """Price contiguous equal opcode/phase/owner bursts, retaining every row."""
+@dataclass(frozen=True)
+class BankBurst:
+    opcode: str
+    width: int
+    factor: int
+    owners: tuple
+    phases: tuple = ()
+
+
+def packet_profiles(hw, opcode, width, geometry):
+    proof = hw.cal.phase_conflict(opcode, geometry)
+    phases = proof.get('phase_degrees_per_wave', ())
+    owners = issuing_waves(geometry, hw.p.warps)
+    if not owners:
+        return (), proof
+    if phases and len(phases) > max(owners) and hasattr(hw.cal, 'source_lds_price'):
+        groups = defaultdict(list)
+        for wave in owners:
+            groups[phases[wave]].append(wave)
+        def factor(row):
+            peak = max(1, max(row))
+            return 1 << (peak - 1).bit_length()
+        return tuple(BankBurst(opcode, width, factor(row), tuple(waves), row)
+                     for row, waves in groups.items()), proof
+    return (BankBurst(opcode, width, proof['factor'], owners),), proof
+
+
+def append_packet(queue, packet, count=1):
+    if queue and queue[-1][0] == packet:
+        queue[-1] = packet, queue[-1][1] + count
+    else:
+        queue.append((packet, count))
+
+
+def issue_bursts(hw, kind, bursts, notes=''):
     from .ttgir_hardware import Plan
-    bursts = []
+    out = Plan()
+    clocks = defaultdict(float)
+    for burst, count in bursts:
+        opcode, width, factor, owners, profile = burst.opcode, burst.width, burst.factor, burst.owners, burst.phases
+        if not owners or not count:
+            continue
+        part = hw.primitive(opcode, kind, count, width, waves=len(owners), conflict=factor, bank_phases=profile,
+                            notes=(notes + ' ' if notes else '') + 'TTGIR-proven wave packet; independent requests before next LDS fence.')
+        assign_work(part, {wave: 1. for wave in owners})
+        start = max((clocks[key] for key, work in part.wave_demand.items() if work), default=0.)
+        latency = max(out.latency, start + part.latency)
+        out.add(part, serial=False)
+        out.latency = latency
+        for key, work in part.wave_demand.items():
+            clocks[key] = start + work
+        out.geometry.append({'lds_request_burst': {'primitive': opcode, 'requests_per_wave': count,
+                            'issuing_waves': list(owners), 'active_phase_degrees': profile,
+                            'bank_conflict': factor, 'completion_paid_once': True}})
+    out._issue_scope_ready = True
+    return out
+
+
+def independent_phase(hardware, requests):
+    """Price all independent scratch requests before their next fence."""
+    from .ttgir_hardware import Plan
+    pending = defaultdict(list)
+    notes = {}
+    out = Plan()
+    geometry_records = []
     for request in requests:
         if len(request.lookups) != 1 or request.unknown:
-            # An unsupported request must remain visible and unpriced.
-            bursts.append((None, [request]))
+            out.add(request)
             continue
         row = request.lookups[0]
         geometry = next((g for g in request.geometry if 'lds_lane_offsets' in g or 'waves' in g), {})
-        owners = issuing_waves(geometry, hardware.p.warps)
-        if not owners:
-            continue
-        conflict = geometry.get('bank_conflict', geometry.get('lds_phase', {})).get('factor', 1)
         width = geometry.get('width', geometry.get('vector_bytes', 4))
-        key = row['primitive'], row['kind'], width, conflict, owners
-        if bursts and bursts[-1][0] == key:
-            bursts[-1][1].append(request)
-        else:
-            bursts.append((key, [request]))
-    out = Plan()
-    clocks = defaultdict(float)
-    for key, members in bursts:
-        if key is None:
-            for member in members:
-                out.add(member)
-            continue
-        opcode, kind, width, conflict, owners = key
-        count = sum(row['inferred_instructions_per_wave'] for member in members for row in member.lookups)
-        part = hardware.primitive(opcode, kind, count, width, waves=len(owners), conflict=conflict,
-                                  notes=members[0].lookups[0].get('notes', '') + ' Independent requests before the next phase fence.')
-        assign_work(part, {wave: 1. for wave in owners})
-        part._issue_scope_ready = True
-        start = max((clocks[key] for key,work in part.wave_demand.items() if work), default=0.)
-        out.latency = max(out.latency, start + part.latency)
-        for key,work in part.wave_demand.items():clocks[key] = start + work
-        latency = out.latency
-        out.add(part, serial=False)
-        out.latency = latency
-        for member in members:
-            out.geometry.extend(member.geometry)
-        out.geometry.append({'independent_lds_phase': {'primitive': opcode, 'requests_per_wave': count,
-                            'issuing_waves': list(owners), 'completion_paid_once': True}})
+        bursts, _ = packet_profiles(hardware, row['primitive'], width, geometry)
+        notes.setdefault(row['kind'], row.get('notes', ''))
+        for burst in bursts:
+            append_packet(pending[row['kind']], burst, row['inferred_instructions_per_wave'])
+        geometry_records.extend(request.geometry)
+    for kind, bursts in pending.items():
+        out.add(issue_bursts(hardware, kind, bursts, notes[kind]))
+    out.geometry.extend(geometry_records)
+    out._issue_scope_ready = True
     return out

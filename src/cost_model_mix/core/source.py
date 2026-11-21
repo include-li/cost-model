@@ -182,6 +182,32 @@ def _merge_facts(target, rows, instruction_counts=None):
     target['instructions'].update(instruction_counts)
 
 
+def replay_work(hw, op, plan, inputs, outputs):
+    contract = hw.cal.contract
+    services = normalized_services(plan, hw.service_waves, wave_limits=False, contract=contract)
+    issue = normalized_services(plan, hw.p.warps, contract=contract)
+    price_rows = [row['price'] for row in plan.lookups if row.get('price')]
+
+    def uniform(field):
+        values = {row[field] for row in price_rows if row.get(field)}
+        return next(iter(values)) if len(values) == 1 else 'mixed'
+
+    if any(not math.isfinite(x) or x < 0 for x in (plan.latency, *services.values())):
+        raise Unscorable('Invalid primitive cost', 'invalid_cost_domain')
+    control = op.opcode in ('cf.br', 'cf.cond_br')
+    region = ''
+    if plan.memory_base:
+        argument = hw.arguments.get(plan.memory_base)
+        region = from_geometry(plan.memory_base, plan.geometry, hw.instance,
+                               element_bytes=argument.typ.loaded().bytes if argument is not None else 1)
+    return Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
+                bool(plan.barriers), op.source_line, issue=issue, in_order=control, gate=control,
+                completion={key: value for key, value in issue.items()
+                            if key.startswith('MEMORY_') or key == 'LDS_MEMORY'},
+                issue_scope=uniform('issue_scope'), service_scope=uniform('service_scope'),
+                counter=uniform('counter'), lds_completion_tail=plan.lds_completion_tail)
+
+
 def extract(hw, region, evidence, multiplier=1):
     nodes = []
     if len(region.blocks) > 1:
@@ -222,14 +248,17 @@ def extract(hw, region, evidence, multiplier=1):
         if op.opcode in ('scf.for', 'scf.while'):
             count, proof = hw.eval.loop_count(op)
             if count is None:
+                count, proof = uniform_trip_count(hw.eval, op)
+            if count is None:
                 raise Unscorable('Loop trip count is not bound by the instance', 'unbound_loop_count', proof)
             body = op.regions[-1]
             terminal = next((term for term in reversed(body.operations) if term.opcode == 'scf.yield'), None)
-            if len(op.loop_arguments) != len(op.results) or (op.loop_arguments and terminal is None):
+            yielded = terminal.operands if terminal is not None else ()
+            if len(op.loop_arguments) != len(op.results) or len(yielded) != len(op.loop_arguments):
                 raise Unscorable('Incomplete loop carried SSA', 'unsupported_loop_transfer')
             carries = tuple((arg.uid, arg.initial.uid, value.uid, result.uid)
                             for arg, value, result in zip(op.loop_arguments,
-                                terminal.operands if terminal else [], op.results))
+                                yielded, op.results))
             if count == 0:
                 nodes.append(Loop([], 0, carries, op.source_line))
                 continue
@@ -256,7 +285,7 @@ def extract(hw, region, evidence, multiplier=1):
                     child=hw.runtime_context(current,hw.eval.evaluation_epoch+((op.uid,index),))
                     child.eval.symbol_bounds=bounds
                     if position:
-                        cycle.extend(Work(0.,inputs=(value.uid,),outputs=(arg.uid,)) for arg,value in zip(op.loop_arguments,terminal.operands))
+                        cycle.extend(Work(0.,inputs=(value.uid,),outputs=(arg.uid,)) for arg,value in zip(op.loop_arguments,yielded))
                     if op.opcode=='scf.while':
                         for child_region in op.regions:
                             cycle.extend(Work(0.,inputs=(arg.uid,),outputs=(alias.uid,)) for arg,alias in zip(op.loop_arguments,child_region.arguments))
@@ -312,34 +341,23 @@ def extract(hw, region, evidence, multiplier=1):
         missing = {key: value for key, value in plan.unknown.items() if value}
         if missing:
             raise Unscorable('Unpriced lowered work', 'missing_primitive', {'line': op.source_line, 'unknown_work': missing})
-        contract=getattr(hw,'contract',None)
-        services = normalized_services(plan, getattr(hw,'service_waves',hw.p.warps),wave_limits=False,contract=contract)
-        issue = normalized_services(plan, hw.p.warps,contract=contract)
-        price_rows=[row.get('price',{}) for row in plan.lookups if row.get('price')]
-        primary_price=price_rows[0] if price_rows else {}
-        issue_scopes={row.get('issue_scope','') for row in price_rows if row.get('issue_scope')}
-        service_scopes={row.get('service_scope','') for row in price_rows if row.get('service_scope')}
-        counters={row.get('counter','') for row in price_rows if row.get('counter')}
-        quantities = [plan.latency, *services.values()]
-        if any(not math.isfinite(value) or value < 0 for value in quantities):
-            raise Unscorable('Invalid primitive cost', 'invalid_cost_domain')
-        nodes.append(Work(plan.latency, services, tuple(value.uid for value in op.operands),
-                          tuple(value.uid for value in op.results),
-                          from_geometry(plan.memory_base,plan.geometry,hw.instance,
-                                        element_bytes=hw.arguments[plan.memory_base].typ.loaded().bytes if plan.memory_base in hw.arguments else 1) if plan.memory_base else '',
-                          plan.reads, plan.writes, bool(plan.barriers), op.source_line,issue=issue,
-                          in_order=op.opcode in ('cf.br','cf.cond_br'),gate=op.opcode in ('cf.br','cf.cond_br'),
-                          completion={key:value for key,value in issue.items()
-                                      if key.startswith('MEMORY_') or key == 'LDS_MEMORY'},
-                          issue_scope=next(iter(issue_scopes)) if len(issue_scopes)==1 else 'mixed',
-                          service_scope=next(iter(service_scopes)) if len(service_scopes)==1 else 'mixed',
-                          counter=next(iter(counters)) if len(counters)==1 else 'mixed'))
+        inputs = tuple(value.uid for value in op.operands)
+        outputs = tuple(value.uid for value in op.results)
+        # Shared layout conversions contain store/publication/load/reuse
+        # phases. A barrier inside the op must not retroactively block its
+        # earlier stores, or implicitly drain unrelated global memory.
+        parts = plan.ordered_phases or [plan]
+        for index, part in enumerate(parts):
+            incoming = inputs if index == 0 else (('source-phase', op.uid, index - 1),)
+            outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
+            nodes.append(replay_work(hw, op, part, incoming, outgoing))
+        services = normalized_services(plan, hw.service_waves, wave_limits=False, contract=hw.cal.contract)
         for row in plan.lookups:
             evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
             evidence['primitives'].add(row['primitive'])
         for row in plan.geometry:
             if 'width' in row:evidence['widths'].add((row.get('kind',''),row['width']))
-            bank=row.get('bank_conflict',{})
+            bank=row.get('bank_conflict', row.get('lds_phase', {}))
             if 'factor' in bank:evidence['banks'].add(bank['factor'])
         if evidence['details']:
             evidence['operations'].append({'line': op.source_line, 'opcode': op.opcode,
@@ -355,9 +373,20 @@ def score_stage(model, record, instance, grid):
     if math.prod(grid) == 0:
         return {'score': 0., 'zero_grid': True, 'artifact_hashes': program.hashes}
     program, kernel = model.kernel(record, instance)
-    resident = residency(model.cal.device, kernel.resources)
-    if resident < 1:
-        raise Unscorable('Inferred register/LDS use exceeds residency limits', 'resource_capacity_exceeded', kernel.resources)
+    physical = model.cal.contract
+    estimate = kernel.resources
+    if (program.warps > physical.max_waves_per_cu or
+            estimate['resource_estimate_details']['largest_explicit_allocation'] > physical.lds_bytes_per_cu):
+        raise Unscorable('An explicit launch/allocation exceeds physical LDS or wave capacity',
+                         'resource_capacity_exceeded', estimate)
+    resident = residency(physical, estimate)
+    if resident == 0:
+        # A typed SSA peak can exceed physical residency even for lowered
+        # programs: splitting/rematerialization, RA spilling, and HCU scratch
+        # decomposition happen after TTGIR. Do not certify an allocation or
+        # price hypothetical spill traffic; use the single-resident scenario.
+        estimate['residency_evidence'] = 'single CTA scenario; pre-allocation pressure exceeds capacity'
+        resident = 1
     blocks = math.ceil(math.prod(grid) / model.cal.device['compute_units'])
     context=model.context(kernel,instance,grid)
     combined = []
