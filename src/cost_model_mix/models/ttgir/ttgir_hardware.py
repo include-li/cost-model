@@ -208,7 +208,7 @@ class HardwareInference:
             price = None; self.warnings.append(str(exc))
         if price is None:
             out.unknown[key] = count*waves; return out
-        store_contract=None;lds_contract=None
+        store_contract=None;lds_contract=None;lds_cohort=None
         if kind in ('lds_load','lds_store'):
             from .ttgir_memory_contracts import lds_independent_burst_price
             price,lds_contract=lds_independent_burst_price(self.cal,price,key,width,count)
@@ -221,7 +221,11 @@ class HardwareInference:
         out.counter = price.counter
         out.issue_demand = dict(out.demand)
         if price.service_interval is not None and kind in ('lds_load','lds_store'):
-            out.demand['LDS_MEMORY']=price.service_interval*count*waves
+            wave_model=getattr(self.cal,'source_lds_wave_cohort',None)
+            if wave_model is not None and bank_phases:
+                lds_cohort=wave_model(key, bank_phases, waves)
+            ratio=lds_cohort['ratio'] if lds_cohort is not None else 1.
+            out.demand['LDS_MEMORY']=price.service_interval*count*waves*ratio
             out.lds_completion_tail=max(0., price.latency-price.service_interval)
         from .ttgir_issue_scope import FRONTEND
         if price.resource in FRONTEND and out.demand[price.resource]:
@@ -247,6 +251,7 @@ class HardwareInference:
                             'inference':'TTGIR hardware-class estimate, not observed native instructions','notes':notes})
         if store_contract:out.lookups[-1]['completion_contract']=store_contract
         if lds_contract:out.lookups[-1]['lds_burst_contract']=lds_contract
+        if lds_cohort:out.lookups[-1]['lds_wave_cohort']=lds_cohort
         return out
 
     def layout(self,typ): return self.p.layouts.linear(typ.shape,typ.layout)

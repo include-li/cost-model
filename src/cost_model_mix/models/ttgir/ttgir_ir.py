@@ -25,6 +25,7 @@ class IRType:
     element: str = 'i32'
     layout: str = ''
     storage: str = 'register'
+    alloc_shape: tuple = ()  # Explicit backing shape of a shared descriptor.
 
     @property
     def pointer(self): return self.element.startswith('!tt.ptr<')
@@ -42,6 +43,8 @@ class IRType:
     def bytes(self): return max(1,(self.bits+7)//8)
     @property
     def size(self): return math.prod(self.shape)
+    @property
+    def allocation_shape(self): return self.alloc_shape or self.shape
     def loaded(self): return IRType(self.shape,self.pointee,self.layout)
     def as_dict(self): return {'shape':list(self.shape),'element':self.element,'layout':self.layout,'storage':self.storage}
 
@@ -54,7 +57,12 @@ def parse_type(text):
             fields = split_top(raw[1:-1]); m = re.match(r'((?:\d+x)+)(.+)',fields[0])
             if not m: raise InputError('Unsupported dynamic or unranked TTGIR type: '+text[:160])
             shape = tuple(int(v) for v in m.group(1).split('x') if v)
-            return IRType(shape,m.group(2).strip(),fields[1].strip() if len(fields)>1 else '',storage)
+            alloc_shape = ()
+            if storage == 'shared' and len(fields) > 3:
+                backing = fields[-1].strip()
+                if re.fullmatch(r'\d+(?:x\d+)*', backing):
+                    alloc_shape = tuple(int(n) for n in backing.split('x'))
+            return IRType(shape,m.group(2).strip(),fields[1].strip() if len(fields)>1 else '',storage,alloc_shape)
     if text.startswith('!tt.ptr<'):
         raw,_ = balanced(text,len('!tt.ptr')); return IRType((), '!tt.ptr'+raw)
     m = re.match(r'(bf16|f\d+(?:[A-Za-z0-9_]+)?|i\d+|index)',text)
@@ -331,6 +339,18 @@ class Reader:
             attrs = {}
             for key,value in re.findall(r'([\w.]+)\s*=\s*(-?\d+|true|false)',syntax):
                 attrs[key] = int(value) if re.fullmatch(r'-?\d+',value) else value == 'true'
+            # Discardable AxisInfo hints can be rank-shaped dense integer
+            # attributes. A scalar match above cannot recover that payload.
+            for key, payload, rank in re.findall(
+                r'\b(tt\.(?:contiguity|divisibility|constancy))\s*=\s*dense<([^>]+)>\s*:\s*tensor<(\d+)xi\d+>', syntax):
+                text = payload.strip()
+                dimensions = int(rank)
+                if dimensions > 0 and re.fullmatch(r'\d+', text):
+                    attrs[key] = (int(text),) * dimensions
+                elif re.fullmatch(r'\[\s*\d+(?:\s*,\s*\d+)*\s*\]', text):
+                    items = tuple(map(int, re.findall(r'\d+', text)))
+                    if len(items) == dimensions:
+                        attrs[key] = items
             # Preserve constant values, predicates and permutation arrays.
             rounding = re.search(r'\brounding\s*=\s*(rtne|rtz)',syntax)
             if rounding: attrs['rounding'] = rounding.group(1)
@@ -400,6 +420,24 @@ class MemDesc:
     layout: str
     element_bytes: int
     offset: Expr = Expr()
+
+
+def memdesc_index_stride(program, source, result):
+    """Byte stride of a whole, unpadded HCU stage view, or no proof.
+
+    ViewOpToLLVM indexes by the trailing *allocation* dimensions on TLE.
+    It also forwards surviving offsets for a subslice and applies padding
+    for other encodings; do not infer a plain address for those cases.
+    """
+    if (source.storage != 'shared' or result.storage != 'shared'
+            or source.element != result.element or source.shape[1:] != result.shape
+            or source.allocation_shape != source.shape or source.layout != result.layout
+            or 'swizzled_shared' not in program.layouts.raw(result.layout)):
+        return None
+    trailing = result.allocation_shape[-len(result.shape):]
+    if trailing != source.allocation_shape[1:]:
+        return None
+    return math.prod(trailing) * result.bytes
 
 
 @dataclass(frozen=True)
@@ -633,8 +671,9 @@ class Evaluator:
             return MemDesc('shared:'+str(v.uid),v.typ.shape,v.typ.layout,v.typ.bytes)
         if code == 'ttg.memdesc_index':
             desc = ev(0,())
-            if isinstance(desc,MemDesc):
-                index = ev(1,()); offset = expression(index).times(math.prod(desc.shape[1:])*desc.element_bytes)
+            stride = memdesc_index_stride(self.program, a[0].typ, v.typ)
+            if stride is not None and isinstance(desc,MemDesc):
+                index = ev(1,()); offset = expression(index).times(stride)
                 return MemDesc(desc.base,v.typ.shape,v.typ.layout,desc.element_bytes,desc.offset.plus(offset))
         if code == 'tle.local_pointers':
             desc = ev(0,())

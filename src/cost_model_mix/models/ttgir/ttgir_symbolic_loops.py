@@ -116,7 +116,7 @@ def range_dict(result):
             for key, value in result.items()}
 def type_identity(typ):
     # Ownership is deliberately separate from value/bound correspondence.
-    return typ.shape, typ.element, typ.storage, typ.pointer
+    return typ.shape, typ.element, typ.storage, typ.pointer, typ.alloc_shape
 def bound_contract(program, loop):
     formals = {v.uid: i for i, v in enumerate(program.arguments)}
     active, memo, loads = set(), {}, set()

@@ -5,6 +5,7 @@ from ..._resources import reference_root, resource_path, prediction_config
 from ..calibration_lookup import rows as _calibration_rows
 from .. import bw1000_supplement as supplement
 from ..primitive_tables import load_tables, cache_plateaus, topology
+from ..lds_wave_cohorts import derive_wave_cohorts
 from pathlib import Path
 from dataclasses import dataclass,asdict
 from statistics import median
@@ -100,7 +101,7 @@ class Calibration:
         self.cache_knees=self._cache_knees()
         self.generic_valu=self._generic_valu()
         # Exact native immediate-offset burst calibration; no operator times.
-        self.native_lds={};self.source_files={name:str(self.root/name) for name in self.hashes if (self.root/name).is_file()}
+        self.native_lds={};self.lds_wave_cohorts={};self.source_files={name:str(self.root/name) for name in self.hashes if (self.root/name).is_file()}
         for key,path in [('independent_sfu_880647',sfu_path),('independent_division_880964',division_path),('independent_rcp_iflag_881217',iflag_path),('independent_native_primitives',native_path),('independent_native_valu_885074_885092',valu_path),('independent_atomic_881286',atomic_path)]:
             if key in self.hashes:self.source_files[key]=str(path)
         burst_path=reference_root('isa')/'calibration/lds_native_burst_prices.json'
@@ -119,6 +120,7 @@ class Calibration:
             evidence=json.loads(Path(self.source_files['native_lds_evidence']).read_text())
             if evidence.get('complete') is not True or evidence.get('operator_timings_read') is not False:raise InputError('Native LDS raw/ISA/correctness evidence incomplete')
             self.native_lds=burst['ops']
+            self.lds_wave_cohorts = derive_wave_cohorts(evidence)
             for opcode,entry in self.native_lds.items():
                 profiles=entry.get('bank_profiles',{str(entry.get('bank_conflict',1)):entry})
                 for conflict,row in profiles.items():
