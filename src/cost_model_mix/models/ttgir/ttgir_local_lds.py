@@ -12,6 +12,7 @@ from .geometry import Expr
 from .safety import InputError
 from .ttgir_ir import MemDesc
 from .ttgir_lds_requests import BankBurst, append_packet, issue_bursts, packet_profiles
+from .ttgir_shared_liveness import shared_analysis
 
 
 def ds_opcode(store, width):
@@ -119,12 +120,20 @@ def local_transfer(hw, op):
     # A memdesc base is suitably aligned for ordinary whole shared tiles.
     # A subview must also prove alignment of its dynamic offset. An opaque
     # view preserves the tile shape, not its byte/vector alignment.
+    fact = shared_analysis(hw.p)[2].get(descriptor.uid)
     if isinstance(desc, MemDesc):
         offset = desc.offset
-        alignment = math.gcd(16, offset.const, *(coef for _, coef in offset.terms))
+        base_align = fact.alignment if fact is not None else 1
+        alignment = math.gcd(base_align, offset.const, *(coef for _, coef in offset.terms))
+        base = desc.base
     else:
-        offset = Expr.symbol('shared-base:' + str(descriptor.uid)).times(typ.bytes)
-        alignment = typ.bytes
+        # Loop-carried or joined stages can have a data-dependent selector
+        # while their low address bits and single allocation are invariant.
+        # The affine atom never fixes a particular stage or proves disjoint
+        # offsets against another access through the same allocation.
+        alignment = fact.alignment if fact is not None else 1
+        offset = Expr.symbol('shared-view:' + str(descriptor.uid)).times(alignment)
+        base = fact.base if fact is not None else 'shared:?'
     ll = hw.layout(typ)
     packets = packet_layout(ll, mapping, dtype.shape, typ.bytes, alignment)
     opcode = ds_opcode(store, packets.width)
@@ -160,9 +169,11 @@ def local_transfer(hw, op):
     out.geometry.append({'shared_access': {'shape': list(typ.shape), 'width': packets.width,
                                           'vector_elements': packets.width // typ.bytes,
                                           'register_packets': len(packets.registers),
+                                          'alignment_bytes': alignment,
+                                          'allocation': base,
                                           'address_map': 'composed shared offset GF(2) tile'},
                          'width': packets.width, 'kind': kind})
-    out.memory_base = desc.base if isinstance(desc, MemDesc) else 'shared:?'
+    out.memory_base = base
     out.reads = not store
     out.writes = store
     if isinstance(desc, MemDesc):

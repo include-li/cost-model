@@ -5,12 +5,29 @@ can rewrite large layout-conversion scratch before final allocation. A local
 allocation without local_dealloc is not live until the end of the kernel.
 """
 from collections import defaultdict, deque
+from dataclasses import dataclass
+import math
 
 from ...core.control import incoming_values
+from .ttgir_ir import memdesc_index_stride
 
 
-def live_shared(program):
-    """Return explicit live bytes at each operation and the largest allocation.
+@dataclass(frozen=True)
+class Descriptor:
+    origins: frozenset
+    alignment: int
+
+    @property
+    def base(self):
+        if len(self.origins) == 1:
+            root = next(iter(self.origins))
+            if root is not None:
+                return f'shared:{root}'
+        return 'shared:?'
+
+
+def shared_analysis(program):
+    """Preserve allocation identity/byte alignment through typed descriptors.
 
     Postorder includes uses in nested regions before their parent. Descriptor
     views, local pointer arithmetic and control-flow forwarding propagate
@@ -18,13 +35,22 @@ def live_shared(program):
     The interval envelope does not predict fragmentation or allocator reuse
     offsets. A branch join can conservatively keep multiple aliases live.
     """
+    saved = getattr(program, 'shared_analysis', None)
+    if saved is not None:
+        return saved
     order = []
     edges = defaultdict(set)
     allocations = {}
+    desc_edges = defaultdict(set)
+    desc_inputs = set()
+    desc_seeds = {}
 
-    def forward(dst, src):
+    def forward(dst, src, byte_stride=0):
         if dst.typ.storage == 'shared' or dst.typ.pointer:
             edges[src.uid].add(dst.uid)
+        if dst.typ.storage == src.typ.storage == 'shared':
+            desc_edges[src.uid].add((dst.uid, byte_stride))
+            desc_inputs.add(dst.uid)
 
     def bind(destinations, sources):
         for dst, src in zip(destinations, sources):
@@ -46,15 +72,28 @@ def live_shared(program):
             if code == 'ttg.local_alloc':
                 for v in op.results:
                     if v.typ.storage == 'shared':
-                        allocations[v.uid] = (len(order), v.typ.size * v.typ.bytes)
+                        allocations[v.uid] = (len(order), math.prod(v.typ.allocation_shape) * v.typ.bytes)
+                        # SharedEncodingTrait's default and LocalAllocOp's
+                        # explicit alignment take effect at allocation.
+                        alignment = op.attrs.get('alignment', 16)
+                        plain = 'swizzled_shared' in program.layouts.raw(v.typ.layout)
+                        desc_seeds[v.uid] = Descriptor(frozenset((v.uid,)),
+                                                       alignment if plain and alignment > 0 else 1)
+            elif code == 'ttg.memdesc_index' and op.operands:
+                src = op.operands[0]
+                for dst in op.results:
+                    forward(dst, src, memdesc_index_stride(program, src.typ, dst.typ))
             elif code.startswith('ttg.memdesc_') or code in (
                 'tle.local_pointers', 'tt.addptr', 'tt.bitcast', 'tt.splat',
                 'tt.broadcast', 'tt.reshape', 'tt.trans', 'tt.expand_dims',
                 'ttg.convert_layout', 'arith.select', 'arith.bitcast',
             ):
                 for dst in op.results:
-                    for src in op.operands:
-                        forward(dst, src)
+                    candidates = op.operands[1:] if code == 'arith.select' else op.operands
+                    for src in candidates:
+                        # An unproved view can retain storage identity but
+                        # not the allocation's full byte alignment.
+                        forward(dst, src, None if code.startswith('ttg.memdesc_') else 0)
             elif code in ('scf.for', 'scf.while', 'scf.if'):
                 for argument in op.loop_arguments:
                     if argument.initial is not None:
@@ -73,8 +112,36 @@ def live_shared(program):
             order.append(op)
 
     walk(program.root)
-    if not allocations:
-        return {}, 0
+
+    # Include unknown incoming parameter/producers explicitly; a join of a
+    # known view and an opaque view does not prove they use the same buffer.
+    shared_ids = {v.uid for v in program.values.values() if v.typ.storage == 'shared'}
+    unknown = Descriptor(frozenset((None,)), 1)
+    facts = {uid: unknown for uid in shared_ids - desc_inputs - set(desc_seeds)}
+    facts.update(desc_seeds)
+
+    def propagate(seeds):
+        pending = deque(seeds)
+        in_queue = set(seeds)
+        while pending:
+            uid = pending.popleft()
+            in_queue.remove(uid)
+            fact = facts[uid]
+            for dest, stride in desc_edges[uid]:
+                alignment = math.gcd(fact.alignment, stride) if stride is not None else 1
+                before = facts.get(dest)
+                after = (Descriptor(before.origins | fact.origins, math.gcd(before.alignment, alignment))
+                         if before else Descriptor(fact.origins, alignment))
+                if before != after:
+                    facts[dest] = after
+                    if dest not in in_queue:
+                        pending.append(dest)
+                        in_queue.add(dest)
+
+    propagate(facts)
+    unbound = shared_ids - set(facts)
+    facts.update(dict.fromkeys(unbound, unknown))
+    propagate(unbound)
     aliases = defaultdict(set, {uid: {uid} for uid in allocations})
     pending = deque(allocations)
     while pending:
@@ -102,4 +169,11 @@ def live_shared(program):
     for op, delta in zip(order, events):
         live += delta
         at[op.uid] = live
-    return at, max(size for _, size in allocations.values())
+    result = at, max((size for _, size in allocations.values()), default=0), facts
+    program.shared_analysis = result
+    return result
+
+
+def live_shared(program):
+    """Return explicit live bytes by operation and largest allocation."""
+    return shared_analysis(program)[:2]

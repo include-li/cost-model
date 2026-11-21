@@ -6,6 +6,7 @@ from statistics import median
 from ..models.ttgir.calibration import Calibration as SourceCalibration, Price
 from ..models.native.calibration import Calibration as MachineCalibration
 from ..models.memory_service import MemoryService
+from ..models.lds_wave_cohorts import matching_wave_cohort
 from ..models import bw1000_supplement as supplement
 from ..models.resource_scopes import service_capacity
 from ..models.ttgir.safety import InputError
@@ -50,6 +51,11 @@ class Hardware:
         # The native/source tables expose issue and completed-burst work as
         # different metrics. Do not overwrite the LGKM enqueue resource.
         return _lds_service_scope(price)
+
+    @lru_cache(maxsize=1024)
+    def source_lds_wave_cohort(self, opcode, phases, waves):
+        raw = getattr(self.base, 'independent_calibration', None)
+        return matching_wave_cohort(getattr(raw, 'lds_wave_cohorts', {}), opcode, phases, waves)
 
     def source_lds_price(self, inst, phases):
         """Service of a static wave packet, decomposed into bank phases.

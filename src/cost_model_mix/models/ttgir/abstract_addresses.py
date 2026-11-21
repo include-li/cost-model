@@ -66,7 +66,7 @@ class AddressAnalysis:
             return (lambda c: self.atom(value, c)) if runtime_dependent(value) else (lambda c: self.eval.evaluate(value, c))
         self.active.add(value.uid)
         try:
-            compute = self._compile(value)
+            compute = self._axis_hint(value, self._compile(value))
         finally:
             self.active.remove(value.uid)
         axes = tuple(sorted(coordinate_axes(value, self.eval.program)))
@@ -102,6 +102,47 @@ class AddressAnalysis:
             return out
         self.nodes[value.uid] = evaluate
         return evaluate
+
+    def _axis_hint(self, value, compute):
+        """Retain verified compiler contiguous-group identities for remainders.
+
+        A remainder can be opaque in a symbolic launch frame, even when HCU
+        AxisInfo knows the low elements are consecutive. The two explicit
+        hints describe a contiguous group's length and the divisibility of
+        its first element (not of every element). Never infer the integer
+        group base or extrapolate a hint onto another coordinate group.
+        """
+        op = value.producer
+        if (op is None or op.opcode not in ('arith.remsi', 'arith.remui')
+                or value.uid in self.eval.bindings or not value.typ.shape):
+            return compute
+        rank = len(value.typ.shape)
+        contig, divisor = (op.attrs.get(key) for key in ('tt.contiguity', 'tt.divisibility'))
+        if type(contig) is int: contig = (contig,) * rank
+        if type(divisor) is int: divisor = (divisor,) * rank
+        if not isinstance(contig, tuple) or not isinstance(divisor, tuple) or len(contig) != rank or len(divisor) != rank:
+            return compute
+        axes = [i for i, width in enumerate(contig) if width > 1]
+        if len(axes) != 1:
+            return compute
+        axis = axes[0]
+        width, multiple = contig[axis], divisor[axis]
+        if (multiple < 1 or multiple & (multiple - 1) or width & (width - 1)
+                or width > value.typ.shape[axis] or value.typ.shape[axis] % width):
+            return compute
+
+        def annotated(coordinate):
+            delta = coordinate[axis] % width
+            group = coordinate[:axis] + (coordinate[axis] - delta,) + coordinate[axis+1:]
+            anchor = compute(group)
+            literal = known(anchor)
+            if literal is not None:
+                return literal + delta
+            # Embed the base expression's identity. Distinct compiler SSA
+            # computations that prove the same base retain equality.
+            return self.eval.opaque('axis-group-remainder', (anchor, multiple)).times(multiple).plus(delta)
+
+        return annotated
 
     def _compile(self, value):
         e = self.eval

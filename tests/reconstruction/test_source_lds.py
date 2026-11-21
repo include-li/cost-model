@@ -9,9 +9,9 @@ from cost_model_mix.core.memory import from_geometry, may_alias
 from cost_model_mix.models.bank_conflicts import phase_bound
 from cost_model_mix.models.ttgir.calibration import Price
 from cost_model_mix.models.ttgir.linear_layout import LinearLayout
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_mix.models.ttgir.ttgir_ir import Reader, parse_type, memdesc_index_stride
 from cost_model_mix.models.ttgir.ttgir_local_lds import address_map, packet_layout
-from cost_model_mix.models.ttgir.ttgir_shared_liveness import live_shared
+from cost_model_mix.models.ttgir.ttgir_shared_liveness import live_shared, shared_analysis
 
 
 class SourceLDS(unittest.TestCase):
@@ -44,6 +44,50 @@ module attributes {"ttg.num-warps" = 1 : i32} {
 %av = ttg.local_load %v : !ttg.memdesc<64xi32, #s, #sm, mutable> -> tensor<64xi32, #b>
 %bv = ttg.local_load %b : !ttg.memdesc<64xi32, #s, #sm, mutable> -> tensor<64xi32, #b>
 '''), (768, 512))
+
+    def test_carry_preserves_whole_stage_alignment_and_allocation(self):
+        p = self.program('''
+%zero = arith.constant 0 : i32
+%one = arith.constant 1 : i32
+%two = arith.constant 2 : i32
+%a = ttg.local_alloc : () -> !ttg.memdesc<2x64xi32, #s, #sm, mutable>
+%v = ttg.memdesc_index %a[%zero] : !ttg.memdesc<2x64xi32, #s, #sm, mutable> -> !ttg.memdesc<64xi32, #s, #sm, mutable>
+%r = scf.for %iv = %zero to %two step %one iter_args(%carry = %v) -> (!ttg.memdesc<64xi32, #s, #sm, mutable>) {
+  %w = ttg.memdesc_index %a[%iv] : !ttg.memdesc<2x64xi32, #s, #sm, mutable> -> !ttg.memdesc<64xi32, #s, #sm, mutable>
+  scf.yield %w : !ttg.memdesc<64xi32, #s, #sm, mutable>
+}
+''')
+        _, _, facts = shared_analysis(p)
+        values = {v.name: v.uid for v in p.values.values()}
+        for name in ('%v', '%w', '%carry', '%r'):
+            self.assertEqual(facts[values[name]].base, f'shared:{values["%a"]}')
+            self.assertEqual(facts[values[name]].alignment, 16)
+
+    def test_descriptor_phi_keeps_unknown_origins_and_offset_grains(self):
+        p = self.program('''
+%zero = arith.constant 0 : i32
+%a = ttg.local_alloc : () -> !ttg.memdesc<2x6xbf16, #s, #sm, mutable>
+%v = ttg.memdesc_index %a[%zero] : !ttg.memdesc<2x6xbf16, #s, #sm, mutable> -> !ttg.memdesc<6xbf16, #s, #sm, mutable>
+%external = tt.call @unknown() : () -> !ttg.memdesc<6xbf16, #s, #sm, mutable>
+%t = arith.constant true : i1
+%r = scf.if %t -> (!ttg.memdesc<6xbf16, #s, #sm, mutable>) {
+  scf.yield %v : !ttg.memdesc<6xbf16, #s, #sm, mutable>
+} else {
+  scf.yield %external : !ttg.memdesc<6xbf16, #s, #sm, mutable>
+}
+''')
+        _, _, facts = shared_analysis(p)
+        values = {v.name: v.uid for v in p.values.values()}
+        self.assertEqual(facts[values['%v']].alignment, 4)
+        self.assertEqual(facts[values['%r']].base, 'shared:?')
+        self.assertEqual(facts[values['%r']].alignment, 1)
+
+    def test_sliced_backing_shape_is_not_a_plain_stage_address(self):
+        p = self.program('')
+        source = parse_type('!ttg.memdesc<2x64xi32, #s, #sm, mutable, 4x128>')
+        result = parse_type('!ttg.memdesc<64xi32, #s, #sm, mutable, 4x128>')
+        self.assertEqual(result.allocation_shape, (4, 128))
+        self.assertIsNone(memdesc_index_stride(p, source, result))
 
     def test_vector_bits_are_composed_shared_addresses(self):
         mapping = address_map(self.program('').layouts, (8, 8), '#s')

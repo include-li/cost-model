@@ -147,7 +147,7 @@ def physical_type_key(program,typ):
                 if name in active:raise ValueError('Cyclic physical layout alias')
                 return expand(program.layouts.aliases[name],active+(name,))
             return re.sub(r'#[\w.]+',substitute,text)
-        encoding=expand(typ.layout or '')
+        encoding=expand(typ.layout or ''), typ.allocation_shape
     return typ.shape,typ.element,typ.storage,encoding
 
 
