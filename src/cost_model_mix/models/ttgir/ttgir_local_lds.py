@@ -13,6 +13,7 @@ from .safety import InputError
 from .ttgir_ir import MemDesc
 from .ttgir_lds_requests import BankBurst, append_packet, issue_bursts, packet_profiles
 from .ttgir_shared_liveness import shared_analysis
+from .ttgir_lds_dual import qualified_stores
 
 
 def ds_opcode(store, width):
@@ -139,6 +140,7 @@ def local_transfer(hw, op):
     opcode = ds_opcode(store, packets.width)
     bursts = []
     geometry = []
+    paired = Plan()
 
     def lane_rows(register, wave):
         rows = []
@@ -154,7 +156,10 @@ def local_transfer(hw, op):
         proof = hw.cal.phase_conflict(opcode, first)
         profile = proof.get('phase_degrees_per_wave', ((),))[0]
         burst = BankBurst(opcode, packets.width, proof['factor'], tuple(range(hw.p.warps)), profile)
-        append_packet(bursts, burst, len(packets.registers))
+        num_packets = len(packets.registers)
+        if store and packets.width==8 and alignment>=16 and profile and set(profile)=={1}:
+            paired,num_packets = qualified_stores(hw,ll,mapping,packets.registers,typ.bytes)
+        append_packet(bursts, burst, num_packets)
         geometry.append({'lds_phase': proof, 'wave_and_register_xor_invariant': True})
     else:
         for register in packets.registers:
@@ -165,6 +170,7 @@ def local_transfer(hw, op):
                 append_packet(bursts, group)
             geometry.append({'lds_phase': proof, 'register': register})
     out = issue_bursts(hw, kind, bursts)
+    out.add(paired,serial=False)
     out.geometry.extend(geometry)
     out.geometry.append({'shared_access': {'shape': list(typ.shape), 'width': packets.width,
                                           'vector_elements': packets.width // typ.bytes,

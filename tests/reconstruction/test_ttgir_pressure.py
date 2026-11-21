@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 
-from cost_model_mix.models.ttgir.ttgir_pressure import SpillEvent, packed_register_trace, pressure_trace
+from cost_model_mix.models.ttgir.ttgir_pressure import SpillEvent, packed_register_trace, pressure_trace, width_adjusted_trace
 
 
 class TTGIRPressure(unittest.TestCase):
@@ -46,3 +46,16 @@ class TTGIRPressure(unittest.TestCase):
             op(14,'tt.store',(c,),()),op(15,'tt.store',(b,d),())]))
         self.assertEqual(pressure_trace(program,lambda x:x,{1:3,2:3,3:3,4:40},4,lambda _:False), {
             13: SpillEvent(after=((2,2),)),15: SpillEvent(reloads=((2,2),))})
+
+    def test_scalar_load_results_do_not_fit_two_per_vgpr_in_the_unpacked_witness(self):
+        typ=SimpleNamespace(shape=(4,),pointer=False,element='bf16',storage='register')
+        a,b=[SimpleNamespace(uid=n,typ=typ) for n in (1,2)]
+        def op(uid,opc,args,defs):
+            return SimpleNamespace(uid=uid,opcode=opc,operands=args,results=defs,regions=())
+        p=SimpleNamespace(root=SimpleNamespace(blocks={},operations=[
+            op(10,'hcug.buffer_load',(),(a,)),op(11,'hcug.buffer_load',(),(b,)),
+            op(12,'tt.store',(b,),()),op(13,'tt.store',(a,),())]))
+        recipe=({1:1,2:2},{1:2,2:2},{1:4,2:4},frozenset())
+        self.assertEqual(width_adjusted_trace(p,recipe,[],4), {})
+        self.assertEqual(width_adjusted_trace(p,recipe,[1],4),{
+            11:SpillEvent(after=((1,2),)),13:SpillEvent(reloads=((1,2),))})

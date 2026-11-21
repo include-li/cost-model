@@ -1,0 +1,31 @@
+"""Contract only clock algebra, never discard a physical device event."""
+import unittest
+from unittest.mock import patch
+
+from cost_model_mix.core.algebra import Work
+from cost_model_mix.core.calendar import compact_clock_events, replay_streaming_device
+
+
+class CompactClockReplay(unittest.TestCase):
+    def test_max_plus_substitution_preserves_delays_and_retirement(self):
+        events = [({},()), ({0:3.},(('VMEM',2.),)), ({0:10.,1:8.},()),
+                  ({1:5.,2:7.},(('MEMORY_HBM',4.),)), ({2:10.,3:28.},())]
+        self.assertEqual(compact_clock_events(events), [({},()),events[1],
+                         ({0:17.,1:15.},events[3][1]),({0:20.,1:18.,2:28.},())])
+
+    def test_does_not_duplicate_dense_interaction_graph(self):
+        svc=(('VALU',1.),)
+        events=[({},()),*[( {0:0.},svc) for _ in range(4)], ({1:4.,2:8.,3:12.,4:16.},()),
+                *[({5:5.},svc) for _ in range(4)],({6:1.,7:1.,8:1.,9:1.},())]
+        self.assertEqual(compact_clock_events(events),events)
+
+    def test_merged_cta_frontier_matches_the_full_fifo_replay(self):
+        first=Work(40.,{'VMEM':4.,'MEMORY_HBM':12.},outputs=('a',))
+        other=Work(30.,{'VALU':3.},outputs=('b',))
+        last=Work(50.,{'LDS_MEMORY':20.},inputs=('a','b'))
+        domains=[([first,other,last],.6),([other,first,last],.4)]
+        reduced, proof=replay_streaming_device(domains,17,4,2)
+        with patch('cost_model_mix.core.calendar.compact_clock_events', side_effect=lambda e:e):
+            reference, _=replay_streaming_device(domains,17,4,2)
+        self.assertGreater(proof['uncompressed_events'],proof['estimated_dispatch_events'])
+        self.assertEqual(reduced,reference)

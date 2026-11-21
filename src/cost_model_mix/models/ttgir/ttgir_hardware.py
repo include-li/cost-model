@@ -1360,8 +1360,11 @@ class HardwareInference:
             shared_peak = max(shared_peak, shared_live.get(op.uid, 0) + scratch)
         # Integer addresses/ranges already participate in typed liveness. No
         # fixed reserve and no automatic halfword packing are allocation facts.
-        from .ttgir_pressure import pressure_trace
+        from .ttgir_pressure import can_trace_pressure, pressure_trace
         from ...core.hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
+        self.p.pressure_recipe = (({uid:root(uid) for uid in self.p.values}, packed_words, storage_words,
+                                   frozenset(op.uid for op in self.p.operations if register_alias(op)))
+                                  if peak>GFX936_PACKED_VGPR_ADDRESSABLE and can_trace_pressure(self.p) else None)
         self.p.pressure_events = (pressure_trace(self.p, root, packed_words, GFX936_PACKED_VGPR_ADDRESSABLE, register_alias)
                                   if packed_peak > GFX936_PACKED_VGPR_ADDRESSABLE else {})
         events = self.p.pressure_events.values()
