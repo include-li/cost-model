@@ -684,13 +684,15 @@ class HardwareInference:
                                      'device_packet_quotas':quotas,'device_packet_contract':packet_contract})
         if cohort_capable:
             if not atomic_requests:return out
+            from .runtime_atomics import direct_local_index, estimate_cohort, returning_wave_proof
             shapes={counts for _,counts in atomic_requests}
             issued=atomic_requests[0][0];count=len(atomic_requests)
+            same_word = (support is not None and support['unique'] == 1 and support['scene'] == 'shared_wave_addresses'
+                         and direct_local_index(pointer, sample) is not None)
             eligible=(self.p.target=='hip:gfx936' and self.p.wave_size==64 and op.attrs.get('predicate')=='add' and typ.element=='i32' and len(shapes)==1 and
                       all(n in (0,64) for n in atomic_requests[0][1]) and support is not None)
             cohort=self.cal.atomic_burst_contract(primitive,count,issued,support['unique'],scene=support['scene']) if eligible else None
             if cohort is None:
-                from .runtime_atomics import estimate_cohort
                 cohort=estimate_cohort(self,op,typ,pointer,mask,primitive,atomic_requests)
                 if cohort is not None:
                     out.geometry.append({'analysis_approximation':cohort.proof})
@@ -708,6 +710,7 @@ class HardwareInference:
                 'notes':'One homogeneous register request cohort; shared-address physical service is CU-scoped.',
                 'atomic_burst_contract':{**cohort.proof,'address_support':support}})
             out.reason=cohort.proof['contract']
+            out.atomic_wave_release = returning_wave_proof(self, op, primitive, cohort, atomic_requests, same_word)
             return out
         out.latency = maximum_latency
         if not is_lds and not atomic and (not physical_packets or matched_packets):

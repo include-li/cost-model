@@ -18,11 +18,28 @@ def runtime_routing(hw,op,typ,pointers,mask):
             mask is not None and runtime_dependent(mask) or bool(getattr(hw,'runtime_data_control',False)))
 
 
+def direct_local_index(pointers, sample):
+    """Find the index of a direct local allocation, not a descriptor view."""
+    producer = pointers[0].producer
+    if (pointers[1] is None and producer and producer.opcode == 'tle.local_pointers'
+            and len(producer.operands) == 2):
+        descriptor, index = producer.operands
+        if (descriptor.producer and descriptor.producer.opcode == 'ttg.local_alloc'
+                and sample.base == f'shared:{descriptor.uid}'):
+            # The memdesc shape describes the allocation, not a varying
+            # tensor value. For a direct allocation, the index alone varies
+            # the address. Do not extend this proof to descriptor views.
+            return index
+    return None
+
+
 def routing_domain(hw,pointers,sample):
     try:allocation=math.prod(hw.p.values[int(sample.base.split(':',1)[1])].typ.shape)
     except (ValueError,KeyError,AttributeError):return None
     if allocation<=0:return None
-    if not any(coordinate_axes(value,hw.p) for value in pointers if value is not None):
+    direct = direct_local_index(pointers, sample)
+    coordinates = (direct,) if direct is not None else pointers
+    if not any(coordinate_axes(value,hw.p) for value in coordinates if value is not None):
         return allocation,1,{'source':'SSA coordinate-uniform atomic address','possible_addresses_per_scope':1}
     if not any(runtime_dependent(value) for value in pointers if value is not None):
         # An unknown mask is not permission to replace known nonuniform bank
@@ -142,8 +159,15 @@ def summarized_atomic(hw,op,typ,pointers,mask,sample,registers,coordinate,in_bou
         'shape':typ.shape,'possible_active_lanes_by_request':[list(counts) for _,counts in requests]},
         'analysis_approximation':cohort.proof})
     out.reason=cohort.proof['contract']
-    if (hw.p.target == 'hip:gfx936' and hw.p.wave_size == 64 and primitive == 'ds_add_rtn_u32'
-            and cohort.proof['routing_domain_evidence']['source'] == 'SSA coordinate-uniform atomic address'
-            and op.attrs.get('atomic_order') == 'relaxed' and op.attrs.get('atomic_scope') == 'cta'):
-        out.atomic_wave_release = same_word_release(hw.cal, cohort, requests, hw.p.warps)
+    same_word = (direct_local_index(pointers, sample) is not None and
+                 cohort.proof['routing_domain_evidence']['source'] == 'SSA coordinate-uniform atomic address')
+    out.atomic_wave_release = returning_wave_proof(hw, op, primitive, cohort, requests, same_word)
     return out
+
+
+def returning_wave_proof(hw, op, primitive, cohort, requests, same_word):
+    """Bind both finite static and runtime-mask cohorts to the same clock rule."""
+    if (same_word and hw.p.target == 'hip:gfx936' and hw.p.wave_size == 64 and primitive == 'ds_add_rtn_u32'
+            and op.attrs.get('atomic_order') == 'relaxed' and op.attrs.get('atomic_scope') == 'cta'):
+        return same_word_release(hw.cal, cohort, requests, hw.p.warps)
+    return None

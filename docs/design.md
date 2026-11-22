@@ -1,4 +1,4 @@
-# 当前结构：graph-replay-cost.v54
+# 当前结构：graph-replay-cost.v55
 
 更新于 2026-11-22。[当前验收进度](../HANDOFF/README.md) · [v34 独立校准与历史六池](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
 
@@ -43,7 +43,7 @@
 
 依据 HCU [`ScanOpToLLVM.cpp`](../../third_party/hcu/triton/Conversion/TritonGPUToLLVM/ScanOpToLLVM.cpp)，跨 wave scan 将前缀计算、LDS store、CTA 发布、LDS load 和后缀计算分开，屏障不能拖住自己的前置发射。HCU [`isCvtWarpSync`](../../third_party/hcu/triton/Analysis/Utility.cpp) 对 LDS 布局转换还要求 warp 维不广播；只证明逻辑上 wave 内可达不够。该情形不能移除 CTA 屏障。地址零复用只在没有显式/长期共享区时证明，覆盖 lowering 已知的 conversion、scan 和 reduction scratch 生存期，并在下一操作前按 [`Membar.cpp`](../../third_party/hcu/triton/Analysis/Membar.cpp) 插入同步。没有新校准值、布局特例或实测反馈写入模型。
 
-同一 LDS 字地址、CTA relaxed 且有返回值的 i32 原子加，在所有寄存器请求均覆盖各 wave、且原共享服务能匹配独立原语时，按 wave 发射。单请求 LGKM 发射价来自 W1 独立样本；所有 wave 仍竞争同一个 CU 原子服务端口，原 bank 工作量不变。允许同 wave 的寄存器使用者等它自己的返回，不允许别名读写或 `lgkmcnt(0)` 跳过其它未完成请求。仍保留完整 SSA 就绪、部分 wait 的整操作回退及实物理端口回放预算。它是可复算的到达/仲裁场景，不预测实际票号或哪个 wave 先返回。
+同一 LDS 字地址、CTA relaxed 且有返回值的 i32 原子加，在所有寄存器请求均覆盖各 wave、且原共享服务能匹配独立原语时，按 wave 发射。直接 `local_alloc` 的 memdesc 形状只是存储大小，不能把其中的维度误算成 lane 地址依赖；静态证明和不透明掩码下的确定同址请求均使用同一时钟规则。单请求 LGKM 发射价来自 W1 独立样本；所有 wave 仍竞争同一个 CU 原子服务端口，原 bank 工作量不变。允许同 wave 的寄存器使用者等它自己的返回，不允许别名读写或 `lgkmcnt(0)` 跳过其它未完成请求。仍保留完整 SSA 就绪、部分 wait 的整操作回退及实物理端口回放预算。它是可复算的到达/仲裁场景，不预测实际票号或哪个 wave 先返回。
 
 HCU `TritonGPUToLLVM.cpp` 在 TLE 指针部分转换之前建 `ModuleAxisInfoAnalysis`，而 `LoadStoreOpToLLVM.cpp` 只有在改写后的指针仍能拿到合格 AxisInfo、且返回值未使用时才选择 wave 内原子合并。智源 CPU 的合成 `tle.local_pointers` 对照在有用和未用返回值时都产出直接的 `addrspace(3)` `atomicrmw`，无分组合并 intrinsic。两份归档编译器的相关源文件一致；合成样例不是候选的后端证据，模型不为这类请求假设合并、均匀数据分布或新硬件计价。
 
