@@ -43,7 +43,7 @@
 
 若 TTGIR 不含显式或跨操作生存的共享 allocation，HCU `resolveScratchBufferLiveness` 将普通 scratch 限定在单个操作内，分配器可确证这些区域均从偏移 0 开始。按 `Membar` 在后续转换重写 scratch 前插入 LDS 发布；不在同一转换的写和读之间补造 CTA 屏障。显式 `lgkmcnt(0)` 出口可以收拢此前所有 LDS 别名时钟，VMEM 的别名、排队和完成仍独立保留。
 
-对于一维无 swizzle 的显式 LDS allocation，只有直接供普通标量 dword 读取使用的字面量地址才可折入 DS 的 16 位字节偏移。在同一控制作用域内，这些读取共享一次 base VGPR 物化；各次 LDS 请求、别名约束和等待保留。依据 `LocalPointersOpToLLVM.cpp` 和固定版 LLVM `SelectDS1Addr1Offset`。同一读作用域内，经过分配对齐和逐字覆盖证明的四个相邻 dword 可合成一个 DS b128；四个原结果一同就绪，其他共享副作用仍不跨越。独立 LLVM 合成样例确认了这一 lowering，未读取候选 ISA。
+对于一维无 swizzle 的显式 LDS allocation，只有直接供普通标量 dword 读取使用的字面量地址才可折入 DS 的 16 位字节偏移。在同一控制作用域内，这些读取共享一次 base VGPR 物化；各次 LDS 请求、别名约束和等待保留。依据 `LocalPointersOpToLLVM.cpp` 和固定版 LLVM `SelectDS1Addr1Offset`。同一读作用域内，经过分配对齐和逐字覆盖证明的四个相邻 dword 可合成一个 DS b128；四个原结果一同就绪，其他共享副作用仍不跨越。独立 LLVM 合成样例确认了这一 lowering，未读取候选 ISA。对于生命周期内只接受布尔值的 0/1 整数链，保留 Wave64 掩码表示；一旦逃逸到实际整数用户则保留物化。对于谓词被证明 wave 内一致、两条数据臂均已是标量或字面量的整数选择，按 VCC/EXEC 到 SCC 后发射 `s_cselect_b32`，并保留向量边界的物化。普通 LDS 数据臂仍走向量选择。
 
 TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选 ISA 或真实寄存器分配。ISA 使用自身产物与资源；只有位置、宽度、访问语义、循环次数/作用域及完整有限迭代分类全部匹配，才允许 finalized TTGIR LinearLayout 几何指导 native global access。LDS/EXEC 仍分析实际下降产物；两层成本不混排。TTGIR 在实例几何之外尊重固定版 lowering 的 AxisInfo 宽度约束；ISA 层先按已证明的 launch 类查询物理 packet 价格，再按类基数组合，不假定运行时概率。无法覆盖的控制/下降/原语保留明确原因。
 
