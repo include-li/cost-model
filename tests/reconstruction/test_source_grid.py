@@ -6,6 +6,7 @@ from cost_model_mix.core.algebra import Loop, Work
 from cost_model_mix.core.hardware_contract import GFX936
 from cost_model_mix.core.source import local_services
 from cost_model_mix.core.source_grid import AccessWindow, compose
+from cost_model_mix.core.source_launch import price_launch
 from cost_model_mix.core.source_read_reuse import stationary_loads
 from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
@@ -64,7 +65,7 @@ class SourceGridTests(unittest.TestCase):
         self.assertFalse(reads(BODY, 'B'))
         self.assertFalse(reads(same, 'A'))
 
-    def test_launch_composition_checks_cold_capacity_and_direction(self):
+    def test_footprint_fit_cannot_reprice_the_device_without_completion_order(self):
         channel = SimpleNamespace(bound=lambda n, op, cache, *args: ('MEMORY_'+cache, n*(.1 if cache=='HBM' else .02), {}))
         cal = SimpleNamespace(cache_knees={'platform_ends': [16, 1024]}, contract=GFX936,
                               memory_service_contract=channel)
@@ -74,6 +75,14 @@ class SourceGridTests(unittest.TestCase):
         score, proof = compose(cal, domains, (16,), 80., None)
         self.assertEqual(score, 232.)
         score, proof = compose(cal, domains, (16,), 80., {'load': 128, 'store': 64})
-        self.assertEqual(score, 80.)
-        self.assertAlmostEqual(proof['grid_memory_service_ticks']['MEMORY_HBM'], 44.8)
-        self.assertAlmostEqual(proof['grid_memory_service_ticks']['MEMORY_L2'], 40.)
+        self.assertEqual(score, 232.)
+        self.assertTrue(proof['launch_footprint']['fits'])
+        self.assertEqual(proof['grid_memory_service_ticks'], {'MEMORY_HBM': 232.})
+
+        # Both CTAs admit cold packets to the same port even though their
+        # possible address span fits. A footprint is not an arrived fill.
+        one = [Work(30., {'MEMORY_HBM': 5.}, reads=True)]
+        _, score, _, proof = price_launch(cal, [(one, 1.)], (2,), 2, 1, {'load': 128})
+        self.assertEqual(score, 35.)
+        self.assertEqual(proof['source_device_replay']['mode'], 'streaming_device_ports')
+        self.assertEqual(proof['grid_memory_service_ticks'], {'MEMORY_HBM': 10.})

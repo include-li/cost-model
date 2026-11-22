@@ -655,7 +655,7 @@ def score_stage(model, record, instance, grid):
     strided_feed = rectangle_for_launch(model.cal, program, instance, tuple(grid)) if launch_blocks > resident * units else None
     windows = AccessWindow(program, instance, grid).prove()
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
-    stationary = stationary_loads(program, instance) if launch_blocks > 1 and not resident_reads else frozenset()
+    stationary = stationary_loads(program, instance) if launch_blocks > 1 else frozenset()
     combined = []
     reports, domains = [], []
     for point, weight in domain_points(tuple(grid), program, instance):
