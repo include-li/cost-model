@@ -24,6 +24,7 @@ from .memory import Region, from_geometry
 from .source_membar import local_barriers
 from .source_device_packets import expand_memory, packet_proof
 from .source_cache_replay import Wire
+from .source_circuits import expose_component_circuit
 from .source_access import bound_packets, price_paired_lines
 from .source_local_reads import CausalReadWindow, LocalReadWindow, read_words
 from .source_read_reuse import read_key, stationary_loads
@@ -334,6 +335,8 @@ def replay_work(hw, op, plan, inputs, outputs):
                 barrier_scope='lds_publication' if publication else '', source_operation=op.uid,
                 wire=wire, cold_raw=plan.cold_raw, backing_charges=plan.backing_charges,
                 wave_services=wave_services(plan, hw.p.warps))
+    if plan.component_circuit is not None:
+        work.device_expansion = expose_component_circuit(work, op.uid, plan.component_circuit)
     if (getattr(hw, 'source_operand_frontiers', False) and not explicit_shared
             and op.opcode in ('tt.load', 'hcug.buffer_load')
             and packet_proof(plan) is not None):
