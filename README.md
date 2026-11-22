@@ -1,10 +1,8 @@
 # Graph Replay Layout Cost Model
 
-当前默认核心：`graph-replay-cost.v22`，2026-11-22。gfx936 / Wave64 模型按 TTGIR 推导地址和 LDS phase，使用独立实测的合格双地址包价格，按窄 VMEM 包更新寄存器压力；整卡回放保留物理端口事件并压缩依赖时钟。不会读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
+当前默认核心：`graph-replay-cost.v33`（2026-11-22）。gfx936 / Wave64 的 TTGIR 回放分开处理布局 lowering、当前地址与就绪证明、发射和设备端口服务；不读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
 
-**TTGIR-only 六个 LDS 失选池：1,019/1,019 可评分，3/6 落在实测最快的 3% 内，尚未达到 6/6。** `flash_mla_sparse_fwd` 严格最快，`fp8_fp4_paged_mqa_logits` +1.17%，`router_gemm` +1.06%；其余三项 +7.94%～+9.34%。相对 v14，平均超最优由 21.78% 降至 4.73%。1,016 项检查通过，无新算子 GPU 跑分。[机制、证据与逐池结果](docs/bw1000-ttgir-lds-packet-calendar-20261122.md)。最近完整 55 池仍是 v3；[v14 基线](docs/bw1000-ttgir-lds-continuation-20261122.md)、[v20 调度实验](docs/bw1000-ttgir-lds-schedule-20261122.md)为历史锚点。
-
-[分层验收](docs/reduction-physical-replay-20261119.md) · [当前交接](HANDOFF/README.md) · [结构](docs/design.md) · [输出与运行](docs/runtime-output-modes.md)
+**原六个 LDS 失选池仅用 TTGIR：1,019/1,019 可评分，实际返回布局 6/6 在各池最快实测均值 3% 内。** 3 个严格最快，最差 +1.17%；1,057 项检查通过，无新 GPU 测试。[整改机制](docs/bw1000-ttgir-proof-boundaries-20261122.md) · [逐池结果](validation/cost-reconstruction-ttgir-v33-20261122/evaluation/operators.csv) · [验收审计](validation/cost-reconstruction-ttgir-v33-20261122/evaluation/acceptance-audit.json) · [结构](docs/design.md)。历史全 55 池结果不是 v33 的验收。
 
 ## 使用
 
@@ -36,7 +34,7 @@ PYTHONPATH=src python3 -m cost_model_mix predict \
 
 可选 `input_facts` 工件可提供源码可证明的整数初始化事实；须经来源哈希、ABI 和完整图只读绑定，不接受直接塞入 instance 的常量 buffer。meta-only 构造不读取 tensor payload，实际 load 仍计入成本。
 
-新核心在 `src/cost_model_mix/core/`；布局/地址解析、独立硬件表、输入读取保护和会话设施继续复用。默认路径没有调用旧最终评分器；旧机制代码仍供底层设施和历史机制回归使用，旧质量报告不代表当前模型结果。
+默认 `Predictor` 显式调用 `src/cost_model_mix/core/plan.py`；解析、launch 绑定、硬件价格与读取保护是共用设施。`scoring.py` 是显式参考引擎，不是生产评分回退。
 
 ## 本轮复现工具
 

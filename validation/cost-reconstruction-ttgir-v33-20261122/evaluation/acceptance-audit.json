@@ -1,0 +1,86 @@
+{
+  "version": "graph-replay-cost.v33",
+  "implementation_commit": "a0c829e7a187423cbd917191ded8b41e97b17d01",
+  "scope": "same six complete frozen pools, TTGIR only; not whole-55 or absolute time accuracy",
+  "model_code_hash": "0759e9e84b066c63158f54f2a25b02e9f8b7f6e8cb25d9838f5d0fc6f9675d93",
+  "same_deployed_files": 897,
+  "verified_evidence_files": 61,
+  "compiler_validation_files_equal_to_v31": 185,
+  "cpu_checks": 1057,
+  "expected_candidate_calls": {
+    "ttgir": 1019,
+    "isa": 0
+  },
+  "frozen_raw_samples": 40760,
+  "opened_suffix_count_per_candidate": {
+    ".json": 1019,
+    ".ttgir": 1019,
+    ".py": 1019,
+    ".pyc": 137
+  },
+  "stage_device_replay_modes": {
+    "streaming_device_ports": 568,
+    "initial_residency_envelope": 547,
+    "independent_port_envelope": 92,
+    "resident_window_envelope": 364
+  },
+  "strided_feed_stages": {
+    "mean_pooling": 54
+  },
+  "near_3pct": 6,
+  "strict_fastest": 3,
+  "same_selected_ids_as_v31": true,
+  "results": [
+    {
+      "operator": "chunk_gdn2",
+      "selected": "0b60cbc6742141319a46f9a67ad707f255bb68a831bcd17eb0093afb0ab0c614",
+      "scored": 352,
+      "fastest_mean_us": 758.7795734405518,
+      "selected_mean_us": 758.7795734405518,
+      "relative_over_fastest": 0.0
+    },
+    {
+      "operator": "flash_mla_sparse_fwd",
+      "selected": "f6ef090e1d0304d8268039678febc7d16d51b63e247c52a9a645f6f3d9bb2972",
+      "scored": 180,
+      "fastest_mean_us": 38.19992505013943,
+      "selected_mean_us": 38.19992505013943,
+      "relative_over_fastest": 0.0
+    },
+    {
+      "operator": "fp8_fp4_paged_mqa_logits",
+      "selected": "d77d3fbad61e09c5fdac2f3bd0e869714a6f4253657e1764ee5a4671365464b1",
+      "scored": 107,
+      "fastest_mean_us": 55.407899897545576,
+      "selected_mean_us": 56.055950466543436,
+      "relative_over_fastest": 0.01169599588138448
+    },
+    {
+      "operator": "fused_experts_impl",
+      "selected": "21a4be6655dd32f243c7531e2dbc6c3397f2144ca4479b65993efe26738b61c1",
+      "scored": 100,
+      "fastest_mean_us": 23.091999907046556,
+      "selected_mean_us": 23.35597495548427,
+      "relative_over_fastest": 0.011431450264174137
+    },
+    {
+      "operator": "mean_pooling",
+      "selected": "0fa1207097b7c13ab66437ac7843f9e674b8d6e5f78c733ae212a78a48d61b78",
+      "scored": 216,
+      "fastest_mean_us": 73.50352518260479,
+      "selected_mean_us": 73.50352518260479,
+      "relative_over_fastest": 0.0
+    },
+    {
+      "operator": "router_gemm",
+      "selected": "b82d16a72c4f43f0bb3c284820ddc508879cdf7cef5bfc2c0196173a368a2fe1",
+      "scored": 64,
+      "fastest_mean_us": 74.07592535018921,
+      "selected_mean_us": 74.86389968544245,
+      "relative_over_fastest": 0.01063738767390543
+    }
+  ],
+  "independent_port_envelope_reasons": {
+    "unexpanded control scope": 92
+  }
+}
