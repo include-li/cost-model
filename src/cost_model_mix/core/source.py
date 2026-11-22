@@ -27,7 +27,7 @@ from .source_local_reads import LocalReadWindow, read_words
 from .source_operand_frontier import expose_frontiers
 from .source_reduce_frontier import expose_register_reductions
 from .source_prefetch import layout_prefetch_body, retime_loop_entries
-from .source_stream_feed import apply_feed, matched_read, rectangle_for_launch
+from .source_stream_feed import matched_read, rectangle_for_launch, replay_feed
 from .control import condition, flow, loop_bindings, incoming_values
 from .source_grid import AccessWindow, compose
 
@@ -656,9 +656,9 @@ def score_stage(model, record, instance, grid):
         evidence['cache_bytes']=dict(hw.cache_bytes)
         reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
                             domain_point=point, cardinality=round(weight * math.prod(grid))))
-    feed_proof = None
+    feed_proof = feed_schedule = None
     if strided_feed is not None and not any(row.get('projected_pressure') for row in reports):
-        domains, feed_proof = apply_feed(domains)
+        domains, feed_proof, feed_schedule = replay_feed(domains, launch_blocks, units, resident)
     for nodes, weight in domains:
         for index, row in enumerate(phases(nodes)):
             while len(combined) <= index:
@@ -671,9 +671,13 @@ def score_stage(model, record, instance, grid):
     # window. Do not discount its traffic using the public buffer proof.
     windows = None if any(row.get('projected_pressure') for row in reports) else AccessWindow(program, instance, grid).prove()
     cost, memory_proof = compose(model.cal, domains, grid, local_ticks, windows)
-    if feed_proof is not None:
+    if feed_schedule is not None:
+        duration, device_proof = feed_schedule
         memory_proof['strided_read_feed'] = feed_proof
-    if 'resident_read_model' not in memory_proof and launch_blocks > resident * units:
+        memory_proof['source_device_replay'] = device_proof
+        memory_proof['source_device_replay_ticks'] = duration
+        cost = max(cost, duration)
+    elif 'resident_read_model' not in memory_proof and launch_blocks > resident * units:
         channel_ticks = memory_proof['grid_memory_service_ticks'].get('MEMORY_HBM', 0.)
         if channel_ticks >= local_ticks:
             use_cache=getattr(model.cal,'vmem_store_reload_window',0)
