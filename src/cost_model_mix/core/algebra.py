@@ -257,6 +257,9 @@ class Schedule:
     def record_issue(self, work, port, finish):
         self.ports[port] = finish
 
+    def service_arrival(self, start, port):
+        return latest(start, self.ports.get(port, {}))
+
     def issue(self, work):
         arrival = latest(self.control, *(self.values.get(v, self.control) for v in work.inputs))
         if work.in_order:arrival=latest(arrival,self.pc)
@@ -298,7 +301,7 @@ class Schedule:
                 # backing channel. Delayed service still delays consumers
                 # and counter waits. The idle latency includes the first
                 # request's service, so do not add both to that request.
-                service = latest(start, self.ports.get(key, {}))
+                service = self.service_arrival(start, key)
                 service = self.reserve(service, {key: work.services.get(key, 0.)})
                 self.ports[key] = delay(service, amount)
                 completion = ((work.completion or {}).get(key, work.services.get(key, 0.)))

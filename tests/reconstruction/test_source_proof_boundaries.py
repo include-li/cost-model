@@ -151,6 +151,18 @@ class ReplayBoundary(unittest.TestCase):
         self.assertEqual(proof['stationary_read_l2_bytes'], 64)
         self.assertEqual(proof['device_port_work'], {'MEMORY_L2': 41., 'MEMORY_HBM': 4.})
 
+    def test_cold_request_can_enqueue_while_older_same_cta_hit_waits_on_l2(self):
+        load = Work(8., {'MEMORY_HBM': 4.}, outputs=('filled',), reads=True,
+                    wire=Wire(64, 8., read_key=('weight',)))
+        busy_l2 = Work(40., {'MEMORY_L2': 40.}, reads=True, wire=Wire(64, 40.))
+        independent = Work(30., {'MEMORY_HBM': 4.}, inputs=('offset',), reads=True, wire=Wire(64, 30.))
+        reads = [busy_l2, load, replace(load, inputs=('filled',), outputs=()),
+                 Work(12., outputs=('offset',)), independent]
+        elapsed, proof = replay_streaming_device([(reads, 1.)], 1, 1, 1,
+                                                read_capacity=512, l2_rate=1. / 64)
+        self.assertEqual(elapsed, 48.)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_L2': 41., 'MEMORY_HBM': 8.})
+
     def test_one_wave_ctas_share_a_simd_only_when_their_slots_do(self):
         # Four one-wave CTAs issue on four independent SIMDs, with no
         # quarter-duration serialization of the second through fourth CTA.

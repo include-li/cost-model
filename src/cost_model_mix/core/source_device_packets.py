@@ -86,7 +86,7 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=()):
                             backing_charges=(BackingCharge(channel, amount),) if amount else (),
                             wave_services=lanes,
                             wire=Wire(int(amount), max(raw, cost),
-                                      read_key=(work.wire.read_key, index) if work.wire.read_key is not None else None,
+                                      read_key=(op.uid, index, work.wire.read_key) if work.wire.read_key is not None else None,
                                       read_scope=work.wire.read_scope) if work.wire else None))
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.
