@@ -1,6 +1,6 @@
 # Graph Replay Layout Cost Model
 
-当前默认核心：`graph-replay-cost.v41`（2026-11-22）。gfx936 / Wave64 的 TTGIR 回放分开处理布局 lowering、地址与就绪证明、SIMD 发射、CU 驻留与设备端口服务。TTGIR 不读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
+当前默认核心：`graph-replay-cost.v42`（2026-11-22）。gfx936 / Wave64 的 TTGIR 回放分开处理布局 lowering、地址与就绪证明、SIMD 发射、CU 驻留与设备端口服务。TTGIR 不读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
 
 依赖时钟与 CTA 调度的七池验收进度见 [交接](HANDOFF/README.md)。GPU3 独立校准继续用于原语价格；原六个 LDS 池的 6/6 是 [v34 的冻结结果](docs/bw1000-gpu3-integration-20261122.md)。各版本结果按对应快照报告。[当前结构](docs/design.md)
 

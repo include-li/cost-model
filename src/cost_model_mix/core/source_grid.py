@@ -19,7 +19,7 @@ class AccessWindow:
     data, candidate LLIR, ISA or cache hits enter the proof.
     """
     forwards = frozenset(('tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.reshape',
-                          'tt.trans', 'ttg.convert_layout'))
+                          'tt.trans', 'tt.split', 'ttg.convert_layout'))
     arithmetic = frozenset(('arith.addi', 'arith.subi', 'arith.muli', 'arith.andi', 'arith.remui',
                             'arith.divui', 'arith.remsi', 'arith.divsi', 'arith.minsi', 'arith.maxsi',
                             'arith.minui', 'arith.maxui'))
@@ -83,6 +83,9 @@ class AccessWindow:
         if code in self.forwards or code in ('arith.extsi', 'arith.extui', 'arith.trunci', 'arith.index_cast'):
             a = self.interval(evaluator, op.operands[0])
             return a if code != 'arith.extui' or a is None or a[0] >= 0 else None
+        if code == 'tt.join' and len(op.operands) == 2:
+            a, b = (self.interval(evaluator, v) for v in op.operands)
+            return (min(a[0], b[0]), max(a[1], b[1])) if a is not None and b is not None else None
         if code == 'arith.select' and len(op.operands) == 3:
             a, b = (self.interval(evaluator, v) for v in op.operands[1:])
             return (min(a[0], b[0]), max(a[1], b[1])) if a is not None and b is not None else None

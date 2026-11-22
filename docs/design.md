@@ -1,4 +1,4 @@
-# 当前结构：graph-replay-cost.v41
+# 当前结构：graph-replay-cost.v42
 
 更新于 2026-11-22。[当前验收进度](../HANDOFF/README.md) · [v34 独立校准与历史六池](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
 
@@ -20,6 +20,7 @@
 | `core/algebra.py`、`core/calendar.py` | 依赖/端口时钟、Flow/Loop 转移、有限驻留端口事件日历 |
 | `core/dispatch.py` | 按已证 logical wave 分配 SIMD 发射；物理槽位是可复算的均衡场景 |
 | `models/ttgir/ttgir_lowering.py`、`core/source_circuits.py` | 已定价的独立寄存器分量、依赖与发射分包 |
+| `core/source_frontiers.py`、`core/source_view_frontier.py` | VMEM/LDS 寄存器包的就绪证明，纯寄存器视图的字段依赖 |
 | `core/source_read_reuse.py`、`core/source_cache_replay.py` | 已证不可写且 CTA 不变的读、完成后的字节距离和缓存端口记账 |
 | `core/plan.py` | 每个真实 kernel 调用计费，按串行 Graph 合成完整方案 |
 | `selection.py` | 点分比较、物理实现精化前沿、失败/并列与稳定代表 |
@@ -33,6 +34,8 @@
 软件转换和有证明的 DPP 归约保留分量间的独立性；各 wave 必须有相同且完整的分量工作量证明。算术包在现有 CTA 图中按时钟发射，原完整 SSA 结果仍等所有输出包，且保持同一原语价格和端口工作量。超预算时每包可包含多个同类分量。严格 FP32 除法跨 `DIV_SCALE` 与 `DIV_FMAS` 的 VCC 等 wave 状态未获重命名证据，保留聚合价格；不在推测的指令顺序里打散物理状态。
 
 地址区间放得进 L2 只提供容量信息。TTGIR 即使证明全窗口可容纳，也继续走联合设备回放；既不预先把 HBM 读取改算 L2，也不跳过 CTA 到达和端口竞争。未能构造设备事件图时用原通道工作量包络。按原价发射后，只有实际完成的填充、保留距离和别名证明允许改算对应的请求。
+
+已定价的 VMEM 包和可证明的 LDS 读取前缀共享同一寄存器就绪接口。`tt.reshape`、`tt.split` 只有通过 `ViewOpToLLVM.cpp` 的寄存器顺序及逐 lane/wave 线性布局检查，才可按实际字段等待。完整读返回、缓存行占用、LGKM 和 LDS 同步不缩短；遇到不明映射或重写撤回仍使用完整 SSA。
 
 时钟用 max-plus 转移表达。TTGIR 在预算内展开已知迭代并绑定逐次携带、保留同一作用域内已证的发射包。初始驻留和补位走同一回放；必经 CFG 块可展开，未知分支和超预算循环使用紧凑转移。已证的 wave 在均衡 SIMD 槽位发射，单端口 FIFO 只唤醒下一项。完成的 CTA 释放槽位给下一项。大网格超预算时，同类整数 CTA 可按等价 CU 副本成组：CU 发射平行，设备服务按实际副本数收费，成组结果等待最后一个请求；否则可使用排空的 CTA 批次或独立通道包络。证据标记采用的近似。VMEM/LGKM pending counter 与 native live-out 保留。LDS 原子的最后发射、CU 共享服务和完成分别记账。phase 只用于解释，真实硬件 wave 调度次序不可从 TTGIR 唯一恢复。
 
