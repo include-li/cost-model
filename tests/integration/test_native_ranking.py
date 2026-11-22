@@ -85,7 +85,7 @@ class NativeRankingIntegration(unittest.TestCase):
     def test_timeout_is_execution_status_not_missing_model_evidence(self):
         with tempfile.TemporaryDirectory() as directory:
             req = self.make_request(directory, count=1)
-            with patch('cost_model_mix.scoring.score_plan', side_effect=AnalysisTimeout('unit budget')):
+            with patch('cost_model_mix.core.plan.score_plan', side_effect=AnalysisTimeout('unit budget')):
                 result = self.predictor.predict(req, 'isa-only')
             row = result['candidate_scores']['isa']['0']
             self.assertEqual(row['execution_status'], 'timed_out')

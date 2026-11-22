@@ -91,8 +91,12 @@ def clone_summary(plan, delta=0, geometry_memo=None, memory_base=None):
     """
     from copy import copy
     out=copy(plan);geometry_memo={} if geometry_memo is None else geometry_memo
+    # Address/predicate witnesses belong to a live evaluator frame. Only the
+    # relative geometry below is translatable; never clone an access proof.
+    out.access_packets = None
+    out.cold_raw = None
     if memory_base is not None and plan.memory_base==memory_base[0]:out.memory_base=memory_base[1]
-    for field in ('demand','eliminable_demand','unknown','issue_demand','wave_demand','wave_unknown_peak'):
+    for field in ('demand','eliminable_demand','unknown','issue_demand','wave_demand','wave_unknown_peak','conditional_demand'):
         setattr(out,field,dict(getattr(plan,field)))
     out.wave_coverage=set(plan.wave_coverage);out.lookups=list(plan.lookups);out.geometry=[]
     for row in plan.geometry:

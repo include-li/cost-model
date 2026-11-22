@@ -6,15 +6,17 @@ from cost_model_mix.core.source_prefetch import layout_prefetch_body
 
 
 def build(consumer=False, fence=False, wider_input=False):
-    load = Box(uid=3, typ=4 if wider_input else 2)
-    converted = Box(uid=4, typ=2)
+    dtype = Box(shape=(64,), bits=16, registers=2)
+    load = Box(uid=3, typ=Box(shape=dtype.shape, bits=dtype.bits, registers=4 if wider_input else 2))
+    converted = Box(uid=4, typ=dtype)
     def op(uid,opcode,args=(),results=(),regions=()):
-        return Box(uid=uid,opcode=opcode,operands=args,results=results,regions=regions,source_line=uid)
+        return Box(uid=uid,opcode=opcode,operands=args,results=results,regions=regions,source_line=uid,block='entry')
     tail = op(104,'scf.yield',(converted,))
     branch = (Box(operations=[op(204,'ttg.local_barrier')]),) if fence else ()
     ops = [op(100,'hcug.buffer_load',results=(load,)),op(101,'ttg.convert_layout',(load,),(converted,)),
            op(102,'arith.addf',(converted,) if consumer else (),regions=branch), tail]
-    hw = Box(uses={4:2 if consumer else 1},layout=lambda n:Box(unique_extent=lambda _:n))
+    load.producer, converted.producer = ops[:2]
+    hw = Box(uses={4:2 if consumer else 1},layout=lambda t:Box(unique_extent=lambda _:t.registers))
     return hw, Box(opcode='scf.for'), Box(uid=1,blocks={},operations=ops), tail
 
 
@@ -30,6 +32,19 @@ class LatchPrefetch(unittest.TestCase):
         for flags in ({'consumer':True}, {'fence':True}, {'wider_input':True}):
             params=build(**flags)
             self.assertEqual(layout_prefetch_body(*params),(params[2],()))
+
+    def test_latch_obeys_allocation_and_control_boundaries_like_entry(self):
+        for code in ('ttg.local_alloc', 'ttg.local_dealloc', 'scf.if', 'tt.call'):
+            hw, loop, body, term = build()
+            body.operations[-2].opcode = code
+            self.assertEqual(layout_prefetch_body(hw, loop, body, term), (body, ()))
+
+    def test_shared_load_is_not_a_global_prefetch(self):
+        hw, loop, body, term = build()
+        load = body.operations[0]
+        load.opcode = 'tt.load'
+        load.operands = (Box(typ=Box(address_space=3)),)
+        self.assertEqual(layout_prefetch_body(hw, loop, body, term), (body, ()))
 
 
 class LoopEntryPrefetch(unittest.TestCase):

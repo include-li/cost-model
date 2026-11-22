@@ -10,9 +10,11 @@ import unittest
 
 from cost_model_mix.core.algebra import Work
 from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_cache_replay import Wire, annotate_reload_pairs, cold_bytes, wire_kind
+from cost_model_mix.core.source_cache_replay import Wire, annotate_reload_pairs, cold_bytes
+from cost_model_mix.core.source_access import wire_kind
 from cost_model_mix.core.source_device_packets import device_stream
 from cost_model_mix.models.ttgir.geometry import Expr
+from cost_model_mix.models.ttgir.memory_access import cache_qualifiers
 from cost_model_mix.models.ttgir.store_reload_calibration import read_store_window
 
 
@@ -49,14 +51,17 @@ class ReloadCoverage(unittest.TestCase):
         self.assertIsNone(cold_bytes((load,), (packet(4, range(0, 64, 4)),), 64))
 
     def test_only_default_matching_primitives_qualify(self):
-        for text in ('hcug.buffer_store {cacheModifier = 1}', 'hcug.buffer_store {volatile}', 'hcug.buffer_store .cs'):
-            self.assertFalse(wire_kind(SimpleNamespace(opcode='hcug.buffer_store', text=text), 'buffer_store_dwordx4'))
-        self.assertEqual(wire_kind(SimpleNamespace(opcode='hcug.buffer_store', text='hcug.buffer_store'),
-                                   'buffer_store_dwordx4'), 'buffer_store')
-        self.assertFalse(wire_kind(SimpleNamespace(opcode='tt.load', text='tt.load'), 'buffer_load_dwordx4'))
+        def op(code, text):
+            return SimpleNamespace(opcode=code, attrs={'memory_qualifiers': cache_qualifiers(text)})
+        for attrs in ('{cacheModifier = 1}', '{volatile}', 'cacheModifier = .cs', '{isVolatile = true}'):
+            self.assertFalse(wire_kind(op('hcug.buffer_store', attrs), 'buffer_store_dwordx4'))
+        for names in ('%cg, %cache[%volatile]', '%src, %ptr[%offset]', '%v, %ptr[%glc] : tensor<64xi32, #cache>'):
+            self.assertEqual(wire_kind(op('hcug.buffer_store', names), 'buffer_store_dwordx4'), 'buffer_store')
+        self.assertFalse(wire_kind(op('tt.load', ''), 'buffer_load_dwordx4'))
 
     def test_alias_uncertainty_prevents_forwarding(self):
-        for r in (Region('global:other', (((), 0, 64),), True), Region('global:argument')):
+        for r in (Region('global:other', (((), 0, 64),), True), Region('global:argument'),
+                  Region('global:argument', (((), 64, 128),), True)):
             self.assertFalse(annotate_reload_pairs(work_pair(read_region=r), .05)[1])
         pair = work_pair()
         unrelated = Work(0., writes=True, memory='')

@@ -7,14 +7,10 @@ only when that predicate is the one required to issue the reload of the line.
 from collections import defaultdict, deque
 from dataclasses import dataclass, replace
 from math import gcd
-import re
 
 from .memory import Region
 
 LINE_BYTES = 64
-_CACHE_CONTROL = re.compile(
-    r'\b(?:volatile|isVolatile|is_volatile|cache|cacheModifier|evictionPolicy|evict_first|'
-    r'evict_last|glc|slc|dlc|ca|cv|cg|cs|wt|wb)\b')
 
 
 @dataclass(frozen=True)
@@ -35,20 +31,6 @@ class Wire:
             return self
         amount = next((n for name, n in self.port_bytes if name == resource), 0)
         return Wire(amount, self.tail) if amount else None
-
-
-def wire_kind(op, primitive):
-    if _CACHE_CONTROL.search(op.text):
-        return ''
-    if op.opcode == 'hcug.buffer_load' and primitive == 'buffer_load_dword':
-        return 'buffer_load'
-    if op.opcode == 'hcug.buffer_store' and primitive == 'buffer_store_dwordx4':
-        return 'buffer_store'
-    if op.opcode == 'tt.load' and primitive in ('global_load_dword', 'global_load_dwordx2', 'global_load_dwordx4'):
-        # The probe uses dword. Wider default forms can touch the same
-        # retained lines; use their own VMEM issue/return costs, not dword's.
-        return 'global_load'
-    return ''
 
 
 def _byte_masks(lo, width):
@@ -138,22 +120,28 @@ def annotate_reload_pairs(nodes, rate):
             elif region.storage.startswith('global:'):
                 producers.pop(region.storage, None)
                 # No completion marker is available for a split writer.
-                if wire and wire.kind == 'buffer_store' and region.complete and wire.packets and not work.device_packets:
+                if wire and wire.kind == 'buffer_store' and region.complete and wire.packets and work.device_expansion is None:
                     work = replace(work, wire=replace(wire, tag=index))
-                    producers[region.storage] = work.wire
+                    producers[region.storage] = region, work.wire
         if (work.reads and not work.writes and isinstance(region, Region) and region.complete and
                 wire and wire.kind == 'global_load' and region.storage in producers):
-            writer = producers[region.storage]
-            cold = cold_bytes(wire.packets, writer.packets, gcd(wire.alignment, writer.alignment))
+            target, writer = producers[region.storage]
+            # This is the same alias edge used by Schedule.issue to wait for
+            # store completion, not merely source order or a port stamp.
+            cold = (cold_bytes(wire.packets, writer.packets, gcd(wire.alignment, writer.alignment))
+                    if region.overlaps(target) else None)
             if cold is not None:
                 updated = mark(wire, writer, sum(cold))
-                packets = work.device_packets
+                expansion = work.device_expansion
+                packets = expansion.nodes if expansion is not None and expansion.kind == 'vmem_requests' else ()
                 if len(packets) == len(cold) + 1 and all(p.wire is not None for p in packets[:-1]):
                     packets = tuple(replace(p, wire=mark(p.wire, writer, amount))
                                     for p, amount in zip(packets, cold)) + packets[-1:]
                 if updated.hot_bytes or any(p.wire and p.wire.hot_bytes for p in packets):
                     found = True
-                    work = replace(work, wire=updated, device_packets=packets)
+                    if packets:
+                        expansion = replace(expansion, nodes=packets)
+                    work = replace(work, wire=updated, device_expansion=expansion)
         out.append(work)
     return out, found
 

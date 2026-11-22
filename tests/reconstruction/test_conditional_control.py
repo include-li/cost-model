@@ -4,7 +4,6 @@ from types import SimpleNamespace
 import unittest
 
 from cost_model_mix.core.algebra import Flow, Schedule, work_totals
-from cost_model_mix.core.hardware import CacheReuse
 from cost_model_mix.core.hardware_contract import GFX936
 from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 from cost_model_mix.core.source import extract, check_control, _facts
@@ -17,13 +16,15 @@ class HardwareFixture:
         self.p=program;self.eval=evaluator or Evaluator(program)
         self.cal=SimpleNamespace(cache_knees={'platform_ends':[64,1024]},contract=GFX936)
         self.service_waves=program.warps
-        self.cache_bytes={'HBM':0.,'L2':0.};self.instance={};self.arguments={}
-        self.reuse=CacheReuse(self.cal)
+        self.instance={};self.arguments={}
+
+    def clear_read_history(self):
+        pass
 
     def runtime_context(self,bindings,epoch):
         return HardwareFixture(self.p,self.eval.fork(bindings,epoch))
 
-    def plan(self,op):
+    def bound_plan(self,op):
         latency={'tt.load':100.,'arith.cmpi':4.,'arith.addf':10.,'arith.mulf':20.,
                  'cf.br':1.,'cf.cond_br':1.}.get(op.opcode,0.)
         resource='VMEM' if op.opcode=='tt.load' else 'VALU'

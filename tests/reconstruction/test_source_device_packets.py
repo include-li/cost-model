@@ -4,22 +4,26 @@ from types import SimpleNamespace
 
 from cost_model_mix.core.algebra import Work, Schedule
 from cost_model_mix.core.source_device_packets import packet_proof, expand_memory, device_stream
-from cost_model_mix.models.memory_service import Traffic
+from cost_model_mix.models.memory_service import BackingCharge, Traffic
 from cost_model_mix.models.ttgir.geometry import Expr
+from cost_model_mix.models.ttgir.memory_access import PacketQuota
 
 
 def plan():
-    return SimpleNamespace(issue_packets=tuple({'register_group':n,'plan':SimpleNamespace(latency=20.)} for n in (0,2)),
+    p = SimpleNamespace(issue_packets=tuple({'register_group':n,'plan':SimpleNamespace(latency=20.)} for n in (0,2)),
         geometry=[{'register_group':0,'waves':[{'lines':1}]}, {'register_group':2,'waves':[{'lines':3}]},
                   {'physical_packet_bytes':256}])
+    p.packet_quota = PacketQuota.certify(256, (64, 192), p.issue_packets, p.geometry)
+    return p
 
 
 class DevicePackets(unittest.TestCase):
     def test_same_bytes_and_join_after_both_load_responses(self):
         p = plan()
         op = SimpleNamespace(uid=47)
-        work = Work(40.,{'VMEM':6.,'MEMORY_HBM':12.},outputs=(91,), reads=True)
-        parts = expand_memory(work,op,p,[({'VMEM':3.},{'VMEM':3.})]*2)
+        work = Work(40.,{'VMEM':6.,'MEMORY_HBM':12.},outputs=(91,), reads=True,
+                    backing_charges=(BackingCharge('MEMORY_HBM', 256),))
+        parts = expand_memory(work,op,p,[({'VMEM':3.},{'VMEM':3.})]*2).nodes
         self.assertEqual([x.services.get('MEMORY_HBM',0.) for x in parts], [3.,9.,0.])
         self.assertEqual(sum(x.services.get('VMEM',0.) for x in parts),6.)
         self.assertEqual(parts[-1].inputs,(('device-packet',47,0),('device-packet',47,1)))
@@ -28,13 +32,14 @@ class DevicePackets(unittest.TestCase):
 
     def test_incomplete_payload_geometry_does_not_fabricate_packets(self):
         p=plan();p.geometry[1]['unknown_control']=True
-        self.assertIsNone(packet_proof(p))
-        p=plan();p.geometry[-1]['physical_packet_bytes']=320
-        self.assertIsNone(packet_proof(p))
+        self.assertIsNone(PacketQuota.certify(256, (64,192), p.issue_packets, p.geometry))
+        p=plan()
+        self.assertIsNone(PacketQuota.certify(320, (64,192), p.issue_packets, p.geometry))
 
     def test_stream_with_bounded_cta_slots_and_one_device_port(self):
-        op=SimpleNamespace(uid=1); w=Work(40.,{'VMEM':6.,'MEMORY_HBM':12.},outputs=(91,),reads=True)
-        w.device_packets=expand_memory(w,op,plan(),[({'VMEM':3.},{'VMEM':3.})]*2)
+        op=SimpleNamespace(uid=1); w=Work(40.,{'VMEM':6.,'MEMORY_HBM':12.},outputs=(91,),reads=True,
+                                         backing_charges=(BackingCharge('MEMORY_HBM', 256),))
+        w.device_expansion=expand_memory(w,op,plan(),[({'VMEM':3.},{'VMEM':3.})]*2)
         domains=[([w],1.)]
         self.assertIsNone(device_stream(domains,2,2,1)[0])
         t,p=device_stream(domains,4,2,1)
@@ -51,7 +56,8 @@ class DevicePackets(unittest.TestCase):
             changes.append(dict((phase, size - before[phase]) for phase,size in traffic.footprint_counts()))
         residue, quantity = max(traffic.footprint_counts(), key=lambda pair:(pair[1],-pair[0]))
         self.assertEqual((residue,quantity),(16,256))
-        example = plan(); example.geometry[-1]['device_packet_quotas'] = tuple(x[residue] for x in changes)
+        example = plan()
+        example.packet_quota = PacketQuota.certify(quantity, tuple(x[residue] for x in changes), example.issue_packets, example.geometry)
         self.assertEqual(packet_proof(example),(128,128))
 
     def test_grouped_access_is_still_scheduled_when_split_is_unavailable(self):

@@ -56,7 +56,8 @@ class IterationResolver:
                 raise InputError('Iteration proof artifact changed: '+path)
 
     def resolve(self,request,candidate):
-        from .scoring import _caller
+        from ._resources import code_files
+        from .plan_inputs import _caller
         from .models.ttgir.ttgir_ir import Evaluator,known
         from .models.ttgir.runtime_estimates import runtime_dependent
         from .models.native.extract import debug_locations,extract_kernel
@@ -80,8 +81,9 @@ class IterationResolver:
         spec=candidate.get('layers',{}).get('ttgir')
         if not spec or spec.get('error'):
             result.identity=identity(['missing_ttgir_iteration_proof',key]);self.cache[key]=result;return result
+        code = {str(path.resolve()) for path in code_files(include_bytecode=True)}
         contract=self.guard(request,'ttgir')
-        with read_guard(contract,canonical=True) as opened:
+        with read_guard(set(contract) | code, canonical=True) as opened:
             stages,_,_=_caller(self.typed,spec,request.get('instance',{}))
             for record,instance,grid in stages:
                 program=self.typed.program(record)
@@ -125,12 +127,12 @@ class IterationResolver:
                     xyz=coordinates(point,dims)
                     walk(program.root,Evaluator(program,instance.get('sizes',{}),xyz,dims))
             self.verify(opened,contract)
-        result.reads['ttgir']=sorted(opened)
+        result.reads['ttgir']=sorted(opened & contract.keys())
         native=candidate.get('layers',{}).get('isa')
         if unknown and native and not native.get('error'):
             contract=self.guard(request,'isa')
             native_resolved=set()
-            with read_guard(contract,canonical=True) as opened:
+            with read_guard(set(contract) | code, canonical=True) as opened:
                 native_stages,_,_=_caller(self.native,native,request.get('instance',{}))
                 for record,instance,grid in native_stages:
                     kernel=extract_kernel(record,instance);cfg=build_cfg(kernel.instructions)
@@ -148,7 +150,7 @@ class IterationResolver:
             # Several physical loops may share one source line. Any bound
             # proof makes that source ambiguous for the both-unknown exception.
             result.native_unknown.difference_update(native_resolved)
-            result.reads['isa']=sorted(opened)
+            result.reads['isa']=sorted(opened & contract.keys())
         allowed=result.native_unknown & result.typed_unknown
         for program,operation,source,eligible in unknown:
             if eligible and source in allowed and source not in result.known_counts and source not in conflicts:

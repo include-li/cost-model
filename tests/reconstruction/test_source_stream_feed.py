@@ -1,8 +1,11 @@
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Work
+from cost_model_mix.core.algebra import Work, WorkExpansion
+from cost_model_mix.core.hardware_contract import GFX936
+from cost_model_mix.core.source_launch import price_launch
 from cost_model_mix.core.source_stream_feed import apply_feed
 from cost_model_mix.models.ttgir.vmem_strided_feed import load_strided_feed
 
@@ -12,13 +15,13 @@ class StreamFeed(unittest.TestCase):
         proof={'ticks':12.}
         a=Work(500., {'MEMORY_HBM':16.,'VMEM':8.}, reads=True, stream_feed=proof,
                issue={'MEMORY_HBM':16.,'VMEM':8.}, completion={'MEMORY_HBM':16.},
-               device_packets=(Work(450., {'MEMORY_HBM':9.}, reads=True),
-                               Work(450., {'MEMORY_HBM':7.}, reads=True)))
+               device_expansion=WorkExpansion('vmem_requests', (Work(450., {'MEMORY_HBM':9.}, reads=True),
+                               Work(450., {'MEMORY_HBM':7.}, reads=True))))
         b=Work(1., {'MEMORY_HBM':1.}, writes=True)
         domains=[([a,b],1.)]
         [(nodes,_)], used = apply_feed(domains)
         self.assertEqual(nodes[0].services,{'MEMORY_HBM':12.,'VMEM':8.})
-        self.assertEqual(sum(p.services['MEMORY_HBM'] for p in nodes[0].device_packets),12.)
+        self.assertEqual(sum(p.services['MEMORY_HBM'] for p in nodes[0].device_expansion.nodes),12.)
         self.assertEqual(nodes[0].completion,a.completion)
         self.assertEqual(nodes[0].latency,a.latency)
         self.assertIs(nodes[1],b)
@@ -49,14 +52,17 @@ class StreamFeed(unittest.TestCase):
 
     def test_certified_feed_requires_a_complete_joint_device_replay(self):
         from unittest.mock import patch
-        from cost_model_mix.core.source_stream_feed import replay_feed
+        cal=SimpleNamespace(cache_knees={}, contract=GFX936)
         a=Work(1000., {'MEMORY_HBM':20.}, reads=True, stream_feed={'ticks':5.})
         domains=[([a],1.)]
-        with patch('cost_model_mix.core.source_stream_feed.device_stream',return_value=(None,{'reason':'budget'})):
-            self.assertEqual(replay_feed(domains,8192,80,10),(domains,None,None))
-        with patch('cost_model_mix.core.source_stream_feed.device_stream',return_value=(12.,{'mode':'streaming'})) as replay:
-            updated, proof, schedule=replay_feed(domains,8192,80,10)
+        with patch('cost_model_mix.core.source_launch.device_stream',return_value=(None,{'reason':'budget'})):
+            effective, _, _, proof = price_launch(cal, domains, (8,), 2, 1, None)
+            self.assertIs(effective, domains)
+            self.assertNotIn('strided_read_feed', proof)
+            self.assertEqual(proof['source_device_replay']['mode'], 'independent_port_envelope')
+        with patch('cost_model_mix.core.source_launch.device_stream',return_value=(12.,{'mode':'streaming'})) as replay:
+            updated, _, _, proof = price_launch(cal, domains, (8,), 2, 1, None)
             self.assertEqual(updated[0][0][0].services,{'MEMORY_HBM':5.})
-            self.assertEqual(proof['original_ticks_per_cta_range'],[20.,20.])
-            self.assertEqual(schedule[0],12.)
-            replay.assert_called_once_with(updated,8192,80,10)
+            self.assertEqual(proof['strided_read_feed']['original_ticks_per_cta_range'],[20.,20.])
+            self.assertEqual(proof['source_device_replay_ticks'],12.)
+            replay.assert_called_once_with(updated,8,2,1,reuse_capacity=0,l2_rate=0.)

@@ -6,35 +6,15 @@ instruction order is invented by the event scheduler.
 """
 import math
 
-from .algebra import Work
-from .calendar import replay_streaming_device
+from ..models.memory_service import BackingCharge
+from .algebra import Work, proved_expansion
+from .calendar import live_in, replay_streaming_device
 from .source_cache_replay import Wire, annotate_reload_pairs
 
 
 def packet_proof(plan):
-    packets = plan.issue_packets
-    if len(packets) <= 1:
-        return None
-    geometry = {g['register_group']: g for g in plan.geometry
-                if 'register_group' in g and 'waves' in g}
-    witness = next((g for g in plan.geometry if 'physical_packet_bytes' in g), {})
-    physical = witness.get('physical_packet_bytes')
-    if physical is None or len(geometry) != len(packets):
-        return None
-    quotas = []
-    for packet in packets:
-        row = geometry.get(packet['register_group'])
-        if (row is None or row.get('unknown_control') or
-                any(w.get('unknown_lanes') or w.get('unknown_control_lanes') for w in row['waves'])):
-            return None
-        quotas.append(sum(w['lines'] for w in row['waves']) * 64)
-    apportioned = witness.get('device_packet_quotas')
-    if apportioned is not None:
-        quotas = list(apportioned)
-    if (len(quotas) != len(packets) or any(n is None or n < 0 for n in quotas)
-            or not physical or sum(quotas) != physical):
-        return None
-    return tuple(quotas)
+    quota = plan.packet_quota
+    return quota.by_packet if quota is not None else None
 
 
 def expand_memory(work, op, plan, charges):
@@ -47,10 +27,10 @@ def expand_memory(work, op, plan, charges):
     quotas = packet_proof(plan)
     channels = [(key, value) for key, value in work.services.items() if key.startswith('MEMORY_')]
     if quotas is None or len(channels) != 1 or len(charges) != len(quotas) or work.barrier:
-        return ()
+        return None
     channel, quantity = channels[0]
     if quantity <= 0 or not math.isfinite(quantity):
-        return ()
+        return None
     packets = []
     completion = []
     total = sum(quotas)
@@ -60,15 +40,17 @@ def expand_memory(work, op, plan, charges):
         cost = quantity * amount / total
         services = dict(parts, **{channel: cost})
         issue = dict(issue, **{channel: cost})
-        packets.append(Work(plan.issue_packets[index]['plan'].latency, services, work.inputs, (label,),
+        raw = plan.issue_packets[index]['plan'].latency
+        packets.append(Work(raw, services, work.inputs, (label,),
                             work.memory, reads=work.reads, writes=work.writes, source=work.source,
                             issue=issue, issue_scope=work.issue_scope, service_scope=work.service_scope,
-                            counter=work.counter,
-                            wire=Wire(int(amount),max(plan.issue_packets[index]['plan'].latency,cost)) if work.wire else None))
+                            counter=work.counter, completion={channel: cost},
+                            backing_charges=(BackingCharge(channel, amount),) if amount else (),
+                            wire=Wire(int(amount), max(raw, cost)) if work.wire else None))
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.
     packets.append(Work(0., inputs=tuple(completion), outputs=work.outputs, source=work.source))
-    return tuple(packets)
+    return proved_expansion(work, packets, 'vmem_requests')
 
 
 def device_stream(domains, blocks, compute_units, resident, *, reuse_capacity=0, l2_rate=0.):
@@ -79,6 +61,7 @@ def device_stream(domains, blocks, compute_units, resident, *, reuse_capacity=0,
     grouped=[]
     count = 0
     proofs=False
+    valid = True
     for nodes, weight in domains:
         if any(not isinstance(n, Work) for n in nodes):
             return None, {'reason': 'unexpanded control scope'}
@@ -88,18 +71,27 @@ def device_stream(domains, blocks, compute_units, resident, *, reuse_capacity=0,
         grouped.append((nodes,weight))
         out = []
         for work in nodes:
-            if work.device_packets:
-                count += len(work.device_packets) - 1
-                out.extend(work.device_packets)
+            if work.device_expansion is not None:
+                count += len(work.device_expansion.nodes) - 1
+                out.extend(work.device_expansion.nodes)
             else:
                 out.append(work)
+        if len(out) != len(nodes) or any(work.device_expansion is not None for work in nodes):
+            valid &= live_in(out)[0] <= live_in(nodes)[0]
         expanded.append((out, weight))
     window=reuse_capacity if proofs else 0
+    if not valid:
+        # Withdraw the whole rewrite, not one producer in a group of
+        # dependent expansions. Keep the same joint port clocks.
+        score, evidence = replay_streaming_device(grouped, blocks, compute_units, resident,
+                                                  reuse_capacity=window, allow_cohorts=True)
+        return score, dict(evidence, source_packet_events=0, rejected_device_expansion='unbound frontier dependency')
     score, evidence = replay_streaming_device(expanded, blocks, compute_units, resident,reuse_capacity=window)
-    if count and score is None and 'event budget' in evidence.get('reason',''):
+    if score is None and evidence.get('reason_code') == 'event_budget':
         # Use the same device scheduling contract with aggregate access
         # arrivals when the extra packet expansion itself exceeds budget.
-        score, evidence = replay_streaming_device(grouped, blocks, compute_units, resident,reuse_capacity=window)
+        score, evidence = replay_streaming_device(grouped, blocks, compute_units, resident,
+                                                  reuse_capacity=window, allow_cohorts=True)
         evidence['packets_budgeted_as_bursts'] = count
         count = 0
     return score, dict(evidence, source_packet_events=count)
