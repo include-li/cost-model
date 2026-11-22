@@ -1,0 +1,50 @@
+"""L1 return credit only for complete, operand-proved local read coverage."""
+import unittest
+
+from cost_model_mix.core.memory import Region
+from cost_model_mix.core.source_local_reads import LocalReadWindow, read_words
+from cost_model_mix.models.ttgir.geometry import Expr
+
+
+def request(line, predicate=True, storage='global:arg', words=(0, 4, 8, 12)):
+    region = Region(storage, (((), 0, 16),), True)
+    return read_words(region, ((4, tuple((0, (), o, predicate) for o in words)),), line)
+
+
+class PublishedLocalReads(unittest.TestCase):
+    def test_only_loads_with_data_dependency_finish_at_publication(self):
+        cache = LocalReadWindow(4096)
+        cache.observe(31, (), ('source-ir',), traffic=64, load=request(17))
+        self.assertIsNone(cache.price(request(22)))
+        cache.observe(32, ('different-ssa',), (), publish=True)
+        self.assertIsNone(cache.price(request(22)))
+        cache.observe(33, ('source-ir',), ('alias',))
+        cache.observe(34, ('alias',), (), publish=True)
+        self.assertEqual(cache.price(request(22))['source_read_lines'], [17])
+        self.assertEqual(cache.price(request(22))['cu_prefix_bytes'], 64)
+
+    def test_word_predicate_and_storage_must_match(self):
+        equal, other = Expr.symbol('same'), Expr.symbol('other')
+        cache = LocalReadWindow(4096)
+        cache.observe(31, (), ('src',), load=request(17, equal), traffic=64)
+        cache.observe(32, ('src',), (), publish=True)
+        self.assertIsNotNone(cache.price(request(22, equal)))
+        for p in (request(22, other), request(22, None), request(22), request(22, equal, 'global:other'),
+                  request(22, equal, words=(16,))):
+            self.assertIsNone(cache.price(p))
+
+    def test_unknown_effect_or_budget_overrun_discards_proof(self):
+        for effect in ({'unknown': True}, {'write': True}, {'traffic': 8192}):
+            cache = LocalReadWindow(4096)
+            cache.observe(31, (), ('src',), traffic=64, load=request(14))
+            cache.observe(32, ('src',), (), publish=True)
+            self.assertIsNotNone(cache.price(request(22)))
+            cache.observe(33, (), (), **effect)
+            self.assertIsNone(cache.price(request(22)))
+
+    def test_reject_unproved_region_and_non_dword(self):
+        with_partial_address = Region('global:input', (((), 0, 16),), False)
+        x = ((0, (), 0, True),)
+        self.assertIsNone(read_words(with_partial_address, ((4, x),), 4))
+        self.assertIsNone(read_words(Region('global:?', (), True), ((4, x),), 4))
+        self.assertIsNone(read_words(Region('global:input', (), True), ((16, x),), 4))

@@ -23,6 +23,7 @@ from .memory import Region, from_geometry
 from .source_membar import local_barriers
 from .source_device_packets import device_stream, expand_memory, packet_proof
 from .source_cache_replay import Wire, wire_kind
+from .source_local_reads import LocalReadWindow, read_words
 from .source_operand_frontier import expose_frontiers
 from .source_reduce_frontier import expose_register_reductions
 from .source_prefetch import layout_prefetch_body
@@ -140,6 +141,7 @@ class Inference(HardwareInference):
     def runtime_context(self, bindings, evaluation_epoch):
         child = super().runtime_context(bindings, evaluation_epoch)
         child.reuse = CacheReuse(self.cal)
+        child.local_read_window = None  # no speculative read residency across control/loop slots
         child.value_reads=dict(self.value_reads)
         if hasattr(self, 'reload_bases'):
             child.reload_bases = set(self.reload_bases)
@@ -150,6 +152,50 @@ class Inference(HardwareInference):
         return self.current_scene, {'evidence': 'completed_equal_address_reuse' if self.current_scene == 'L2'
                                     else 'backing_memory_without_reuse_proof',
                                     'capacity_source': self.cal.cache_knees['source']}
+
+    def prove_local_return(self, op, plan):
+        window = getattr(self, 'local_read_window', None)
+        if window is None or window.disabled:
+            return plan
+        base = plan.memory_base
+        device_effect = (plan.reads or plan.writes) and not base.startswith('shared:')
+        traffic = sum(proof.get('requested_or_line_bytes', 0) for row in plan.geometry for proof in (
+            row.get('memory_service_contract', {}), row.get('memory_conditional_service', {})))
+        # An omitted side effect cannot be represented as zero cache bytes.
+        scalar_cache = bool(plan.lookups) and all(row['kind'] == 'smem' for row in plan.lookups)
+        unknown = device_effect and (not base or not traffic) and not scalar_cache
+        load = None
+        if (op.opcode == 'hcug.buffer_load' and plan.reload_packets and base and
+                {row['primitive'] for row in plan.lookups if row['kind'] == 'vmem_load'} == {'buffer_load_dword'}):
+            arg = self.arguments.get(base)
+            bytes_per_word = arg.typ.loaded().bytes if arg is not None else 4
+            binding = self.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
+            load = read_words(from_geometry(base, plan.geometry, self.instance, element_bytes=bytes_per_word),
+                              plan.reload_packets, op.source_line, binding.get('offset', 0) * bytes_per_word)
+        proof = window.price(load) if not unknown and window.prefix + traffic <= window.capacity else None
+        if proof is not None:
+            scene = self.current_scene
+            self.current_scene = 'L1'
+            try:
+                hot = self._build_plan(op)
+            finally:
+                self.current_scene = scene
+            exact = [r['price'] for r in hot.lookups if r['kind'] == 'vmem_load']
+            if (exact and not hot.unknown and hot.latency < plan.latency and all(
+                    p['evidence'] == 'measured' and "'L1'" in p['source'] for p in exact)):
+                # Readiness evidence is per CU; do not convert the already
+                # budgeted backing service into an unmeasured L1 throughput.
+                proof.update(previous_raw_ticks=plan.latency, proved_cu_raw_ticks=hot.latency,
+                             timing_source=exact[0]['source'])
+                plan = replace(plan, latency=hot.latency, geometry=[*plan.geometry, {'local_read_return': proof}])
+        # The data-bearing first phase consumes op operands before the
+        # publication. A plain barrier with no operand path never primes L1.
+        phases = plan.ordered_phases
+        publish = bool(phases and any(part.barriers for part in phases[1:]) and
+                       any(r['kind'] == 'lds_store' for r in phases[0].lookups))
+        window.observe(op.uid, (v.uid for v in op.operands), (v.uid for v in op.results), traffic=traffic,
+                       unknown=unknown, write=device_effect and plan.writes, load=load, publish=publish)
+        return plan
 
     def plan(self, op):
         memory = op.opcode in ('tt.load', 'tt.store', 'hcug.buffer_load', 'hcug.buffer_store')
@@ -174,6 +220,7 @@ class Inference(HardwareInference):
             if plan.reads:consumed.add(key)
         elif plan.writes and not plan.memory_base.startswith('shared:'):
             self.reuse.touch(None, 0, True)
+        plan = self.prove_local_return(op, plan)
         for result in op.results:self.value_reads[result.uid]=set(consumed)
         if plan.barriers:self.reuse.complete(consumed)
         self.current_scene = 'HBM'
@@ -350,6 +397,9 @@ def extract(hw, region, evidence, multiplier=1):
         if remaining:
             raise Unscorable('TTGIR CFG cycle needs a finite iteration proof', 'unbound_control_flow')
         if any(len(successors[key])>1 for key in ordered):
+            window = getattr(hw, 'local_read_window', None)
+            if window is not None:
+                window.stop()
             blocks=[];block_facts=[];path_counts={};path_bytes={}
             for block in ordered:
                 incoming=incoming_values(region,block,parents[block])
@@ -380,6 +430,10 @@ def extract(hw, region, evidence, multiplier=1):
     else:
         operations = region.operations
     for op in operations:
+        if op.opcode in ('scf.for', 'scf.while', 'scf.if'):
+            window = getattr(hw, 'local_read_window', None)
+            if window is not None:
+                window.stop()
         if op.opcode in ('scf.for', 'scf.while'):
             count, proof = hw.eval.loop_count(op)
             if count is None:
@@ -503,6 +557,8 @@ def extract(hw, region, evidence, multiplier=1):
         for row in plan.geometry:
             if 'read_line_burst' in row:
                 evidence.setdefault('read_line_bursts', []).append(dict(row['read_line_burst'], line=op.source_line))
+            if 'local_read_return' in row:
+                evidence.setdefault('local_read_returns', []).append(dict(row['local_read_return'], line=op.source_line))
             if 'width' in row:evidence['widths'].add((row.get('kind',''),row['width']))
             bank=row.get('bank_conflict', row.get('lds_phase', {}))
             if 'factor' in bank:evidence['banks'].add(bank['factor'])
@@ -545,6 +601,9 @@ def score_stage(model, record, instance, grid):
         hw.service_waves=context.effective_waves
         hw.streaming_packet_view = launch_blocks > resident * units
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
+        plateaus = getattr(model.cal, 'cache_knees', {}).get('platform_ends', ())
+        if hw.source_operand_frontiers and launch_blocks <= units and plateaus:
+            hw.local_read_window = LocalReadWindow(plateaus[0])
         if (hw.streaming_packet_view and program.target == 'hip:gfx936' and program.wave_size == 64 and
                 getattr(model.cal, 'vmem_store_reload_window', 0)):
             hw.reload_bases = set()
@@ -615,7 +674,7 @@ def score_stage(model, record, instance, grid):
         for opcode,count in row['instructions'].items():instructions[opcode]+=count*row['cardinality']/math.prod(grid)
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
-    for kind in ('register_reduction_frontiers', 'operand_frontiers', 'read_line_bursts'):
+    for kind in ('register_reduction_frontiers', 'operand_frontiers', 'read_line_bursts', 'local_read_returns'):
         proofs = [dict(site, domain_point=row['domain_point']) for row in reports for site in row.get(kind, ())]
         if proofs:
             result[kind] = proofs

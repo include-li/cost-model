@@ -40,6 +40,8 @@ class Wire:
 def wire_kind(op, primitive):
     if _CACHE_CONTROL.search(op.text):
         return ''
+    if op.opcode == 'hcug.buffer_load' and primitive == 'buffer_load_dword':
+        return 'buffer_load'
     if op.opcode == 'hcug.buffer_store' and primitive == 'buffer_store_dwordx4':
         return 'buffer_store'
     if op.opcode == 'tt.load' and primitive in ('global_load_dword', 'global_load_dwordx2', 'global_load_dwordx4'):
