@@ -461,7 +461,9 @@ class HardwareInference:
         paired_read = (getattr(self.cal, 'vmem_line_burst', False) and getattr(self, 'streaming_packet_view', False) and
                        self.p.target == 'hip:gfx936' and self.p.wave_size == 64 and waves == 1 and
                        op.opcode == 'tt.load' and primitive == 'global_load_dwordx4' and registers == 4 * vector)
-        if ((reload_bases is not None or paired_read) and base and isinstance(sample, Pointer) and
+        local_reads = getattr(self, 'local_read_window', None)
+        local_return = local_reads is not None and not local_reads.disabled
+        if ((reload_bases is not None or paired_read or local_return) and base and isinstance(sample, Pointer) and
                 sample.address_space == 1):
             from ...core.source_cache_replay import wire_kind
             binding = self.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
@@ -470,6 +472,8 @@ class HardwareInference:
             if reload_kind == 'buffer_store' and reload_bases is not None:
                 reload_bases.add(storage)
             elif reload_kind == 'global_load' and not paired_read and storage not in (reload_bases or ()):
+                reload_kind = ''
+            elif reload_kind == 'buffer_load' and not local_return:
                 reload_kind = ''
         maximum_latency = 0.; issued_positions = 0; seen_requests = set()
         atomic_requests=[]
