@@ -184,31 +184,22 @@ class AccessWindow:
 
 
 def compose(calibration, domains, grid, local_ticks, windows):
-    """Combine full-launch shared work and independent local clock once."""
+    """The backing-work bound precedes any chronological cache credits."""
     count = math.prod(grid)
     service = Counter()
-    reading = 0.
-    writing = 0.
     for nodes, weight in domains:
         for channel, ticks in work_totals(nodes).items():
             if channel.startswith('MEMORY_'):
                 service[channel] += count * weight * ticks
-        if windows is not None:
-            reading += count * weight * work_totals(nodes, lambda w: w.reads).get('MEMORY_HBM', 0.)
-            writing += count * weight * work_totals(nodes, lambda w: w.writes).get('MEMORY_HBM', 0.)
     evidence = {'local_replay_ticks': local_ticks, 'streaming_grid_memory_service_ticks': dict(service),
                 'memory_overlap_contract': 'CTA dependency/issue replay and independent whole-grid channels'}
-    limit = resident_capacity(calibration)
-    if windows and sum(windows.values()) <= limit and reading > 0:
-        channel = calibration.memory_service_contract
-        hbm = channel.bound(1, 'load', 'HBM', 1)[1]
-        l2 = channel.bound(1, 'load', 'L2', 1)[1]
-        cold = min(reading, windows['load'] * hbm)
-        service['MEMORY_HBM'] = min(service['MEMORY_HBM'], writing + cold)
-        service['MEMORY_L2'] += reading * l2 / hbm
-        evidence['resident_read_model'] = {'line_window_bytes': windows, 'capacity_bytes': limit,
-                                           'cold_fill_ticks': cold,
-                                           'assumption': 'No conflict/interference eviction of finite read-only window; writes remain streaming'}
+    if windows:
+        limit = resident_capacity(calibration)
+        # An address-span bound alone neither schedules the fills nor orders
+        # their reads. Keep it for local causal read proofs and diagnostics;
+        # only the device calendar can debit traffic from the backing port.
+        evidence['launch_footprint'] = {'line_window_bytes': dict(windows), 'capacity_bytes': limit,
+                                        'fits': sum(windows.values()) <= limit}
     evidence['grid_memory_service_ticks'] = dict(service)
     return max([local_ticks, *service.values()]), evidence
 

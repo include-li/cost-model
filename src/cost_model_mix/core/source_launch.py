@@ -10,9 +10,9 @@ from .source_stream_feed import apply_feed
 def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=True, placement=None):
     """Return the effective domain work, cost, and the two clock witnesses.
 
-    The resident-footprint case describes aggregate L2 traffic only. It has
-    no proof of per-CTA fill arrivals. Other launches attempt a joint replay
-    even when the whole grid fits in the first set of resident slots.
+    A capacity bound is not a heat or arrival-order proof. Every launch
+    attempts the same joint replay even when the grid fits in the first
+    resident slots or its entire address window fits in L2.
     """
     blocks = math.prod(grid)
     blocks_per_cu = math.ceil(blocks / units)
@@ -23,9 +23,6 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
 
     local, local_proof = compute_unit_clock(domains)
     cost, proof = compose(cal, domains, grid, local, windows)
-    if 'resident_read_model' in proof:
-        proof['source_device_replay'] = {'mode': 'resident_window_envelope', 'reason': 'no per-CTA fill chronology'}
-        return domains, cost, local_proof, proof
     adjusted, feed = apply_feed(domains) if allow_feed else (domains, None)
     capacity = getattr(cal, 'vmem_store_reload_window', 0)
     read_capacity = resident_capacity(cal)
@@ -42,7 +39,7 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
     if feed is not None:
         domains = adjusted
         local, local_proof = compute_unit_clock(domains)
-        cost, proof = compose(cal, domains, grid, local, windows=None)
+        cost, proof = compose(cal, domains, grid, local, windows)
         proof['strided_read_feed'] = feed
     proof['source_device_replay'] = device
     proof['source_device_replay_ticks'] = duration
