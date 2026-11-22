@@ -39,6 +39,15 @@ class LocalReadWindow:
         self.by_value = {}
         self.disabled = self.capacity <= 0
 
+    @classmethod
+    def join_prefixes(cls, capacity, prefixes):
+        """Carry only the worst VMEM footprint into a new acyclic block."""
+        if not prefixes or any(p is None for p in prefixes) or max(prefixes) > capacity:
+            return None
+        result = cls(capacity)
+        result.prefix = max(prefixes)
+        return result
+
     def stop(self):
         self.disabled = True
         self.reads.clear()

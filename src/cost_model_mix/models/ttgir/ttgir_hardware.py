@@ -771,6 +771,11 @@ class HardwareInference:
                                    directions[is_store][repetition]))
                 if is_store and not wave_shared:
                     phase(self.primitive('s_barrier', 'barrier'))
+        if (getattr(self, 'streaming_packet_view', False) and self.p.target == 'hip:gfx936' and
+                self.p.warps == 1 and wave_shared and source.element == dest.element == 'bf16' and
+                len(out.ordered_phases) == 2 and exchange.repetition_count == 1):
+            from .ttgir_local_lds import conversion_read_stream
+            out.ordered_phases[-1].lds_packet_stream = conversion_read_stream(b, exchange, dest.bytes, directions[False][0])
         out.geometry.extend(phase_evidence)
         out.geometry.append({'shared_exchange_map':exchange.as_dict(),'shared_conversion_scratch_bytes':out.scratch_bytes,
                              'register_repetitions':exchange.repetition_count,'common_shared_vector_elements':1<<len(exchange.vector),'warp_synchronous':wave_shared,

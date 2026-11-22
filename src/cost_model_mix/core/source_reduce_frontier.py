@@ -1,4 +1,4 @@
-"""Streaming VMEM packet → BF16 widen → row-local reduction dependency.
+"""Streaming VMEM/LDS packet → BF16 widen → row-local reduction dependency.
 
 Each scalar conversion waits for its source register's load packet, and each
 locally folded output waits for just its own inputs. The original wave shuffle,
@@ -7,23 +7,19 @@ the complete local partial set. Everything remains grouped on fallback.
 """
 from collections import defaultdict
 from dataclasses import replace
-import math
 
 from .algebra import Work
 from .source_device_packets import packet_proof
+from .source_operand_frontier import _read_frontier
 
 
-def _extend(hw, cast, reader, replay_work):
-    load, mem_plan = reader.source_lowering
+def _widen(hw, cast, groups, replay_work):
     op, plan = cast.source_lowering
-    if (not reader.device_packets or len(reader.outputs) != 1 or cast.inputs != reader.outputs or
+    if (len(op.operands) != 1 or len(op.results) != 1 or
             op.operands[0].typ.element != 'bf16' or op.results[0].typ.element != 'f32' or
             op.results[0].typ.layout != op.operands[0].typ.layout or
             op.results[0].typ.shape != op.operands[0].typ.shape or
             len(plan.lookups) != 1 or plan.lookups[0]['primitive'] != 'v_lshlrev_b32'):
-        return None
-    quotas = packet_proof(mem_plan)
-    if quotas is None or len(reader.device_packets) != len(quotas) + 1:
         return None
     layout = hw.layout(op.operands[0].typ)
     register_cap = layout.extent('register')
@@ -34,23 +30,52 @@ def _extend(hw, cast, reader, replay_work):
         return None
     steps = []
     reg_to_packet = {}
-    for index, (packet, part) in enumerate(zip(mem_plan.issue_packets, reader.device_packets)):
-        r, n = packet['register_group'], packet['vector_elements']
-        if not n or len(part.outputs) != 1 or part.outputs[0] != ('device-packet', load.uid, index):
+    for group, raw in groups:
+        if not group or any(reg >= register_cap or reg in reg_to_packet for reg in group):
             return None
-        group = tuple(range(r, r + n))
-        if any(reg >= register_cap or reg in reg_to_packet for reg in group):
-            return None
-        sub = hw.primitive('v_lshlrev_b32', 'valu', n)
+        sub = hw.primitive('v_lshlrev_b32', 'valu', len(group))
         if sub.unknown:
             return None
-        token = ('widen-registers', op.uid, r)
-        steps.append(replay_work(hw, op, sub, part.outputs, (token,)))
+        token = ('widen-registers', op.uid, group[0])
+        steps.append(replay_work(hw, op, sub, (raw,), (token,)))
         reg_to_packet.update(dict.fromkeys(group, token))
     if len(reg_to_packet) != register_cap:
         return None
     steps.append(Work(0., inputs=tuple(w.outputs[0] for w in steps), outputs=cast.outputs, source=cast.source))
     return tuple(steps), reg_to_packet
+
+
+def _extend(hw, cast, reader, replay_work, normalized):
+    producer, plan = reader.source_lowering
+    if len(reader.outputs) != 1 or cast.inputs != reader.outputs:
+        return None
+    if producer.opcode == 'ttg.convert_layout':
+        stream = plan.lds_packet_stream
+        if stream is None:
+            return None
+        parts = {reg: i for i, reg in enumerate(stream.registers, 1)}
+        result = _read_frontier(hw, reader, parts, stream, normalized, scratch_phase=True)
+        if result is None or not result[0].lds_results:
+            return None
+        modified, raw = result
+        subregs = [0]
+        for bit in range(stream.vector_mask.bit_length()):
+            if stream.vector_mask & (1 << bit):
+                subregs.extend(r | (1 << bit) for r in tuple(subregs))
+        groups = [(tuple(reg | offset for offset in subregs), raw[reg]) for reg in stream.registers]
+    else:
+        quotas = packet_proof(plan)
+        if quotas is None or len(reader.device_packets) != len(quotas) + 1:
+            return None
+        modified = None
+        groups = []
+        for i, (packet, part) in enumerate(zip(plan.issue_packets, reader.device_packets)):
+            r, n = packet['register_group'], packet['vector_elements']
+            if n <= 0 or part.outputs != (('device-packet', producer.uid, i),):
+                return None
+            groups.append((tuple(range(r, r + n)), part.outputs[0]))
+    steps = _widen(hw, cast, groups, replay_work)
+    return (*steps, modified) if steps is not None else None
 
 
 def _locally_reduced(hw, reduction, packets, replay_work):
@@ -93,7 +118,7 @@ def _locally_reduced(hw, reduction, packets, replay_work):
     return tuple(parts)
 
 
-def expose_register_reductions(hw, nodes, evidence, replay_work):
+def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
     """Do not use these acyclic packet replacements in opaque control scopes."""
     if any(not isinstance(node, Work) for node in nodes):
         return nodes
@@ -102,7 +127,9 @@ def expose_register_reductions(hw, nodes, evidence, replay_work):
     for n in nodes:
         if n.source_lowering:
             op, plan = n.source_lowering
-            if ((op.opcode in ('hcug.buffer_load', 'tt.load') and n.device_packets) or op.opcode == 'arith.extf') and len(n.outputs) == 1:
+            if (len(n.outputs) == 1 and (op.opcode == 'arith.extf' or
+                    op.opcode in ('hcug.buffer_load', 'tt.load') and n.device_packets or
+                    op.opcode == 'ttg.convert_layout' and plan.lds_packet_stream is not None)):
                 definitions[n.outputs[0]] = n
             if op.opcode != 'tt.reduce' or len(n.inputs) != 1 or plan.register_reduce_suffix is None:
                 continue
@@ -110,17 +137,20 @@ def expose_register_reductions(hw, nodes, evidence, replay_work):
             if convert is None or convert.source_lowering[0].opcode != 'arith.extf' or len(convert.inputs) != 1:
                 continue
             load = definitions.get(convert.inputs[0])
-            if load is None or not load.device_packets:
+            if load is None:
                 continue
-            result = _extend(hw, convert, load, replay_work)
+            result = _extend(hw, convert, load, replay_work, normalized)
             if result is None:
                 continue
-            stages, packets = result
+            stages, packets, qualified = result
             reduction = _locally_reduced(hw, n, packets, replay_work)
             if not reduction:
                 continue
+            if qualified is not None:
+                aliases[id(load)] = replace(load, device_packets=(qualified,))
             aliases[id(convert)] = replace(convert, device_packets=stages)
             aliases[id(n)] = replace(n, device_packets=reduction)
-            evidence.append({'load_line': load.source, 'widen_line': convert.source, 'reduction_line': n.source,
+            evidence.append({'load_line': load.source, 'load_kind': 'LDS' if qualified is not None else 'VMEM',
+                             'widen_line': convert.source, 'reduction_line': n.source,
                              'widen_packets': len(stages) - 1, 'register_fold_steps': len(reduction) - 1})
     return [aliases.get(id(n), n) for n in nodes]
