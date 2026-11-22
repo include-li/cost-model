@@ -4,8 +4,66 @@ from collections import defaultdict
 from dataclasses import replace
 import math
 
+from ..models.ttgir.scalar_memory import plain_load
 from .algebra import Flow, Loop, Work, counter_limits, proved_expansion
+from .source_lds_address import literal_lds_read_address
 from .source_view_frontier import view_registers
+
+
+def _same_wave_view(hw, op):
+    """Check projected coordinates for HCU's zero-instruction views."""
+    if any(v.typ.storage != 'register' for v in (*op.operands, *op.results)):
+        return False
+    dst = hw.layout(op.results[0].typ)
+    if op.opcode == 'tt.join':
+        return len(op.operands) == 2 and all(view_registers(dst, hw.layout(v.typ), i) is not None
+                                             for i, v in enumerate(op.operands))
+    if len(op.operands) != 1:
+        return False
+    src = hw.layout(op.operands[0].typ)
+    if op.opcode == 'tt.broadcast':
+        if len(src.shape) != len(dst.shape) or any(a not in (1, b) for a, b in zip(src.shape, dst.shape)):
+            return False
+        project = lambda t: tuple(x if n > 1 else 0 for x, n in zip(t, src.shape))
+    elif op.opcode == 'tt.expand_dims':
+        axis = op.attrs.get('axis')
+        if type(axis) is not int or not 0 <= axis < len(dst.shape) or dst.shape[axis] != 1:
+            return False
+        project = lambda t: t[:axis] + t[axis + 1:]
+    elif op.opcode == 'tt.trans':
+        order = tuple(op.attrs.get('order', ()))
+        if sorted(order) != list(range(len(src.shape))):
+            return False
+        inverse = tuple(order.index(i) for i in range(len(order)))
+        project = lambda t: tuple(t[i] for i in inverse)
+    else:
+        project = tuple
+    if project(dst.shape) != src.shape and op.opcode != 'tt.broadcast':
+        return False
+    # A zero basis can be omitted by a layout without changing hardware
+    # ownership. Nonzero lane/wave/block bases must still identify the same
+    # producer owners as the lowered view.
+    zero = (0,) * len(src.shape)
+    for source, target in zip(src.bases[1:], dst.bases[1:]):
+        n = max(len(source), len(target))
+        for i in range(n):
+            a = source[i] if i < len(source) else zero
+            b = project(target[i]) if i < len(target) else zero
+            if a != b:
+                return False
+    return True
+
+
+def _scalar_lds_read(hw, op, work):
+    pointer = op.operands[0].producer if plain_load(op) else None
+    return (pointer is not None and len(work.shared_allocations) == 1 and work.memory
+            and work.reads and not work.writes and work.request == 'lgkm'
+            and work.lds_completion_tail is not None
+            and set(work.services) == {'LGKM', 'LDS_MEMORY'}
+            and work.completion is not None and 'LDS_MEMORY' in work.completion
+            and work.issue is not None and 'LDS_MEMORY' in work.issue
+            and work.outputs == tuple(v.uid for v in op.results)
+            and literal_lds_read_address(hw, pointer) is not None)
 
 
 def _wave_local(hw, op, work):
@@ -17,6 +75,8 @@ def _wave_local(hw, op, work):
                    for i, v in enumerate(op.results))
     if len(op.results) != 1:
         return False
+    if op.opcode in ('tt.broadcast', 'tt.expand_dims', 'tt.trans', 'tt.join', 'tt.bitcast'):
+        return not work.services and not work.latency and _same_wave_view(hw, op)
     if op.opcode == 'ttg.convert_layout':
         # The HCU lowering may use workgroup scratch even for mathematically
         # wave-reachable ownership. Only its actual register/wave plan can
@@ -47,14 +107,14 @@ def _wave_local(hw, op, work):
     return all(not v.typ.shape or (v.typ.shape, v.typ.layout) == (result.shape, result.layout) for v in op.operands)
 
 
-def _partition(work, waves):
+def _partition(work, waves, shared):
     """Prove that one whole instruction's work was replicated in every wave."""
     ports = defaultdict(dict)
     for port, lane, amount in work.wave_services:
         if lane in ports[port]:
             return None
         ports[port][lane] = amount
-    if ports.keys() != work.services.keys() or ports.keys() != (work.issue or {}).keys():
+    if ports.keys() != work.services.keys() - shared or ports.keys() != (work.issue or {}).keys() - shared:
         return None
     if any(set(row) != set(range(waves)) or not all(math.isclose(amount, row[0], rel_tol=1e-9)
             for amount in row.values()) for row in ports.values()):
@@ -66,9 +126,10 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
     """Bind wave-local SSA in each scope without splitting memory effects.
 
     A CTA with more waves than SIMD slots time-shares those slots. Keeping
-    each wave's local production/consumption chain lets a ready wave issue
-    while its sibling waits. Whole CTA synchronization, control, access
-    chronology and values that may have crossed waves keep their join.
+    each wave's production/consumption chain lets a ready wave issue while
+    its sibling waits. Literal scalar LDS reads can also supply each wave
+    separately. Their bank work and complete LGKM join remain visible to
+    publication, memory hazards and control.
     """
     waves = hw.p.warps
     if waves <= simds:
@@ -98,24 +159,29 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             previous = set(work.inputs) & bound
             bound.difference_update(work.outputs)
             op = operations.get(work.source_operation)
-            if (op is None or work.device_expansion is not None or work.memory or work.reads or work.writes
-                    or work.lds_results or work.shared_allocations or work.request not in ('', 'lgkm')
-                    or (work.request == 'lgkm' and partial_lgkm) or not _wave_local(hw, op, work)):
+            if (op is None or work.device_expansion is not None or work.lds_results
+                    or work.request not in ('', 'lgkm') or (work.request == 'lgkm' and partial_lgkm)):
                 continue
-            issue = _partition(work, waves)
+            read = _scalar_lds_read(hw, op, work)
+            if not read and (work.memory or work.reads or work.writes or work.shared_allocations
+                             or not _wave_local(hw, op, work)):
+                continue
+            shared = {'LDS_MEMORY'} if read else set()
+            issue = _partition(work, waves, shared)
             if issue is None or not (issue or previous):
                 continue
             per_wave = {key: val / waves for key, val in work.services.items()}
+            wave_issue = issue if not read else dict(issue, LDS_MEMORY=work.issue['LDS_MEMORY'] / waves)
+            completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if read else None
             parts = []
             frontiers = set()
             for wave in range(waves):
                 args = tuple(('wave-value', arg, wave) if arg in previous else arg for arg in work.inputs)
                 frontiers.update(value for arg, value in zip(work.inputs, args) if arg in previous)
-                parts.append(Work(work.latency, per_wave, args,
-                                  tuple(('wave-value', value, wave) for value in work.outputs), source=work.source,
-                                  issue=issue, logical_wave=wave, counter=work.counter,
-                                  issue_scope=work.issue_scope,
-                                  wave_services=tuple((family, wave, amount) for family, amount in issue.items())))
+                parts.append(replace(work, services=per_wave, inputs=args, issue=wave_issue,
+                                     outputs=tuple(('wave-value', value, wave) for value in work.outputs),
+                                     request='', completion=completion, source_lowering=None, logical_wave=wave,
+                                     wave_services=tuple((family, wave, amount) for family, amount in issue.items())))
             parts.append(Work(0., inputs=tuple(value for part in parts for value in part.outputs),
                               outputs=work.outputs, source=work.source, request=work.request))
             expansion = proved_expansion(work, parts, 'wave_local', frontier_inputs=frontiers)

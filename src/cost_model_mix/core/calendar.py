@@ -83,7 +83,7 @@ def live_in(nodes, defined=None):
 
 
 class Timeline(Schedule):
-    def __init__(self, nodes, *, expose_loops=False, placement=None, device_queue=False):
+    def __init__(self, nodes, *, expose_loops=False, placement=None, device_queue=False, refinement=False):
         super().__init__(counter_limits(nodes))
         self.events = [({}, ())]  # Event zero is CTA admission.
         self.wire_events = {}
@@ -95,7 +95,9 @@ class Timeline(Schedule):
         self.wave_issue = {}
         self.opaque = 0
         self.expanded_iterations = 0
-        self.loop_budget = _LOOP_WORK_BUDGET if expose_loops else 0
+        # Packet refinement has a separate construction allowance and still
+        # has to fit the already chosen launch's event budget.
+        self.loop_budget = _LOOP_WORK_BUDGET * (2 if refinement else 1) if expose_loops else 0
         self.expanding_loop = False
         self.loop_path = ()
         self.run(nodes)
@@ -343,7 +345,27 @@ def expanded_work(node, limit):
     return 1
 
 
-def replay(domains, blocks, resident, *, expose_loops=False, placement=None, coarse_domains=None):
+def packet_graphs(reference, proposals, fits, *, expose_loops, placement, device_queue=False):
+    """Select the finest graph that fits without changing CTA dispatch."""
+    rejected = {}
+    for level, domains in proposals:
+        if domains is None:
+            continue
+        timelines = [Timeline(nodes, expose_loops=expose_loops, placement=placement,
+                              device_queue=device_queue, refinement=True) for nodes, _ in domains]
+        if any(t.opaque for t in timelines):
+            rejected[level] = 'packet scope has no explicit event order'
+            continue
+        graphs = [t.graph(compact=True) for t in timelines]
+        if not fits(graphs):
+            rejected[level] = 'detail exceeded fixed dispatch replay budget'
+            continue
+        return timelines, graphs, level, rejected
+    return reference[0], reference[1], 'whole', rejected
+
+
+def replay(domains, blocks, resident, *, expose_loops=False, placement=None, coarse_domains=None,
+           without_wave_values=None):
     """Earliest-ready deterministic replay, not an instruction-issue oracle."""
     if not blocks:
         return 0., {'mode': 'port_events', 'opaque_control_scopes': 0}
@@ -361,15 +383,13 @@ def replay(domains, blocks, resident, *, expose_loops=False, placement=None, coa
     cohort = min(blocks, max(resident, _EVENT_BUDGET // max(len(graph[1]) for graph in graphs)))
     refinement = {}
     if coarse_domains is not None:
-        refined = [Timeline(nodes, expose_loops=expose_loops, placement=placement) for nodes, _ in domains]
-        if any(t.opaque for t in refined):
-            refinement['local_packet_fallback'] = 'packet scope has no explicit event order'
-        else:
-            fine = [t.graph(compact=True) for t in refined]
-            if cohort * max(len(g[1]) for g in fine) <= 2 * _EVENT_BUDGET:
-                timelines, graphs = refined, fine
-            else:
-                refinement['local_packet_fallback'] = 'detail exceeded fixed cohort replay budget'
+        timelines, graphs, level, rejected = packet_graphs(
+            (timelines, graphs), (('packets_and_waves', domains), ('packets', without_wave_values)),
+            lambda fine: cohort * max(len(g[1]) for g in fine) <= 2 * _EVENT_BUDGET,
+            expose_loops=expose_loops, placement=placement)
+        refinement['replay_graph_detail'] = level
+        if rejected:
+            refinement['local_packet_fallback'] = rejected
     if blocks == 1:
         # The sole CTA on the worst local CU can be any launch class.
         # Keep the previous envelope rather than rounding a rare class away.
@@ -483,7 +503,7 @@ def dispatch_event_count(graphs, counts):
 def replay_streaming_device(domains, blocks, compute_units, resident, *,
                             reuse_capacity=0, read_capacity=0, l2_rate=0.,
                             allow_cohorts=False, expose_loops=False, placement=None,
-                            coarse_domains=None):
+                            coarse_domains=None, without_wave_values=None):
     """Replay CTA work with CU-local resources and shared HBM/L2.
 
     Choose the dispatch scenario on whole operations before optional packet
@@ -524,18 +544,15 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
             reuse_capacity = 0
             static_cost['cache_replay_store_note'] = 'no per-CTA store stamp in a replica group'
     if coarse_domains is not None:
-        refined = [Timeline(nodes, expose_loops=expose_loops, placement=placement, device_queue=True) for nodes, _ in domains]
-        if any(t.opaque for t in refined):
-            static_cost['device_packet_fallback'] = 'packet scope has no explicit event order'
-        else:
-            fine = [t.graph(compact=True) for t in refined]
-            visits = sum(dispatch_event_count(fine, sizes) for sizes, _ in batches)
-            # The extra CPU budget is for readiness detail only. Both graphs
-            # use identical CTA groups and backing work.
-            if visits <= event_budget + coarse_visits:
-                timelines, graphs = refined, fine
-            else:
-                static_cost['device_packet_fallback'] = 'detail exceeded fixed dispatch replay budget'
+        # The extra budget is for readiness detail only. Every graph uses
+        # the same CU replicas, batches and canonical launch class counts.
+        timelines, graphs, level, rejected = packet_graphs(
+            (timelines, graphs), (('packets_and_waves', domains), ('packets', without_wave_values)),
+            lambda fine: sum(dispatch_event_count(fine, sizes) for sizes, _ in batches) <= event_budget + coarse_visits,
+            expose_loops=expose_loops, placement=placement, device_queue=True)
+        static_cost['replay_graph_detail'] = level
+        if rejected:
+            static_cost['device_packet_fallback'] = rejected
     static_cost.update(estimated_dispatch_events=dispatch_event_count(graphs, launch_counts),
                        uncompressed_events=sum(n * len(t.events) for n, t in zip(launch_counts, timelines)),
                        replayed_dispatch_events=sum(dispatch_event_count(graphs, sizes) for sizes, _ in batches),

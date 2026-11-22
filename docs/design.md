@@ -37,9 +37,9 @@
 
 已定价的 VMEM 包和可证明的 LDS 读取前缀共享同一寄存器就绪接口。`tt.reshape`、`tt.split` 只有通过 `ViewOpToLLVM.cpp` 的寄存器顺序及逐 lane/wave 线性布局检查，才可按实际字段等待。完整读返回、缓存行占用、LGKM 和 LDS 同步不缩短；遇到不明映射或重写撤回仍使用完整 SSA。
 
-同一 SIMD 上驻留多个 wave 时，能证明 wave 所有权不变的运算可用各自的 SSA 时钟。回放仍按同一物理端口的顺序发射；跨 wave 传输、严格除法、共享内存副作用和控制边界沿用完整时钟。无跨 wave 通信的 shuffle 可产生各 wave 的结果，`lgkmcnt(0)` 仍等待最迟完成项；部分 wait 不采用这一投影。
+同一 SIMD 上驻留多个 wave 时，能证明 wave 所有权不变的运算可用各自的 SSA 时钟。回放仍按同一物理端口的顺序发射；跨 wave 传输、严格除法、共享内存副作用和控制边界沿用完整时钟。无跨 wave 通信的 shuffle 和经过地址证明的标量 LDS 读可以产生各 wave 的结果；LDS 银行服务总额、读的内存副作用和 `lgkmcnt(0)` 的最迟完成项仍保留。对 broadcast、expand_dims、transpose、join 和 bitcast 逐一验证硬件坐标后才传递这些时钟；部分 wait 不采用这一投影。
 
-时钟用 max-plus 转移表达。TTGIR 在预算内展开已知迭代并绑定逐次携带、保留同一作用域内已证的发射包。初始驻留和补位走同一回放；必经 CFG 块可展开，未知分支和超预算循环使用紧凑转移。已证的 wave 在均衡 SIMD 槽位发射，单端口 FIFO 只唤醒下一项。完成的 CTA 释放槽位给下一项。大网格超预算时，同类整数 CTA 可按等价 CU 副本成组：CU 发射平行，设备服务按实际副本数收费，成组结果等待最后一个请求；否则可使用排空的 CTA 批次或独立通道包络。以完整操作图确定成组数及排空批次，再尝试使用更细的包图。超预算只撤回包图，已选的 CTA 数、设备工作量和批次边界不变。证据标记采用的近似。VMEM/LGKM pending counter 与 native live-out 保留。LDS 原子的最后发射、CU 共享服务和完成分别记账。phase 只用于解释，真实硬件 wave 调度次序不可从 TTGIR 唯一恢复。
+时钟用 max-plus 转移表达。TTGIR 在预算内展开已知迭代并绑定逐次携带、保留同一作用域内已证的发射包。初始驻留和补位走同一回放；必经 CFG 块可展开，未知分支和超预算循环使用紧凑转移。已证的 wave 在均衡 SIMD 槽位发射，单端口 FIFO 只唤醒下一项。完成的 CTA 释放槽位给下一项。大网格超预算时，同类整数 CTA 可按等价 CU 副本成组：CU 发射平行，设备服务按实际副本数收费，成组结果等待最后一个请求；否则可使用排空的 CTA 批次或独立通道包络。以完整操作图确定成组数及排空批次，再尝试使用更细的包图。细图超预算时，先撤回 wave 私有事件并保留其他已证明的包，再退回完整操作。已选的 CTA 数、设备工作量和批次边界不变。证据标记采用的近似。VMEM/LGKM pending counter 与 native live-out 保留。LDS 原子的最后发射、CU 共享服务和完成分别记账。phase 只用于解释，真实硬件 wave 调度次序不可从 TTGIR 唯一恢复。
 
 对于一维无 swizzle 的显式 LDS allocation，只有直接供普通标量 dword 读取使用的字面量地址才可折入 DS 的 16 位字节偏移。在同一控制作用域内，这些读取共享一次 base VGPR 物化；各次 LDS 请求、别名约束和等待保留。依据 `LocalPointersOpToLLVM.cpp` 和固定版 LLVM `SelectDS1Addr1Offset`。
 

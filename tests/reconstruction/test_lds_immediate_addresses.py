@@ -2,8 +2,12 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Work
+from cost_model_mix.core.algebra import Work, work_totals
+from cost_model_mix.core.calendar import replay
+from cost_model_mix.core.dispatch import WavePlacement
+from cost_model_mix.core.source_device_packets import expose_packets
 from cost_model_mix.core.source_lds_address import share_lds_read_bases
+from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
 from cost_model_mix.models.ttgir.ttgir_demand import ElementDemand
 from cost_model_mix.models.ttgir.ttgir_ir import Evaluator, Reader
 
@@ -52,6 +56,30 @@ class LDSImmediateAddresses(unittest.TestCase):
             self.assertEqual(folded.latency, 0.)
             self.assertEqual(folded.outputs, prior.outputs)
             self.assertEqual(folded.inputs, prior.inputs + base.outputs)
+
+    def test_per_wave_read_does_not_publish_before_the_last_lds_return(self):
+        program = Reader(PROGRAM.replace('num-warps" = 4', 'num-warps" = 2')).read()
+        symbolic = Evaluator(program, {}, symbolic_runtime=True)
+        hw = SimpleNamespace(p=program, symbolic=symbolic, demand=ElementDemand(program, symbolic))
+        load = next(op for op in program.operations if op.opcode == 'tt.load')
+        region = 'shared:scalar-array'
+        work = Work(8., {'LGKM': 4., 'LDS_MEMORY': 6.},
+                    tuple(v.uid for v in load.operands), tuple(v.uid for v in load.results),
+                    memory=region, reads=True, source_operation=load.uid, request='lgkm',
+                    issue={'LGKM': 4., 'LDS_MEMORY': 6.}, completion={'LDS_MEMORY': 6.},
+                    lds_completion_tail=5., shared_allocations=(region,),
+                    wave_services=(('LGKM', 0, 2.), ('LGKM', 1, 2.)))
+        wait = Work(3., barrier=True, waits=(('lgkm', 0),), barrier_scope='lds_publication')
+        proof = []
+        rewritten = expose_wave_frontiers(hw, [work, wait], proof, 1)
+        expanded, _ = expose_packets([(rewritten, 1.)])
+        self.assertEqual(len(proof), 1)
+        self.assertEqual(work_totals(expanded[0][0]), work_totals([work, wait]))
+        elapsed, _ = replay(expanded, 1, 1, placement=WavePlacement(1, 2, 1.))
+        # Two 3-tick bank services and a 5-tick tail for the latest wave
+        # result, then the 3-tick rendezvous. A result available to the
+        # earlier wave cannot stand in for the full LGKM completion.
+        self.assertEqual(elapsed, 14.)
 
     def test_dynamic_index_or_nonplain_load_cannot_share_the_proof(self):
         for text in (PROGRAM.replace('%smem, %c3', '%smem, %i'),

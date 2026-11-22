@@ -94,18 +94,17 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=()):
     return proved_expansion(work, packets, 'vmem_requests')
 
 
-def expose_packets(domains):
+def expose_packets(domains, *, include_waves=True):
     """Select complete producer/consumer rewrites within their control scopes.
 
     The same bound packet graph is visible to both replay scopes. An absent
     producer withdraws the whole rewrite, so a later consumer cannot use a
     frontier token that a grouped producer never published.
     """
-    count = 0
-    rewrites = 0
+    count = wave_count = rewrites = 0
 
     def expand(nodes):
-        nonlocal count, rewrites
+        nonlocal count, wave_count, rewrites
         out = []
         for node in nodes:
             if isinstance(node, Loop):
@@ -113,9 +112,12 @@ def expose_packets(domains):
             elif isinstance(node, Flow):
                 out.append(replace(node, blocks=tuple((name, expand(body), parents)
                                                       for name, body, parents in node.blocks)))
-            elif node.device_expansion is not None:
+            elif node.device_expansion is not None and (include_waves or node.device_expansion.kind != 'wave_local'):
                 rewrites += 1
-                count += len(node.device_expansion.nodes) - 1
+                extra = len(node.device_expansion.nodes) - 1
+                count += extra
+                if node.device_expansion.kind == 'wave_local':
+                    wave_count += extra
                 out.extend(node.device_expansion.nodes)
             else:
                 out.append(node)
@@ -128,7 +130,30 @@ def expose_packets(domains):
         if rewrites != before and not live_in(out)[0] <= live_in(nodes)[0]:
             return domains, {'source_packet_events': 0, 'rejected_device_expansion': 'unbound frontier dependency'}
         expanded.append((out, weight))
-    return expanded, {'source_packet_events': count}
+    stats = {'source_packet_events': count}
+    if wave_count:
+        stats['source_wave_packet_events'] = wave_count
+    return expanded, stats
+
+
+def packet_variants(domains):
+    """Keep earlier register and memory proofs if wave detail is withdrawn."""
+    expanded, detail = expose_packets(domains)
+    wave = detail.get('source_wave_packet_events', 0)
+    if 0 < wave < detail['source_packet_events']:
+        reduced, retained = expose_packets(domains, include_waves=False)
+        if retained['source_packet_events']:
+            return expanded, reduced, detail, retained
+    return expanded, None, detail, {'source_packet_events': 0}
+
+
+def used_packets(proof, detail, retained):
+    level = proof.get('replay_graph_detail')
+    if level == 'whole':
+        return {'source_packet_events': 0, 'packets_budgeted_as_bursts': detail['source_packet_events']}
+    if level == 'packets':
+        return dict(retained, packets_budgeted_as_bursts=detail['source_wave_packet_events'])
+    return detail
 
 
 def device_stream(domains, blocks, compute_units, resident, *,
@@ -141,13 +166,12 @@ def device_stream(domains, blocks, compute_units, resident, *,
             nodes, found = annotate_reload_pairs(nodes, l2_rate)
             proofs |= found
         grouped.append((nodes, weight))
-    expanded, packets = expose_packets(grouped)
+    expanded, reduced, packets, retained = packet_variants(grouped)
     window=reuse_capacity if proofs else 0
     count = packets['source_packet_events']
     score, evidence = replay_streaming_device(expanded, blocks, compute_units, resident,
                                               reuse_capacity=window, read_capacity=read_capacity, l2_rate=l2_rate,
                                               expose_loops=True, allow_cohorts=True, placement=placement,
-                                              coarse_domains=grouped if count else None)
-    if evidence.get('device_packet_fallback'):
-        packets.update(packets_budgeted_as_bursts=count, source_packet_events=0)
-    return score, dict(evidence, **packets)
+                                              coarse_domains=grouped if count else None,
+                                              without_wave_values=reduced)
+    return score, dict(evidence, **used_packets(evidence, packets, retained))
