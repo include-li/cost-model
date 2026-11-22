@@ -5,16 +5,45 @@ layout exchange, not an individual LDS store, read, or publication barrier.
 """
 from types import SimpleNamespace
 
+from ..models.ttgir.ttgir_shared_liveness import shared_analysis
+
 
 OPAQUE = frozenset(('tt.call', 'ttg.warp_specialize', 'tt.extern_elementwise',
                     'tt.elementwise_inline_asm'))
+LIFETIME = frozenset(('ttg.local_alloc', 'ttg.local_dealloc'))
 
 
 def motion_boundary(op):
     code = op.opcode
     return (bool(op.regions) or code.startswith(('scf.', 'cf.')) or code in OPAQUE
-            or code in ('ttg.local_alloc', 'ttg.local_dealloc')
             or any(effect in code for effect in ('barrier', 'async', 'wait')))
+
+
+def preserves_scratch_lifetime(hw, conversion, target, crossed):
+    """An allocation is not a fence, but it must not add scratch interference.
+
+    A register-to-register convert neither aliases a descriptor nor moves
+    the allocation or its users. A newly live allocation at the destination
+    could change the scratch/occupancy contract: require a subset of the
+    original interfering allocations, proved by alias-extended last use.
+    """
+    lifetimes = [op for op in crossed if op.opcode in LIFETIME]
+    if not lifetimes:
+        return True
+    if getattr(hw, 'p', None) is None or any(v.typ.storage != 'register' or v.typ.pointer
+                                            for v in (*conversion.operands, *conversion.results)):
+        return False
+    facts = shared_analysis(hw.p)
+    for op in lifetimes:
+        values = op.results if op.opcode == 'ttg.local_alloc' else op.operands
+        if not values:
+            return False
+        for value in values:
+            desc = facts.descriptors.get(value.uid)
+            if desc is None or not desc.origins or None in desc.origins:
+                return False
+    start, end = facts.live_at(conversion.uid), facts.live_at(target.uid)
+    return start is not None and end is not None and end <= start
 
 
 def global_load(op):
@@ -56,7 +85,7 @@ def _sink_conversions(hw, operations, targets, *, expose_prefetch):
                     load.block != conversion.block or conversion.block != target.block):
                 continue
             crossed = operations[old + 1:end]
-            if any(motion_boundary(op) for op in crossed):
+            if any(motion_boundary(op) for op in crossed) or not preserves_scratch_lifetime(hw, conversion, target, crossed):
                 continue
             if expose_prefetch and not any(global_load(op) for op in crossed):
                 continue

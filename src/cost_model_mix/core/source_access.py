@@ -81,7 +81,10 @@ def bound_packets(hw, op, plan, *, local_return, paired_reads, prime_stores, sto
     primitive, = primitives
     kind = wire_kind(op, primitive)
     paired = (paired_reads and kind == 'global_load' and primitive == 'global_load_dwordx4'
-              and len(plan.issue_packets) == 4 and not any(row.get('unknown_control') for row in plan.geometry))
+              and len(plan.issue_packets) == 4 and
+              hw.layout(op.results[0].typ).extent('register') == 4 * plan.issue_packets[0]['vector_elements'])
+    # paired_line_fill proves equality of the *actual predicate expressions*
+    # within each pair. A symbolic-but-identical predicate is not a mask miss.
     needed = (paired or kind == 'buffer_load' and local_return or prime_stores is not None
               and (kind == 'buffer_store' or kind == 'global_load' and storage in prime_stores))
     witness = bind_packets(hw, op, plan, kind) if needed else None

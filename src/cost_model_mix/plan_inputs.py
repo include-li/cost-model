@@ -104,5 +104,3 @@ def comparison_domain(common_terms):
             normalized['proof'] = canonical
         terms.append(normalized)
     return identity(terms)
-
-

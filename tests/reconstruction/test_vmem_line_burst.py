@@ -1,10 +1,16 @@
 """Same-Wave64 repeated lines retain normal VMEM RAW and separate service."""
 import hashlib
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
+from cost_model_mix.core.source_access import bound_packets, price_paired_lines
 from cost_model_mix.core.source_cache_replay import Wire
+from cost_model_mix.models.memory_service import BackingCharge
 from cost_model_mix.models.ttgir.geometry import Expr
+from cost_model_mix.models.ttgir.memory_access import AccessPackets
+from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 from cost_model_mix.models.ttgir.vmem_line_burst import load_burst, paired_line_fill
 
 
@@ -41,6 +47,26 @@ class ReadLineBurst(unittest.TestCase):
                 edits[0] = (w, (('row:else', 256),), o, m)
             packets[1] = (16, tuple(edits))
             self.assertIsNone(paired_line_fill(packets, 64), change)
+
+    def test_equal_symbolic_masks_route_bytes_without_shortening_raw(self):
+        op = SimpleNamespace(opcode='tt.load', attrs={}, results=[SimpleNamespace(typ=None)])
+        example = AccessPackets('global_load', 16, tuple(four_packets()))
+        plan = Plan(latency=120., lookups=[{'kind': 'vmem_load', 'primitive': 'global_load_dwordx4'}],
+                    issue_packets=[{'vector_elements': 4}] * 4, geometry=[{'unknown_control': True}],
+                    demand={'VMEM': 6., 'MEMORY_HBM': 8192.},
+                    backing_charges=(BackingCharge('MEMORY_HBM', 8192),))
+        def bound(n, op, scene, *_):
+            return 'MEMORY_' + scene, float(n), {'physical_channel_lower_ticks': float(n)}
+        cal = SimpleNamespace(memory_service_contract=SimpleNamespace(bound=bound))
+        hw = SimpleNamespace(cal=cal, active_cus=1, layout=lambda _: SimpleNamespace(extent=lambda _: 16))
+        with patch('cost_model_mix.core.source_access.bind_packets', return_value=example):
+            witness, primitive = bound_packets(hw, op, plan, local_return=False, paired_reads=True,
+                                                prime_stores=None, storage='global:input')
+        self.assertEqual(witness, example)
+        plan.access_packets = witness
+        result = price_paired_lines(hw, plan, primitive)
+        self.assertEqual(result.latency, plan.latency)
+        self.assertEqual(result.backing_charges, (BackingCharge('MEMORY_HBM', 5120), BackingCharge('MEMORY_L2', 3072)))
 
     def test_real_sample_contract_and_mixed_wire_without_second_discount(self):
         data = Path(__file__).resolve().parents[2] / 'data/prepared/reference/ttgir/calibration/vmem_line_burst'

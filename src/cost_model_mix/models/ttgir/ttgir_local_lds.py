@@ -180,7 +180,7 @@ def local_transfer(hw, op):
     # A memdesc base is suitably aligned for ordinary whole shared tiles.
     # A subview must also prove alignment of its dynamic offset. An opaque
     # view preserves the tile shape, not its byte/vector alignment.
-    fact = shared_analysis(hw.p)[2].get(descriptor.uid)
+    fact = shared_analysis(hw.p).descriptors.get(descriptor.uid)
     if isinstance(desc, MemDesc):
         offset = desc.offset
         base_align = fact.alignment if fact is not None else 1
