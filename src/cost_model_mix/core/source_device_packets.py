@@ -18,7 +18,20 @@ def packet_proof(plan):
     return quota.by_packet if quota is not None else None
 
 
-def expand_memory(work, op, plan, charges, *, wave_claims=()):
+def _remaining_port_work(total, sub):
+    result = dict(total)
+    for key, amount in sub.items():
+        left = result.get(key, 0.) - amount
+        if left < -1e-9:
+            return None
+        if left > 1e-9:
+            result[key] = left
+        else:
+            result.pop(key, None)
+    return result
+
+
+def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=()):
     """Preserve the exact launch traffic charge but expose request arrivals.
 
     ``charges`` is one (resident-CU demand, CTA issue) pair per packet.
@@ -44,13 +57,34 @@ def expand_memory(work, op, plan, charges, *, wave_claims=()):
         cost = quantity * amount / total
         services = dict(parts, **{channel: cost})
         issue = dict(issue, **{channel: cost})
-        raw = plan.issue_packets[index]['plan'].latency
-        packets.append(Work(raw, services, work.inputs, (label,),
+        packet = plan.issue_packets[index]
+        raw = packet['plan'].latency
+        incoming = work.inputs
+        lanes = wave_claims[index] if wave_claims else ()
+        prep = address_setup[index] if address_setup else None
+        if prep is not None:
+            # HCU emits the predicated offset before the request can enqueue.
+            # Prove that separating it redistributes, rather than duplicates,
+            # both CU work and per-wave issue work.
+            services = _remaining_port_work(services, prep.services)
+            issue = _remaining_port_work(issue, prep.issue)
+            physical = {(family, wave): amount for family, wave, amount in lanes}
+            # If the parent packet's family was anonymous, the explicit
+            # setup establishes its own owners, not owners for the residue.
+            setup = {(family, wave): amount for family, wave, amount in prep.wave_services
+                     if (family, wave) in physical}
+            physical = _remaining_port_work(physical, setup)
+            if services is None or issue is None or physical is None:
+                return None
+            lanes = tuple((family, wave, amount) for (family, wave), amount in physical.items())
+            raw, incoming = packet['transfer_latency'], prep.outputs
+            packets.append(prep)
+        packets.append(Work(raw, services, incoming, (label,),
                             work.memory, reads=work.reads, writes=work.writes, source=work.source,
                             issue=issue, issue_scope=work.issue_scope, service_scope=work.service_scope,
                             counter=work.counter, completion={channel: cost},
                             backing_charges=(BackingCharge(channel, amount),) if amount else (),
-                            wave_services=wave_claims[index] if wave_claims else (),
+                            wave_services=lanes,
                             wire=Wire(int(amount), max(raw, cost), read_key=(work.wire.read_key, index)
                                       if work.wire.read_key is not None else None) if work.wire else None))
     # Full SSA completion still gates all consumers. A store concerns a

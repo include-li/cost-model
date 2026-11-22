@@ -27,16 +27,21 @@ def canonical_opcodes(value):
 
 
 def priced_geometry(value):
-    """The old fixture predates zero-request structural binding records.
+    """Compare prices and geometry predating the packet schedule metadata.
 
-    Only those records are ignored here. Every priced effect and every
-    nonzero request remains byte-for-byte comparable; reconstruction tests
-    separately require the new zero records for native/source attribution.
+    Every priced effect and nonzero request remains byte-for-byte comparable.
+    Reconstruction tests check zero-request attribution and phased issue order.
     """
     if isinstance(value,dict):
         return {key:([priced_geometry(row) for row in child if not (
                     row.get('waves') and all(wave.get('active_lanes')==0 and wave.get('lines')==0 for wave in row['waves']))]
-                    if key=='geometry' else priced_geometry(child)) for key,child in value.items()}
+                    if key=='geometry' else priced_geometry(child)) for key,child in value.items()
+                # The frozen reference has a grouped request only. These
+                # fields witness the order of already-priced work; the
+                # aggregate plan, all prices and physical geometry still
+                # compare exactly here. A replay test checks the new clocks.
+                if not ('register_group' in value and 'plan' in value
+                        and key in ('address_setup', 'transfer_latency'))}
     if isinstance(value,list):return [priced_geometry(child) for child in value]
     return value
 

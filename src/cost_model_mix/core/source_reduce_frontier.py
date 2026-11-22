@@ -66,11 +66,14 @@ def _extend(hw, cast, reader, replay_work, normalized):
     else:
         quotas = packet_proof(plan)
         expansion = reader.device_expansion
-        if quotas is None or expansion is None or expansion.kind != 'vmem_requests' or len(expansion.nodes) != len(quotas) + 1:
+        if quotas is None or expansion is None or expansion.kind != 'vmem_requests':
+            return None
+        packets = [work for work in expansion.nodes if work.reads]
+        if len(packets) != len(quotas):
             return None
         modified = None
         groups = []
-        for i, (packet, part) in enumerate(zip(plan.issue_packets, expansion.nodes)):
+        for i, (packet, part) in enumerate(zip(plan.issue_packets, packets)):
             r, n = packet['register_group'], packet['vector_elements']
             if n <= 0 or part.outputs != (('device-packet', producer.uid, i),):
                 return None

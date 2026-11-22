@@ -554,6 +554,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     stores = {}
     device = {}
     waiting = defaultdict(deque)
+    failed_read_route = set()
     wake_id = count()
     launched = 0
     end = 0.
@@ -607,32 +608,45 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
         successors, _, services = state.graph
         ports = services[index]
         if len(ports) == 1 and isinstance(ports[0][0], str) and ports[0][0].startswith('MEMORY_'):
-            port, single = ports[0]
+            origin, single = ports[0]
+            port = wake[1] if wake else origin
+            wire = live_wires[cta][index] if ledger is not None else None
+            request_bytes = wire.bytes * replicas if wire is not None else 0
+            immutable = readonly is not None and wire.read_key is not None and origin == 'MEMORY_HBM'
+            event_key = cta, index
+            if immutable and event_key not in failed_read_route:
+                covered = readonly.covers(wire.read_key, ready, ledger.total, request_bytes)
+                if covered:
+                    port = 'MEMORY_L2'
+                elif port == 'MEMORY_L2':
+                    # The footprint can leave L2 while waiting behind older
+                    # traffic. Recheck at service; a failed reroute uses HBM
+                    # without bouncing between the two wait queues.
+                    failed_read_route.add(event_key)
+                    port = origin
+                if wake and wake[1] != port:
+                    if waiting[wake]:
+                        wake_at(max(device.get(wake[1], 0.), ready), wake)
+                    wake = ''
+            hot = immutable and port == 'MEMORY_L2'
+            if hot:
+                single = l2_rate * wire.bytes
             amount = single * replicas
             join_delay = amount - single
+            if hot:
+                join_delay += max(0., single - wire.tail)
             busy = device.get(port, 0.)
             key = -1, port
             if queue_for(ready, cta, index, key, busy, wake):
                 continue
             physical = amount
             if ledger is not None:
-                wire = live_wires[cta][index]
-                request_bytes = wire.bytes * replicas
-                l2_ready = device.get('MEMORY_L2', 0.) <= ready and not waiting[-1, 'MEMORY_L2']
                 if wire.tag is not None:
                     stores[cta][wire.tag] = ledger.stamp(ready)
-                if readonly is not None and wire.read_key is not None and port == 'MEMORY_HBM':
-                    ticks = l2_rate * request_bytes
-                    hot = (l2_ready and ticks <= amount and l2_rate * wire.bytes <= wire.tail
-                           and readonly.covers(wire.read_key, ready, ledger.total, request_bytes))
+                if immutable:
+                    failed_read_route.discard(event_key)
                     if hot:
-                        # Only the backing port changes. Preserve the proven
-                        # ready dependencies and the conservative cold tail.
-                        physical = amount = 0.
-                        device['MEMORY_L2'] = ready + ticks
-                        port_work['MEMORY_L2'] += ticks
                         stationary_bytes += request_bytes
-                        join_delay = l2_rate * (request_bytes - wire.bytes)
                     readonly.admit(wire.read_key, ready, ledger.stamp(ready), wire.tail + join_delay, hot)
                 elif port == 'MEMORY_HBM' and wire.reload_of in stores[cta]:
                     attempts += 1
@@ -641,8 +655,9 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                     reuse_max = max(reuse_max, distance)
                     if distance <= reuse_capacity:
                         qualified += 1
-                        if (wire.hot_ticks <= amount * wire.hot_bytes / wire.bytes and
-                                wire.hot_ticks <= wire.tail and l2_ready):
+                        if (wire.hot_ticks <= amount * wire.hot_bytes / wire.bytes
+                                and wire.hot_ticks <= wire.tail and device.get('MEMORY_L2', 0.) <= ready
+                                and not waiting[-1, 'MEMORY_L2']):
                             # Keep the original HBM FIFO admission as a
                             # conservative ordering point. A full L2 hit no
                             # longer occupies HBM. For a mixed request route

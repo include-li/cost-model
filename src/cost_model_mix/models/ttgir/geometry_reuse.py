@@ -112,5 +112,10 @@ def clone_summary(plan, delta=0, geometry_memo=None, memory_base=None):
                 bound=dict(bound,base=memory_base[1])
             geometry_memo[key]=bound
         out.geometry.append(geometry_memo[key])
-    out.issue_packets=[dict(packet,plan=clone_summary(packet['plan'],delta,geometry_memo,memory_base)) for packet in plan.issue_packets]
+    out.issue_packets = []
+    for packet in plan.issue_packets:
+        bound = dict(packet, plan=clone_summary(packet['plan'], delta, geometry_memo, memory_base))
+        if 'address_setup' in bound:
+            bound['address_setup'] = clone_summary(bound['address_setup'], delta, geometry_memo, memory_base)
+        out.issue_packets.append(bound)
     return out

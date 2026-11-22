@@ -122,6 +122,17 @@ class ReplayBoundary(unittest.TestCase):
                                                          expose_loops=True, **kw)
         self.assertEqual(distinct_iterations['stationary_read_l2_bytes'], 0)
 
+    def test_a_proved_resident_read_waits_for_the_l2_port(self):
+        load = Work(8., {'MEMORY_HBM': 4.}, outputs=('done',), reads=True,
+                    wire=Wire(64, 8., read_key=('weight',)))
+        other = Work(40., {'MEMORY_L2': 40.}, reads=True, wire=Wire(64, 40.))
+        reads = [other, load, replace(load, inputs=('done',), outputs=('next',))]
+        elapsed, proof = replay_streaming_device([ (reads, 1.) ], 1, 1, 1,
+                                                read_capacity=512, l2_rate=1. / 64)
+        self.assertEqual(elapsed, 48.)
+        self.assertEqual(proof['stationary_read_l2_bytes'], 64)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_L2': 41., 'MEMORY_HBM': 4.})
+
     def test_one_wave_ctas_share_a_simd_only_when_their_slots_do(self):
         # Four one-wave CTAs issue on four independent SIMDs, with no
         # quarter-duration serialization of the second through fourth CTA.
@@ -130,6 +141,13 @@ class ReplayBoundary(unittest.TestCase):
         domains = [([work], 1.)]
         self.assertEqual(replay(domains, 4, 4, placement=placement)[0], 12.)
         self.assertEqual(replay(domains, 5, 5, placement=placement)[0], 20.)
+
+    def test_simd_register_fragments_cannot_admit_another_wave(self):
+        allocated = {'num_waves': 1, 'vgpr': 200, 'shared_bytes': 0}
+        self.assertEqual(GFX936.occupancy(allocated), 15)
+        self.assertEqual(GFX936.balanced_occupancy(allocated), 12)
+        four_wave = dict(allocated, num_waves=4, shared_bytes=32 * 1024)
+        self.assertEqual(GFX936.balanced_occupancy(four_wave), 2)
 
     def test_first_available_cu_refills_without_quota_on_slower_cu(self):
         domains = [([Work(latency, {'MEMORY_HBM': 1.}, reads=True)], 1. / 3)

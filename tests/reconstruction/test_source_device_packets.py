@@ -30,6 +30,24 @@ class DevicePackets(unittest.TestCase):
         s = Schedule().run(parts)
         self.assertGreaterEqual(max(s.values[91].values()),23.)
 
+    def test_independent_address_setup_overlaps_an_earlier_packet_return(self):
+        op = SimpleNamespace(uid=1)
+        p = plan()
+        for packet in p.issue_packets:
+            packet['transfer_latency'] = 20.
+        parent = Work(40., {'VMEM': 6., 'VALU': 4., 'MEMORY_HBM': 12.}, outputs=('result',), reads=True,
+                      backing_charges=(BackingCharge('MEMORY_HBM', 256),))
+        setup = tuple(Work(6., {'VALU': 2.}, outputs=(('mask', n),), issue={'VALU': 2.}) for n in range(2))
+        ports = {'VMEM': 3., 'VALU': 2.}
+        burst = expand_memory(parent, op, p, [(ports, ports)] * 2, address_setup=setup)
+        replay = Schedule(trace_events=True).run(burst.nodes)
+        starts = {'VALU': [], 'VMEM': []}
+        for event in replay.execution_events:
+            if event.resource in starts:
+                starts[event.resource].append(event.start)
+        self.assertEqual(starts, {'VALU': [0., 2.], 'VMEM': [6., 9.]})
+        self.assertEqual(max(replay.values['result'].values()), 29.)
+
     def test_incomplete_payload_geometry_does_not_fabricate_packets(self):
         p=plan();p.geometry[1]['unknown_control']=True
         self.assertIsNone(PacketQuota.certify(256, (64,192), p.issue_packets, p.geometry))

@@ -7,7 +7,6 @@ facts and the scope rules in one place so TTGIR and native replay use the same
 hardware semantics.
 """
 from dataclasses import dataclass
-import math
 
 
 @dataclass(frozen=True)
@@ -89,9 +88,13 @@ class HardwareContract:
             return 1.0
         return 1.0
 
+    def _allocated_vgprs(self, resource):
+        vgpr = max(1, int(resource.get('vgpr', 0)))
+        granule = self.allocation_granule_vgpr
+        return (vgpr + granule - 1) // granule * granule
+
     def occupancy(self, resource):
-        vgpr = math.ceil(max(1, int(resource.get("vgpr", 0))) /
-                         self.allocation_granule_vgpr) * self.allocation_granule_vgpr
+        vgpr = self._allocated_vgprs(resource)
         waves = max(1, int(resource.get("num_waves", 1)))
         limits = [self.max_blocks_per_cu,
                   self.max_waves_per_cu // waves,
@@ -100,6 +103,19 @@ class HardwareContract:
         if shared:
             limits.append(self.lds_bytes_per_cu // shared)
         return max(0, int(min(limits)))
+
+    def balanced_occupancy(self, resource):
+        """Residency of the balanced SIMD slot scenario used by TTGIR.
+
+        Resident vector registers occupy one SIMD's file for the life of a
+        wave. Unused fragments from different files cannot fit another wave.
+        The source pressure is still a pre-allocation estimate.
+        """
+        vgpr = self._allocated_vgprs(resource)
+        per_simd = self.vgpr_words_per_cu // self.simd_per_cu
+        slots = min(self.max_waves_per_cu // self.simd_per_cu, per_simd // (vgpr * self.wave_size))
+        waves = max(1, int(resource.get('num_waves', 1)))
+        return min(self.occupancy(resource), self.simd_per_cu * slots // waves)
 
 
 GFX936 = HardwareContract().validate()
