@@ -7,7 +7,7 @@ from ..models.ttgir.scalar_memory import plain_load
 from .algebra import Flow, Loop, Work
 
 
-def _read_address(hw, op):
+def literal_lds_read_address(hw, op):
     if op.opcode != 'tle.local_pointers' or len(op.operands) != 2 or len(op.results) != 1:
         return None
     value, = op.results
@@ -43,7 +43,7 @@ def share_lds_read_bases(hw, nodes, evidence, replay_work):
     """
     addresses = {}
     for op in hw.p.operations:
-        address = _read_address(hw, op)
+        address = literal_lds_read_address(hw, op)
         if address is not None:
             addresses[op.uid] = op, address
     if not addresses:

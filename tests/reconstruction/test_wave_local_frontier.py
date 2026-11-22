@@ -7,7 +7,8 @@ from cost_model_mix.core.algebra import Loop, Work
 from cost_model_mix.core.calendar import replay
 from cost_model_mix.core.dispatch import WavePlacement
 from cost_model_mix.core.source_device_packets import expose_packets
-from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
+from cost_model_mix.core.source_wave_frontier import _same_wave_view, expose_wave_frontiers
+from cost_model_mix.models.ttgir.linear_layout import LinearLayout
 
 
 class WaveLocalFrontier(unittest.TestCase):
@@ -28,6 +29,18 @@ class WaveLocalFrontier(unittest.TestCase):
         self.assertEqual(score, 42.)
         grouped = [replace(node, logical_wave=None) for node in nodes]
         self.assertEqual(replay([(grouped, 1.)], 1, 1, placement=placement)[0], 58.)
+
+    def test_broadcast_proof_preserves_the_wave_coordinate(self):
+        src = LinearLayout((2, 1), ((), ((1, 0),), ((0, 0),), ()))
+        dst = LinearLayout((2, 4), ((), ((1, 0),), ((0, 2),), ()))
+        typ = lambda label: SimpleNamespace(storage='register', label=label)
+        op = SimpleNamespace(opcode='tt.broadcast', operands=(SimpleNamespace(typ=typ('source')),),
+                             results=(SimpleNamespace(typ=typ('dest')),))
+        layouts = {'source': src, 'dest': dst}
+        hw = SimpleNamespace(layout=lambda t: layouts[t.label])
+        self.assertTrue(_same_wave_view(hw, op))
+        layouts['dest'] = LinearLayout((2, 4), ((), ((1, 0),), ((1, 2),), ()))
+        self.assertFalse(_same_wave_view(hw, op))
 
     def test_wait_zero_keeps_latest_wave_and_loop_carry_whole(self):
         scalar = SimpleNamespace(shape=(), layout=None)

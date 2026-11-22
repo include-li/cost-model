@@ -209,6 +209,8 @@ class ReplayBoundary(unittest.TestCase):
             duration, coarse = replay_streaming_device(base, 8, 8, 1)
             _, fine = replay_streaming_device(packets, 8, 8, 1, coarse_domains=base)
             limit, fallback = replay_streaming_device(overflow, 8, 8, 1, coarse_domains=base)
+            _, retained = replay_streaming_device(overflow, 8, 8, 1, coarse_domains=base,
+                                                  without_wave_values=packets)
         self.assertGreater(fine['replayed_dispatch_events'], coarse['replayed_dispatch_events'])
         self.assertEqual(fine['mode'], 'streaming_device_ports')
         self.assertEqual(fine['scheduled_ctas'], 8)
@@ -217,6 +219,9 @@ class ReplayBoundary(unittest.TestCase):
         self.assertIn('device_packet_fallback', fallback)
         self.assertEqual(fallback['device_port_work'], coarse['device_port_work'])
         self.assertEqual(limit, duration)
+        self.assertEqual(retained['replay_graph_detail'], 'packets')
+        self.assertEqual(retained['replayed_dispatch_events'], fine['replayed_dispatch_events'])
+        self.assertEqual(retained['device_port_work'], fine['device_port_work'])
 
     def test_known_loop_can_overlap_requests_from_initial_residents(self):
         body = [Work(5., {'MEMORY_HBM': 4.}, inputs=('prev',), outputs=('next',), reads=True)]

@@ -2,7 +2,7 @@
 import math
 
 from .calendar import replay
-from .source_device_packets import device_stream, expose_packets
+from .source_device_packets import device_stream, packet_variants, used_packets
 from .source_grid import compose, resident_capacity
 from .source_stream_feed import apply_feed
 
@@ -17,13 +17,11 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
     blocks = math.prod(grid)
     blocks_per_cu = math.ceil(blocks / units)
     def compute_unit_clock(work):
-        expanded, packets = expose_packets(work)
+        expanded, reduced, packets, retained = packet_variants(work)
         count = packets['source_packet_events']
         ticks, details = replay(expanded, blocks_per_cu, resident, expose_loops=True, placement=placement,
-                                coarse_domains=work if count else None)
-        if details.get('local_packet_fallback'):
-            packets.update(packets_budgeted_as_bursts=count, source_packet_events=0)
-        return ticks, dict(details, **packets)
+                                coarse_domains=work if count else None, without_wave_values=reduced)
+        return ticks, dict(details, **used_packets(details, packets, retained))
 
     local, local_proof = compute_unit_clock(domains)
     cost, proof = compose(cal, domains, grid, local, windows)
