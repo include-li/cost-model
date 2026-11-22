@@ -4,6 +4,7 @@ Only microbenchmark data is loaded here; operator results are forbidden.
 from ..._resources import reference_root, resource_path, prediction_config
 from ..calibration_lookup import rows as _calibration_rows
 from .. import bw1000_supplement as supplement
+from .. import bw1000_gpu3 as gpu3
 from ..primitive_tables import load_tables, cache_plateaus, topology
 from ..bank_conflicts import memoized_phase_conflict,phase_rows,serialized_bank_price
 from ..resource_scopes import issue_scope, service_scope, counter_for
@@ -75,6 +76,7 @@ class Calibration:
         self.tables,self.hashes,self.measurement_contract=load_tables(self.root,names,InputError)
         self.bw1000_narrow, self.bw1000_smem, self.bw1000_barrier = supplement.load(
             self.root, self.hashes, self.device, InputError)
+        self.gpu3_narrow, self.gpu3_smem, self.gpu3_smem_cohorts = gpu3.load(self.root, self.hashes, self.device, InputError)
         self.lds_b64_dual = load_b64_dual(reference_root('ttgir')/'calibration/lds_dual_b64',
                                           self.device,self.hashes,sha256,InputError)
         self.vmem_store_reload_window = read_store_window(reference_root('ttgir')/'calibration/vmem_store_reload',
@@ -180,6 +182,8 @@ class Calibration:
     def vmem(self,opcode,width,cache='L2',store=False,policy='default',address_mode='offen'):
         if not store:
             price = supplement.narrow_price(self, Price, opcode, width, cache, policy, address_mode)
+            if price is None:
+                price = gpu3.narrow_price(self, Price, opcode, width, cache, policy, address_mode)
             if price is not None:
                 return price
         address_mode = supplement.legacy_address_mode(address_mode)
@@ -252,6 +256,8 @@ class Calibration:
             glc=bool(re.search(r'\bglc\b',inst.operands));slc=bool(re.search(r'\bslc\b',inst.operands))
             policy='glc_slc' if glc and slc else 'glc' if glc else 'slc' if slc else 'default'
             address=supplement.vmem_address_mode(inst.opcode, inst.operands)
+            if (condition := getattr(inst, 'memory_condition', None)) is not None:
+                policy, address = condition
             return self.vmem(inst.opcode,inst.width,'L1' if k.startswith('scratch') else cache,k.endswith('store'),policy,address)
         if k=='barrier':return self.barrier(1)
         if k=='wait':

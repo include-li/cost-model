@@ -1,4 +1,5 @@
 """Emitted ISA facts feeding the same dependency/resource algebra as TTGIR."""
+from dataclasses import replace
 import math
 from pathlib import Path
 import re
@@ -8,6 +9,7 @@ from ..models.native.extract import extract_kernel
 from ..models.native.cfg import build_cfg
 from ..models.native.memory_alignment import MemoryGeometryIndex
 from ..models.native.native_lds import native_address_geometry
+from ..models.native.kernarg import first_kernarg_read
 from ..native_recurrence import _native_count, _source_count
 from ..native_expansion import physical_multiblock_count, regular_loop
 from .algebra import COUNTER_MAX
@@ -51,6 +53,20 @@ def cache_address(instruction,versions):
              ' '.join(operands.split()),tuple((reg,versions.get(reg,0)) for reg in instruction.uses))
     region=Region('native:'+repr(address),(((),offset,offset+instruction.width),),True)
     return region,None,(),1
+
+
+def native_waits(inst):
+    """An ISA rendezvous has no counter threshold; explicit waits do."""
+    if inst.kind != 'wait':
+        return ()
+    if inst.operands.split(';', 1)[0].strip() in ('0', '0x0'):
+        return (('vmem', 0), ('lgkm', 0))
+    waits = []
+    for family, token in (('vmem', 'vmcnt'), ('lgkm', 'lgkmcnt')):
+        match = re.search(r'\b' + token + r'\((\d+)\)', inst.operands.split(';', 1)[0])
+        if match:
+            waits.append((family, min(COUNTER_MAX[family], int(match[1]))))
+    return tuple(waits)
 
 
 def instruction_memory(inst,geometry,bank_geometry,instance):
@@ -285,8 +301,10 @@ def score_stage(model, record, instance, grid):
         for loop,count in loops.values()]
     geometries = model.memory_geometry(kernel, instance, context)
     geometry = MemoryGeometryIndex(geometries)
+    assembly = Path(record['amdgcn']).read_text()
+    entry_kernarg = first_kernarg_read(assembly, cfg.blocks[0].instructions, context.waves)
     banks, native_addresses, bank_proof = native_address_geometry(
-        Path(record['amdgcn']).read_text(), kernel.instructions, context.waves,
+        assembly, kernel.instructions, context.waves,
         kernel.resources['wavefront_size'], cfg=cfg)
     repeated = set().union(*(row['instructions'] for row in kernel.proved_loop_counts))
     explanations = []
@@ -322,7 +340,8 @@ def score_stage(model, record, instance, grid):
         reuse_key = native_cache_key(inst, versions, memory, geom, attribution, inst.index in repeated)
         cache = reuse.scene(reuse_key) if inst.kind == 'vmem_load' else 'HBM'
         try:
-            price = model.cal.barrier(context.waves) if inst.kind == 'barrier' else model.cal.price(inst, cache=cache, conflict=conflict)
+            priced = replace(inst, smem_scene='kernarg_first_touch') if inst.index == entry_kernarg else inst
+            price = model.cal.barrier(context.waves) if inst.kind == 'barrier' else model.cal.price(priced, cache=cache, conflict=conflict)
         except (ValueError, KeyError) as error:
             raise Unscorable(str(error), 'missing_primitive', {'opcode': inst.opcode}) from error
         if price is None:
@@ -356,17 +375,9 @@ def score_stage(model, record, instance, grid):
                 issue[resource] = interval * max(longest, local_demand / model.cal.contract.service_capacity(resource, context.waves))
         inputs = list(inst.uses)
         outputs = list(inst.defs)
-        waits=[]
-        if inst.kind == 'wait':
-            for family, token in (('vmem', 'vmcnt'), ('lgkm', 'lgkmcnt')):
-                match = re.search(r'\b' + token + r'\((\d+)\)', inst.operands)
-                if match:
-                    requested=int(match[1]); kept=min(COUNTER_MAX.get(family,requested),requested)
-                    waits.append((family,kept))
-                    if family == 'vmem' and kept == 0:
-                        reuse.complete()
-            if inst.operands.strip()=='0':waits=[('vmem',0),('lgkm',0)];reuse.complete()
-        if inst.kind=='barrier':waits.append(('lgkm',0))
+        waits = native_waits(inst)
+        if ('vmem', 0) in waits:
+            reuse.complete()
         request=('vmem' if inst.kind.startswith(('vmem','scratch')) or inst.kind=='atomic' else
                  'lgkm' if inst.kind.startswith(('lds', 'smem')) or inst.kind=='shuffle' and inst.opcode.startswith('ds_') else '')
         node = Work(price.latency if issued or inst.kind in ('barrier', 'wait', 'salu', 'control') else 0.,

@@ -4,6 +4,7 @@ Only microbenchmark data is loaded here; operator results are forbidden.
 from ..._resources import reference_root, resource_path, prediction_config
 from ..calibration_lookup import rows as _calibration_rows
 from .. import bw1000_supplement as supplement
+from .. import bw1000_gpu3 as gpu3
 from ..primitive_tables import load_tables, cache_plateaus, topology
 from ..lds_wave_cohorts import derive_wave_cohorts
 from pathlib import Path
@@ -64,6 +65,7 @@ class Calibration:
         self.tables,self.hashes,self.measurement_contract=load_tables(self.root,names,InputError)
         self.bw1000_narrow, self.bw1000_smem, self.bw1000_barrier = supplement.load(
             self.root, self.hashes, self.device, InputError)
+        self.gpu3_narrow, self.gpu3_smem, self.gpu3_smem_cohorts = gpu3.load(self.root, self.hashes, self.device, InputError)
         if device is None:self.hashes['declared_target_hardware_profile']=sha256(hardware)
         sfu_path=reference_root('isa')/'calibration/sfu_measurements.json'
         self.sfu={}
@@ -246,6 +248,8 @@ class Calibration:
     def vmem(self,opcode,width,cache='L2',store=False,policy='default',address_mode='offen'):
         if not store:
             price = supplement.narrow_price(self, Price, opcode, width, cache, policy, address_mode)
+            if price is None:
+                price = gpu3.narrow_price(self, Price, opcode, width, cache, policy, address_mode)
             if price is not None:
                 return price
         address_mode = supplement.legacy_address_mode(address_mode)

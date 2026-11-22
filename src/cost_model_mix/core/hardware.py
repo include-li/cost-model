@@ -8,6 +8,7 @@ from ..models.native.calibration import Calibration as MachineCalibration
 from ..models.memory_service import MemoryService
 from ..models.lds_wave_cohorts import matching_wave_cohort
 from ..models import bw1000_supplement as supplement
+from ..models import bw1000_gpu3 as gpu3
 from ..models.resource_scopes import service_capacity
 from ..models.ttgir.safety import InputError
 from .hardware_contract import HardwareContract
@@ -106,6 +107,8 @@ class Hardware:
     def vmem(self, opcode, width, cache='HBM', store=False, policy='default', address_mode='offen'):
         if not store:
             price = supplement.narrow_price(self, Price, opcode, width, cache, policy, address_mode)
+            if price is None:
+                price = gpu3.narrow_price(self, Price, opcode, width, cache, policy, address_mode)
             if price is not None:
                 return price
         address_mode = supplement.legacy_address_mode(address_mode)

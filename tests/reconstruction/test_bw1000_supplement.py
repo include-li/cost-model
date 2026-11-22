@@ -35,9 +35,11 @@ class BW1000SupplementTests(unittest.TestCase):
         for hw in (self.native, self.source):
             dword = self.price(hw, 's_load_dword s4, s[0:1], 0x0', cache='L2')
             x16 = self.price(hw, 's_load_dwordx16 s[16:31], s[0:1], 0x0')
-            self.assertEqual((dword.latency, x16.latency), (518, 528))
+            self.assertEqual((dword.latency, x16.latency), (502, 524))
             self.assertEqual((x16.resource, x16.counter), ('SALU', 'lgkm'))
-            self.assertIn('flushed_32MiB', dword.source)
+            self.assertIn('device_backing', dword.source)
+            x2 = self.price(hw, 's_load_dwordx2 s[16:17], s[0:1], 0x0')
+            self.assertIn('flushed_32MiB', x2.source)
             self.assertNotIn(NAME, self.price(hw, 's_load_dword s4, s[0:1], 0x0 glc').source)
 
     def test_exact_narrow_opcode_mode_and_cache(self):

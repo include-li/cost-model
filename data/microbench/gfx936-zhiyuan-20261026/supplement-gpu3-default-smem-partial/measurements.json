@@ -1,0 +1,648 @@
+{
+  "schema": "bw1000-gpu3-primitive-v1",
+  "independent_of_operator_timings": true,
+  "unit": "clock64_timer_tick",
+  "acceptance": {
+    "status": "capture_pass",
+    "physical_gpu": 3,
+    "pci": "0000:77:00.0",
+    "coverage": {
+      "formal:A": {
+        "pass": 336
+      },
+      "formal:B": {
+        "pass": 888
+      },
+      "formal:C": {
+        "pass": 1104
+      },
+      "l2_refine:A": {
+        "pass": 168
+      },
+      "smem_refine:B": {
+        "pass": 18
+      },
+      "lds_clean:C": {
+        "pass": 42
+      },
+      "l2_evict:A": {
+        "pass": 66
+      }
+    },
+    "conditions": 2622,
+    "raw_rows": 1025280,
+    "pmc_cases": 150,
+    "pmc_classifications": {
+      "L2_miss_dominant": 85,
+      "low_or_unresolved_tcc_demand": 19,
+      "barrier_traffic_diagnostic": 6,
+      "L2_hit_dominant": 38,
+      "mixed_tcc_demand": 2
+    },
+    "capture_errors": 0
+  },
+  "source_hashes": {
+    "acceptance.json": "b0c9e280bd47097ea696f852534d490a2a2587393a79d43b6070f365663997b5",
+    "checklist.json": "1b72007c3732af61bf86e02eeaad73e67e26f4a1832e1aaddeb13596162358de",
+    "isa-audit.json": "68abecde1ddfbae1abc4345f1709f4e03c58d1d4522442b451ac1a491b737c2d",
+    "coverage.csv": "44fa48e4311cce8a6f88d06d7f261d816e297c009150fda11d0b8a40edd49756",
+    "cross-batch.csv": "8edf905596ee8a7edf0beae82c9766a19c4061094645b0d96a54ad59ec95fd28",
+    "fits.csv": "baa0d7bb3195021093d89c8218486fc0103cd4064f97de121b868af9d12fe8f0",
+    "pmc.csv": "6a46083df60e10b84f9aa1db41387626b9e8ad83d578f2549703ac2fbb6f248c",
+    "queue-residual.csv": "64116e678f09aa68acfac48fa69e45bd75e6957902300714c724c8fb0f911f81"
+  },
+  "narrow": [
+    {
+      "opcode": "buffer_load_ushort",
+      "mode": "offen",
+      "bytes": 2,
+      "cache": "L2",
+      "dataset": "l2_evict",
+      "conditions": {
+        "kind": 2,
+        "address": 2,
+        "state": "L2",
+        "n": 1,
+        "mode": "batch",
+        "evict": 128
+      },
+      "steady_issue": 12.0,
+      "completion": [
+        256.0,
+        256.0,
+        260.0
+      ],
+      "issue": [
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "opcode": "buffer_load_ushort",
+      "mode": "offen",
+      "bytes": 2,
+      "cache": "HBM",
+      "dataset": "formal",
+      "conditions": {
+        "kind": 2,
+        "address": 2,
+        "state": "HBM",
+        "n": 1,
+        "mode": "batch"
+      },
+      "steady_issue": 5.285714285714286,
+      "completion": [
+        590.0,
+        592.0,
+        602.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "opcode": "global_load_ushort",
+      "mode": "vgpr64",
+      "bytes": 2,
+      "cache": "L2",
+      "dataset": "l2_evict",
+      "conditions": {
+        "kind": 2,
+        "address": 0,
+        "state": "L2",
+        "n": 1,
+        "mode": "batch",
+        "evict": 128
+      },
+      "steady_issue": 12.0,
+      "completion": [
+        258.0,
+        260.0,
+        264.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "opcode": "global_load_ushort",
+      "mode": "vgpr64",
+      "bytes": 2,
+      "cache": "HBM",
+      "dataset": "formal",
+      "conditions": {
+        "kind": 2,
+        "address": 0,
+        "state": "HBM",
+        "n": 1,
+        "mode": "batch"
+      },
+      "steady_issue": 12.0,
+      "completion": [
+        596.0,
+        600.0,
+        608.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "opcode": "buffer_load_ubyte",
+      "mode": "offen",
+      "bytes": 1,
+      "cache": "HBM",
+      "dataset": "formal",
+      "conditions": {
+        "kind": 1,
+        "address": 2,
+        "state": "HBM",
+        "n": 1,
+        "mode": "batch"
+      },
+      "steady_issue": 4.0,
+      "completion": [
+        604.0,
+        604.0,
+        612.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "opcode": "global_load_ushort",
+      "mode": "sgpr_vgpr",
+      "bytes": 2,
+      "cache": "L2",
+      "dataset": "l2_evict",
+      "conditions": {
+        "kind": 2,
+        "address": 1,
+        "state": "L2",
+        "n": 1,
+        "mode": "batch",
+        "evict": 128
+      },
+      "steady_issue": null,
+      "completion": [
+        266.0,
+        270.0,
+        272.0
+      ],
+      "issue": [
+        20.0,
+        20.0,
+        20.0
+      ]
+    },
+    {
+      "opcode": "global_load_ushort",
+      "mode": "sgpr_vgpr",
+      "bytes": 2,
+      "cache": "HBM",
+      "dataset": "formal",
+      "conditions": {
+        "kind": 2,
+        "address": 1,
+        "state": "HBM",
+        "n": 1,
+        "mode": "batch"
+      },
+      "steady_issue": 5.0,
+      "completion": [
+        594.0,
+        598.0,
+        612.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "opcode": "global_load_ubyte",
+      "mode": "sgpr_vgpr",
+      "bytes": 1,
+      "cache": "HBM",
+      "dataset": "formal",
+      "conditions": {
+        "kind": 1,
+        "address": 1,
+        "state": "HBM",
+        "n": 1,
+        "mode": "batch"
+      },
+      "steady_issue": 4.0,
+      "completion": [
+        590.0,
+        592.0,
+        598.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "opcode": "buffer_load_sshort",
+      "mode": "offen",
+      "bytes": 2,
+      "cache": "L2",
+      "dataset": "l2_evict",
+      "conditions": {
+        "kind": 3,
+        "address": 2,
+        "state": "L2",
+        "n": 1,
+        "mode": "batch",
+        "evict": 128
+      },
+      "steady_issue": null,
+      "completion": [
+        256.0,
+        258.0,
+        260.0
+      ],
+      "issue": [
+        8.0,
+        8.0,
+        8.0
+      ]
+    },
+    {
+      "opcode": "buffer_load_sshort",
+      "mode": "offen",
+      "bytes": 2,
+      "cache": "HBM",
+      "dataset": "formal",
+      "conditions": {
+        "kind": 3,
+        "address": 2,
+        "state": "HBM",
+        "n": 1,
+        "mode": "batch"
+      },
+      "steady_issue": 5.285714285714286,
+      "completion": [
+        584.0,
+        592.0,
+        592.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "opcode": "global_load_ubyte",
+      "mode": "vgpr64",
+      "bytes": 1,
+      "cache": "L2",
+      "dataset": "l2_evict",
+      "conditions": {
+        "kind": 1,
+        "address": 0,
+        "state": "L2",
+        "n": 1,
+        "mode": "batch",
+        "evict": 128
+      },
+      "steady_issue": null,
+      "completion": [
+        256.0,
+        260.0,
+        260.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "opcode": "global_load_ubyte",
+      "mode": "vgpr64",
+      "bytes": 1,
+      "cache": "HBM",
+      "dataset": "formal",
+      "conditions": {
+        "kind": 1,
+        "address": 0,
+        "state": "HBM",
+        "n": 1,
+        "mode": "batch"
+      },
+      "steady_issue": 12.0,
+      "completion": [
+        594.0,
+        596.0,
+        608.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "opcode": "buffer_load_sbyte",
+      "mode": "offen",
+      "bytes": 1,
+      "cache": "L2",
+      "dataset": "l2_evict",
+      "conditions": {
+        "kind": 0,
+        "address": 2,
+        "state": "L2",
+        "n": 1,
+        "mode": "batch",
+        "evict": 128
+      },
+      "steady_issue": null,
+      "completion": [
+        258.0,
+        260.0,
+        260.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    },
+    {
+      "opcode": "buffer_load_sbyte",
+      "mode": "offen",
+      "bytes": 1,
+      "cache": "HBM",
+      "dataset": "formal",
+      "conditions": {
+        "kind": 0,
+        "address": 2,
+        "state": "HBM",
+        "n": 1,
+        "mode": "batch"
+      },
+      "steady_issue": 4.0,
+      "completion": [
+        590.0,
+        600.0,
+        606.0
+      ],
+      "issue": [
+        12.0,
+        12.0,
+        12.0
+      ]
+    }
+  ],
+  "smem": [
+    {
+      "opcode": "s_load_dword",
+      "bytes": 4,
+      "scene": "device_backing",
+      "completion": [
+        496.0,
+        502.0,
+        518.0
+      ],
+      "issue": [
+        4.0,
+        4.0,
+        4.0
+      ]
+    },
+    {
+      "opcode": "s_load_dword",
+      "bytes": 4,
+      "scene": "device_l2",
+      "completion": [
+        164.0,
+        168.0,
+        168.0
+      ],
+      "issue": [
+        4.0,
+        4.0,
+        4.0
+      ]
+    },
+    {
+      "opcode": "s_load_dword",
+      "bytes": 4,
+      "scene": "kernarg_first_touch",
+      "completion": [
+        1652.0,
+        1668.0,
+        1670.0
+      ],
+      "issue": [
+        4.0,
+        4.0,
+        4.0
+      ]
+    },
+    {
+      "opcode": "s_load_dwordx4",
+      "bytes": 16,
+      "scene": "device_backing",
+      "completion": [
+        510.0,
+        516.0,
+        522.0
+      ],
+      "issue": [
+        4.0,
+        4.0,
+        4.0
+      ]
+    },
+    {
+      "opcode": "s_load_dwordx4",
+      "bytes": 16,
+      "scene": "kernarg_first_touch",
+      "completion": [
+        1662.0,
+        1664.0,
+        1670.0
+      ],
+      "issue": [
+        4.0,
+        4.0,
+        4.0
+      ]
+    },
+    {
+      "opcode": "s_load_dwordx16",
+      "bytes": 64,
+      "scene": "device_backing",
+      "completion": [
+        512.0,
+        524.0,
+        532.0
+      ],
+      "issue": [
+        4.0,
+        4.0,
+        4.0
+      ]
+    },
+    {
+      "opcode": "s_load_dwordx16",
+      "bytes": 64,
+      "scene": "kernarg_first_touch",
+      "completion": [
+        1672.0,
+        1672.0,
+        1686.0
+      ],
+      "issue": [
+        4.0,
+        4.0,
+        4.0
+      ]
+    }
+  ],
+  "smem_same_address_cohorts": [
+    {
+      "opcode": "s_load_dword",
+      "bytes": 4,
+      "waves": 4,
+      "completion": [
+        510.0,
+        516.0,
+        516.0
+      ]
+    },
+    {
+      "opcode": "s_load_dword",
+      "bytes": 4,
+      "waves": 8,
+      "completion": [
+        506.0,
+        518.0,
+        520.0
+      ]
+    },
+    {
+      "opcode": "s_load_dword",
+      "bytes": 4,
+      "waves": 16,
+      "completion": [
+        502.0,
+        504.0,
+        512.0
+      ]
+    },
+    {
+      "opcode": "s_load_dwordx4",
+      "bytes": 16,
+      "waves": 4,
+      "completion": [
+        500.0,
+        520.0,
+        520.0
+      ]
+    },
+    {
+      "opcode": "s_load_dwordx4",
+      "bytes": 16,
+      "waves": 8,
+      "completion": [
+        512.0,
+        512.0,
+        522.0
+      ]
+    },
+    {
+      "opcode": "s_load_dwordx4",
+      "bytes": 16,
+      "waves": 16,
+      "completion": [
+        502.0,
+        512.0,
+        520.0
+      ]
+    },
+    {
+      "opcode": "s_load_dwordx16",
+      "bytes": 64,
+      "waves": 4,
+      "completion": [
+        554.0,
+        554.0,
+        562.0
+      ]
+    },
+    {
+      "opcode": "s_load_dwordx16",
+      "bytes": 64,
+      "waves": 8,
+      "completion": [
+        652.0,
+        656.0,
+        666.0
+      ]
+    },
+    {
+      "opcode": "s_load_dwordx16",
+      "bytes": 64,
+      "waves": 16,
+      "completion": [
+        870.0,
+        876.0,
+        892.0
+      ]
+    }
+  ],
+  "wait_validation": [
+    {
+      "lds_reads": 8,
+      "residual_ticks": {
+        "1": [
+          2028.0,
+          1958.0
+        ],
+        "2": [
+          2028.0,
+          1956.0
+        ],
+        "3": [
+          2028.0,
+          1960.0
+        ]
+      }
+    },
+    {
+      "lds_reads": 16,
+      "residual_ticks": {
+        "1": [
+          2028.0,
+          0.0
+        ],
+        "2": [
+          2024.0,
+          0.0
+        ],
+        "3": [
+          2024.0,
+          0.0
+        ]
+      }
+    }
+  ],
+  "evidence_archive_sha256": "e0230eb11a889b6bd31e660da4a8d72318ae5a2b887419441b3542425088730c"
+}
