@@ -83,5 +83,6 @@ class WavePlacement:
             return tuple(((port[0], (port[1] + offset) % self.simds) if isinstance(port, tuple) else port, amount)
                          for port, amount in ports)
 
-        return (graph, *((uses, indegrees, [rotate(ports, offset) for ports in services])
-                         for offset in range(1, self.simds)))
+        offsets = {self.slot_offset(slot) for slot in range(self.simds)}
+        return tuple((uses, indegrees, [rotate(ports, offset) for ports in services])
+                     if offset and offset in offsets else graph for offset in range(self.simds))

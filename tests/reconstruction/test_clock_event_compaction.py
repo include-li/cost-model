@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from cost_model_mix.core.algebra import Work
 from cost_model_mix.core.calendar import compact_clock_events, replay_streaming_device
+from cost_model_mix.core.source_cache_replay import Wire
 
 
 class CompactClockReplay(unittest.TestCase):
@@ -29,3 +30,28 @@ class CompactClockReplay(unittest.TestCase):
             reference, _=replay_streaming_device(domains,17,4,2)
         self.assertGreater(proof['uncompressed_events'],proof['estimated_dispatch_events'])
         self.assertEqual(reduced,reference)
+
+    def test_forwarding_clock_joins_preserves_shared_port_admissions_and_refills(self):
+        def schedule_every_event(state, index, tick):
+            for child, delta in state.graph[0][index]:
+                state.arrivals[child] = max(state.arrivals[child], tick + delta)
+                state.pending[child] -= 1
+                if not state.pending[child]:
+                    yield state.arrivals[child], child
+
+        wire = Wire(64, 9., read_key=('immutable', 0))
+        common = Work(9., {'MEMORY_HBM': 4.}, outputs=('a',), reads=True, wire=wire)
+        independent = Work(13., {'VALU': 2.}, outputs=('b',))
+        join = Work(3., inputs=('a', 'b'), outputs=('key',))
+        following = Work(9., {'MEMORY_HBM': 4.}, inputs=('key',), reads=True, wire=wire)
+        domains = [([common, independent, join, following], .6),
+                   ([independent, common, join, following], .4)]
+        with patch('cost_model_mix.core.calendar.compact_clock_events', side_effect=lambda events: events):
+            fast, proof = replay_streaming_device(domains, 11, 3, 2, read_capacity=512, l2_rate=1. / 64)
+            with patch('cost_model_mix.core.calendar.ready_successors', schedule_every_event):
+                old, original = replay_streaming_device(domains, 11, 3, 2, read_capacity=512, l2_rate=1. / 64)
+        self.assertEqual(fast, old)
+        self.assertEqual(proof['scheduled_ctas'], 11)
+        self.assertEqual(proof['stationary_read_l2_bytes'], original['stationary_read_l2_bytes'])
+        self.assertEqual(proof['device_port_work'], original['device_port_work'])
+        self.assertEqual(proof['resident_read_identities'], 1)
