@@ -6,6 +6,7 @@ import math
 
 from ..models.ttgir.scalar_memory import plain_load
 from .algebra import Flow, Loop, Work, counter_limits, proved_expansion
+from .source_atomic_packets import returning_atomic_waves
 from .source_lds_address import literal_lds_read_address
 from .source_view_frontier import view_registers
 
@@ -88,6 +89,13 @@ def _wave_local(hw, op, work):
         return any(row.get('ownership_conversion', {}).get('kind') in ('register', 'wave') for row in rows)
     if op.opcode == 'tt.splat':
         return len(op.operands) == 1 and not op.operands[0].typ.shape and not work.services and not work.latency
+    if op.opcode == 'tle.local_pointers' and len(op.operands) == 2:
+        # The descriptor is one shared allocation, not a distributed SSA
+        # value. With an unchanged lane layout the pointer follows its index.
+        descriptor, index = (v.typ for v in op.operands)
+        result = op.results[0].typ
+        return (descriptor.storage == 'shared' and result.address_space == 3 and bool(index.shape)
+                and (index.shape, index.layout) == (result.shape, result.layout))
     if op.opcode == 'tt.reduce' and work.source_lowering:
         # This suffix never accesses scratch or returns a value from a
         # different wave. Preserve the whole LGKM event separately below.
@@ -138,19 +146,20 @@ def collective_steps(work, waves, issue, steps):
 
 
 def expose_wave_frontiers(hw, nodes, evidence, simds):
-    """Bind wave-local SSA in each scope without splitting memory effects.
+    """Bind wave-local SSA without weakening memory effect ordering.
 
     A CTA with more waves than SIMD slots time-shares those slots. Keeping
     each wave's production/consumption chain lets a ready wave issue while
     its sibling waits. Literal scalar LDS reads can also supply each wave
-    separately. Their bank work and complete LGKM join remain visible to
-    publication, memory hazards and control. Collective issue phases are
-    useful even for one wave: another resident CTA may use the other port.
+    separately, as can a proved same-word atomic return. Their bank work and
+    complete LGKM join remain visible to publication, memory hazards and
+    control. Collective issue phases are useful even for one wave: another
+    resident CTA may use the other port.
     """
     waves = hw.p.warps
     time_shared = waves > simds
     operations = {op.uid: op for op in hw.p.operations}
-    if not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce') for op in operations.values()):
+    if not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce', 'tt.atomic_rmw') for op in operations.values()):
         return nodes
     # Whole completion can stand for identical per-wave requests at cnt(0).
     # A partial wait would require distinct outstanding queues, which this
@@ -158,29 +167,42 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
     partial_lgkm = bool(counter_limits(nodes).get('lgkm', 0))
 
     def scope(body):
-        bound = set()
+        bound, atomic_results = set(), set()
         out = []
         for work in body:
             if isinstance(work, Loop):
                 out.append(replace(work, body=scope(work.body)))
                 bound.clear()
+                atomic_results.clear()
                 continue
             if isinstance(work, Flow):
                 out.append(replace(work, blocks=tuple((name, scope(block), parents) for name, block, parents in work.blocks)))
                 bound.clear()
+                atomic_results.clear()
                 continue
             out.append(work)
             if work.barrier or work.gate or work.in_order or work.waits:
                 bound.clear()
+                atomic_results.clear()
                 continue
             previous = set(work.inputs) & bound
+            follows_atomic = not atomic_results.isdisjoint(work.inputs)
             bound.difference_update(work.outputs)
+            atomic_results.difference_update(work.outputs)
             op = operations.get(work.source_operation)
             if (op is None or work.device_expansion is not None or work.lds_results
                     or work.request not in ('', 'lgkm') or (work.request == 'lgkm' and partial_lgkm)):
                 continue
+            if work.atomic_wave_release is not None:
+                atomic = returning_atomic_waves(work, waves, previous)
+                if atomic is not None:
+                    out[-1] = atomic
+                    bound.update(work.outputs)
+                    atomic_results.update(work.outputs)
+                    evidence.append((work.source, waves, bool(previous)))
+                continue
             recipe = getattr(work.source_lowering[1], 'wave_steps', ()) if work.source_lowering else ()
-            if not time_shared and not recipe:
+            if not time_shared and not recipe and not follows_atomic:
                 continue
             read = _scalar_lds_read(hw, op, work)
             if not read and (work.memory or work.reads or work.writes or work.shared_allocations
@@ -196,7 +218,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             parts = []
             frontiers = set()
             stages = collective_steps(work, waves, issue, recipe) if recipe else None
-            if not time_shared and not stages:
+            if not time_shared and not stages and not follows_atomic:
                 continue
             shuffle_tails = []
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
@@ -231,6 +253,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             if expansion is not None:
                 out[-1] = replace(work, device_expansion=expansion)
                 bound.update(work.outputs)
+                if follows_atomic:
+                    atomic_results.update(work.outputs)
                 evidence.append((work.source, waves, bool(previous)))
         return out
 

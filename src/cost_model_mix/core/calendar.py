@@ -127,14 +127,18 @@ class Timeline(Schedule):
             self.wire_events[id(used)] = wire
         return self.event(arrival, used)
 
-    def service_arrival(self, start, port):
+    def service_arrival(self, start, port, work):
+        if port == 'LDS_ATOMIC_SHARED' and work.logical_wave is not None and work.relaxed_lds_atomic:
+            # The CU-local ready queue, not construction order, arbitrates
+            # independent logical waves arriving at the same atomic word.
+            return start
         if self.device_queue and port.startswith('MEMORY_'):
             # The device calendar applies congestion after requests reach
             # the physical port. In particular an older read that routes to
             # a busy L2 port must not hold an unrelated HBM request from this
             # CTA. VMEM issue, aliases and completion edges already exist.
             return start
-        return super().service_arrival(start, port)
+        return super().service_arrival(start, port, work)
 
     def issue(self, work):
         self.active_wire=work.wire

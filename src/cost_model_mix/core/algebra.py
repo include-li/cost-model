@@ -100,6 +100,7 @@ class Work:
     scratch_end: bool = False    # final LDS read of that operation
     uniform_lds_packet: bool = False  # validated wide load of scalar LDS values
     relaxed_lds_atomic: bool = False  # CTA-scoped TLE atomic; preserve this coherence class
+    atomic_wave_release: object = None  # bound same-word packet contract, not a scalar wait hint
 
 
 @dataclass(frozen=True)
@@ -267,7 +268,7 @@ class Schedule:
     def record_issue(self, work, port, finish):
         self.ports[port] = finish
 
-    def service_arrival(self, start, port):
+    def service_arrival(self, start, port, work):
         return latest(start, self.ports.get(port, {}))
 
     def issue(self, work):
@@ -322,9 +323,14 @@ class Schedule:
                 # backing channel. Delayed service still delays consumers
                 # and counter waits. The idle latency includes the first
                 # request's service, so do not add both to that request.
-                service = self.service_arrival(start, key)
+                service = self.service_arrival(start, key, work)
                 service = self.reserve(service, {key: work.services.get(key, 0.)})
-                self.ports[key] = delay(service, amount)
+                service_end = delay(service, amount)
+                if key == 'LDS_ATOMIC_SHARED' and work.logical_wave is not None:
+                    # A late sibling wave need not admit first. Keep the
+                    # join for any later operation that uses a coarse clock.
+                    service_end = self.checkpoint(latest(self.ports.get(key, {}), service_end))
+                self.ports[key] = service_end
                 completion = ((work.completion or {}).get(key, work.services.get(key, 0.)))
                 if key == 'LDS_MEMORY' and work.lds_completion_tail is not None:
                     lds_start = service

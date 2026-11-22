@@ -1,4 +1,4 @@
-# 当前结构：graph-replay-cost.v53
+# 当前结构：graph-replay-cost.v54
 
 更新于 2026-11-22。[当前验收进度](../HANDOFF/README.md) · [v34 独立校准与历史六池](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
 
@@ -42,6 +42,10 @@
 同 wave 的 scan 和带 DS shuffle 的 subgroup reduction 按 lowering 的 shuffle、组合等完整阶段发射，不把 `LGKM` 和 `VALU` 一次同时占住。即便 CTA 只有一个 wave，其他驻留 CTA 也能在它等待时使用空闲端口。整条 SSA 结果仍等最终输出；这一个 collective 在 `lgkmcnt(0)` 队列中的贡献截至最后的 DS 返回，不延至之后的算术写回。纯 SSA 转接、端口聚合出来的完成时钟不是发射，不能阻塞无关的控制转移。没有部分 wait 或具体 LLVM machine scheduling 的断言；超预算保留整操作。
 
 依据 HCU [`ScanOpToLLVM.cpp`](../../third_party/hcu/triton/Conversion/TritonGPUToLLVM/ScanOpToLLVM.cpp)，跨 wave scan 将前缀计算、LDS store、CTA 发布、LDS load 和后缀计算分开，屏障不能拖住自己的前置发射。HCU [`isCvtWarpSync`](../../third_party/hcu/triton/Analysis/Utility.cpp) 对 LDS 布局转换还要求 warp 维不广播；只证明逻辑上 wave 内可达不够。该情形不能移除 CTA 屏障。地址零复用只在没有显式/长期共享区时证明，覆盖 lowering 已知的 conversion、scan 和 reduction scratch 生存期，并在下一操作前按 [`Membar.cpp`](../../third_party/hcu/triton/Analysis/Membar.cpp) 插入同步。没有新校准值、布局特例或实测反馈写入模型。
+
+同一 LDS 字地址、CTA relaxed 且有返回值的 i32 原子加，在所有寄存器请求均覆盖各 wave、且原共享服务能匹配独立原语时，按 wave 发射。单请求 LGKM 发射价来自 W1 独立样本；所有 wave 仍竞争同一个 CU 原子服务端口，原 bank 工作量不变。允许同 wave 的寄存器使用者等它自己的返回，不允许别名读写或 `lgkmcnt(0)` 跳过其它未完成请求。仍保留完整 SSA 就绪、部分 wait 的整操作回退及实物理端口回放预算。它是可复算的到达/仲裁场景，不预测实际票号或哪个 wave 先返回。
+
+HCU `TritonGPUToLLVM.cpp` 在 TLE 指针部分转换之前建 `ModuleAxisInfoAnalysis`，而 `LoadStoreOpToLLVM.cpp` 只有在改写后的指针仍能拿到合格 AxisInfo、且返回值未使用时才选择 wave 内原子合并。智源 CPU 的合成 `tle.local_pointers` 对照在有用和未用返回值时都产出直接的 `addrspace(3)` `atomicrmw`，无分组合并 intrinsic。两份归档编译器的相关源文件一致；合成样例不是候选的后端证据，模型不为这类请求假设合并、均匀数据分布或新硬件计价。
 
 时钟用 max-plus 转移表达。TTGIR 在预算内展开已知迭代并绑定逐次携带、保留同一作用域内已证的发射包。初始驻留和补位走同一回放；必经 CFG 块可展开，未知分支和超预算循环使用紧凑转移。已证的 wave 在均衡 SIMD 槽位发射，单端口 FIFO 只唤醒下一项。完成的 CTA 释放槽位给下一项。大网格超预算时，同类整数 CTA 可按等价 CU 副本成组：CU 发射平行，设备服务按实际副本数收费，成组结果等待最后一个请求；否则可使用排空的 CTA 批次或独立通道包络。以完整操作图确定成组数及排空批次，再尝试使用更细的包图。细图超预算时，先撤回 wave 私有事件并保留其他已证明的包，再退回完整操作。已选的 CTA 数、设备工作量和批次边界不变。证据标记采用的近似。纯就绪时钟只有在所有前置项时间都已确定后在图内传递；只有真实端口事件和 CTA 完成参与全局队列。纯时钟的收缩工作由原图边数限制；保留的结点在图内传递，与物理发射无关，不再影响 CTA 分组。物理读覆盖在组图时映射成稳定 ID，执行时不重复解析地址。VMEM/LGKM pending counter 与 native live-out 保留。LDS 原子的最后发射、CU 共享服务和完成分别记账。phase 只用于解释，真实硬件 wave 调度次序不可从 TTGIR 唯一恢复。
 
