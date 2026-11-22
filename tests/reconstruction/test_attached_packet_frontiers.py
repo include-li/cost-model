@@ -29,6 +29,14 @@ class LDSOperandFrontier(unittest.TestCase):
         self.assertEqual(max(sched.values['published'].values()), 59.)
         self.assertFalse(live_in(nodes)[0])
 
+    def test_unknown_allocation_raw_is_still_a_whole_effect(self):
+        writer = Work(50., writes=True, memory=Region('shared:1', (((), 0, 16),), True))
+        reader = Work(10., {'LDS_MEMORY': 20.}, outputs=('whole',), reads=True,
+                      memory=Region('shared:?'), lds_completion_tail=5., lds_results=(('prefix', 2., 8.),))
+        clock = Schedule().run([writer, reader]).values
+        self.assertEqual(max(clock['prefix'].values()), 58.)
+        self.assertEqual(max(clock['whole'].values()), 75.)
+
     def test_fragment_lanes_M_and_K_are_complete_and_transposed_correctly(self):
         a = LinearLayout((16, 32), (((0, 1), (0, 2), (0, 16)),
             ((1, 0), (2, 0), (4, 0), (8, 0), (0, 4), (0, 8)), (), ()))
@@ -65,3 +73,19 @@ class LocalReduceFrontier(unittest.TestCase):
         self.assertEqual(out[2].inputs, (out[0].outputs[0], out[1].outputs[0]))
         self.assertEqual(out[2].outputs, reduction.outputs)
         self.assertIsNone(_locally_reduced(hw, reduction, {0: early[0], 1: early[1]}, lower))
+
+    def test_long_local_chain_is_not_confused_with_more_scheduled_work(self):
+        ll = LinearLayout((64, 1), (tuple((1 << i, 0) for i in range(6)), (), (), ()))
+        val = SimpleNamespace(typ=1)
+        op = SimpleNamespace(operands=(val,), results=(val,), uid=7)
+        reduction = Work(150., inputs=('all-f32',), outputs=('out',), source_lowering=(op,
+            SimpleNamespace(register_reduce_suffix=(Plan(), 0, 64, 1))))
+        hw = SimpleNamespace(layout=lambda v: ll, primitive=lambda *args: Plan(latency=8.))
+        def lower(_, __, plan, ins, outs):
+            return Work(plan.latency, inputs=ins, outputs=outs)
+        packets = {i: ('cast', i//8) for i in range(64)}
+        parts = _locally_reduced(hw, reduction, packets, lower)
+        self.assertEqual(len(parts), 64)
+        self.assertEqual(parts[0].inputs, (packets[0], packets[1]))
+        self.assertEqual(parts[-2].inputs, (parts[-3].outputs[0], packets[63]))
+        self.assertEqual(parts[-1].outputs, ('out',))

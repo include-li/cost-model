@@ -59,7 +59,11 @@ def _locally_reduced(hw, reduction, packets, replay_work):
         return None
     warp, axis, size, outputs = plan.register_reduce_suffix
     layout = hw.layout(op.operands[0].typ)
-    if len(layout.shape) != 2 or any(n < 1 or n & (n - 1) for n in layout.shape) or not 1 < size <= 16:
+    # Bound expanded ALU events by the exact number of fold edges,
+    # not by the length of a loop-carried sum. A 64-point single-lane
+    # chain needs only 63 additions, comparable to 8 independent chains.
+    if (len(layout.shape) != 2 or any(n < 1 or n & (n - 1) for n in layout.shape) or
+            size <= 1 or outputs * (size - 1) > 64):
         return None
     # A basis may not permute both dimensions. The per-thread output then
     # folds just the register-axis values in unpackLLElements order, at
