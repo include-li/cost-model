@@ -10,8 +10,10 @@ import math
 from dataclasses import dataclass, replace
 from itertools import count
 
-from .algebra import COUNTER_MAX, Flow, Loop, Schedule, counter_limits, delay, latest, memory_backend, work_totals
+from .algebra import (COUNTER_MAX, Flow, Loop, Schedule, counter_limits, delay, latest,
+                      memory_backend, queued_lds_wave, work_totals)
 from .source_read_reuse import ReadScope
+from .source_vmem_response import PLAIN_BUFFER
 
 
 def expose_mandatory_blocks(flow):
@@ -89,6 +91,9 @@ class Timeline(Schedule):
         self.events = [({}, ())]  # Event zero is CTA admission.
         self.wire_events = {}
         self.active_wire = None
+        self.vmem_order_known = bool(device_queue and placement and 1 <= placement.waves <= placement.simds)
+        self.vmem_reply_clock = {}
+        self.active_report = False
         self.placement = placement
         self.device_queue = device_queue
         self.active_lanes = {}
@@ -128,10 +133,11 @@ class Timeline(Schedule):
         return self.event(arrival, used)
 
     def service_arrival(self, start, port, work):
-        if port == 'LDS_ATOMIC_SHARED' and work.logical_wave is not None and work.relaxed_lds_atomic:
-            # The CU-local ready queue, not construction order, arbitrates
-            # independent logical waves arriving at the same atomic word.
-            return start
+        if queued_lds_wave(work, port):
+            # The ready queue arbitrates same-family waves. A proved ticket
+            # writer still has the mixed LDS service floor, even when the
+            # counter and destination are distinct allocations.
+            return self.ticket_store_service_floor(start, port, work)
         if self.device_queue and port.startswith('MEMORY_'):
             # The device calendar applies congestion after requests reach
             # the physical port. In particular an older read that routes to
@@ -142,6 +148,23 @@ class Timeline(Schedule):
 
     def issue(self, work):
         self.active_wire=work.wire
+        if self.vmem_order_known and (work.counter == 'vmem' or work.request == 'vmem' or work.services.get('VMEM', 0.)
+                or any(isinstance(p, str) and p.startswith('MEMORY_') for p in work.services)):
+            # LLVM SIInsertWaitcnts classifies ordinary buffer loads as one
+            # ordered no-sampler reply class. Do not assume that across a
+            # different native event kind or an unbound aggregate.
+            occupancy = work.services if work.issue is None else work.issue
+            exact_waves = tuple(sorted(w for p, w, amount in work.wave_services if p == 'VMEM' and amount > 0.))
+            self.active_report = (work.reads and not work.writes and self.active_wire is not None
+                                  and self.active_wire.report_kind == PLAIN_BUFFER
+                                  and not self.active_wire.port_bytes and set(work.services) == {'VMEM', 'MEMORY_HBM'}
+                                  and occupancy.get('MEMORY_HBM', 0.) > 0.
+                                  and (self.placement.waves == 1 or exact_waves == tuple(range(self.placement.waves)))
+                                  and self.active_wire.tail == max(work.latency, (work.completion or {}).get('MEMORY_HBM',0.)))
+            if not self.active_report:
+                self.vmem_order_known = False
+        if self.active_wire is not None and not self.active_report and self.active_wire.l2_reply_ticks is not None:
+            self.active_wire = replace(self.active_wire, l2_reply_ticks=None)
         if self.placement and work.wave_services:
             self.active_lanes = self.placement.lanes(work.wave_services)
         try:
@@ -153,7 +176,26 @@ class Timeline(Schedule):
                 self.wave_issue.clear()
         finally:
             self.active_wire=None
+            self.active_report=False
             self.active_lanes = {}
+
+    def issue_completion_latency(self, work):
+        if self.active_report and self.active_wire.l2_reply_ticks is not None:
+            # The physical-request vertex still supplies the full cold RAW
+            # when there is no hit. Do not also anchor that RAW at issue:
+            # that would defeat a valid hot response even with no queue.
+            return 0.
+        return super().issue_completion_latency(work)
+
+    def reported_completion(self, work, finish):
+        if self.active_report:
+            # Each wave reports in issue order. If both groups have every
+            # wave, their whole-SSA maxima obey the same order (even though
+            # unrelated lanes are not synchronized). This is a return edge,
+            # not an enqueue dependency.
+            finish = self.checkpoint(latest(self.vmem_reply_clock, finish))
+            self.vmem_reply_clock = finish
+        return finish
 
     def issue_floor(self, issue):
         return self.placement.issue_floor(issue, self.active_lanes) if self.placement else issue
@@ -568,6 +610,10 @@ def bind_wire_graphs(timelines, graphs):
             wire = timeline.wire_events.get(id(ports))
             if wire is None:
                 return None, 0
+            if wire.l2_reply_ticks is not None and any(lag < wire.tail for _, lag in graph[0][index]):
+                # Moving a dependency clock earlier is only safe if every
+                # use is a response-or-later edge, never port admission.
+                wire = replace(wire, l2_reply_ticks=None)
             if wire.read_key is not None:
                 token = identities.setdefault(wire.read_key, len(identities))
                 wire = replace(wire, read_key=token)
@@ -665,7 +711,8 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
                                            replicas=replicas)
         finish += time * repeats
         for key in ('scheduled_ctas', 'scheduled_events', 'forwarded_load_bytes', 'reload_considered',
-                     'reload_within_window', 'mixed_request_hbm_order_ticks', 'stationary_read_l2_bytes', 'private_read_l2_bytes'):
+                     'reload_within_window', 'mixed_request_hbm_order_ticks', 'stationary_read_l2_bytes', 'private_read_l2_bytes',
+                     'l2_response_retimed_reads', 'replica_read_fill_events', 'replica_read_footprint_bytes_saved'):
             totals[key] += proof.get(key, 0) * repeats
         ports.update({name: ticks * repeats for name, ticks in proof.get('device_port_work', {}).items()})
         lo = proof.get('reload_min_intervening_bytes')
@@ -698,6 +745,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
               if reuse_capacity or read_capacity else None)
     readonly = ReadResidency(read_capacity) if read_capacity and l2_rate else None
     stationary_bytes = private_bytes = 0
+    retimed_reads = 0
+    replica_fill_events = replica_footprint_saved = 0
     port_work = defaultdict(float)
     serialized_hbm_order = 0.
     forwarded=attempts=qualified=0
@@ -776,9 +825,16 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             private = read_id is not None and wire.read_scope & ReadScope.CTA
             if private:
                 read_id = (cta, read_id) if replicas == 1 else None
+            # Replicas of a TTGIR-proved identical immutable packet can
+            # touch the same cache lines. Their physical channel requests
+            # and last-member CTA join still pay the complete group. Keep
+            # the separate store-reload traffic distance untouched.
+            shared_fill = (replicas > 1 and read_id is not None and not private and not reuse_capacity
+                           and 0 < wire.immutable_l2_bytes < request_bytes)
+            footprint = wire.immutable_l2_bytes if shared_fill else request_bytes
             event_key = cta, index
             if read_id is not None and event_key not in failed_read_route:
-                covered = readonly.covers(read_id, ready, ledger.total, request_bytes)
+                covered = readonly.covers(read_id, ready, ledger.total, footprint)
                 if covered:
                     port = 'MEMORY_L2'
                 elif port == 'MEMORY_L2':
@@ -796,12 +852,18 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                 single = l2_rate * wire.bytes
             amount = single * replicas
             join_delay = amount - single
+            warmed_response = False
             if hot:
-                join_delay += max(0., single - wire.tail)
+                tail = wire.tail if wire.l2_reply_ticks is None else wire.l2_reply_ticks
+                response = max(single, tail)
+                join_delay += response - wire.tail
+                warmed_response = response < wire.tail
             busy = device.get(port, 0.)
             key = -1, port
             if queue_for(ready, cta, index, key, busy, wake):
                 continue
+            if warmed_response:
+                retimed_reads += replicas
             physical = amount
             if ledger is not None:
                 if wire.tag is not None:
@@ -814,7 +876,15 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                         stationary_bytes += request_bytes
                         if private:
                             private_bytes += request_bytes
-                    readonly.admit(read_id, ready, ledger.stamp(ready), wire.tail + join_delay, hot)
+                    # On an HBM miss, the first physical copy fills the
+                    # shared lines. The local SSA group still returns only
+                    # after the last copy. A not-yet-complete fill never
+                    # merges another miss or erases its backing charge.
+                    if shared_fill:
+                        replica_fill_events += not hot
+                        replica_footprint_saved += request_bytes - footprint
+                    fill_tail = wire.tail if shared_fill else wire.tail + join_delay
+                    readonly.admit(read_id, ready, ledger.stamp(ready), fill_tail, hot)
                 elif port == 'MEMORY_HBM' and wire.reload_of in stores[cta]:
                     attempts += 1
                     distance = ledger.total - stores[cta][wire.reload_of] + wire.bytes
@@ -836,7 +906,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                             port_work['MEMORY_L2'] += wire.hot_ticks
                             serialized_hbm_order += wire.hot_ticks if physical else 0.
                             forwarded += wire.hot_bytes
-                ledger.admit(ready, request_bytes)
+                ledger.admit(ready, footprint)
             port_work[port] += physical
             device[port] = ready + amount
             if waiting[key]:
@@ -888,5 +958,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                      mixed_request_hbm_order_ticks=serialized_hbm_order)
     if readonly is not None:
         proof.update(stationary_read_l2_bytes=stationary_bytes, private_read_l2_bytes=private_bytes,
-                     stationary_read_capacity_bytes=read_capacity)
+                     stationary_read_capacity_bytes=read_capacity, l2_response_retimed_reads=retimed_reads,
+                     replica_read_fill_events=replica_fill_events,
+                     replica_read_footprint_bytes_saved=replica_footprint_saved)
     return finish,proof

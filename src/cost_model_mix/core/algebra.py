@@ -101,12 +101,21 @@ class Work:
     uniform_lds_packet: bool = False  # validated wide load of scalar LDS values
     relaxed_lds_atomic: bool = False  # CTA-scoped TLE atomic; preserve this coherence class
     atomic_wave_release: object = None  # bound same-word packet contract, not a scalar wait hint
+    lds_ticket_packets: tuple = ()  # source store proof and physically priced register/wave requests
+    queued_lds_store: bool = False  # alias admission/retirement are explicit in the enclosing expansion
+    ticket_store_bank_guard: bool = False  # no independent LDS service credit against earlier atomic work
 
 
 @dataclass(frozen=True)
 class WorkExpansion:
     kind: str
     nodes: tuple[Work, ...]
+
+
+def queued_lds_wave(work, port):
+    return work.logical_wave is not None and (
+        (port == 'LDS_ATOMIC_SHARED' and work.relaxed_lds_atomic)
+        or (port == 'LDS_MEMORY' and work.queued_lds_store))
 
 
 def proved_expansion(work, parts, kind, *, frontier_inputs=()):
@@ -269,7 +278,23 @@ class Schedule:
         self.ports[port] = finish
 
     def service_arrival(self, start, port, work):
-        return latest(start, self.ports.get(port, {}))
+        return latest(self.ticket_store_service_floor(start, port, work), self.ports.get(port, {}))
+
+    def ticket_store_service_floor(self, start, port, work):
+        if port == 'LDS_MEMORY' and work.ticket_store_bank_guard:
+            # The primitive-only GPU3 mix shows substantial interference
+            # even when the word banks are disjoint. Unknown mixed scenes use
+            # a conservative bank-service floor, not an independent-port
+            # speedup. This does not wait for RMW result writeback or add a
+            # compiler barrier/issue instruction.
+            return latest(start, self.ports.get('LDS_ATOMIC_SHARED', {}))
+        return start
+
+    def issue_completion_latency(self, work):
+        return work.latency
+
+    def reported_completion(self, work, finish):
+        return finish
 
     def issue(self, work):
         arrival = latest(self.control, *(self.values.get(v, self.control) for v in work.inputs))
@@ -313,7 +338,7 @@ class Schedule:
         start = latest(arrival, *self.issue_clocks(work, issue))
         compute = {key: value for key, value in work.services.items() if not memory_backend(key)}
         start = self.reserve(start, compute)
-        finish = delay(start, max(work.latency, max(issue.values(), default=0.)))
+        finish = delay(start, max(self.issue_completion_latency(work), max(issue.values(), default=0.)))
         for key, amount in issue.items():
             self.record_issue(work, key, delay(start, amount))
         lds_start = None
@@ -326,7 +351,7 @@ class Schedule:
                 service = self.service_arrival(start, key, work)
                 service = self.reserve(service, {key: work.services.get(key, 0.)})
                 service_end = delay(service, amount)
-                if key == 'LDS_ATOMIC_SHARED' and work.logical_wave is not None:
+                if queued_lds_wave(work, key):
                     # A late sibling wave need not admit first. Keep the
                     # join for any later operation that uses a coarse clock.
                     service_end = self.checkpoint(latest(self.ports.get(key, {}), service_end))
@@ -354,6 +379,7 @@ class Schedule:
                 self.execution_events.append(ExecutionEvent(
                     work.source, key, work.issue_scope or 'simd_issue', start_time,
                     start_time + amount, finish_time, work.counter))
+        finish = self.reported_completion(work, finish)
         for value in work.outputs:
             self.values[value] = finish
         for value, issue_raw, service_raw in work.lds_results:

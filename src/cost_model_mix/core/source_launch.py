@@ -49,4 +49,13 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         proof['pre_forwarding_grid_memory_service_ticks'] = proof['grid_memory_service_ticks']
         proof['grid_memory_service_ticks'] = device['device_port_work']
         cost = local
+    if (device.get('l2_response_retimed_reads') and device['mode'] == 'streaming_device_ports'
+            and device['scheduled_ctas'] == blocks and not local_proof.get('opaque_control_scopes')
+            and local_proof.get('mode') in ('single_cta', 'port_events')
+            and local_proof.get('replay_graph_detail') == device.get('replay_graph_detail')
+            and local_proof.get('expanded_iterations') == device.get('expanded_iterations')):
+        # Exact joint replay already includes the CU clocks with the proved
+        # responses. The standalone cold replay is not a lower bound on it.
+        proof['pre_response_cold_local_ticks'] = local
+        return domains, duration, local_proof, proof
     return domains, max(cost, duration), local_proof, proof

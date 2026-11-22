@@ -80,6 +80,7 @@ class Plan:
     component_circuit: object = None
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
     atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
+    ticket_store: object = None  # bound counter lifetime and unique 32-bit LDS word indices
 
     def add(self,other,serial=True):
         self.latency = self.latency+other.latency if serial else max(self.latency,other.latency)
@@ -423,6 +424,12 @@ class HardwareInference:
         sample = address(coordinate())
         is_lds = isinstance(sample,Pointer) and sample.address_space == 3
         base = sample.base if isinstance(sample,Pointer) else ''
+        ticket = None
+        if is_lds and store and ebytes == 4:
+            from .ttgir_atomic_ticket import prove_ticket_store
+            ticket = prove_ticket_store(self, op)
+            if ticket is not None and base != f'shared:{ticket.destination}':
+                ticket = None
         from .scalar_memory import load_form
         scalar_form = load_form(self, op, typ) if not is_lds else None
         if scalar_form == 'entry_smem' and isinstance(sample, Pointer) and sample.address_space == 1:
@@ -579,7 +586,17 @@ class HardwareInference:
                 returned = bool(op.results and any(self.uses[v.uid] for v in op.results)); operands = 'glc' if returned else ''
                 part = self.primitive(primitive,kind,1,width,issued,operands=operands)
             elif is_lds:
-                bank = self.cal.phase_conflict(primitive,geom); part = self.primitive(primitive,kind,1,width,issued,conflict=bank['factor']); geom['bank_conflict'] = bank
+                if ticket is not None and primitive == 'ds_write_b32' and width == 4:
+                    # Different positive monotonic tickets in one 32-word
+                    # window select different dword banks. Still price every
+                    # feasible wave packet and keep its normal issue/return.
+                    bank = {'factor': 1, 'evidence': 'unique, in-bounds atomic tickets in one LDS bank row'}
+                    geom['atomic_ticket_store'] = {'counter': ticket.counter, 'destination': ticket.destination,
+                                                   'cap': ticket.cap, 'maximum_increments': ticket.maximum_increments}
+                else:
+                    bank = self.cal.phase_conflict(primitive, geom)
+                part = self.primitive(primitive,kind,1,width,issued,conflict=bank['factor'])
+                geom['bank_conflict'] = bank
             elif physical_packets:
                 condition = None
                 if kind == 'vmem_load' and width in (1, 2):
@@ -713,6 +730,10 @@ class HardwareInference:
             out.atomic_wave_release = returning_wave_proof(self, op, primitive, cohort, atomic_requests, same_word)
             return out
         out.latency = maximum_latency
+        if (ticket is not None and out.issue_packets and primitive == 'ds_write_b32' and vector == 1 and width == 4
+                and not out.unknown and all('atomic_ticket_store' in row for row in out.geometry
+                                            if any(v['active_lanes'] for v in row.get('waves', ())))):
+            out.ticket_store = ticket
         if not is_lds and not atomic and (not physical_packets or matched_packets):
             from .ttgir_vmem_bursts import apply_burst_contract
             apply_burst_contract(self,out,width)
