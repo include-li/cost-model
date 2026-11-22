@@ -30,3 +30,34 @@ class LatchPrefetch(unittest.TestCase):
         for flags in ({'consumer':True}, {'fence':True}, {'wider_input':True}):
             params=build(**flags)
             self.assertEqual(layout_prefetch_body(*params),(params[2],()))
+
+
+class LoopEntryPrefetch(unittest.TestCase):
+    def plan(self, extra='', double_use=False, wider_input=False):
+        from cost_model_mix.core.source_prefetch import retime_loop_entries
+        dtype = Box(shape=(16,32), bits=16, registers=4)
+        source = Box(shape=dtype.shape, bits=dtype.bits, registers=8 if wider_input else 4)
+        value = Box(uid=40, typ=source)
+        cvted = Box(uid=41, typ=dtype)
+        def op(uid, code, operands=(), results=(), **kw):
+            return Box(uid=uid, opcode=code, operands=operands, results=results, regions=(),
+                       source_line=uid, block='entry', **kw)
+        a=op(10,'hcug.buffer_load',results=(value,));value.producer=a
+        b=op(11,'ttg.convert_layout',(value,),(cvted,));cvted.producer=b
+        c=op(13,'hcug.buffer_load'); d=op(14,'ttg.local_store')
+        end=op(15,'scf.for',loop_arguments=(Box(initial=cvted),))
+        orig = (a,b,*((op(12,extra),) if extra else ()),c,d,end)
+        hw=Box(uses={41:2 if double_use else 1},layout=lambda t:Box(unique_extent=lambda _:t.registers))
+        return orig, retime_loop_entries(hw, orig)
+
+    def test_carried_conversion_sinks_and_keeps_each_memory_effect_order(self):
+        old,(reordered,proof)=self.plan()
+        self.assertEqual([x.uid for x in old],[10,11,13,14,15])
+        self.assertEqual([x.uid for x in reordered],[10,13,14,11,15])
+        self.assertEqual(proof,({'loop_line':15,'conversion_lines':[11]},))
+
+    def test_cannot_move_across_explicit_fence_allocation_branch_or_use(self):
+        for spec in [{'extra':x} for x in ('ttg.barrier','ttg.local_alloc','ttg.local_dealloc','scf.if','cf.br')]+[
+                {'double_use':True},{'wider_input':True}]:
+            old, result = self.plan(**spec)
+            self.assertEqual(result,(old,()))

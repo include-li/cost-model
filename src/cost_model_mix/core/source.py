@@ -26,7 +26,8 @@ from .source_cache_replay import Wire, wire_kind
 from .source_local_reads import LocalReadWindow, read_words
 from .source_operand_frontier import expose_frontiers
 from .source_reduce_frontier import expose_register_reductions
-from .source_prefetch import layout_prefetch_body
+from .source_prefetch import layout_prefetch_body, retime_loop_entries
+from .source_stream_feed import apply_feed, matched_read, rectangle_for_launch
 from .control import condition, flow, loop_bindings, incoming_values
 from .source_grid import AccessWindow, compose
 
@@ -236,7 +237,7 @@ def _merge_facts(target, rows, instruction_counts=None):
     """Path envelope for counts; union diagnostic locations and mechanisms."""
     for field in ('primitives','widths','banks'):
         target[field].update(value for row in rows for value in row[field])
-    for field in ('operations','loops','conditional_controls','local_read_returns','read_line_bursts'):
+    for field in ('operations','loops','conditional_controls','local_read_returns','read_line_bursts','loop_entry_layouts'):
         values = [value for row in rows for value in row.get(field, ())]
         if values:
             target.setdefault(field, []).extend(values)
@@ -324,6 +325,9 @@ def replay_work(hw, op, plan, inputs, outputs):
         charges = [(local_services(hw, packet['plan'], hw.service_waves, False),
                     local_services(hw, packet['plan'], hw.p.warps, True)) for packet in plan.issue_packets]
         work.device_packets = expand_memory(work, op, plan, charges)
+        scene = getattr(hw, 'strided_feed', None)
+        if scene is not None and work.device_packets:
+            work.stream_feed = matched_read(hw, scene, op, plan)
     return work
 
 
@@ -451,6 +455,10 @@ def extract(hw, region, evidence, multiplier=1):
         operations = [op for block in ordered for op in region.blocks[block]]
     else:
         operations = region.operations
+    if getattr(hw, 'source_operand_frontiers', False):
+        operations, entries = retime_loop_entries(hw, operations)
+        if entries:
+            evidence.setdefault('loop_entry_layouts', []).extend(entries)
     for op in operations:
         if op.opcode in ('scf.for', 'scf.while', 'scf.if'):
             window = getattr(hw, 'local_read_window', None)
@@ -618,12 +626,14 @@ def score_stage(model, record, instance, grid):
     units = model.cal.device['compute_units']
     blocks = math.ceil(launch_blocks / units)
     context=model.context(kernel,instance,grid)
+    strided_feed = rectangle_for_launch(model.cal, program, instance, tuple(grid)) if launch_blocks > resident * units else None
     combined = []
     reports, domains = [], []
     for point, weight in domain_points(tuple(grid), program, instance):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=context.effective_waves
         hw.streaming_packet_view = launch_blocks > resident * units
+        hw.strided_feed = strided_feed
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
         plateaus = getattr(model.cal, 'cache_knees', {}).get('platform_ends', ())
         if hw.source_operand_frontiers and launch_blocks <= units and plateaus:
@@ -643,21 +653,26 @@ def score_stage(model, record, instance, grid):
             nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
             evidence['implicit_lds_publication'] = sites
         domains.append((nodes, weight))
-        rows = phases(nodes)
         evidence['cache_bytes']=dict(hw.cache_bytes)
-        for index, row in enumerate(rows):
+        reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
+                            domain_point=point, cardinality=round(weight * math.prod(grid))))
+    feed_proof = None
+    if strided_feed is not None and not any(row.get('projected_pressure') for row in reports):
+        domains, feed_proof = apply_feed(domains)
+    for nodes, weight in domains:
+        for index, row in enumerate(phases(nodes)):
             while len(combined) <= index:
                 combined.append({'tail': 0., 'services': {}})
             combined[index]['tail'] = max(combined[index]['tail'], row['tail'])
             for key, value in row['services'].items():
                 combined[index]['services'][key] = combined[index]['services'].get(key, 0.) + weight * value
-        reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
-                            domain_point=point, cardinality=round(weight * math.prod(grid))))
     local_ticks, replay_proof = replay(domains, blocks, resident)
     # An estimated private region does not have a proved whole-launch cache
     # window. Do not discount its traffic using the public buffer proof.
     windows = None if any(row.get('projected_pressure') for row in reports) else AccessWindow(program, instance, grid).prove()
     cost, memory_proof = compose(model.cal, domains, grid, local_ticks, windows)
+    if feed_proof is not None:
+        memory_proof['strided_read_feed'] = feed_proof
     if 'resident_read_model' not in memory_proof and launch_blocks > resident * units:
         channel_ticks = memory_proof['grid_memory_service_ticks'].get('MEMORY_HBM', 0.)
         if channel_ticks >= local_ticks:
@@ -698,7 +713,7 @@ def score_stage(model, record, instance, grid):
         for opcode,count in row['instructions'].items():instructions[opcode]+=count*row['cardinality']/math.prod(grid)
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
-    for kind in ('register_reduction_frontiers', 'operand_frontiers', 'read_line_bursts', 'local_read_returns'):
+    for kind in ('register_reduction_frontiers', 'operand_frontiers', 'read_line_bursts', 'local_read_returns', 'loop_entry_layouts'):
         proofs = [dict(site, domain_point=row['domain_point']) for row in reports for site in row.get(kind, ())]
         if proofs:
             result[kind] = proofs

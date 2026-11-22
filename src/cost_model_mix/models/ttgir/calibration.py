@@ -11,6 +11,7 @@ from ...core.hardware_contract import HardwareContract
 from .lds_dual_calibration import load_b64_dual
 from .store_reload_calibration import read_store_window
 from .vmem_line_burst import load_burst
+from .vmem_strided_feed import load_strided_feed
 from pathlib import Path
 from dataclasses import dataclass,asdict
 from statistics import median
@@ -80,6 +81,8 @@ class Calibration:
                                                            self.device,self.hashes,sha256,InputError)
         self.vmem_line_burst = load_burst(reference_root('ttgir')/'calibration/vmem_line_burst',
                                          self.device,self.hashes,sha256,InputError)
+        self.vmem_strided_feed = load_strided_feed(reference_root('ttgir')/'calibration/vmem_strided_feed',
+                                                  self.device,self.hashes,sha256,InputError)
         if device is None:self.hashes['declared_target_hardware_profile']=sha256(hardware)
         sfu_path=reference_root('ttgir')/'calibration/sfu_measurements.json'
         self.sfu={}
