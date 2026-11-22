@@ -133,4 +133,3 @@ class TTGIRProgramModel(TTGIRBaseModel):
                     derived.setdefault('sizes',{})[name] = value
                     if 'stride' in name: derived.setdefault('provenance',{}).setdefault('strides_derived_from_verified_source_ir',{})[name] = proof
         return derived
-

@@ -6,6 +6,7 @@ from unittest.mock import patch
 from cost_model_mix.core.algebra import Schedule, Work
 from cost_model_mix.core.hardware import Hardware
 from cost_model_mix.core.memory import from_geometry, may_alias
+from cost_model_mix.core.source_prefetch import preserves_scratch_lifetime
 from cost_model_mix.models.bank_conflicts import phase_bound
 from cost_model_mix.models.ttgir.calibration import Price
 from cost_model_mix.models.ttgir.linear_layout import LinearLayout
@@ -45,6 +46,21 @@ module attributes {"ttg.num-warps" = 1 : i32} {
 %bv = ttg.local_load %b : !ttg.memdesc<64xi32, #s, #sm, mutable> -> tensor<64xi32, #b>
 '''), (768, 512))
 
+    def test_motion_may_cross_dead_allocation_but_not_its_live_alias(self):
+        prefix = '''
+%v = arith.constant dense<0> : tensor<64xi32, #b>
+%c = ttg.convert_layout %v : tensor<64xi32, #b> -> tensor<64xi32, #b>
+%a = ttg.local_alloc : () -> !ttg.memdesc<64xi32, #s, #sm, mutable>
+'''
+        load = '%x = ttg.local_load %a : !ttg.memdesc<64xi32, #s, #sm, mutable> -> tensor<64xi32, #b>\n'
+        target = '%z = arith.addi %v, %v : tensor<64xi32, #b>\n'
+        for code, expected in ((prefix + load + target, True), (prefix + target + load, False)):
+            p = self.program(code)
+            cvt = next(op for op in p.operations if op.opcode == 'ttg.convert_layout')
+            end = next(op for op in p.operations if op.opcode == 'arith.addi')
+            crossed = p.operations[p.operations.index(cvt)+1:p.operations.index(end)]
+            self.assertEqual(preserves_scratch_lifetime(SimpleNamespace(p=p), cvt, end, crossed), expected)
+
     def test_carry_preserves_whole_stage_alignment_and_allocation(self):
         p = self.program('''
 %zero = arith.constant 0 : i32
@@ -57,7 +73,7 @@ module attributes {"ttg.num-warps" = 1 : i32} {
   scf.yield %w : !ttg.memdesc<64xi32, #s, #sm, mutable>
 }
 ''')
-        _, _, facts = shared_analysis(p)
+        facts = shared_analysis(p).descriptors
         values = {v.name: v.uid for v in p.values.values()}
         for name in ('%v', '%w', '%carry', '%r'):
             self.assertEqual(facts[values[name]].base, f'shared:{values["%a"]}')
@@ -76,7 +92,7 @@ module attributes {"ttg.num-warps" = 1 : i32} {
   scf.yield %external : !ttg.memdesc<6xbf16, #s, #sm, mutable>
 }
 ''')
-        _, _, facts = shared_analysis(p)
+        facts = shared_analysis(p).descriptors
         values = {v.name: v.uid for v in p.values.values()}
         self.assertEqual(facts[values['%v']].alignment, 4)
         self.assertEqual(facts[values['%r']].base, 'shared:?')

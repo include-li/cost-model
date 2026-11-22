@@ -26,6 +26,21 @@ class Descriptor:
         return 'shared:?'
 
 
+@dataclass(frozen=True)
+class SharedAnalysis:
+    bytes_by_op: dict
+    largest: int
+    descriptors: dict
+    positions: dict
+    intervals: tuple  # (allocation uid, first operation, last real alias use)
+
+    def live_at(self, uid):
+        position = self.positions.get(uid)
+        if position is None:
+            return None
+        return frozenset(alloc for alloc, start, end in self.intervals if start <= position <= end)
+
+
 def shared_analysis(program):
     """Preserve allocation identity/byte alignment through typed descriptors.
 
@@ -169,11 +184,14 @@ def shared_analysis(program):
     for op, delta in zip(order, events):
         live += delta
         at[op.uid] = live
-    result = at, max((size for _, size in allocations.values()), default=0), facts
+    result = SharedAnalysis(at, max((size for _, size in allocations.values()), default=0), facts,
+                            {op.uid: pos for pos, op in enumerate(order)},
+                            tuple((base, start, last_use[base]) for base, (start, _) in allocations.items()))
     program.shared_analysis = result
     return result
 
 
 def live_shared(program):
     """Return explicit live bytes by operation and largest allocation."""
-    return shared_analysis(program)[:2]
+    facts = shared_analysis(program)
+    return facts.bytes_by_op, facts.largest
