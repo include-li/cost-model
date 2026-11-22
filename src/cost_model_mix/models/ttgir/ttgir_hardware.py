@@ -77,6 +77,7 @@ class Plan:
     cold_raw: float | None = None  # pre-credit RAW tail, for transactional withdrawal
     lds_packet_stream: object = None
     register_reduce_suffix: object = None
+    component_circuit: object = None
 
     def add(self,other,serial=True):
         self.latency = self.latency+other.latency if serial else max(self.latency,other.latency)
@@ -824,6 +825,13 @@ class HardwareInference:
         warp_plan = out
         if local_fold is not None:
             out = Plan().add(local_fold).add(warp_plan)
+        if legal:
+            # ReduceOpToLLVM's per-thread combine and TargetInfo's warp
+            # shuffle each reduce one independent output at a time. Protect
+            # the full SSA result and cross-wave publication below; do not
+            # require all register outputs to finish each DPP step together.
+            from .ttgir_lowering import serial_components
+            out.component_circuit = serial_components(out, outputs)
         if warp_bits:
             from .ttgir_reduce_shared import ReductionScratch
             scratch = ReductionScratch(self, op, axis, warp_reduce)

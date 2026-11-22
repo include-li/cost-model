@@ -6,6 +6,7 @@ preserve the conversion's actual NaN/subnormal/rounding mechanisms. They do
 not relabel OCP FP8 as a native FP16 conversion or fit any operator timings.
 """
 from collections import defaultdict,Counter
+from dataclasses import dataclass
 import heapq
 import math
 
@@ -13,9 +14,45 @@ COMMIT='7a8d56c3376dcbbe804f414ce220594f974f471e'
 SOURCE='third_party/hcu/lib/TritonHCUGPUToLLVM/ElementwiseOpToLLVM.cpp'
 
 
+@dataclass(frozen=True)
+class CircuitInstruction:
+    resource: str
+    interval: float
+    latency: float
+    parents: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class ComponentCircuit:
+    """One completely priced instruction graph, repeated for whole components."""
+
+    instructions: tuple[CircuitInstruction, ...]
+    count: int
+    result: int
+
+
+def serial_components(plan, count):
+    """Partition a priced ALU-only chain that is independent across outputs."""
+    if count < 2 or plan.unknown or plan.conditional_demand or not plan.lookups:
+        return None
+    instructions = []
+    for row in plan.lookups:
+        price = row['price']
+        repeat = row['inferred_instructions_per_wave'] / count
+        if (price['resource'] not in ('VALU', 'SALU', 'SFU') or not repeat.is_integer()
+                or repeat < 1 or len(instructions) + repeat > 48):
+            return None
+        for _ in range(int(repeat)):
+            previous = (len(instructions) - 1,) if instructions else ()
+            instructions.append(CircuitInstruction(price['resource'], price['interval'],
+                                                   price['latency'], previous))
+    return ComponentCircuit(tuple(instructions), count, len(instructions) - 1)
+
+
 class ScalarCircuit:
-    def __init__(self,hardware,count,waves):
+    def __init__(self,hardware,count,waves, *, uses_fixed_wave_state=False):
         self.hw=hardware;self.count=count;self.waves=waves;self.nodes=[]
+        self.uses_fixed_wave_state = uses_fixed_wave_state
 
     def add(self,key,*parents,kind='valu',label=''):
         # Input data/constants are external ready leaves, not extra opcodes.
@@ -48,6 +85,20 @@ class ScalarCircuit:
         service=max((sum(plan.demand.get(family,0) for plan,_,_ in self.nodes)/max(self.waves,1) for family in out.demand),default=0.)
         out.component_latency=first
         out.latency=first+max(0,self.count-1)*service
+        # Keep the typed dependency recipe with the reusable price plan. The
+        # source replay will bind the graph to the actual wave owners, or
+        # fall back to the aggregate if that binding cannot be proved.
+        if (not self.uses_fixed_wave_state and not out.unknown and self.count > 0
+                and float(self.count).is_integer()):
+            instructions = []
+            for primitive, parents, _ in self.nodes:
+                if len(primitive.lookups) != 1:
+                    break
+                price = primitive.lookups[0]['price']
+                instructions.append(CircuitInstruction(price['resource'], price['interval'],
+                                                       primitive.latency, parents))
+            if len(instructions) == len(self.nodes):
+                out.component_circuit = ComponentCircuit(tuple(instructions), int(self.count), last)
         uses=Counter(parent for _,parents,_ in self.nodes for parent in parents)
         live=set();peak=0
         for uid,(_,parents,_) in enumerate(self.nodes):
@@ -74,7 +125,10 @@ def ieee_fdiv32(hardware,count,waves):
     an unscaled reciprocal across distinct numerators is not this circuit.
     Sign changes and literal 1.0 are free source modifiers, not extra ops.
     """
-    c=ScalarCircuit(hardware,count,waves)
+    # DIV_SCALE and DIV_FMAS communicate through the physical VCC. Some
+    # modes also alter the wave's denormal control. A TTGIR register count
+    # is not a certificate that those hazards were spilled/renamed.
+    c=ScalarCircuit(hardware,count,waves,uses_fixed_wave_state=True)
     denominator=c.add('v_div_scale_f32',kind='sfu',label='Scale denominator with both operands')
     numerator=c.add('v_div_scale_f32',kind='sfu',label='Scale numerator and preserve scale predicate')
     reciprocal=c.add('v_rcp_f32',denominator,kind='sfu')
