@@ -8,12 +8,12 @@ from enum import Flag, auto
 
 from ..models.static_memory import written_bases
 from ..models.ttgir.memory_access import default_cache
-from .memory import Region
+from .memory import Region, cache_line_coverage
 
 
 _POINTER_VIEWS = frozenset(('tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.reshape',
                             'tt.trans', 'ttg.convert_layout'))
-_PURE = _POINTER_VIEWS | {'tt.make_range', 'tt.get_num_programs'}
+_PURE = _POINTER_VIEWS | {'tt.make_range', 'tt.get_num_programs', 'tt.join', 'tt.split', 'tt.bitcast'}
 
 
 class ReadScope(Flag):
@@ -117,7 +117,7 @@ def immutable_load_scopes(program, instance):
     return loads
 
 
-def read_key(op, region, geometry, scopes):
+def read_key(op, region, geometry, scopes, *, alignment=1):
     scope = scopes.get(op.uid)
     if scope is None or not isinstance(region, Region) or not region.complete or not region.spans:
         return None
@@ -130,7 +130,6 @@ def read_key(op, region, geometry, scopes):
         prefixes += ('iteration:',)
     if any(not symbol.startswith(prefixes) for terms, _, _ in region.spans for symbol, _ in terms):
         return None
-    # A complete aggregate transfer fills these exact byte ranges. A
-    # different load may reuse them after completion within the same scope.
-    # A packet that only covers part of this span needs its own identity.
-    return region.storage, region.spans
+    # Aggregate and packet admission use the same physical proof, with the
+    # exact active address region of the corresponding transfer.
+    return region.storage, cache_line_coverage(region.spans, alignment)

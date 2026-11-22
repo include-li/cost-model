@@ -8,10 +8,8 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, replace
 from math import gcd
 
-from .memory import Region
+from .memory import CACHE_LINE_BYTES, Region
 from .source_read_reuse import ReadScope
-
-LINE_BYTES = 64
 
 
 @dataclass(frozen=True)
@@ -37,11 +35,11 @@ class Wire:
 
 
 def _byte_masks(lo, width):
-    first, last = lo // LINE_BYTES, (lo + width - 1) // LINE_BYTES
+    first, last = lo // CACHE_LINE_BYTES, (lo + width - 1) // CACHE_LINE_BYTES
     for line in range(first, last + 1):
-        base = LINE_BYTES * line
+        base = CACHE_LINE_BYTES * line
         start = max(0, lo - base)
-        stop = min(LINE_BYTES, lo + width - base)
+        stop = min(CACHE_LINE_BYTES, lo + width - base)
         yield line, ((1 << (stop - start)) - 1) << start
 
 
@@ -54,7 +52,7 @@ def _primed_lines(writer, phase):
         for line, mask in _byte_masks(lo + phase, 16):
             states = by_line[line][wave]
             states[predicate] = states.get(predicate, 0) | mask
-    full = (1 << LINE_BYTES) - 1
+    full = (1 << CACHE_LINE_BYTES) - 1
     hot = {}
     for line, waves in by_line.items():
         predicates = set()
@@ -89,9 +87,9 @@ def cold_bytes(read_packets, write_packets, alignment):
         for wave, terms, lo, predicate in accesses:
             loads[terms].append((i, wave, lo, width, predicate))
     for terms, addresses in loads.items():
-        grain = gcd(LINE_BYTES, max(1, alignment), *(abs(value) for _, value in terms))
+        grain = gcd(CACHE_LINE_BYTES, max(1, alignment), *(abs(value) for _, value in terms))
         worst = [0] * len(misses)
-        for phase in range(0, LINE_BYTES, grain):
+        for phase in range(0, CACHE_LINE_BYTES, grain):
             hot = _primed_lines(stores.get(terms, ()), phase)
             cold = defaultdict(set)
             for i, wave, lo, width, predicate in addresses:
@@ -100,7 +98,7 @@ def cold_bytes(read_packets, write_packets, alignment):
                     if True not in primed and predicate not in primed:
                         cold[i].add((wave, line))
             for i, lines in cold.items():
-                worst[i] = max(worst[i], LINE_BYTES * len(lines))
+                worst[i] = max(worst[i], CACHE_LINE_BYTES * len(lines))
         misses = [a + b for a, b in zip(misses, worst)]
     return tuple(misses)
 

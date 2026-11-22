@@ -4,10 +4,10 @@ import unittest
 
 from cost_model_mix.core.algebra import Loop, Work
 from cost_model_mix.core.hardware_contract import GFX936
-from cost_model_mix.core.source import local_services
+from cost_model_mix.core.source import backing_read_alignment, local_services
 from cost_model_mix.core.source_grid import AccessWindow, compose
 from cost_model_mix.core.source_launch import price_launch
-from cost_model_mix.core.memory import Region
+from cost_model_mix.core.memory import Region, cache_line_coverage
 from cost_model_mix.core.source_read_reuse import ReadScope, immutable_load_scopes, read_key
 from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
@@ -88,6 +88,20 @@ class SourceGridTests(unittest.TestCase):
         self.assertIsNone(read_key(second, span, ({'unknown_control': True},), scopes))
         instance['provenance']['compiler_buffer_bindings']['dst']['storage'] = 'A'
         self.assertEqual(immutable_load_scopes(ir, instance), {})
+
+    def test_subline_equivalence_holds_for_every_allowed_address_phase(self):
+        affine = (('program_id:0', 32),)
+        left, right = ((affine, 0, 4),), ((affine, 12, 16),)
+        self.assertEqual(cache_line_coverage(left, 16), cache_line_coverage(right, 16))
+        self.assertNotEqual(cache_line_coverage(left, 8), cache_line_coverage(right, 8))
+        # With a one-dword ABI view, the formal's 16B alignment only proves
+        # 4B alignment for the storage origin used by physical cache keys.
+        formal = SimpleNamespace(typ=SimpleNamespace(loaded=lambda: SimpleNamespace(bytes=4)), alignment=16)
+        binding = {'offset': 1}
+        hw = SimpleNamespace(arguments={'%ptr': formal}, instance={'provenance': {
+            'compiler_buffer_bindings': {'ptr': binding}}})
+        self.assertEqual(backing_read_alignment(hw, '%ptr'), 4)
+        self.assertNotEqual(cache_line_coverage(left, 4), cache_line_coverage(right, 4))
 
     def test_footprint_fit_cannot_reprice_the_device_without_completion_order(self):
         channel = SimpleNamespace(bound=lambda n, op, cache, *args: ('MEMORY_'+cache, n*(.1 if cache=='HBM' else .02), {}))

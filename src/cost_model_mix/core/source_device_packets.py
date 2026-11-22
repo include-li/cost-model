@@ -31,7 +31,7 @@ def _remaining_port_work(total, sub):
     return result
 
 
-def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=()):
+def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), read_keys=()):
     """Preserve the exact launch traffic charge but expose request arrivals.
 
     ``charges`` is one (resident-CU demand, CTA issue) pair per packet.
@@ -79,6 +79,9 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=()):
             lanes = tuple((family, wave, amount) for (family, wave), amount in physical.items())
             raw, incoming = packet['transfer_latency'], prep.outputs
             packets.append(prep)
+        resident_key = read_keys[index] if read_keys else None
+        if resident_key is None and work.wire and work.wire.read_key is not None:
+            resident_key = op.uid, index, work.wire.read_key
         packets.append(Work(raw, services, incoming, (label,),
                             work.memory, reads=work.reads, writes=work.writes, source=work.source,
                             issue=issue, issue_scope=work.issue_scope, service_scope=work.service_scope,
@@ -86,7 +89,7 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=()):
                             backing_charges=(BackingCharge(channel, amount),) if amount else (),
                             wave_services=lanes,
                             wire=Wire(int(amount), max(raw, cost),
-                                      read_key=(op.uid, index, work.wire.read_key) if work.wire.read_key is not None else None,
+                                      read_key=resident_key,
                                       read_scope=work.wire.read_scope) if work.wire else None))
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.

@@ -275,6 +275,38 @@ def backing_bytes(work):
     return result
 
 
+def backing_read_alignment(hw, base):
+    """Translate alignment on a formal argument back to the ABI storage base."""
+    argument = hw.arguments.get(base)
+    if argument is None:
+        return 1
+    binding = hw.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
+    offset = int(binding.get('offset', 0)) * argument.typ.loaded().bytes
+    return math.gcd(argument.alignment, offset)
+
+
+def packet_read_keys(hw, op, plan):
+    # One geometry row per register group; inactive groups do not emit a
+    # packet. Never divide a whole-operation address span into fake packets.
+    rows = {r['register_group']: r for r in plan.geometry if 'register_group' in r and 'waves' in r}
+    base = plan.memory_base
+    argument = hw.arguments.get(base)
+    if argument is None:
+        return ()
+    alignment = backing_read_alignment(hw, base)
+    scopes = getattr(hw, 'immutable_read_scopes', {})
+    width = argument.typ.loaded().bytes
+    result = []
+    for packet in plan.issue_packets:
+        geometry = rows.get(packet['register_group'])
+        if geometry is None:
+            result.append(None)
+        else:
+            region = from_geometry(base, [geometry], hw.instance, element_bytes=width)
+            result.append(read_key(op, region, [geometry], scopes, alignment=alignment))
+    return tuple(result)
+
+
 def replay_work(hw, op, plan, inputs, outputs):
     services = local_services(hw, plan, hw.service_waves, False)
     issue = local_services(hw, plan, hw.p.warps, True)
@@ -325,7 +357,8 @@ def replay_work(hw, op, plan, inputs, outputs):
                 wire = Wire(int(count), tail)
             if len(by_port) == 1 and 'MEMORY_HBM' in by_port and plan.reads and not plan.writes:
                 scopes = getattr(hw, 'immutable_read_scopes', {})
-                key = read_key(op, region, plan.geometry, scopes)
+                key = read_key(op, region, plan.geometry, scopes,
+                               alignment=backing_read_alignment(hw, plan.memory_base))
                 if key is not None:
                     wire = replace(wire, read_key=key, read_scope=scopes[op.uid])
     work = Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
@@ -350,7 +383,9 @@ def replay_work(hw, op, plan, inputs, outputs):
         prep = tuple(replay_work(hw, op, packet['address_setup'], inputs,
                                  (('packet_address', op.uid, i),)) if 'address_setup' in packet else None
                      for i, packet in enumerate(plan.issue_packets))
-        work.device_expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep)
+        read_keys = packet_read_keys(hw, op, plan) if work.wire and work.wire.read_key is not None else ()
+        work.device_expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
+                                              read_keys=read_keys)
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:
             work.stream_feed = matched_read(hw, scene, op, plan)

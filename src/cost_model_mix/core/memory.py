@@ -1,8 +1,12 @@
 """Small affine memory regions shared by source and emitted-instruction facts."""
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import groupby
 import math
 import re
+
+
+CACHE_LINE_BYTES = 64
 
 
 @dataclass(frozen=True)
@@ -52,7 +56,27 @@ def may_alias(left, right):
     return left == right
 
 
-def cache_covers(request, completed, line_bytes=64):
+def cache_line_coverage(spans, alignment, line_bytes=CACHE_LINE_BYTES):
+    """Canonical intervals touching identical lines at every ABI base phase.
+
+    An aligned 16B segment cannot straddle a 64B line, but a larger range
+    might, unless alignment proves more. Both the formal base and every
+    affine coefficient constrain the grain used for this proof.
+    """
+    intervals = []
+    for terms, group in groupby(sorted(spans), key=lambda row: row[0]):
+        grain = math.gcd(line_bytes, max(1, int(alignment)), *(abs(n) for _, n in terms))
+        for _, start, stop in group:
+            lo, hi = start // grain * grain, -(-stop // grain) * grain
+            if intervals and intervals[-1][0] == terms and lo <= intervals[-1][2]:
+                previous = intervals[-1]
+                intervals[-1] = terms, previous[1], max(previous[2], hi)
+            else:
+                intervals.append((terms, lo, hi))
+    return tuple(intervals)
+
+
+def cache_covers(request, completed, line_bytes=CACHE_LINE_BYTES):
     """Prove complete spatial reuse using aligned sub-blocks of cache lines.
 
     Each predecessor is (Region, storage alignment). A gcd with the common
@@ -63,9 +87,8 @@ def cache_covers(request, completed, line_bytes=64):
     available={}
     for region,alignment in completed:
         if not region.complete or region.storage!=request.storage:continue
-        for terms,lo,hi in region.spans:
-            grain=math.gcd(line_bytes,max(1,int(alignment)),*(abs(coefficient) for _,coefficient in terms))
-            available.setdefault(terms,[]).append((lo//grain*grain,-(-hi//grain)*grain))
+        for terms,lo,hi in cache_line_coverage(region.spans, alignment, line_bytes):
+            available.setdefault(terms,[]).append((lo,hi))
     merged={}
     for terms,spans in available.items():
         rows=[]
@@ -77,7 +100,7 @@ def cache_covers(request, completed, line_bytes=64):
                for terms,lo,hi in request.spans)
 
 
-def cache_may_share_line(left,right,line_bytes=64):
+def cache_may_share_line(left,right,line_bytes=CACHE_LINE_BYTES):
     """Conservative cache invalidation, distinct from byte-range hazards."""
     if not isinstance(left,Region) or not isinstance(right,Region):return may_alias(left,right)
     expanded=Region(left.storage,tuple((terms,lo-line_bytes+1,hi+line_bytes-1) for terms,lo,hi in left.spans),left.complete)
