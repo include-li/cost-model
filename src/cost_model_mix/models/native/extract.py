@@ -25,6 +25,7 @@ class Instruction:
     width:int=0
     loop_weight:float=1.0
     source_location:tuple=()
+    smem_scene:str=""
     def as_dict(self):return asdict(self)
 
 @dataclass

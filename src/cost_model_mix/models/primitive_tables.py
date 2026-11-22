@@ -27,7 +27,11 @@ def scalar_price(cal,price_type,wait=False):
 
 def smem_price(cal, price_type, inst):
     from .bw1000_supplement import smem_completion_price
-    price = smem_completion_price(cal, price_type, inst)
+    from .bw1000_gpu3 import smem_price as gpu3_price
+    flags = re.search(r"\b(?:glc|slc|dlc|nv)\b", inst.operands.split(";")[0])
+    price = None if flags else gpu3_price(cal, price_type, inst)
+    if price is None:
+        price = smem_completion_price(cal, price_type, inst)
     if price is not None:
         return price
     admission = scalar_price(cal, price_type)

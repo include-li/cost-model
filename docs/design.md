@@ -1,6 +1,6 @@
-# 当前结构：graph-replay-cost.v33
+# 当前结构：graph-replay-cost.v34
 
-更新于 2026-11-22。原六个 LDS 冻结池只用 TTGIR 返回 6/6 在最快实测均值 3% 内；[机制与验收](bw1000-ttgir-proof-boundaries-20261122.md)。
+更新于 2026-11-22。原六个 LDS 冻结池只用 TTGIR 返回 6/6 在最快实测均值 3% 内；[v34 校准与复验](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
 
 ## 单一计算路径
 
@@ -31,7 +31,7 @@
 
 TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选 ISA 或真实寄存器分配。ISA 使用自身产物与资源；只有位置、宽度、访问语义、循环次数/作用域及完整有限迭代分类全部匹配，才允许 finalized TTGIR LinearLayout 几何指导 native global access。LDS/EXEC 仍分析实际下降产物；两层成本不混排。TTGIR 在实例几何之外尊重固定版 lowering 的 AxisInfo 宽度约束；ISA 层先按已证明的 launch 类查询物理 packet 价格，再按类基数组合，不假定运行时概率。无法覆盖的控制/下降/原语保留明确原因。
 
-独立价格来自冻结的硬件微基准。issue/completion 按路径、宽度、状态、策略等匹配，无就近几何查询。窄 scalar-subword 缺精确 completion 时仅在同路径/策略/方法家族内作保守组合，明确标注机制推导。16-wave 空队列 Barrier 与已匹配的窄宽 `glc` load 价格见 [BW1000 补测核查](bw1000-supplement-calibration-20261121.md)。不能直接匹配的事务拓扑逐 wave 按已证明 cohort 组合；同方向/缓存条件的最快流量只作字节服务参考，不将同宽 global 流速别名为 buffer 通道。匹配的单宽 stream 保留为独立场景而不是总分；匹配的 SMEM 使用 32 MiB 冲刷场景的独立完成数据，保留标量 issue、RAW 和 LGKM。字节通道与发射端口是不同约束，completion 不作为额外带宽费用重复相加。SSA line union 只跟踪 compulsory footprint；对无已完成复用证明的物理包分别计通道工作。
+独立价格来自冻结的硬件微基准。issue/completion 按路径、宽度、状态、策略等匹配，无就近几何查询。窄 scalar-subword 缺精确 completion 时仅在同路径/策略/方法家族内作保守组合，明确标注机制推导。16-wave 空队列 Barrier 与已匹配的窄宽 `glc` load 价格见 [GPU0 补测](bw1000-supplement-calibration-20261121.md)；默认策略窄宽、SMEM 以及无隐式 LGKM 排空的 ISA Barrier 见 [GPU3 校准](bw1000-gpu3-integration-20261122.md)。不能直接匹配的事务拓扑逐 wave 按已证明 cohort 组合；同方向/缓存条件的最快流量只作字节服务参考，不将同宽 global 流速别名为 buffer 通道。匹配的单宽 stream 保留为独立场景而不是总分；匹配的 SMEM 使用 32 MiB 冲刷场景的独立完成数据，保留标量 issue、RAW 和 LGKM。字节通道与发射端口是不同约束，completion 不作为额外带宽费用重复相加。SSA line union 只跟踪 compulsory footprint；对无已完成复用证明的物理包分别计通道工作。
 
 未知访存不使用概率或随机地址。保留连续性、广播、地址相等和掩码约束，剩余请求保守取数。TTGIR 的 L2 返回需要整 launch 的已证容量场景和当前消费者的前读 SSA 依赖；写后读需要实际的 store 完成边和逐行覆盖。相同 native 地址寄存器版本的子区间、容量/别名/执行帧证明仍用于 ISA 回放。源码遍历顺序不等于读完成。LDS dual 指令保留两个真实 offset，不把不支持直接写成 64-way 已证冲突。不从 allocation 大小直接推断缓存命中，不隐式建模跨 kernel/stream 缓存重叠。
 

@@ -1,8 +1,8 @@
 # Graph Replay Layout Cost Model
 
-当前默认核心：`graph-replay-cost.v33`（2026-11-22）。gfx936 / Wave64 的 TTGIR 回放分开处理布局 lowering、当前地址与就绪证明、发射和设备端口服务；不读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
+当前默认核心：`graph-replay-cost.v34`（2026-11-22）。gfx936 / Wave64 的 TTGIR 回放分开处理布局 lowering、当前地址与就绪证明、发射和设备端口服务；不读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
 
-**原六个 LDS 失选池仅用 TTGIR：1,019/1,019 可评分，实际返回布局 6/6 在各池最快实测均值 3% 内。** 3 个严格最快，最差 +1.17%；1,057 项检查通过，无新 GPU 测试。[整改机制](docs/bw1000-ttgir-proof-boundaries-20261122.md) · [逐池结果](validation/cost-reconstruction-ttgir-v33-20261122/evaluation/operators.csv) · [验收审计](validation/cost-reconstruction-ttgir-v33-20261122/evaluation/acceptance-audit.json) · [结构](docs/design.md)。历史全 55 池结果不是 v33 的验收。
+**GPU3 独立校准已接入，智源 CPU 1,065 项通过。** 原六个 LDS 冻结完整池仅用 TTGIR：1,019/1,019 可评分，6/6 在各池最快实测均值 3% 内；3 项严格最快，最差 +1.17%，选择与 v33 一致。[校准接入及证据](docs/bw1000-gpu3-integration-20261122.md) · [逐池结果](validation/cost-reconstruction-gpu3-v34-final-20261122/evaluation/operators.csv) · [结构](docs/design.md)。历史全 55 池结果不计入 v34 验收。
 
 ## 使用
 

@@ -289,7 +289,7 @@ def replay_work(hw, op, plan, inputs, outputs):
     # LDS and SMEM share the gfx936 LGKM counter. An aggregate plan is
     # represented by its latest completion; this is sufficient for cnt(0),
     # but not for claiming a candidate's exact partial wait instruction.
-    request = 'lgkm' if services.get('LDS_MEMORY', 0.) or issue.get('LGKM', 0.) else ''
+    request = 'lgkm' if plan.counter == 'lgkm' or services.get('LDS_MEMORY', 0.) or issue.get('LGKM', 0.) else ''
     barrier = bool(plan.barriers)
     publication = barrier and bool(price_rows) and all(row.get('kind') == 'barrier' for row in plan.lookups)
     storage = getattr(region, 'storage', '')

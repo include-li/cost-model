@@ -192,18 +192,19 @@ class HardwareInference:
         # values must not specialize emitted arithmetic or mask vectorization.
         return out
 
-    def primitive(self,key,kind,count=1.,width=0,waves=None,cache='L2',conflict=1,operands='',serial_depth=1,notes='',bank_phases=()):
+    def primitive(self,key,kind,count=1.,width=0,waves=None,cache='L2',conflict=1,operands='',serial_depth=1,notes='',bank_phases=(),memory_condition=None,smem_same_address_waves=0):
         out = Plan(); waves = float(self.p.warps if waves is None else waves)
         count = max(float(count),0.)
         if count == 0 or waves == 0: return out
         try:
             prices=self.cal.primitive_prices if getattr(self.cal,'cache_immutable_prices',False) else None
-            price_key=(key,kind,width,cache,conflict,operands,max(1,int(waves)) if kind=='barrier' else None,bank_phases)
+            price_key=(key,kind,width,cache,conflict,operands,max(1,int(waves)) if kind=='barrier' else None,bank_phases,memory_condition,smem_same_address_waves)
             if prices is not None and price_key in prices:price=prices[price_key]
             else:
                 if kind == 'barrier': price = self.cal.barrier(max(1,int(waves)))
                 else:
-                    inst = SimpleNamespace(opcode=key,kind=kind,width=width,operands=operands)
+                    inst = SimpleNamespace(opcode=key,kind=kind,width=width,operands=operands,memory_condition=memory_condition,
+                                           smem_same_address_waves=smem_same_address_waves)
                     if bank_phases and hasattr(self.cal, 'source_lds_price'):
                         price = self.cal.source_lds_price(inst, bank_phases)
                     else:
@@ -389,7 +390,10 @@ class HardwareInference:
         from .scalar_memory import load_form
         scalar_form = load_form(self, op, typ) if not is_lds else None
         if scalar_form == 'entry_smem' and isinstance(sample, Pointer) and sample.address_space == 1:
-            plan = self.primitive('s_load_dword', 'smem_load', 1, width=4, waves=waves)
+            # The entry proof uses CTA arguments and scalar arithmetic over
+            # CTA IDs, not a wave-dependent address or a prior load.
+            plan = self.primitive('s_load_dword', 'smem_load', 1, width=4, waves=waves,
+                                  smem_same_address_waves=waves)
             plan.memory_base, plan.reads = base, True
             plan.geometry.append({'scalar_load_lowering': 'entry-live wave-uniform dword',
                                   'compiler_rule': 'LLVM f6ded0b: AMDGPUAnnotateUniformValues / isUniformLoad',
@@ -541,7 +545,20 @@ class HardwareInference:
             elif is_lds:
                 bank = self.cal.phase_conflict(primitive,geom); part = self.primitive(primitive,kind,1,width,issued,conflict=bank['factor']); geom['bank_conflict'] = bank
             elif physical_packets:
-                part = self.primitive(primitive,kind,1,width,issued,cache=cache)
+                condition = None
+                if kind == 'vmem_load' and width in (1, 2):
+                    from .memory_access import default_cache
+                    if default_cache(op):
+                        # HCU raw-buffer lowering supplies a vector byte
+                        # offset and zero soffset. Require actual divergence
+                        # before assuming an offen packet, not an SGPR fold.
+                        if path == 'buffer' and any(
+                                len({x for x,on in zip(offsets[i:i+64],active[i:i+64]) if on and x is not None}) > 1
+                                for i in range(0,len(offsets),64)):
+                            condition = ('default', 'offen')
+                        elif path == 'global':
+                            condition = ('default', ('vgpr64', 'sgpr_vgpr'))
+                part = self.primitive(primitive,kind,1,width,issued,cache=cache,memory_condition=condition)
                 factors = packet_factors(self.cal, width=width, store=store, waves=geom['waves'], cache=cache,
                                          path='buffer' if primitive.startswith('buffer') else 'global')
                 issued_cost = part.issue_demand.get('VMEM', 0.) / issued

@@ -36,7 +36,7 @@ def main():
             payload=json.dumps(cases).encode();entry=tarfile.TarInfo('diagnostic-cases.json');entry.size=len(payload)
             bundle.addfile(entry,io.BytesIO(payload))
         for directory in ('src', 'configs', 'data/prepared/reference', 'data/microbench/gfx936-zhiyuan-20261026',
-                          'data/microbench/gfx936', 'tests', 'tools', 'experiments/score60'):
+                          'data/microbench/gfx936', 'data/validation', 'tests', 'tools', 'experiments/score60'):
             for path in sorted((ROOT / directory).rglob('*')):
                 if not path.is_file() or '__pycache__' in path.parts:
                     continue
