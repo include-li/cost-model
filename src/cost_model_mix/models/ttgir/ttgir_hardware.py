@@ -105,6 +105,39 @@ class Plan:
         return self
 
 
+def register_wave_steps(parts, waves):
+    """Retain a source-ordered chain of wave register operations, not LDS IO."""
+    steps = []
+    for part in parts:
+        if part.unknown or part.barriers or part.scratch_bytes or part.conditional_demand:
+            return ()
+        if not part.demand:
+            continue
+        if len(part.demand) != 1:
+            return ()
+        port, quantity = next(iter(part.demand.items()))
+        if port not in ('VALU', 'LGKM') or quantity <= 0:
+            return ()
+        if port == 'LGKM' and any(row['kind'] != 'shuffle' for row in part.lookups):
+            return ()
+        steps.append((part.latency, port, quantity / waves))
+    return tuple(steps)
+
+
+def exchange_uses_wave_barrier(source, dest, ownership, waves):
+    """Sufficient proof for HCU isCvtWarpSync, not mere wave reachability.
+
+    Warp bits must be distinct from all local coordinates in both layouts.
+    A broadcast warp bit can use another warp's scratch writer even when
+    the layout conversion itself is otherwise local to a wave.
+    """
+    local_axes = ('register', 'lane', 'block')
+    return (ownership == 'wave' and source.bases[2] == dest.bases[2]
+            and all(layout.extent('warp') == waves and not layout.free_bits('warp')
+                    and layout.rank(AXES) - layout.rank(local_axes) == len(layout.bases[2])
+                    for layout in (source, dest)))
+
+
 ALIASES = {'tt.splat','tt.broadcast','tt.expand_dims','tt.reshape','tt.trans','tt.join','tt.split','tt.bitcast',
            'ttg.memdesc_index','ttg.local_dealloc','arith.extsi','arith.extui','arith.trunci','arith.index_cast'}
 CONTROL = {'tt.return','scf.yield','scf.condition','tt.reduce.return','tt.scan.return'}
@@ -705,7 +738,7 @@ class HardwareInference:
                 if selects:
                     out.add(self.primitive('v_perm_b32' if dest.bits<32 else 'v_cndmask_b32','conversion' if dest.bits<32 else 'valu',selects,notes='Source-pinned mixed lane/register bit-swap selections.'))
                 return out
-            wave_shared = True
+            wave_shared = exchange_uses_wave_barrier(a, b, kind, self.p.warps)
         # The compiler chooses a GF(2) shared offset map; compose ownership
         # into that map and match actual load/store phases against gfx936
         # measurements. No conflict-free or row-major scratch assumption.
@@ -795,6 +828,12 @@ class HardwareInference:
         single=len(combiner)==1 and len(op.operands)==1 and len(op.results)==1 and typ.bits<=32
         legal=single and typ.element in ('f32','i32') and combiner[0].opcode in ('arith.addf','arith.subf','arith.mulf','arith.maxnumf','arith.minnumf','arith.addi','arith.andi','arith.ori','arith.xori')
         out=Plan();eligible_steps=0
+        shuffle_steps = []
+
+        def stage(part):
+            out.add(part)
+            shuffle_steps.append(part)
+
         local_fold = (self.reduction_combiner(combiner, outputs*(register_reduce-1), serial_depth=register_reduce-1)
                       if register_reduce>1 else None)
         # Pinned TargetUtils classifies gfx936 as CDNA3; TargetInfo::warpReduce
@@ -804,25 +843,25 @@ class HardwareInference:
             for step in range(6):
                 fuse=legal and step<4;eligible_steps+=int(fuse)
                 # Do not assert fusion of the two masked broadcasts.
-                out.add(self.dpp_combine(combiner,outputs,fusion_allowed=fuse))
-            out.add(self.primitive('v_readlane_b32','valu',outputs,notes='Pinned CDNA full-wave DPP reduction broadcasts the last lane with ReadlaneOp.'))
+                stage(self.dpp_combine(combiner,outputs,fusion_allowed=fuse))
+            stage(self.primitive('v_readlane_b32','valu',outputs,notes='Pinned CDNA full-wave DPP reduction broadcasts the last lane with ReadlaneOp.'))
         elif lane_bits:
             lane_positions=[bit for bit,basis in enumerate(ll.bases[1]) if basis[axis]]
             for bit in reversed(lane_positions):
                 stride=1<<bit
                 if stride>=16:
                     key='ds_bpermute_b32' if stride>=32 else 'ds_swizzle_b32'
-                    out.add(self.primitive(key,'shuffle',outputs*components,4,notes='Pinned HCU XOR stride '+str(stride)+'; payload components are explicit.'))
-                    out.add(self.reduction_combiner(combiner,outputs))
+                    stage(self.primitive(key,'shuffle',outputs*components,4,notes='Pinned HCU XOR stride '+str(stride)+'; payload components are explicit.'))
+                    stage(self.reduction_combiner(combiner,outputs))
                 else:
                     updates=1 if stride<=2 else 2
                     # XOR4/8 use masked updates: inactive-lane old-value
                     # preservation is not assumed fusible in either witness.
                     fuse=legal and stride<=2;eligible_steps+=int(fuse)
-                    if components==1:out.add(self.dpp_combine(combiner,outputs,updates,fuse))
+                    if components==1:stage(self.dpp_combine(combiner,outputs,updates,fuse))
                     else:
-                        out.add(self.primitive('v_mov_b32_dpp','shuffle',outputs*components*updates,4))
-                        out.add(self.reduction_combiner(combiner,outputs))
+                        stage(self.primitive('v_mov_b32_dpp','shuffle',outputs*components*updates,4))
+                        stage(self.reduction_combiner(combiner,outputs))
         warp_plan = out
         if local_fold is not None:
             out = Plan().add(local_fold).add(warp_plan)
@@ -833,6 +872,11 @@ class HardwareInference:
             # require all register outputs to finish each DPP step together.
             from .ttgir_lowering import serial_components
             out.component_circuit = serial_components(out, outputs)
+        if not warp_bits and warp_plan.demand.get('LGKM'):
+            # A subgroup XOR reduction is not a simultaneous reservation of
+            # the LDS enqueue port and the ALU. Keep the full round result if
+            # one round handles several components; don't guess a partial wait.
+            out.wave_steps = register_wave_steps(([local_fold] if local_fold else []) + shuffle_steps, self.p.warps)
         if warp_bits:
             from .ttgir_reduce_shared import ReductionScratch
             scratch = ReductionScratch(self, op, axis, warp_reduce)
@@ -954,20 +998,13 @@ class HardwareInference:
             if spt > 1: combine(chunks*(spt-1))
         if op.attrs.get('reverse'):
             flip()
-        if axis_waves == 1 and not out.unknown and not out.scratch_bytes:
-            recipe = []
-            for part in steps:
-                if not part.demand:
-                    continue
-                if len(part.demand) != 1:
-                    recipe.clear()
-                    break
-                port, quantity = next(iter(part.demand.items()))
-                if port not in ('VALU', 'LGKM') or quantity <= 0:
-                    recipe.clear()
-                    break
-                recipe.append((part.latency, port, quantity / self.p.warps))
-            out.wave_steps = tuple(recipe)
+        if axis_waves > 1:
+            # The leading warp scan and publication stores are BEFORE the
+            # barrier; the carried prefix may read them only AFTER it.
+            # A single Work with barrier=True loses both of those clocks.
+            out.ordered_phases = steps
+        elif not out.unknown:
+            out.wave_steps = register_wave_steps(steps, self.p.warps)
         out.geometry.append({'scan_axis':axis,'contiguous_elements_per_thread':spt,'register_chunks':chunks,'axis_blocks':axis_blocks,
                              'unique_axis_lanes':lanes,'unique_axis_waves':axis_waves,'scratch_bytes':out.scratch_bytes,
                              'source':'pinned HCU ScanOpToLLVM.cpp and ScanLoweringHelper; no operator name or measurement used'})

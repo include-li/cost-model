@@ -1,10 +1,11 @@
 """The source fence is the compiler's LDS queue wait, not an all-device drain."""
 import unittest
 from dataclasses import replace
+from types import SimpleNamespace
 
 from cost_model_mix.core.algebra import Flow, Loop, Schedule, Work, walk
 from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_membar import local_barriers, only_transient_lds
+from cost_model_mix.core.source_membar import local_barriers, only_transient_lds, scratch_last_phase
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
 
 
@@ -49,6 +50,14 @@ class SourceLocalMembar(unittest.TestCase):
         graph, sites = local_barriers([Loop([first, last], 3)], 19.)
         self.assertEqual([w.source for w in graph[0].body if w.barrier], [7])
         self.assertEqual(len(sites), 1)
+
+    def test_scan_scratch_ends_on_last_load_not_prefix_writeback(self):
+        parts = [SimpleNamespace(lookups=[{'kind': kind}])
+                 for kind in ('shuffle', 'lds_store', 'barrier', 'lds_load', 'valu')]
+        op = SimpleNamespace(opcode='tt.scan')
+        plan = SimpleNamespace(scratch_bytes=256)
+        self.assertEqual(scratch_last_phase(op, parts, plan), 3)
+        self.assertIsNone(scratch_last_phase(op, [*parts, parts[1]], plan))
 
     def test_explicit_lds_pointer_excludes_the_scratch_at_zero_proof(self):
         def program(declaration):
