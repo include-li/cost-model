@@ -9,8 +9,7 @@ from collections import defaultdict
 from dataclasses import replace
 
 from .algebra import Work, proved_expansion
-from .source_device_packets import packet_proof
-from .source_frontiers import lds_read_frontier
+from .source_frontiers import register_packet_frontier
 
 
 def _widen(hw, cast, groups, replay_work):
@@ -46,38 +45,12 @@ def _widen(hw, cast, groups, replay_work):
 
 
 def _extend(hw, cast, reader, replay_work, normalized):
-    producer, plan = reader.source_lowering
     if len(reader.outputs) != 1 or cast.inputs != reader.outputs:
         return None
-    if producer.opcode == 'ttg.convert_layout':
-        stream = plan.lds_packet_stream
-        if stream is None:
-            return None
-        parts = {reg: i for i, reg in enumerate(stream.registers, 1)}
-        result = lds_read_frontier(hw, reader, parts, stream, normalized, scratch_phase=True)
-        if result is None or not result[0].lds_results:
-            return None
-        modified, raw = result
-        subregs = [0]
-        for bit in range(stream.vector_mask.bit_length()):
-            if stream.vector_mask & (1 << bit):
-                subregs.extend(r | (1 << bit) for r in tuple(subregs))
-        groups = [(tuple(reg | offset for offset in subregs), raw[reg]) for reg in stream.registers]
-    else:
-        quotas = packet_proof(plan)
-        expansion = reader.device_expansion
-        if quotas is None or expansion is None or expansion.kind != 'vmem_requests':
-            return None
-        packets = [work for work in expansion.nodes if work.reads]
-        if len(packets) != len(quotas):
-            return None
-        modified = None
-        groups = []
-        for i, (packet, part) in enumerate(zip(plan.issue_packets, packets)):
-            r, n = packet['register_group'], packet['vector_elements']
-            if n <= 0 or part.outputs != (('device-packet', producer.uid, i),):
-                return None
-            groups.append((tuple(range(r, r + n)), part.outputs[0]))
+    frontier = register_packet_frontier(hw, reader, normalized)
+    if frontier is None:
+        return None
+    modified, groups = frontier
     steps = _widen(hw, cast, groups, replay_work)
     return (*steps, modified, tuple(raw for _, raw in groups)) if steps is not None else None
 

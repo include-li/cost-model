@@ -29,6 +29,7 @@ from .source_access import bound_packets, price_paired_lines
 from .source_local_reads import CausalReadWindow, LocalReadWindow, read_words
 from .source_read_reuse import read_key, stationary_loads
 from .source_operand_frontier import expose_frontiers
+from .source_view_frontier import expose_register_views
 from .source_reduce_frontier import expose_register_reductions
 from .source_prefetch import layout_prefetch_body, retime_loop_entries
 from .source_stream_feed import matched_read, rectangle_for_launch
@@ -682,6 +683,7 @@ def score_stage(model, record, instance, grid):
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
             nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work, local_services)
             nodes = expose_frontiers(hw, nodes, evidence.setdefault('operand_frontiers', []), replay_work, local_services)
+            nodes = expose_register_views(hw, nodes, evidence.setdefault('register_view_frontiers', []), local_services)
         if program.warps > 1:
             nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
             evidence['implicit_lds_publication'] = sites
@@ -721,7 +723,8 @@ def score_stage(model, record, instance, grid):
         for opcode,count in row['instructions'].items():instructions[opcode]+=count*row['cardinality']/math.prod(grid)
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
-    for kind in ('register_reduction_frontiers', 'operand_frontiers', 'read_line_bursts', 'local_read_returns', 'loop_entry_layouts'):
+    for kind in ('register_reduction_frontiers', 'operand_frontiers', 'register_view_frontiers',
+                 'read_line_bursts', 'local_read_returns', 'loop_entry_layouts'):
         proofs = [dict(site, domain_point=row['domain_point']) for row in reports for site in row.get(kind, ())]
         if proofs:
             result[kind] = proofs

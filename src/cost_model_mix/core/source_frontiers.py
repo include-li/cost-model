@@ -38,3 +38,44 @@ def lds_read_frontier(hw, work, mapping, prefix_plan, normalized, *, scratch_pha
         marks[count] = (token, count)
         clocks.append((marks[count], raw, end))
     return replace(work, lds_results=tuple(clocks)), {key: marks[count] for key, count in mapping.items()}
+
+
+def register_packet_frontier(hw, reader, normalized):
+    """Current-frame register indices and the packets that make them ready.
+
+    Returns an optional replacement of the LDS producer and a sequence of
+    (register indices, clock token). VMEM tokens are already in its expansion.
+    The caller must prove ownership/coverage at the consumer separately.
+    """
+    if not reader.source_lowering or len(reader.outputs) != 1:
+        return None
+    producer, plan = reader.source_lowering
+    stream = plan.lds_packet_stream
+    if stream is not None and reader.device_expansion is None:
+        positions = {reg: i for i, reg in enumerate(stream.registers, 1)}
+        result = lds_read_frontier(hw, reader, positions, stream, normalized,
+                                   scratch_phase=producer.opcode == 'ttg.convert_layout')
+        if result is None or not result[0].lds_results:
+            return None
+        modified, raw = result
+        subregs = [0]
+        for bit in range(stream.vector_mask.bit_length()):
+            if stream.vector_mask & (1 << bit):
+                subregs.extend(r | (1 << bit) for r in tuple(subregs))
+        return modified, tuple((tuple(reg | r for r in subregs), raw[reg]) for reg in stream.registers)
+
+    from .source_device_packets import packet_proof
+    quotas = packet_proof(plan)
+    expansion = reader.device_expansion
+    if quotas is None or expansion is None or expansion.kind != 'vmem_requests':
+        return None
+    packets = tuple(part for part in expansion.nodes if part.reads)
+    if len(packets) != len(quotas) or len(packets) != len(plan.issue_packets):
+        return None
+    groups = []
+    for i, (packet, part) in enumerate(zip(plan.issue_packets, packets)):
+        first, width = packet['register_group'], packet['vector_elements']
+        if width <= 0 or part.outputs != (('device-packet', producer.uid, i),):
+            return None
+        groups.append((tuple(range(first, first + width)), part.outputs[0]))
+    return None, tuple(groups)
