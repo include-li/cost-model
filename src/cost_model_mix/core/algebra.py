@@ -99,6 +99,7 @@ class Work:
     scratch_begin: bool = False  # first phase of a proved reused transient allocation
     scratch_end: bool = False    # final LDS read of that operation
     uniform_lds_packet: bool = False  # validated wide load of scalar LDS values
+    relaxed_lds_atomic: bool = False  # CTA-scoped TLE atomic; preserve this coherence class
 
 
 @dataclass(frozen=True)
@@ -221,6 +222,7 @@ class Schedule:
         self.ports = {}
         self.stores = {}
         self.reads = {}
+        self.atomic_completions = {}
         self.control = {0: 0.}
         self.finish = {0: 0.}
         self.barrier_finish = {0: 0.}
@@ -232,7 +234,7 @@ class Schedule:
 
     def copy(self):
         result=Schedule(self.limits)
-        for field in ('values','ports','stores','reads','pending','older'):
+        for field in ('values','ports','stores','reads','atomic_completions','pending','older'):
             setattr(result,field,dict(getattr(self,field)))
         # Diagnostics record visited events once; they are not flow state.
         result.execution_events = self.execution_events
@@ -243,7 +245,7 @@ class Schedule:
     def merge(states):
         result=states[0].copy()
         for state in states[1:]:
-            for field in ('values','ports','stores','reads','pending','older'):
+            for field in ('values','ports','stores','reads','atomic_completions','pending','older'):
                 values=getattr(result,field)
                 for key,clock in getattr(state,field).items():values[key]=latest(values.get(key,{}),clock)
             for field in ('control','finish','barrier_finish','pc'):setattr(result,field,latest(getattr(result,field),getattr(state,field)))
@@ -275,6 +277,9 @@ class Schedule:
             arrival = latest(arrival, *(clock for region,clock in self.stores.items() if may_alias(region,work.memory)))
             if work.writes:
                 arrival = latest(arrival, *(clock for region,clock in self.reads.items() if may_alias(region,work.memory)))
+            if not work.relaxed_lds_atomic:
+                arrival = latest(arrival, *(clock for region, clock in self.atomic_completions.items()
+                                            if may_alias(region, work.memory)))
         for family,keep in work.waits:
             keep=max(0,min(int(keep),COUNTER_MAX.get(family,int(keep))))
             limit=self.limits.get(family,0)
@@ -297,7 +302,7 @@ class Schedule:
                 # The explicit LDS publication fence dominates prior shared
                 # effect clocks. Retain the dependency here, then drop the
                 # covered records. VMEM aliases and their counters survive.
-                for effects in (self.reads, self.stores):
+                for effects in (self.reads, self.stores, self.atomic_completions):
                     covered = [region for region in effects if shared_region(region)]
                     arrival = latest(arrival, *(effects.pop(region) for region in covered))
         elif work.barrier:
@@ -350,10 +355,17 @@ class Schedule:
             # allocation effect nor the LGKM fence is shortened.
             self.values[value] = (latest(delay(start, issue_raw), delay(lds_start, service_raw))
                                   if lds_start is not None else finish)
-        if work.reads:
-            self.reads[work.memory] = self.checkpoint(latest(self.reads.get(work.memory, {}), finish))
-        if work.writes:
-            self.stores[work.memory] = finish
+        if work.relaxed_lds_atomic:
+            # Relaxed same-CTA RMWs can enqueue before the previous return.
+            # Their issue order, shared atomic service and SSA RAW edges
+            # still serialize where required. Loads/stores join these effects.
+            pending = self.atomic_completions.get(work.memory, {})
+            self.atomic_completions[work.memory] = self.checkpoint(latest(pending, finish))
+        else:
+            if work.reads:
+                self.reads[work.memory] = self.checkpoint(latest(self.reads.get(work.memory, {}), finish))
+            if work.writes:
+                self.stores[work.memory] = finish
         if work.barrier:
             self.control = finish
         if work.barrier or any(not key.startswith('MEMORY_') for key in occupancy):
@@ -416,6 +428,9 @@ class Schedule:
         memories = set(self.stores) | set(self.reads)
         memories.update(item.memory for item in walk(loop.body) if item.memory)
         keys += [(kind, key) for kind in ('stores', 'reads') for key in sorted(memories,key=repr)]
+        atomic_memories = set(self.atomic_completions)
+        atomic_memories.update(item.memory for item in walk(loop.body) if item.relaxed_lds_atomic)
+        keys += [('atomic_completions', key) for key in sorted(atomic_memories, key=repr)]
         keys += [('older',family) for family in sorted(self.limits)]
         keys += [('pending',(family,index)) for family,limit in sorted(self.limits.items()) for index in range(limit)]
         keys += [('values', arg) for arg, _, _, _ in loop.carried]
