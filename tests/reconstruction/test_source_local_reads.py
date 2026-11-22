@@ -1,7 +1,9 @@
 """L1 return credit only for complete, operand-proved local read coverage."""
 import unittest
 
+from cost_model_mix.core.algebra import Work
 from cost_model_mix.core.memory import Region
+from cost_model_mix.core.source import restore_cold_reads
 from cost_model_mix.core.source_local_reads import LocalReadWindow, read_words
 from cost_model_mix.models.ttgir.geometry import Expr
 
@@ -48,3 +50,19 @@ class PublishedLocalReads(unittest.TestCase):
         self.assertIsNone(read_words(with_partial_address, ((4, x),), 4))
         self.assertIsNone(read_words(Region('global:?', (), True), ((4, x),), 4))
         self.assertIsNone(read_words(Region('global:input', (), True), ((16, x),), 4))
+
+    def test_control_join_uses_worst_footprint_without_primed_words(self):
+        window = LocalReadWindow.join_prefixes(4096, [64, 1200, 320])
+        self.assertEqual(window.prefix, 1200)
+        self.assertIsNone(window.price(request(22)))
+        self.assertIsNone(LocalReadWindow.join_prefixes(4096, [64, None]))
+        self.assertIsNone(LocalReadWindow.join_prefixes(4096, [64, 4097]))
+
+    def test_private_traffic_fallback_keeps_same_work_and_cold_tail(self):
+        w = Work(128., {'VMEM': 12., 'MEMORY_HBM': 1.}, (4,), (5,), cold_raw=450.)
+        x, = restore_cold_reads([w])
+        self.assertEqual(x.latency, 450.)
+        self.assertIsNone(x.cold_raw)
+        self.assertEqual(x.services, w.services)
+        self.assertEqual(x.inputs, w.inputs)
+        self.assertEqual(x.outputs, w.outputs)

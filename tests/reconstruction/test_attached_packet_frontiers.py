@@ -9,7 +9,8 @@ from cost_model_mix.core.source_operand_frontier import _fragments
 from cost_model_mix.core.source_reduce_frontier import _locally_reduced
 from cost_model_mix.models.ttgir.linear_layout import LinearLayout
 from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-from cost_model_mix.models.ttgir.ttgir_local_lds import PacketLayout, SharedMap, stream_order
+from cost_model_mix.models.ttgir.ttgir_lds_requests import BankBurst
+from cost_model_mix.models.ttgir.ttgir_local_lds import PacketLayout, SharedMap, conversion_read_stream, stream_order
 
 
 class LDSOperandFrontier(unittest.TestCase):
@@ -53,6 +54,17 @@ class LDSOperandFrontier(unittest.TestCase):
         shared = SharedMap((0,), (1,), 1, 1, 1)
         p = PacketLayout(4, (0, 2, 4, 6), True, 1)
         self.assertEqual(stream_order(ll, shared, p), (0, 4, 2, 6))
+
+    def test_conversion_stream_requires_whole_vector_group_and_single_repetition(self):
+        ll = LinearLayout((4, 64), (((1, 0), (2, 0)), tuple((0, 1 << i) for i in range(6)), (), ()))
+        exchange = SimpleNamespace(repetition_count=1, address=lambda layout, coord: (2*coord[0]+8*coord[1], 0))
+        burst = BankBurst('ds_read_b32', 4, 1, (0,))
+        stream = conversion_read_stream(ll, exchange, 2, [(burst, 2)])
+        self.assertEqual(stream.registers, (0, 2))
+        self.assertEqual(stream.vector_mask, 1)
+        self.assertIsNone(conversion_read_stream(ll, exchange, 2, [(burst, 1)]))
+        exchange.repetition_count = 2
+        self.assertIsNone(conversion_read_stream(ll, exchange, 2, [(burst, 2)]))
 
 
 class LocalReduceFrontier(unittest.TestCase):

@@ -65,10 +65,17 @@ def _fragments(layout, registers, vector_mask, wave_count, non_k, tile_reps, k_r
     return tuple(sorted(positions.items())) if len(offsets) == axis_waves else None
 
 
-def _read_frontier(hw, work, mapping, prefix_plan, normalized):
+def _read_frontier(hw, work, mapping, prefix_plan, normalized, *, scratch_phase=False):
     """Bounds from the measured issue/RAW and bank-work prefixes."""
-    if (not work.lds_completion_tail or work.barrier or not work.reads or work.writes or
-            len(work.outputs) != 1 or not getattr(work.memory, 'storage', '').startswith('shared:')):
+    if not work.lds_completion_tail or work.barrier or work.writes or len(work.outputs) != 1:
+        return None
+    if scratch_phase:
+        # A proved final read of a single-wave, single-tile conversion.
+        # The original preceding store-to-read phase edge is unchanged.
+        if (work.memory or not work.source_lowering or
+                work.source_lowering[0].opcode != 'ttg.convert_layout' or hw.p.warps != 1):
+            return None
+    elif not work.reads or not getattr(work.memory, 'storage', '').startswith('shared:'):
         return None
     n = len(prefix_plan.registers)
     token = ('ds-result', work.source_operation)

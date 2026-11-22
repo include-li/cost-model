@@ -109,6 +109,20 @@ class ReadPacketStream:
     burst: BankBurst
 
 
+def _additive_order(columns, outside, vector_mask):
+    used = 0
+    for address in outside:
+        used |= address
+    front, back = [], []
+    for bit, address in enumerate(columns):
+        if address and not vector_mask & (1 << bit):
+            (front if not address & used or address in outside else back).append(bit)
+    registers = [0]
+    for bit in front + back:
+        registers.extend(reg | (1 << bit) for reg in tuple(registers))
+    return tuple(registers)
+
+
 def stream_order(layout, mapping, packets):
     """Project LowerLocalLdSt's vector and additive-stride column actions.
 
@@ -117,19 +131,33 @@ def stream_order(layout, mapping, packets):
     inner identity tile. Remaining additive columns precede the XOR suffix.
     """
     outside = tuple(mapping.offset(b) for axis in layout.bases[1:] for b in axis)
-    used = 0
-    for b in outside:
-        used |= b
-    front, back = [], []
-    for i, coord in enumerate(layout.bases[0]):
-        if not any(coord) or packets.vector_mask & (1 << i):
-            continue
-        column = mapping.offset(coord)
-        (front if not column & used or column in outside else back).append(i)
-    registers = [0]
-    for i in front + back:
-        registers.extend(r | (1 << i) for r in tuple(registers))
-    return tuple(registers)
+    columns = tuple(mapping.offset(b) for b in layout.bases[0])
+    return _additive_order(columns, outside, packets.vector_mask)
+
+
+def conversion_read_stream(layout, exchange, element_bytes, bursts):
+    """Match one full-tile final LDS load burst of a wave-local conversion."""
+    if (exchange.repetition_count != 1 or len(bursts) != 1 or layout.free_bits('register') or
+            any(n <= 0 or n & (n - 1) for n in layout.shape)):
+        return None
+    burst, count = bursts[0]
+    if burst.owners != (0,) or burst.width < element_bytes or count <= 1:
+        return None
+    columns = tuple(exchange.address(layout, coord)[0] for coord in layout.bases[0])
+    outside = tuple(exchange.address(layout, coord)[0] for dim in layout.bases[1:] for coord in dim)
+    if not all(columns) or any(address % burst.width for address in outside):
+        return None
+    vector_bits = {col: i for i, col in enumerate(columns) if 0 < col < burst.width}
+    if (set(vector_bits) != {1 << b for b in range(element_bytes.bit_length()-1, burst.width.bit_length()-1)} or
+            any(address % burst.width for address in columns if address not in vector_bits) or
+            len(vector_bits) != sum(address < burst.width for address in columns)):
+        return None
+    vector_mask = sum(1 << i for i in vector_bits.values())
+    registers = _additive_order(columns, outside, vector_mask)
+    if len(registers) != count or count * (1 << vector_mask.bit_count()) != layout.extent('register'):
+        return None
+    return ReadPacketStream(registers, vector_mask, burst)
+
 
 def local_transfer(hw, op):
     from .ttgir_hardware import Plan

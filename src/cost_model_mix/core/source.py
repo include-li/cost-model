@@ -236,8 +236,10 @@ def _merge_facts(target, rows, instruction_counts=None):
     """Path envelope for counts; union diagnostic locations and mechanisms."""
     for field in ('primitives','widths','banks'):
         target[field].update(value for row in rows for value in row[field])
-    for field in ('operations','loops','conditional_controls'):
-        target[field].extend(value for row in rows for value in row[field])
+    for field in ('operations','loops','conditional_controls','local_read_returns','read_line_bursts'):
+        values = [value for row in rows for value in row.get(field, ())]
+        if values:
+            target.setdefault(field, []).extend(values)
     if instruction_counts is None:
         instruction_counts={opcode:max(row['instructions'].get(opcode,0.) for row in rows)
                             for opcode in {key for row in rows for key in row['instructions']}}
@@ -305,6 +307,8 @@ def replay_work(hw, op, plan, inputs, outputs):
                 wire = Wire(int(charge), tail, port_bytes=split)
             else:
                 wire = Wire(int(charge), tail, kind, alignment, packets)
+    cold_raw = next((row['local_read_return']['previous_raw_ticks'] for row in plan.geometry
+                     if 'local_read_return' in row), None)
     work = Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
                 request=request, waits=(('lgkm', 0),) if publication else (),
@@ -313,7 +317,7 @@ def replay_work(hw, op, plan, inputs, outputs):
                 issue_scope=uniform('issue_scope'), service_scope=uniform('service_scope'),
                 counter=uniform('counter'), lds_completion_tail=plan.lds_completion_tail,
                 shared_allocations=(storage,) if explicit_shared else (),
-                barrier_scope='lds_publication' if publication else '',source_operation=op.uid,wire=wire)
+                barrier_scope='lds_publication' if publication else '',source_operation=op.uid,wire=wire, cold_raw=cold_raw)
     if (getattr(hw, 'streaming_packet_view', False) and not explicit_shared
             and op.opcode in ('tt.load', 'hcug.buffer_load')
             and packet_proof(plan) is not None):
@@ -357,6 +361,11 @@ def scalar_narrow_load(op, plan):
     return bool(loads) and all(name.endswith(('ubyte','sbyte','ushort','sshort')) for name in loads)
 
 
+
+def restore_cold_reads(nodes):
+    return [replace(work, latency=work.cold_raw, cold_raw=None) if work.cold_raw is not None else work
+            for work in nodes]
+
 def materialization_pressure(hw, nodes, evidence):
     recipe=getattr(hw.p,'pressure_recipe',None)
     if recipe is None or not all(isinstance(node,Work) for node in nodes):
@@ -385,6 +394,11 @@ def materialization_pressure(hw, nodes, evidence):
         if pressure.after:
             inputs=group[-1].outputs+tuple(v for v,_ in pressure.after)
             out.append(private_work(hw,op,pressure.after,inputs,(),True,evidence,1))
+    # The L1 witness counted all visible VMEM traffic before this pass.
+    # Synthetic private requests are additional traffic, so withdraw the
+    # short return latency rather than treating it as prefix-proved.
+    out = restore_cold_reads(out)
+    evidence.pop('local_read_returns', None)
     evidence['projected_pressure']={'stores':sum(w for e in events.values() for _,w in (*e.before,*e.after)),
         'reloads':sum(w for e in events.values() for _,w in e.reloads), 'scalar_memory_results':len(scalar)}
     return out
@@ -398,17 +412,25 @@ def extract(hw, region, evidence, multiplier=1):
             raise Unscorable('TTGIR CFG cycle needs a finite iteration proof', 'unbound_control_flow')
         if any(len(successors[key])>1 for key in ordered):
             window = getattr(hw, 'local_read_window', None)
+            capacity = window.capacity if window is not None and not window.disabled else 0
+            entry_prefix = window.prefix if capacity else None
             if window is not None:
-                window.stop()
-            blocks=[];block_facts=[];path_counts={};path_bytes={}
+                window.stop()  # never carry ready values across a CFG join
+            blocks=[];block_facts=[];path_counts={};path_bytes={};l1_prefix={}
             for block in ordered:
                 incoming=incoming_values(region,block,parents[block])
                 bindings={uid:hw.eval.snapshot_binding(values[0]) for uid,values in incoming.items()
                           if values and all(value.uid==values[0].uid for value in values)}
                 child=hw.runtime_context(bindings,hw.eval.evaluation_epoch+((region.uid,block),))
+                if capacity:
+                    prefixes = [l1_prefix.get(parent) for parent in parents[block]] if parents[block] else [entry_prefix]
+                    child.local_read_window = LocalReadWindow.join_prefixes(capacity, prefixes)
                 facts=_facts(evidence['details'])
                 body=[Work(0.,inputs=tuple(value.uid for value in values),outputs=(uid,)) for uid,values in incoming.items()]
                 body.extend(extract(child,SimpleNamespace(blocks={},operations=region.blocks[block]),facts,multiplier))
+                if capacity:
+                    child_window = getattr(child, 'local_read_window', None)
+                    l1_prefix[block] = child_window.prefix if child_window is not None and not child_window.disabled else None
                 incoming=[path_counts[parent] for parent in parents[block] if parent in path_counts]
                 counts=Counter(facts['instructions'])
                 for opcode in {key for row in incoming for key in row}:
@@ -549,6 +571,8 @@ def extract(hw, region, evidence, multiplier=1):
                                getattr(hw, 'streaming_packet_view', False) and
                                (work.device_packets or op.opcode == 'arith.extf' or plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
+            if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
+                work.source_lowering = (op, part)
             nodes.append(work)
         services = local_services(hw, plan, hw.service_waves, False)
         for row in plan.lookups:
@@ -613,7 +637,7 @@ def score_stage(model, record, instance, grid):
         nodes = materialization_pressure(hw, extract(hw, program.root, evidence), evidence)
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
             if hw.streaming_packet_view:
-                nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work)
+                nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work, local_services)
             nodes = expose_frontiers(hw, nodes, evidence.setdefault('operand_frontiers', []), replay_work, local_services)
         if program.warps > 1:
             nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)

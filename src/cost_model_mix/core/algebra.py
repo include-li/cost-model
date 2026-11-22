@@ -91,6 +91,7 @@ class Work:
     wire: object = None              # physical device bytes and optional memory effect proof
     source_lowering: object = None  # optional source-only packet proof inputs
     lds_results: tuple = ()         # (SSA token, issue/RAW clock, bank-return clock)
+    cold_raw: object = None        # pre-L1 witness latency; restored if private traffic is inserted
 
 
 @dataclass
