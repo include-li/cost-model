@@ -79,6 +79,7 @@ class Plan:
     register_reduce_suffix: object = None
     component_circuit: object = None
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
+    atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
 
     def add(self,other,serial=True):
         self.latency = self.latency+other.latency if serial else max(self.latency,other.latency)

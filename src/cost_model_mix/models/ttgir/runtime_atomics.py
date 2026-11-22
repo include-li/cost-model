@@ -9,7 +9,7 @@ from collections import Counter
 import math
 from .ttgir_ir import Pointer
 from .runtime_estimates import runtime_dependent,coordinate_axes
-from .ttgir_atomic_contracts import AtomicCohort
+from .ttgir_atomic_contracts import AtomicCohort, same_word_release
 
 
 def runtime_routing(hw,op,typ,pointers,mask):
@@ -142,4 +142,8 @@ def summarized_atomic(hw,op,typ,pointers,mask,sample,registers,coordinate,in_bou
         'shape':typ.shape,'possible_active_lanes_by_request':[list(counts) for _,counts in requests]},
         'analysis_approximation':cohort.proof})
     out.reason=cohort.proof['contract']
+    if (hw.p.target == 'hip:gfx936' and hw.p.wave_size == 64 and primitive == 'ds_add_rtn_u32'
+            and cohort.proof['routing_domain_evidence']['source'] == 'SSA coordinate-uniform atomic address'
+            and op.attrs.get('atomic_order') == 'relaxed' and op.attrs.get('atomic_scope') == 'cta'):
+        out.atomic_wave_release = same_word_release(hw.cal, cohort, requests, hw.p.warps)
     return out

@@ -376,7 +376,8 @@ def replay_work(hw, op, plan, inputs, outputs):
                 wave_services=wave_services(plan, hw.p.warps),
                 relaxed_lds_atomic=(getattr(hw, 'tle_membar', False) and explicit_shared and atomic
                                     and op.opcode == 'tt.atomic_rmw' and op.attrs.get('atomic_order') == 'relaxed'
-                                    and op.attrs.get('atomic_scope') == 'cta'))
+                                    and op.attrs.get('atomic_scope') == 'cta'),
+                atomic_wave_release=plan.atomic_wave_release)
     if plan.component_circuit is not None:
         work.device_expansion = expose_component_circuit(work, op.uid, plan.component_circuit)
     if (getattr(hw, 'source_operand_frontiers', False) and not explicit_shared

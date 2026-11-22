@@ -47,6 +47,41 @@ class AtomicCohort:
     proof: dict
 
 
+@dataclass(frozen=True)
+class AtomicWaveRelease:
+    """Upper-support, same-word packet contract for relaxed returning RMWs."""
+
+    waves: int
+    registers: int
+    issue: float
+    service: float
+    return_tail: float
+
+
+def same_word_release(cal, cohort, requests, waves):
+    """Retain the billed wave requests and match an independent W1 endpoint.
+
+    A partial runtime mask may only remove work. Keep the full-lane cost
+    already charged by the source envelope; it doesn't provide evidence
+    for sub-wave overlap. Only an identical repeating wave request shape
+    can expose a wave result, with all its registers still joined.
+    """
+    if (waves not in (2, 4, 8) or not 1 <= len(requests) <= 16
+            or any(issued != waves or len(lanes) != waves or any(not 0 < n <= 64 for n in lanes)
+                   for issued, lanes in requests)
+            or cohort.price.resource != ATOMIC_RESOURCE):
+        return None
+    one = cal.atomic_burst_contract('ds_add_rtn_u32', 1, 1, 1, scene='shared_wave_addresses')
+    if one is None or not math.isclose(cohort.service_work, one.service_work * waves * len(requests), rel_tol=1e-9):
+        return None
+    issue = one.proof.get('measured_last_issue_delta_ticks', 0.)
+    if (not all(math.isfinite(n) for n in (issue, one.completion, one.service_work, cohort.completion))
+            or not 0 < issue <= one.completion or one.service_work <= 0):
+        return None
+    tail = max(0., one.completion - one.service_work, cohort.completion - cohort.service_work)
+    return AtomicWaveRelease(waves, len(requests), issue, one.service_work, tail)
+
+
 class AtomicContracts:
     def __init__(self,data,source):
         if data.get('schema')!='ttgir-independent-atomic-contracts.v2':raise InputError('Unsupported atomic hardware contract schema')
