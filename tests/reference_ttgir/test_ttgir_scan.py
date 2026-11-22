@@ -34,6 +34,16 @@ class TTGIRScanMechanismTests(unittest.TestCase):
         self.assertEqual(self.count(p,'v_mov_b32_dpp'),0)
         self.assertEqual(p.barriers,0)
         self.assertEqual(p.scratch_bytes,0)
+    def test_workgroup_scan_preserves_lds_publication_order_and_work(self):
+        p = self.plan(waves=4, reverse=True)
+        phases = [[row['kind'] for row in part.lookups] for part in p.ordered_phases]
+        i = phases.index(['barrier'])
+        self.assertIn('shuffle', phases[0])
+        self.assertEqual(phases[i-1:i+2], [['lds_store'], ['barrier'], ['lds_load']])
+        self.assertIn('shuffle', phases[-1])
+        for port, work in p.demand.items():
+            self.assertAlmostEqual(sum(part.demand.get(port, 0.) for part in p.ordered_phases), work)
+        self.assertAlmostEqual(sum(part.latency for part in p.ordered_phases), p.latency)
     def test_single_lane_scan_has_no_cross_lane_exchange(self):
         p=self.plan(1,waves=1,extent=1)
         self.assertEqual(self.count(p,'ds_bpermute_b32'),0)

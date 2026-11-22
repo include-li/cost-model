@@ -114,6 +114,15 @@ class DependencySemantics(unittest.TestCase):
         self.assertEqual(max(state.values['branch'].values()),101.)
         self.assertEqual(max(state.finish.values()),120.)
 
+    def test_free_ssa_view_preserves_raw_but_does_not_issue_before_a_branch(self):
+        produce = Work(100., {'VALU': 1.}, outputs=('value',))
+        alias = Work(0., inputs=('value',), outputs=('view',))
+        for inputs, expected in (((), 1.), (('view',), 101.)):
+            branch = Work(1., {'CONTROL': 1.}, inputs=inputs, outputs=('branch',), in_order=True, gate=True)
+            state = Schedule().run([produce, alias, branch])
+            self.assertEqual(max(state.values['branch'].values()), expected)
+            self.assertEqual(max(state.values['view'].values()), 100.)
+
     def test_disjoint_ranges_overlap_but_real_alias_waits(self):
         a=Region('global:storage',(((),0,4),),True)
         b=Region('global:storage',(((),128,132),),True)

@@ -1,4 +1,4 @@
-# 当前结构：graph-replay-cost.v42
+# 当前结构：graph-replay-cost.v53
 
 更新于 2026-11-22。[当前验收进度](../HANDOFF/README.md) · [v34 独立校准与历史六池](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
 
@@ -37,7 +37,11 @@
 
 已定价的 VMEM 包和可证明的 LDS 读取前缀共享同一寄存器就绪接口。`tt.reshape`、`tt.split` 只有通过 `ViewOpToLLVM.cpp` 的寄存器顺序及逐 lane/wave 线性布局检查，才可按实际字段等待。完整读返回、缓存行占用、LGKM 和 LDS 同步不缩短；遇到不明映射或重写撤回仍使用完整 SSA。
 
-同一 SIMD 上驻留多个 wave 时，能证明 wave 所有权不变的运算可用各自的 SSA 时钟。回放仍按同一物理端口的顺序发射；跨 wave 传输、严格除法、共享内存副作用和控制边界沿用完整时钟。无跨 wave 通信的 shuffle 和经过地址证明的标量 LDS 读可以产生各 wave 的结果；LDS 银行服务总额、读的内存副作用和 `lgkmcnt(0)` 的最迟完成项仍保留。对 broadcast、expand_dims、transpose、join 和 bitcast 逐一验证硬件坐标后才传递这些时钟；部分 wait 不采用这一投影。已证明只在 wave 内的 scan 保留顺序的 reversal、shuffle 和组合阶段，再由每个物理 SIMD 共享发射资源。
+同一 SIMD 上驻留多个 wave 时，能证明 wave 所有权不变的运算可用各自的 SSA 时钟。回放仍按同一物理端口的顺序发射；跨 wave 传输、严格除法、共享内存副作用和控制边界沿用完整时钟。经过地址证明的标量 LDS 读可以产生各 wave 的结果；银行服务总额、读的副作用和 `lgkmcnt(0)` 的最迟完成项仍保留。对 broadcast、expand_dims、transpose、join 和 bitcast 逐一验证硬件坐标后才传递这些时钟；部分 wait 不采用这一投影。
+
+同 wave 的 scan 和带 DS shuffle 的 subgroup reduction 按 lowering 的 shuffle、组合等完整阶段发射，不把 `LGKM` 和 `VALU` 一次同时占住。即便 CTA 只有一个 wave，其他驻留 CTA 也能在它等待时使用空闲端口。整条 SSA 结果仍等最终输出；这一个 collective 在 `lgkmcnt(0)` 队列中的贡献截至最后的 DS 返回，不延至之后的算术写回。纯 SSA 转接、端口聚合出来的完成时钟不是发射，不能阻塞无关的控制转移。没有部分 wait 或具体 LLVM machine scheduling 的断言；超预算保留整操作。
+
+依据 HCU [`ScanOpToLLVM.cpp`](../../third_party/hcu/triton/Conversion/TritonGPUToLLVM/ScanOpToLLVM.cpp)，跨 wave scan 将前缀计算、LDS store、CTA 发布、LDS load 和后缀计算分开，屏障不能拖住自己的前置发射。HCU [`isCvtWarpSync`](../../third_party/hcu/triton/Analysis/Utility.cpp) 对 LDS 布局转换还要求 warp 维不广播；只证明逻辑上 wave 内可达不够。该情形不能移除 CTA 屏障。地址零复用只在没有显式/长期共享区时证明，覆盖 lowering 已知的 conversion、scan 和 reduction scratch 生存期，并在下一操作前按 [`Membar.cpp`](../../third_party/hcu/triton/Analysis/Membar.cpp) 插入同步。没有新校准值、布局特例或实测反馈写入模型。
 
 时钟用 max-plus 转移表达。TTGIR 在预算内展开已知迭代并绑定逐次携带、保留同一作用域内已证的发射包。初始驻留和补位走同一回放；必经 CFG 块可展开，未知分支和超预算循环使用紧凑转移。已证的 wave 在均衡 SIMD 槽位发射，单端口 FIFO 只唤醒下一项。完成的 CTA 释放槽位给下一项。大网格超预算时，同类整数 CTA 可按等价 CU 副本成组：CU 发射平行，设备服务按实际副本数收费，成组结果等待最后一个请求；否则可使用排空的 CTA 批次或独立通道包络。以完整操作图确定成组数及排空批次，再尝试使用更细的包图。细图超预算时，先撤回 wave 私有事件并保留其他已证明的包，再退回完整操作。已选的 CTA 数、设备工作量和批次边界不变。证据标记采用的近似。纯就绪时钟只有在所有前置项时间都已确定后在图内传递；只有真实端口事件和 CTA 完成参与全局队列。纯时钟的收缩工作由原图边数限制；保留的结点在图内传递，与物理发射无关，不再影响 CTA 分组。物理读覆盖在组图时映射成稳定 ID，执行时不重复解析地址。VMEM/LGKM pending counter 与 native live-out 保留。LDS 原子的最后发射、CU 共享服务和完成分别记账。phase 只用于解释，真实硬件 wave 调度次序不可从 TTGIR 唯一恢复。
 

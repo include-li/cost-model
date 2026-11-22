@@ -24,7 +24,7 @@ from .memory import Region, from_geometry
 from .source_lds_address import share_lds_read_bases
 from .source_lds_read_packing import pack_scalar_lds_reads
 from .source_scalar_controls import prove_scalar_controls
-from .source_membar import local_barriers, only_transient_lds, scratch_phases
+from .source_membar import local_barriers, only_transient_lds, scratch_last_phase
 from .source_device_packets import attach_memory_packets, expand_memory, packet_proof
 from .source_cache_replay import Wire
 from .source_circuits import expose_component_circuit
@@ -637,20 +637,19 @@ def extract(hw, region, evidence, multiplier=1):
         outputs = tuple(value.uid for value in op.results)
         if getattr(hw.p,'pressure_recipe',None) is not None and scalar_narrow_load(op,plan):
             hw.scalar_pressure_loads.add(op.results[0].uid)
-        keep_wave_proof = (hw.p.warps > hw.cal.contract.simd_per_cu and
-                           op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout'))
-        # Shared layout conversions contain store/publication/load/reuse
-        # phases. A barrier inside the op must not retroactively block its
-        # earlier stores, or implicitly drain unrelated global memory.
+        keep_wave_proof = bool(plan.wave_steps) or (hw.p.warps > hw.cal.contract.simd_per_cu and
+                          op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout'))
+        # A collective's internal publication phase must not retroactively
+        # block its stores or implicitly drain unrelated global memory.
         parts = plan.ordered_phases or [plan]
-        scratch = getattr(hw, 'reused_scratch_base', False) and scratch_phases(op, parts, plan)
+        scratch = scratch_last_phase(op, parts, plan) if getattr(hw, 'reused_scratch_base', False) else None
         for index, part in enumerate(parts):
             incoming = inputs if index == 0 else (('source-phase', op.uid, index - 1),)
             outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
             work = replay_work(hw, op, part, incoming, outgoing)
-            if scratch:
+            if scratch is not None:
                 work.scratch_begin = index == 0
-                work.scratch_end = index + 1 == len(parts)
+                work.scratch_end = index == scratch
             if index == 0 and (plan.lds_packet_stream is not None or
                                getattr(hw, 'source_operand_frontiers', False) and
                                (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or

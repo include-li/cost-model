@@ -55,11 +55,24 @@ def only_transient_lds(program):
                         for op in program.operations))
 
 
-def scratch_phases(op, phases, plan):
-    """Qualify only an ordered conversion whose last phase reads scratch."""
-    return (op.opcode == 'ttg.convert_layout' and plan.scratch_bytes > 0 and len(phases) > 1
-            and any(row['kind'] == 'lds_store' for row in phases[0].lookups)
-            and any(row['kind'] == 'lds_load' for row in phases[-1].lookups))
+def scratch_last_phase(op, phases, plan):
+    """Find the last use of a single-operation HCU scratch allocation.
+
+    Membar inserts a reuse fence before the operation, not before its first
+    emitted write. A scan can still compute a prefix after its final read.
+    """
+    if op.opcode not in ('ttg.convert_layout', 'tt.reduce', 'tt.scan') or plan.scratch_bytes <= 0 or len(phases) < 2:
+        return None
+    stored = False
+    last = None
+    for i, phase in enumerate(phases):
+        kinds = {row['kind'] for row in phase.lookups}
+        if 'lds_store' in kinds:
+            stored = True
+            last = None  # Require a subsequent read of the last write phase.
+        if stored and 'lds_load' in kinds and 'lds_store' not in kinds:
+            last = i
+    return last
 
 
 def local_barriers(nodes, latency):

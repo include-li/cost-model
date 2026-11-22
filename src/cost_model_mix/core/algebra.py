@@ -371,10 +371,16 @@ class Schedule:
         if work.barrier or any(not key.startswith('MEMORY_') for key in occupancy):
             self.barrier_finish = self.checkpoint(latest(self.barrier_finish, finish))
         if work.gate:self.control=finish
-        # Even a reorderable source DAG has issued-work history: a control
-        # transfer cannot pass an instruction that has not issued yet. It
-        # need not wait for every independent result to complete, however.
-        self.pc = finish if work.gate else start if work.in_order else self.checkpoint(latest(self.pc, start))
+        # A control transfer cannot pass an instruction that has not issued.
+        # An SSA alias or a synthetic queue-completion join issues nothing;
+        # recording its readiness as an issue would serialize branches and
+        # LDS barriers behind unrelated register writeback or memory return.
+        if work.gate:
+            self.pc = finish
+        elif work.in_order:
+            self.pc = start
+        elif work.barrier or work.waits or work.latency or any(occupancy.values()) or any(work.services.values()):
+            self.pc = self.checkpoint(latest(self.pc, start))
         if work.request:
             family=work.request;limit=self.limits.get(family,0)
             queue=[self.pending.get((family,index),{}) for index in range(limit)]

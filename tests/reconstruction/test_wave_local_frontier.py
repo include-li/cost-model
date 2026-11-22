@@ -54,11 +54,35 @@ class WaveLocalFrontier(unittest.TestCase):
         expanded, = expose_wave_frontiers(hw, [scan], [], 1)
         parts = expanded.device_expansion.nodes
         self.assertEqual(work_totals(parts), work_totals([scan]))
-        self.assertEqual([part.logical_wave for part in parts], [0, 0, 1, 1, None])
-        self.assertEqual(parts[-1].request, 'lgkm')
+        self.assertEqual([part.logical_wave for part in parts], [0, 0, 1, 1, None, None])
+        self.assertEqual(parts[-2].request, 'lgkm')
+        self.assertEqual(parts[-2].inputs, (parts[0].outputs[0], parts[2].outputs[0]))
+        self.assertEqual(parts[-1].request, '')
         # The second wave issues its shuffle at 2 and can finish at 16.
         ticks, _ = replay([(parts, 1.)], 1, 1, placement=WavePlacement(1, 2, 1.))
         self.assertEqual(ticks, 16.)
+        publication = Work(8., barrier=True, waits=(('lgkm', 0),), barrier_scope='lds_publication')
+        # The publication waits for VALU issue (t=14), not writeback (t=16).
+        self.assertEqual(replay([([*parts, publication], 1.)], 1, 1,
+                                placement=WavePlacement(1, 2, 1.))[0], 22.)
+
+    def test_single_wave_collective_preserves_separate_ports_in_resident_cta_replay(self):
+        op = SimpleNamespace(uid=10, opcode='tt.reduce', operands=(), results=(SimpleNamespace(uid=10),))
+        plan = SimpleNamespace(wave_steps=((10., 'LGKM', 2.), (4., 'VALU', 2.)),
+                               geometry=[{'cross_wave_extent': 1}], scratch_bytes=0, ordered_phases=())
+        work = Work(14., {'LGKM': 2., 'VALU': 2.}, outputs=(10,), request='lgkm',
+                    source_operation=10, source_lowering=(op, plan), issue={'LGKM': 2., 'VALU': 2.},
+                    wave_services=(('LGKM', 0, 2.), ('VALU', 0, 2.)))
+        hw = SimpleNamespace(p=SimpleNamespace(warps=1, operations=(op,)))
+        expanded, = expose_wave_frontiers(hw, [work], [], 4)
+        self.assertIsNotNone(expanded.device_expansion)
+        parts = expanded.device_expansion.nodes
+        self.assertEqual(parts[1].inputs, parts[0].outputs)
+        self.assertEqual(work_totals(parts), work_totals([work]))
+        # A partial LGKM threshold is not proved equivalent to the joined
+        # request; keep the full source operation in that control scope.
+        wait = Work(0., waits=(('lgkm', 1),))
+        self.assertIsNone(expose_wave_frontiers(hw, [work, wait], [], 4)[0].device_expansion)
 
     def test_wait_zero_keeps_latest_wave_and_loop_carry_whole(self):
         scalar = SimpleNamespace(shape=(), layout=None)

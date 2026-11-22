@@ -125,11 +125,8 @@ def _partition(work, waves, shared):
     return {family: rows[0] for family, rows in ports.items()}
 
 
-def scan_steps(work, waves, issue):
-    """The source-known wave scan circuit keeps the primitive service sum."""
-    if not work.source_lowering or work.source_lowering[0].opcode != 'tt.scan':
-        return None
-    steps = work.source_lowering[1].wave_steps
+def collective_steps(work, waves, issue, steps):
+    """Validate service conservation for a source-proved collective chain."""
     demand = defaultdict(float)
     for _, port, amount in steps:
         demand[port] += amount
@@ -147,12 +144,14 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
     each wave's production/consumption chain lets a ready wave issue while
     its sibling waits. Literal scalar LDS reads can also supply each wave
     separately. Their bank work and complete LGKM join remain visible to
-    publication, memory hazards and control.
+    publication, memory hazards and control. Collective issue phases are
+    useful even for one wave: another resident CTA may use the other port.
     """
     waves = hw.p.warps
-    if waves <= simds:
-        return nodes
+    time_shared = waves > simds
     operations = {op.uid: op for op in hw.p.operations}
+    if not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce') for op in operations.values()):
+        return nodes
     # Whole completion can stand for identical per-wave requests at cnt(0).
     # A partial wait would require distinct outstanding queues, which this
     # source pass does not infer from TTGIR.
@@ -180,6 +179,9 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             if (op is None or work.device_expansion is not None or work.lds_results
                     or work.request not in ('', 'lgkm') or (work.request == 'lgkm' and partial_lgkm)):
                 continue
+            recipe = getattr(work.source_lowering[1], 'wave_steps', ()) if work.source_lowering else ()
+            if not time_shared and not recipe:
+                continue
             read = _scalar_lds_read(hw, op, work)
             if not read and (work.memory or work.reads or work.writes or work.shared_allocations
                              or not _wave_local(hw, op, work)):
@@ -193,7 +195,11 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if read else None
             parts = []
             frontiers = set()
-            stages = scan_steps(work, waves, issue)
+            stages = collective_steps(work, waves, issue, recipe) if recipe else None
+            if not time_shared and not stages:
+                continue
+            shuffle_tails = []
+            last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
             ready_outputs = []
             for wave in range(waves):
                 args = tuple(('wave-value', arg, wave) if arg in previous else arg for arg in work.inputs)
@@ -201,21 +207,26 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 outputs = tuple(('wave-value', value, wave) for value in work.outputs)
                 ready_outputs.extend(outputs)
                 if stages:
-                    # Same-wave data edges order shuffles, combiner and
-                    # masks. Other waves can use the independent pipelines
-                    # without waiting for this entire scan to return.
+                    # Full same-wave round dependencies; no partial counter
+                    # wait or component-level LLVM scheduling is inferred.
                     for k, (latency, port, amount, service) in enumerate(stages):
-                        result = (('wave-scan-step', work.outputs[0], wave, k),) if k + 1 < len(stages) else outputs
+                        result = (('wave-collective-step', work.outputs[0], wave, k),) if k + 1 < len(stages) else outputs
                         parts.append(Work(latency, {port: service}, args, result, source=work.source,
                                           issue={port: amount}, logical_wave=wave,
                                           wave_services=((port, wave, amount),)))
+                        if k == last_shuffle:
+                            shuffle_tails.extend(result)
                         args = result
                 else:
                     parts.append(replace(work, services=per_wave, inputs=args, issue=wave_issue, outputs=outputs,
                                          request='', completion=completion, source_lowering=None, logical_wave=wave,
                                          wave_services=tuple((family, wave, amount) for family, amount in issue.items())))
+            if work.request and shuffle_tails:
+                # Publication waits for the actual final permutation in
+                # each wave, not for the subsequent arithmetic writeback.
+                parts.append(Work(0., inputs=tuple(shuffle_tails), source=work.source, request=work.request))
             parts.append(Work(0., inputs=tuple(ready_outputs), outputs=work.outputs,
-                              source=work.source, request=work.request))
+                              source=work.source, request='' if shuffle_tails else work.request))
             expansion = proved_expansion(work, parts, 'wave_local', frontier_inputs=frontiers)
             if expansion is not None:
                 out[-1] = replace(work, device_expansion=expansion)

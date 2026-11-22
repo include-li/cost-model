@@ -1,5 +1,7 @@
 import unittest
+from types import SimpleNamespace
 from unittest import mock
+from cost_model_mix.models.ttgir.linear_layout import LinearLayout
 from cost_model_mix.models.ttgir.calibration import Price
 from cost_model_mix.models.ttgir.ttgir_memory_contracts import lds_independent_burst_price
 from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
@@ -90,3 +92,24 @@ class SharedConversionBurstTests(unittest.TestCase):
         self.assertEqual(keys,['ds_write_b32','ds_write_b64','ds_write_b32',
                                'ds_read_b32','ds_read_b64','ds_read_b32'])
         self.assertTrue(all(r['inferred_instructions_per_wave']==1 for r in p.lookups if r['kind'].startswith('lds_')))
+
+    def test_wave_reachable_scratch_needs_cta_publication_for_replicated_warps(self):
+        h = HardwareInference(Reader(ir('    tt.return', blocked(1, 2), warps=2)).read(), LDSBurstFixture())
+        old_type = SimpleNamespace(bits=32, element='f32')
+        new_type = SimpleNamespace(bits=32, element='f32')
+        op = SimpleNamespace(operands=(SimpleNamespace(typ=old_type),), results=(SimpleNamespace(typ=new_type),))
+
+        def layout(registers, lanes, warp):
+            return LinearLayout((512 if warp else 256,), tuple(tuple((x,) for x in axis)
+                                                              for axis in (registers, lanes, (warp,), ())))
+
+        for warp in (0, 256):
+            # Two lane/register basis swaps require the pinned shared path.
+            src = layout((64, 128), (1, 2, 4, 8, 16, 32), warp)
+            dst = layout((1, 2), (64, 128, 4, 8, 16, 32), warp)
+            with mock.patch.object(h, 'layout', side_effect=lambda typ: src if typ is old_type else dst):
+                p = h.conversion(op)
+            self.assertEqual(p.geometry[0]['ownership_conversion']['kind'], 'wave')
+            self.assertEqual(p.geometry[1]['wave_exchange_decomposition']['algorithm'], 'warp_shared')
+            self.assertEqual(p.geometry[-1]['warp_synchronous'], bool(warp))
+            self.assertEqual(bool(p.barriers), not warp)
