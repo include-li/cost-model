@@ -43,6 +43,33 @@ def assembly_shapes(text):
     return shapes
 
 
+def feed_resolution(samples):
+    """Distinguish shapes only when repeat ranges separate at every phase.
+
+    If two shapes can swap under a legal phase/noise realization, the raw
+    feed cannot resolve their order in a mixed kernel. Take the slower
+    fast-repeat envelope within the unresolved class, without inferring a
+    small per-width advantage from an isolated run. Transitive unresolved
+    comparisons are pooled as well.
+    """
+    rates = {}
+    modes = tuple(itertools.product(WAVES, WIDTHS))
+    for pitch in PITCHES:
+        runs = {(mode,phase): tuple(samples[(pitch,phase,*mode,rep)] for rep in range(REPEATS))
+                for phase in PHASES for mode in modes}
+        unresolved = {mode:{mode} for mode in modes}
+        for a,b in itertools.combinations(modes,2):
+            if not (all(max(runs[a,p]) < min(runs[b,p]) for p in PHASES) or
+                    all(max(runs[b,p]) < min(runs[a,p]) for p in PHASES)):
+                union = unresolved[a] | unresolved[b]
+                for mode in union:
+                    unresolved[mode] = union
+        for (waves,width), group in unresolved.items():
+            for phase in PHASES:
+                rates[pitch,phase,waves,width] = max(min(runs[m,phase]) for m in group) * 1e6 / PROBE_CTAS
+    return rates
+
+
 def load_strided_feed(root, device, hashes, digest, error):
     manifest = root / 'manifest.json'
     if not manifest.is_file() or str(device.get('gcnArchName', 'gfx936')).split(':', 1)[0] != 'gfx936':
@@ -76,6 +103,6 @@ def load_strided_feed(root, device, hashes, digest, error):
         keys = set(itertools.product(PITCHES, PHASES, WAVES, WIDTHS))
         if set(samples) != {(*key, repeat) for key in keys for repeat in range(REPEATS)}:
             raise error('Incomplete rectangular feed samples')
-        return {key: min(samples[(*key, repeat)] for repeat in range(REPEATS)) * 1e6 / PROBE_CTAS for key in keys}
+        return feed_resolution(samples)
     except (OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
         raise error('Malformed gfx936 rectangular feed evidence') from exc

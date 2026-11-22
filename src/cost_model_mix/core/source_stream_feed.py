@@ -8,12 +8,13 @@ ordinary service when any domain, including a masked edge, cannot match.
 from dataclasses import dataclass, replace
 import math
 import re
+from itertools import product
 
 from ..models.ttgir.geometry import Expr
 from ..models.ttgir.ttgir_ir import Evaluator
-from ..models.ttgir.vmem_strided_feed import ROWS, ROW_BYTES, PROBE_CTAS, PITCHES, PHASES, WAVES
+from ..models.ttgir.vmem_strided_feed import ROWS, ROW_BYTES, PROBE_CTAS, PITCHES, PHASES, WAVES, WIDTHS
 from .algebra import Work
-from .source_device_packets import packet_proof
+from .source_device_packets import device_stream, packet_proof
 from .source_grid import AccessWindow
 
 
@@ -162,9 +163,11 @@ def matched_read(hw, shape, op, plan):
     tick = hw.cal.memory_service_contract.ticks_per_ns
     if not tick or not math.isfinite(ns * tick) or ns <= 0.:
         return None
+    modes = [(w,b) for w,b in product(WAVES,WIDTHS) if all(
+        samples[shape.pitch,p,w,b] == samples[shape.pitch,p,shape.waves,width] for p in PHASES)]
     return dict(ticks=ns*tick, calibrated_ns_per_cta=ns, pitch_bytes=shape.pitch, possible_base_phases=phases,
                 worst_measured_phase=phase, waves=shape.waves, width_bytes=width, row_bytes=ROW_BYTES,
-                rows_per_cta=ROWS, source='independent gfx936 default-buffer strided feed',
+                rows_per_cta=ROWS, rate_class_waves_widths=modes, source='independent gfx936 default-buffer strided feed',
                 contract='Effective isolated feed; explicit issue, RAW tail and write service unchanged')
 
 
@@ -195,3 +198,20 @@ def apply_feed(domains):
     updated = [([_adjust(n, proof['ticks']/amount) if n is read else n for n in nodes], weight)
                for (nodes, weight), read, amount in zip(domains, sites, old)]
     return updated, dict(proof, original_ticks_per_cta_range=[min(old),max(old)])
+
+
+def replay_feed(domains, blocks, units, resident):
+    """Do not mix a calibrated read with a bare max(load,compute) floor.
+
+    The old channel-dominance shortcut is inappropriate after substituting
+    a measured feed. Re-run *both* CU and backing traffic in one calendar,
+    even if local work now dominates. If the full graph cannot be replayed,
+    leave the complete original costs alone rather than favouring it.
+    """
+    updated, proof = apply_feed(domains)
+    if proof is None:
+        return domains, None, None
+    duration, schedule = device_stream(updated, blocks, units, resident)
+    if duration is None:
+        return domains, None, None
+    return updated, proof, (duration, schedule)
