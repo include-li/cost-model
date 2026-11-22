@@ -26,11 +26,13 @@ from .source_lds_read_packing import pack_scalar_lds_reads
 from .source_scalar_controls import prove_scalar_controls
 from .source_membar import local_barriers, only_transient_lds, scratch_last_phase
 from .source_device_packets import attach_memory_packets, expand_memory, packet_proof
+from .source_ticket_packets import ticket_packets
+from .source_vmem_response import buffer_replies
 from .source_cache_replay import Wire
 from .source_circuits import expose_component_circuit
 from .source_access import bound_packets, price_paired_lines
 from .source_local_reads import CausalReadWindow, LocalReadWindow, read_words
-from .source_read_reuse import immutable_load_scopes, read_key
+from .source_read_reuse import ReadScope, immutable_footprint_bound, immutable_load_scopes, read_key
 from .source_operand_frontier import expose_frontiers
 from .source_view_frontier import expose_register_views
 from .source_wave_frontier import expose_wave_frontiers
@@ -343,6 +345,7 @@ def replay_work(hw, op, plan, inputs, outputs):
     storage = getattr(region, 'storage', '')
     explicit_shared = isinstance(storage, str) and storage.startswith('shared:') and not storage.endswith(':?')
     wire = None
+    replies = ()
     if plan.backing_charges and not explicit_shared:
         by_port = backing_bytes(plan)
         count = sum(by_port.values())
@@ -362,7 +365,16 @@ def replay_work(hw, op, plan, inputs, outputs):
                 key = read_key(op, region, plan.geometry, scopes,
                                alignment=backing_read_alignment(hw, plan.memory_base))
                 if key is not None:
-                    wire = replace(wire, read_key=key, read_scope=scopes[op.uid])
+                    scope = scopes[op.uid]
+                    wire = replace(wire, read_key=key, read_scope=scope,
+                                   immutable_l2_bytes=0 if scope & ReadScope.CTA else immutable_footprint_bound(key))
+            if plan.cold_raw is None:
+                replies = buffer_replies(hw, op, plan)
+            if len(replies) == 1 and set(services) == {'VMEM', 'MEMORY_HBM'}:
+                packet = plan.issue_packets[0]
+                if 'address_setup' not in packet:
+                    report, hot = replies[0]
+                    wire = replace(wire, report_kind=report, l2_reply_ticks=hot)
     work = Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
                 request=request, waits=(('lgkm', 0),) if publication else (),
@@ -378,6 +390,10 @@ def replay_work(hw, op, plan, inputs, outputs):
                                     and op.opcode == 'tt.atomic_rmw' and op.attrs.get('atomic_order') == 'relaxed'
                                     and op.attrs.get('atomic_scope') == 'cta'),
                 atomic_wave_release=plan.atomic_wave_release)
+    if explicit_shared and plan.ticket_store is not None:
+        if storage == f'shared:{plan.ticket_store.destination}':
+            work.lds_ticket_packets = ticket_packets(hw, plan)
+            work.ticket_store_bank_guard = True
     if plan.component_circuit is not None:
         work.device_expansion = expose_component_circuit(work, op.uid, plan.component_circuit)
     if (getattr(hw, 'source_operand_frontiers', False) and not explicit_shared
@@ -391,7 +407,7 @@ def replay_work(hw, op, plan, inputs, outputs):
                      for i, packet in enumerate(plan.issue_packets))
         read_keys = packet_read_keys(hw, op, plan) if work.wire and work.wire.read_key is not None else ()
         expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
-                                  read_keys=read_keys)
+                                  read_keys=read_keys, replies=replies)
         work = attach_memory_packets(work, expansion)
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:

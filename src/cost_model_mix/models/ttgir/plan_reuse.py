@@ -192,6 +192,14 @@ class PlanReuse:
                                 capacity=runtime.MAX_PLANS))
 
     def resolve(self):
+        if self.op.opcode == 'tt.store':
+            from .ttgir_atomic_ticket import ticket_candidate
+            if ticket_candidate(self.op) is not None:
+                # This proof depends on a counter initializer and scalar
+                # trip counts outside the store's immediate operand slice.
+                # None of the existing frame/translation keys records that
+                # lifetime. Rebuild both bank price and proof together.
+                return self.hw._build_plan(self.op)
         # Probe precedence is explicit; no per-coordinate generic dispatch.
         for route in (self.mechanism, self.memory, self.candidate, self.frame):
             plan = route()

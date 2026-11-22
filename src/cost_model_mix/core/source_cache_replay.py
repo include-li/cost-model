@@ -26,6 +26,9 @@ class Wire:
     port_bytes: tuple = ()  # optional explicit split; never forward an already mixed burst
     read_key: object = None  # identical immutable load footprint in the replay scope
     read_scope: ReadScope = ReadScope.ITERATION
+    immutable_l2_bytes: int = 0  # a bound on distinct 64B lines of one identical read
+    report_kind: str = ''   # one source-proved request of a known result-return class
+    l2_reply_ticks: float | None = None  # matched L2 RAW, not a service-clock credit
 
     def port(self, resource):
         if not self.port_bytes:

@@ -11,6 +11,7 @@ from ..models.memory_service import BackingCharge
 from .algebra import Flow, Loop, Work, proved_expansion
 from .calendar import live_in, replay_streaming_device
 from .source_cache_replay import Wire, annotate_reload_pairs
+from .source_read_reuse import ReadScope, immutable_footprint_bound
 
 
 def packet_proof(plan):
@@ -31,7 +32,7 @@ def _remaining_port_work(total, sub):
     return result
 
 
-def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), read_keys=()):
+def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), read_keys=(), replies=()):
     """Preserve the exact launch traffic charge but expose request arrivals.
 
     ``charges`` is one (resident-CU demand, CTA issue) pair per packet.
@@ -80,8 +81,11 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), 
             raw, incoming = packet['transfer_latency'], prep.outputs
             packets.append(prep)
         resident_key = read_keys[index] if read_keys else None
+        immutable_l2_bytes = (immutable_footprint_bound(resident_key)
+                              if work.wire and not work.wire.read_scope & ReadScope.CTA else 0)
         if resident_key is None and work.wire and work.wire.read_key is not None:
             resident_key = op.uid, index, work.wire.read_key
+        report, l2_reply = replies[index] if replies else ('', None)
         packets.append(Work(raw, services, incoming, (label,),
                             work.memory, reads=work.reads, writes=work.writes, source=work.source,
                             issue=issue, issue_scope=work.issue_scope, service_scope=work.service_scope,
@@ -90,7 +94,8 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), 
                             wave_services=lanes,
                             wire=Wire(int(amount), max(raw, cost),
                                       read_key=resident_key,
-                                      read_scope=work.wire.read_scope) if work.wire else None))
+                                      read_scope=work.wire.read_scope, immutable_l2_bytes=immutable_l2_bytes,
+                                      report_kind=report, l2_reply_ticks=l2_reply) if work.wire else None))
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.
     packets.append(Work(0., inputs=tuple(completion), outputs=work.outputs, source=work.source))
@@ -103,7 +108,7 @@ def attach_memory_packets(work, expansion):
     if wire is not None and expansion is not None and sum(part.reads for part in expansion.nodes) > 1:
         # The per-packet identities remain bound inside the proof. CPU
         # fallback preserves the cold backing charges and whole RAW clock.
-        wire = replace(wire, read_key=None)
+        wire = replace(wire, read_key=None, immutable_l2_bytes=0)
     return replace(work, device_expansion=expansion, wire=wire)
 
 

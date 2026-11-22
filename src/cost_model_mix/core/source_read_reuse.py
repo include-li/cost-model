@@ -8,7 +8,7 @@ from enum import Flag, auto
 
 from ..models.static_memory import written_bases
 from ..models.ttgir.memory_access import default_cache
-from .memory import Region, cache_line_coverage
+from .memory import CACHE_LINE_BYTES, Region, cache_line_coverage
 
 
 _POINTER_VIEWS = frozenset(('tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.reshape',
@@ -133,3 +133,19 @@ def read_key(op, region, geometry, scopes, *, alignment=1):
     # Aggregate and packet admission use the same physical proof, with the
     # exact active address region of the corresponding transfer.
     return region.storage, cache_line_coverage(region.spans, alignment)
+
+
+def immutable_footprint_bound(key):
+    """Upper bound on the distinct lines of one certified packet identity.
+
+    Each interval assumes its worst base phase; different affine terms may
+    be disjoint. Overcount overlap rather than guessing the seed alignment.
+    This is a cache capacity bound, not the number of channel transactions.
+    A synthetic packet key carries no capacity proof.
+    """
+    if (not isinstance(key, tuple) or len(key) != 2 or not isinstance(key[0], str)
+            or not key[0].startswith('global:') or key[0] == 'global:?' or not isinstance(key[1], tuple)):
+        return 0
+    _, coverage = key
+    return CACHE_LINE_BYTES * sum((hi - lo + 2 * CACHE_LINE_BYTES - 2) // CACHE_LINE_BYTES
+                                  for _, lo, hi in coverage if hi > lo)

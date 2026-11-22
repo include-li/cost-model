@@ -1,0 +1,96 @@
+"""Bind RAW prices only for proved, default-cache plain buffer requests.
+
+Transport time and result-return time are separate. No price is inferred
+for a missing L2 width or different address form.
+"""
+from math import isfinite
+from functools import lru_cache
+
+from ..models.ttgir.abstract_addresses import evaluate as address_value
+from ..models.ttgir.memory_access import default_cache
+from ..models.ttgir.ttgir_ir import Expr
+
+
+PLAIN_BUFFER = 'gfx936_buffer_nosampler_default'
+
+
+@lru_cache(maxsize=16)
+def _l2_dword(calibration):
+    try:
+        price = calibration.vmem('buffer_load_dword', 4, 'L2', False, 'default', 'offen')
+    except ValueError:
+        return None
+    if price.evidence != 'measured' or "'L2'" not in price.source or not isfinite(price.latency):
+        return None
+    return price.latency
+
+
+def buffer_reply(hw, op, packet, raw, *, proved_offsets):
+    """One same-family instruction per logical wave and optional L2 tail."""
+    if (op.opcode != 'hcug.buffer_load' or getattr(hw.p, 'wave_size', 0) != 64
+            or getattr(hw.p, 'target', '') != 'hip:gfx936'
+            or not default_cache(op) or not proved_offsets):
+        return '', None
+    priced = [r for r in packet['plan'].lookups if r.get('kind') == 'vmem_load']
+    if (len(priced) != 1 or not priced[0]['primitive'].startswith('buffer_load_')
+            or priced[0].get('issued_waves') != hw.p.warps or priced[0].get('inferred_instructions_per_wave') != 1):
+        return '', None
+    row = priced[0]
+    price = row['price']
+    if (row['primitive'] != 'buffer_load_dword' or price.get('evidence') != 'measured'
+            or "'HBM'" not in price.get('source', '') or "'offen'" not in price.get('source', '')
+            or "'default'" not in price.get('source', '') or price.get('latency') != raw):
+        return PLAIN_BUFFER, None
+    try:
+        hot = _l2_dword(hw.cal)
+    except TypeError:  # synthetic unhashable adapters don't qualify
+        return PLAIN_BUFFER, None
+    return PLAIN_BUFFER, hot if hot is not None and 0. < hot < raw else None
+
+
+def buffer_replies(hw, op, plan):
+    """Bind offset variation in the live frame, not a translated cached plan.
+
+    A relative byte count or an approximate runtime-memory prior is not a
+    proof of simultaneously enabled divergent offsets. Evaluate the same
+    raw-buffer offset operand and lane coordinates as the source emitter;
+    never read the array payload or bind a candidate backend artifact.
+    """
+    if (op.opcode != 'hcug.buffer_load' or getattr(hw.p, 'target', '') != 'hip:gfx936'
+            or getattr(hw.p, 'wave_size', 0) != 64 or not default_cache(op)
+            or not plan.issue_packets or hw.p.warps > getattr(getattr(hw.cal, 'contract', None), 'simd_per_cu', 0)):
+        return ()
+    typ, (_, offset), mask, _, _ = hw._memory_spec(op)
+    if offset is None or not typ.shape:
+        return ()
+    layout = hw.layout(typ)
+    known_bytes = {}
+
+    def enabled_offset(coord):
+        if coord not in known_bytes:
+            known_bytes[coord] = None
+            if mask is not None and hw.symbolic.compile_facts.get(mask, coord).exact != 1:
+                return None
+            value = address_value(hw.eval, offset, coord)
+            if type(value) is int:
+                value = Expr(value)
+            if isinstance(value, Expr) and type(value.const) is int and all(type(n) is int for _, n in value.terms):
+                known_bytes[coord] = value.terms, (value.const * typ.bytes) & 0xffffffff
+        return known_bytes[coord]
+
+    def differs(reg, wave):
+        seen = {}
+        for lane in range(64):
+            coordinate = layout.apply(reg, lane, wave)
+            if any(i >= n for i, n in zip(coordinate, typ.shape)):
+                continue
+            affine = enabled_offset(coordinate)
+            if affine is not None:
+                terms, byte = affine
+                if seen.setdefault(terms, byte) != byte:
+                    return True
+        return False
+
+    return tuple(buffer_reply(hw, op, packet, packet.get('transfer_latency', packet['plan'].latency),
+                              proved_offsets=all(differs(packet['register_group'], w) for w in range(hw.p.warps)))
+                 for packet in plan.issue_packets)

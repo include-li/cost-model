@@ -7,6 +7,7 @@ import math
 from ..models.ttgir.scalar_memory import plain_load
 from .algebra import Flow, Loop, Work, counter_limits, proved_expansion
 from .source_atomic_packets import returning_atomic_waves
+from .source_ticket_packets import expand_ticket_scatter
 from .source_lds_address import literal_lds_read_address
 from .source_view_frontier import view_registers
 
@@ -200,6 +201,12 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     bound.update(work.outputs)
                     atomic_results.update(work.outputs)
                     evidence.append((work.source, waves, bool(previous)))
+                continue
+            if work.lds_ticket_packets and follows_atomic:
+                scatter = expand_ticket_scatter(work, previous)
+                if scatter is not None:
+                    out[-1] = replace(work, device_expansion=scatter)
+                    evidence.append((work.source, waves, True))
                 continue
             recipe = getattr(work.source_lowering[1], 'wave_steps', ()) if work.source_lowering else ()
             if not time_shared and not recipe and not follows_atomic:
