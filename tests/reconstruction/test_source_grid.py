@@ -7,7 +7,8 @@ from cost_model_mix.core.hardware_contract import GFX936
 from cost_model_mix.core.source import local_services
 from cost_model_mix.core.source_grid import AccessWindow, compose
 from cost_model_mix.core.source_launch import price_launch
-from cost_model_mix.core.source_read_reuse import ReadScope, immutable_load_scopes
+from cost_model_mix.core.memory import Region
+from cost_model_mix.core.source_read_reuse import ReadScope, immutable_load_scopes, read_key
 from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
 
@@ -66,6 +67,27 @@ class SourceGridTests(unittest.TestCase):
         self.assertEqual(list(reads(private, 'B').values()), [ReadScope.CTA])
         self.assertFalse(reads(BODY, 'B'))
         self.assertFalse(reads(same, 'A'))
+
+    def test_plain_global_load_can_share_complete_immutable_spans_across_sites(self):
+        body = BODY.replace('    %v = hcug.buffer_load %src[%idx] : tensor<64xi32, #b>',
+            '    %base = tt.splat %src : !tt.ptr<i32> -> tensor<64x!tt.ptr<i32>, #b>\n'
+            '    %addr = tt.addptr %base, %idx : tensor<64x!tt.ptr<i32>, #b>, tensor<64xi32, #b>\n'
+            '    %v = tt.load %addr : tensor<64x!tt.ptr<i32>, #b>\n'
+            '    %again = tt.load %addr : tensor<64x!tt.ptr<i32>, #b>').replace('tt.splat %pos', 'tt.splat %row')
+        ir = Reader(PRELUDE + body + ' tt.return\n }\n}').read()
+        instance = {'provenance': {'compiler_buffer_bindings': {'src': {'storage': 'A'},
+                                                                'dst': {'storage': 'B'}}}}
+        first, second = [op for op in ir.operations if op.opcode == 'tt.load']
+        self.assertEqual(first.operands[0].typ.address_space, 1)
+        self.assertEqual(first.operands[0].typ.shape, (64,))
+        scopes = immutable_load_scopes(ir, instance)
+        self.assertEqual(scopes, {first.uid: ReadScope.CTA, second.uid: ReadScope.CTA})
+        span = Region('global:A', (((('program_id:0', 256),), 0, 256),), True)
+        self.assertEqual(read_key(first, span, (), scopes), read_key(second, span, (), scopes))
+        self.assertIsNotNone(read_key(first, span, (), scopes))
+        self.assertIsNone(read_key(second, span, ({'unknown_control': True},), scopes))
+        instance['provenance']['compiler_buffer_bindings']['dst']['storage'] = 'A'
+        self.assertEqual(immutable_load_scopes(ir, instance), {})
 
     def test_footprint_fit_cannot_reprice_the_device_without_completion_order(self):
         channel = SimpleNamespace(bound=lambda n, op, cache, *args: ('MEMORY_'+cache, n*(.1 if cache=='HBM' else .02), {}))

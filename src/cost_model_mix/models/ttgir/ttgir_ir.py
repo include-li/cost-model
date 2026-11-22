@@ -340,6 +340,10 @@ class Reader:
                     typ = types[len(results)] if len(results) < len(types) else types[-1] if types else (operands[0].typ if operands else IRType())
                     if opcode in ('arith.cmpi','arith.cmpf'): typ = IRType(typ.shape,'i1',typ.layout)
                     if opcode == 'tt.load': typ = typ.loaded()
+                    # The custom tt.addptr syntax prints pointer and offset
+                    # operand types, with no separate result type.
+                    if opcode == 'tt.addptr' and operands:
+                        typ = operands[0].typ
                     v = self.value(key,typ,result_index=len(results)); results.append(v)
                     if count > 1 and i == 0: scope[name] = v
                     scope[key] = v

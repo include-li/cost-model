@@ -11,8 +11,9 @@ from ..models.ttgir.memory_access import default_cache
 from .memory import Region
 
 
-_PURE = frozenset(('tt.make_range', 'tt.get_num_programs', 'tt.splat', 'tt.broadcast',
-                   'tt.expand_dims', 'tt.reshape', 'tt.trans', 'ttg.convert_layout'))
+_POINTER_VIEWS = frozenset(('tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.reshape',
+                            'tt.trans', 'ttg.convert_layout'))
+_PURE = _POINTER_VIEWS | {'tt.make_range', 'tt.get_num_programs'}
 
 
 class ReadScope(Flag):
@@ -70,18 +71,49 @@ def immutable_load_scopes(program, instance):
         memo[value.uid] = scope
         return scope
 
+    def pointer_scope(value):
+        """Prove one bound global root and the scope of its address offsets."""
+        seen = set()
+        scope = ReadScope.LAUNCH
+        while value.typ.pointer and value.typ.address_space == 1 and value.uid not in seen:
+            if value.uid in args:
+                return value, scope
+            seen.add(value.uid)
+            producer = value.producer
+            if producer is None:
+                break
+            if producer.opcode == 'tt.addptr' and len(producer.operands) == 2:
+                offset = variation(producer.operands[1])
+                if offset is None:
+                    break
+                scope |= offset
+            elif producer.opcode not in _POINTER_VIEWS or len(producer.operands) != 1:
+                break
+            value = producer.operands[0]
+        return None
+
     loads = {}
     for op in program.operations:
-        if op.opcode != 'hcug.buffer_load' or len(op.operands) < 2 or not default_cache(op):
+        if op.opcode not in ('hcug.buffer_load', 'tt.load') or not op.operands or not default_cache(op):
             continue
-        base, offset = op.operands[:2]
-        bound = bindings.get(base.name.lstrip('%')) if base.uid in args and base.typ.pointer else None
-        if not bound or not bound.get('storage') or bound['storage'] in modified_storage:
+        operands = op.operands
+        if op.opcode == 'hcug.buffer_load':
+            if len(operands) < 2 or operands[0].uid not in args or operands[0].typ.address_space != 1:
+                continue
+            base, offsets, inherited = operands[0], operands[1:2], ReadScope.LAUNCH
+            mask_args = operands[2:3]
+        else:
+            proof = pointer_scope(operands[0])
+            if proof is None:
+                continue
+            base, inherited = proof
+            offsets, mask_args = (), operands[1:2]
+        binding = bindings.get(base.name.lstrip('%'), {})
+        if not binding.get('storage') or binding['storage'] in modified_storage:
             continue
-        mask = op.operands[2:3]
-        scope = combined([offset, *(v for v in mask if v.typ.element == 'i1')])
+        scope = combined([*offsets, *(v for v in mask_args if v.typ.element == 'i1')])
         if scope is not None:
-            loads[op.uid] = scope
+            loads[op.uid] = inherited | scope
     return loads
 
 
@@ -98,6 +130,7 @@ def read_key(op, region, geometry, scopes):
         prefixes += ('iteration:',)
     if any(not symbol.startswith(prefixes) for terms, _, _ in region.spans for symbol, _ in terms):
         return None
-    # The site identity keeps distinct packet layouts, masks and aliases
-    # from being conflated. Runtime fills bind private/iteration scopes.
-    return op.uid, region.storage, region.spans
+    # A complete aggregate transfer fills these exact byte ranges. A
+    # different load may reuse them after completion within the same scope.
+    # A packet that only covers part of this span needs its own identity.
+    return region.storage, region.spans

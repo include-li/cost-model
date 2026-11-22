@@ -83,12 +83,13 @@ def live_in(nodes, defined=None):
 
 
 class Timeline(Schedule):
-    def __init__(self, nodes, *, expose_loops=False, placement=None):
+    def __init__(self, nodes, *, expose_loops=False, placement=None, device_queue=False):
         super().__init__(counter_limits(nodes))
         self.events = [({}, ())]  # Event zero is CTA admission.
         self.wire_events = {}
         self.active_wire = None
         self.placement = placement
+        self.device_queue = device_queue
         self.active_lanes = {}
         self.whole_issue = {}
         self.wave_issue = {}
@@ -121,6 +122,15 @@ class Timeline(Schedule):
                 wire = replace(wire, read_key=(wire.read_key, self.loop_path))
             self.wire_events[id(used)] = wire
         return self.event(arrival, used)
+
+    def service_arrival(self, start, port):
+        if self.device_queue and port.startswith('MEMORY_'):
+            # The device calendar applies congestion after requests reach
+            # the physical port. In particular an older read that routes to
+            # a busy L2 port must not hold an unrelated HBM request from this
+            # CTA. VMEM issue, aliases and completion edges already exist.
+            return start
+        return super().service_arrival(start, port)
 
     def issue(self, work):
         self.active_wire=work.wire
@@ -485,7 +495,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     if not blocks or not any(key.startswith('MEMORY_')
                              for nodes, _ in reference for key in work_totals(nodes)):
         return None, {'reason': 'no streaming device work'}
-    timelines = [Timeline(nodes, expose_loops=expose_loops, placement=placement) for nodes, _ in reference]
+    timelines = [Timeline(nodes, expose_loops=expose_loops, placement=placement, device_queue=True) for nodes, _ in reference]
     if any(t.opaque for t in timelines):
         return None, {'reason': 'opaque control scope has no streaming event order'}
     graphs = [t.graph(compact=True) for t in timelines]
@@ -514,7 +524,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
             reuse_capacity = 0
             static_cost['cache_replay_store_note'] = 'no per-CTA store stamp in a replica group'
     if coarse_domains is not None:
-        refined = [Timeline(nodes, expose_loops=expose_loops, placement=placement) for nodes, _ in domains]
+        refined = [Timeline(nodes, expose_loops=expose_loops, placement=placement, device_queue=True) for nodes, _ in domains]
         if any(t.opaque for t in refined):
             static_cost['device_packet_fallback'] = 'packet scope has no explicit event order'
         else:

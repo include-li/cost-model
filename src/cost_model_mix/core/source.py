@@ -21,6 +21,7 @@ from .dispatch import WavePlacement, wave_services
 from .hardware import Hardware, normalized_services
 from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
 from .memory import Region, from_geometry
+from .source_lds_address import share_lds_read_bases
 from .source_membar import local_barriers
 from .source_device_packets import expand_memory, packet_proof
 from .source_cache_replay import Wire
@@ -686,6 +687,7 @@ def score_stage(model, record, instance, grid):
         evidence = _facts(evidence_enabled())
         nodes = materialization_pressure(hw, extract(hw, program.root, evidence), evidence)
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
+            nodes = share_lds_read_bases(hw, nodes, evidence.setdefault('lds_immediate_reads', []), replay_work)
             nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work, local_services)
             nodes = expose_frontiers(hw, nodes, evidence.setdefault('operand_frontiers', []), replay_work, local_services)
             nodes = expose_register_views(hw, nodes, evidence.setdefault('register_view_frontiers', []), local_services)
@@ -738,7 +740,7 @@ def score_stage(model, record, instance, grid):
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
     for kind in ('register_reduction_frontiers', 'operand_frontiers', 'register_view_frontiers',
-                 'read_line_bursts', 'local_read_returns', 'loop_entry_layouts'):
+                 'read_line_bursts', 'local_read_returns', 'loop_entry_layouts', 'lds_immediate_reads'):
         proofs = [dict(site, domain_point=row['domain_point']) for row in reports for site in row.get(kind, ())]
         if proofs:
             result[kind] = proofs
