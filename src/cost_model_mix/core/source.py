@@ -373,7 +373,10 @@ def replay_work(hw, op, plan, inputs, outputs):
                 shared_allocations=(storage,) if explicit_shared else (),
                 barrier_scope='lds_publication' if publication else '', source_operation=op.uid,
                 wire=wire, cold_raw=plan.cold_raw, backing_charges=plan.backing_charges,
-                wave_services=wave_services(plan, hw.p.warps))
+                wave_services=wave_services(plan, hw.p.warps),
+                relaxed_lds_atomic=(getattr(hw, 'tle_membar', False) and explicit_shared and atomic
+                                    and op.opcode == 'tt.atomic_rmw' and op.attrs.get('atomic_order') == 'relaxed'
+                                    and op.attrs.get('atomic_scope') == 'cta'))
     if plan.component_circuit is not None:
         work.device_expansion = expose_component_circuit(work, op.uid, plan.component_circuit)
     if (getattr(hw, 'source_operand_frontiers', False) and not explicit_shared
@@ -708,6 +711,7 @@ def score_stage(model, record, instance, grid):
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
     read_scopes = immutable_load_scopes(program, instance)
     reused_scratch_base = program.warps > 1 and only_transient_lds(program)
+    tle_membar = program.target == 'hip:gfx936' and any(op.opcode.startswith('tle.') for op in program.operations)
     combined = []
     reports, domains = [], []
     for point, weight in domain_points(tuple(grid), program, instance):
@@ -715,6 +719,7 @@ def score_stage(model, record, instance, grid):
         hw.service_waves=effective_waves
         hw.immutable_read_scopes = read_scopes
         hw.reused_scratch_base = reused_scratch_base and program.target == 'hip:gfx936'
+        hw.tle_membar = tle_membar
         hw.streaming_packet_view = launch_blocks > resident * units
         hw.strided_feed = strided_feed
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64

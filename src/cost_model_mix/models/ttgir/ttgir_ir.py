@@ -374,6 +374,10 @@ class Reader:
             if opcode == 'arith.constant': attrs['literal'] = syntax[len('arith.constant'):].split(' : ',1)[0].strip()
             if opcode.startswith(('arith.cmp','tt.atomic_rmw','hcug.buffer_atomic_rmw')):
                 tail = syntax[len(opcode):].strip(); attrs['predicate'] = tail.split(',',1)[0]
+            if opcode == 'tt.atomic_rmw':
+                semantics = re.match(r'tt\.atomic_rmw\s+\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*,', syntax)
+                if semantics:
+                    attrs['atomic_order'], attrs['atomic_scope'] = semantics.groups()
             order = re.search(r'order\s*=\s*array<i32:\s*([^>]+)>',syntax)
             if order: attrs['order'] = [int(v.strip()) for v in order.group(1).split(',')]
             dim = re.search(r'\b(x|y|z)\s*:',syntax)

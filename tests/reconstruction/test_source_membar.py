@@ -1,5 +1,6 @@
 """The source fence is the compiler's LDS queue wait, not an all-device drain."""
 import unittest
+from dataclasses import replace
 
 from cost_model_mix.core.algebra import Flow, Loop, Schedule, Work, walk
 from cost_model_mix.core.memory import Region
@@ -66,6 +67,46 @@ class SourceLocalMembar(unittest.TestCase):
         self.assertEqual(max(state.values['after'].values()), 37.)
         self.assertEqual(max(state.finish.values()), 100.)
         self.assertEqual(set(state.reads), {b})
+
+    def test_tle_atomic_only_chain_preserves_publication_for_an_ordinary_reader(self):
+        region = 'shared:histogram'
+        atomic = replace(access(region, True, 5), reads=True, relaxed_lds_atomic=True)
+        chained = Loop([atomic], 4)
+        nodes, sites = local_barriers([chained, access(region, False, 9)], 10.)
+        self.assertEqual(len(nodes[0].body), 1)
+        self.assertEqual([site['line'] for site in sites], [9])
+        self.assertTrue(nodes[1].barrier)
+        _, ordered = local_barriers([replace(atomic, relaxed_lds_atomic=False), atomic], 10.)
+        self.assertEqual(len(ordered), 1)
+
+    def test_relaxed_atomic_admission_keeps_shared_bank_work_and_result_dependencies(self):
+        region = Region('shared:counts')
+        one = Work(20., {'LGKM': 1., 'LDS_ATOMIC_SHARED': 4.}, outputs=('a',),
+                   memory=region, reads=True, writes=True, request='lgkm', relaxed_lds_atomic=True)
+        two = replace(one, outputs=('b',))
+        load = Work(1., outputs=('c',), memory=region, reads=True)
+        states = Schedule(trace_events=True).run([one, two, load])
+        services = [e.start for e in states.execution_events if e.resource == 'LDS_ATOMIC_SHARED']
+        self.assertEqual(services, [0., 4.])
+        self.assertEqual(max(states.values['c'].values()), 25.)
+        gated = Schedule().run([one, replace(two, inputs=('a',)), load])
+        self.assertEqual(max(gated.values['c'].values()), 41.)
+        tail = Schedule().run([Loop([one], 3), load])
+        self.assertEqual(max(tail.values['c'].values()), 29.)
+
+    def test_ttgir_atomic_scope_and_order_remain_separate_from_opcode(self):
+        text = """module {
+ tt.func public @probe(%p: !tt.ptr<i32, 3>, %v: i32) {
+   %a = tt.atomic_rmw add, relaxed, cta, %p, %v : (!tt.ptr<i32, 3>, i32) -> i32
+   tt.return
+ }
+}
+"""
+        program = Reader(text).read()
+        atomic = next(op for op in program.operations if op.opcode == 'tt.atomic_rmw')
+        self.assertEqual(atomic.attrs['predicate'], 'add')
+        self.assertEqual(atomic.attrs['atomic_order'], 'relaxed')
+        self.assertEqual(atomic.attrs['atomic_scope'], 'cta')
 
     def test_waits_for_lds_not_for_valu_writeback_or_vm_response(self):
         nodes = [Work(90., {'VALU': 2.}), Work(40., {'LGKM': 1.}, request='lgkm'),

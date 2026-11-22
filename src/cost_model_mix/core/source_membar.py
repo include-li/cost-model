@@ -15,14 +15,18 @@ from .algebra import Flow, Loop, Work
 class Effects:
     reads: frozenset = frozenset()
     writes: frozenset = frozenset()
+    atomics: frozenset = frozenset()
     scratch_pending: bool = False
 
     def union(self, other):
         return Effects(self.reads | other.reads, self.writes | other.writes,
-                       self.scratch_pending or other.scratch_pending)
+                       self.atomics | other.atomics, self.scratch_pending or other.scratch_pending)
 
     def conflicts(self, other):
-        return bool(self.writes & (other.reads | other.writes) or self.reads & other.writes)
+        # HCU Membar's __TLE__ filter excludes atomic/atomic pairs. Reads and
+        # writes of other kinds still conflict with the same shared interval.
+        return bool((self.writes | self.atomics) & (other.reads | other.writes)
+                    or self.reads & other.writes or (self.reads | self.writes) & other.atomics)
 
 
 def _merge(states):
@@ -101,8 +105,11 @@ def local_barriers(nodes, latency):
             if not (item.shared_allocations or item.scratch_begin or item.scratch_end):
                 continue
             roots = frozenset(item.shared_allocations)
-            current = Effects(roots if item.reads else frozenset(), roots if item.writes else frozenset(),
-                              item.scratch_end)
+            if item.relaxed_lds_atomic:
+                current = Effects(atomics=roots, scratch_pending=item.scratch_end)
+            else:
+                current = Effects(reads=roots if item.reads else frozenset(), writes=roots if item.writes else frozenset(),
+                                  scratch_pending=item.scratch_end)
             if id(item) not in sites and state.scratch_pending and item.scratch_begin:
                 sites[id(item)] = {'line': item.source, 'allocations': ('transient-scratch-at-zero',),
                                    'read': False, 'write': True, 'kind': 'transient_scratch_reuse'}
