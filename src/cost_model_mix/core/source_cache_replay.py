@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from math import gcd
 
 from .memory import Region
+from .source_read_reuse import ReadScope
 
 LINE_BYTES = 64
 
@@ -26,6 +27,7 @@ class Wire:
     hot_ticks: float = 0.
     port_bytes: tuple = ()  # optional explicit split; never forward an already mixed burst
     read_key: object = None  # identical immutable load footprint in the replay scope
+    read_scope: ReadScope = ReadScope.ITERATION
 
     def port(self, resource):
         if not self.port_bytes:
@@ -187,6 +189,10 @@ class ReadResidency:
             return False
         complete, position = self.fills[key]
         return complete <= ready and admitted_bytes - position + request_bytes <= self.capacity
+
+    def forget(self, keys):
+        for key in keys:
+            self.fills.pop(key, None)
 
     def admit(self, key, ready, position, raw, hot):
         if key is None:

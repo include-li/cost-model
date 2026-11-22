@@ -14,6 +14,7 @@ from cost_model_mix.core.source_access import bind_packets
 from cost_model_mix.core.source_cache_replay import Wire
 from cost_model_mix.core.source_launch import price_launch
 from cost_model_mix.core.source_local_reads import CausalReadWindow
+from cost_model_mix.core.source_read_reuse import ReadScope
 from cost_model_mix.execution import execution_scope
 from cost_model_mix.models.ttgir.calibration import Price
 from cost_model_mix.models.ttgir.memory_access import default_cache
@@ -122,6 +123,23 @@ class ReplayBoundary(unittest.TestCase):
                                                          expose_loops=True, **kw)
         self.assertEqual(distinct_iterations['stationary_read_l2_bytes'], 0)
 
+    def test_loop_invariant_private_read_retains_its_own_cta_fill(self):
+        load = Work(8., {'MEMORY_HBM': 4.}, inputs=('prev',), outputs=('next',), reads=True,
+                    wire=Wire(64, 8., read_key=('site',), read_scope=ReadScope.CTA))
+        loop = Loop([load], 3, (('prev', 'initial', 'next', 'result'),))
+        domains = [([loop], 1.)]
+        options = dict(expose_loops=True, read_capacity=1024, l2_rate=1. / 64)
+        # CTA two takes a fresh cold miss despite using an identical plan.
+        # Within each CTA, actual loop-carried readiness proves fill order.
+        _, proof = replay_streaming_device(domains, 2, 1, 1, **options)
+        self.assertEqual(proof['private_read_l2_bytes'], 256)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 8., 'MEMORY_L2': 4.})
+        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 5):
+            _, grouped = replay_streaming_device(domains, 2, 2, 1, **options)
+        self.assertEqual(grouped['identical_cu_replicas'], 2)
+        self.assertEqual(grouped.get('private_read_l2_bytes', 0), 0)
+        self.assertEqual(grouped['device_port_work'], {'MEMORY_HBM': 24.})
+
     def test_a_proved_resident_read_waits_for_the_l2_port(self):
         load = Work(8., {'MEMORY_HBM': 4.}, outputs=('done',), reads=True,
                     wire=Wire(64, 8., read_key=('weight',)))
@@ -167,6 +185,26 @@ class ReplayBoundary(unittest.TestCase):
         self.assertEqual(proof['mode'], 'replicated_device_ports')
         self.assertEqual(proof['scheduled_ctas'], 8)
         self.assertLessEqual(proof['replayed_dispatch_events'], 8)
+
+    def test_packet_events_cannot_change_replica_count_or_drop_device_work(self):
+        def memory_work(packets):
+            return [Work(3., {'MEMORY_HBM': 16. / packets}, reads=True) for _ in range(packets)]
+
+        base = [(memory_work(1), 1.)]
+        packets = [(memory_work(3), 1.)]
+        overflow = [(memory_work(8), 1.)]
+        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 24):
+            duration, coarse = replay_streaming_device(base, 8, 8, 1)
+            _, fine = replay_streaming_device(packets, 8, 8, 1, coarse_domains=base)
+            limit, fallback = replay_streaming_device(overflow, 8, 8, 1, coarse_domains=base)
+        self.assertGreater(fine['replayed_dispatch_events'], coarse['replayed_dispatch_events'])
+        self.assertEqual(fine['mode'], 'streaming_device_ports')
+        self.assertEqual(fine['scheduled_ctas'], 8)
+        self.assertAlmostEqual(fine['device_port_work']['MEMORY_HBM'], 128.)
+        self.assertEqual(fallback['mode'], fine['mode'])
+        self.assertIn('device_packet_fallback', fallback)
+        self.assertEqual(fallback['device_port_work'], coarse['device_port_work'])
+        self.assertEqual(limit, duration)
 
     def test_known_loop_can_overlap_requests_from_initial_residents(self):
         body = [Work(5., {'MEMORY_HBM': 4.}, inputs=('prev',), outputs=('next',), reads=True)]

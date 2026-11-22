@@ -95,6 +95,7 @@ class Work:
     stream_feed: object = None     # TTGIR proof for a complete isolated device read feed
     backing_charges: tuple = ()    # physical byte accounting, independent of service clocks
     wave_services: tuple = ()     # TTGIR-proved (SIMD family, logical wave, total issue work)
+    logical_wave: int | None = None  # explicitly lowered wave-local SSA packet
 
 
 @dataclass(frozen=True)
@@ -250,6 +251,12 @@ class Schedule:
     def issue_floor(self, issue):
         return issue
 
+    def issue_clocks(self, work, families):
+        return (self.ports.get(key, {}) for key in families)
+
+    def record_issue(self, work, port, finish):
+        self.ports[port] = finish
+
     def issue(self, work):
         arrival = latest(self.control, *(self.values.get(v, self.control) for v in work.inputs))
         if work.in_order:arrival=latest(arrival,self.pc)
@@ -278,12 +285,12 @@ class Schedule:
             arrival = latest(arrival, self.barrier_finish)
         occupancy = work.services if work.issue is None else work.issue
         issue = self.issue_floor({key: value for key, value in occupancy.items() if value and not memory_backend(key)})
-        start = latest(arrival, *(self.ports.get(key, {}) for key in issue))
+        start = latest(arrival, *self.issue_clocks(work, issue))
         compute = {key: value for key, value in work.services.items() if not memory_backend(key)}
         start = self.reserve(start, compute)
         finish = delay(start, max(work.latency, max(issue.values(), default=0.)))
         for key, amount in issue.items():
-            self.ports[key] = delay(start, amount)
+            self.record_issue(work, key, delay(start, amount))
         lds_start = None
         for key, amount in occupancy.items():
             if amount and memory_backend(key):

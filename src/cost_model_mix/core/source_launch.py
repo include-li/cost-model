@@ -18,7 +18,11 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
     blocks_per_cu = math.ceil(blocks / units)
     def compute_unit_clock(work):
         expanded, packets = expose_packets(work)
-        ticks, details = replay(expanded, blocks_per_cu, resident, expose_loops=True, placement=placement)
+        count = packets['source_packet_events']
+        ticks, details = replay(expanded, blocks_per_cu, resident, expose_loops=True, placement=placement,
+                                coarse_domains=work if count else None)
+        if details.get('local_packet_fallback'):
+            packets.update(packets_budgeted_as_bursts=count, source_packet_events=0)
         return ticks, dict(details, **packets)
 
     local, local_proof = compute_unit_clock(domains)

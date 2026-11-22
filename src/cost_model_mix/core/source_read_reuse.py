@@ -1,9 +1,11 @@
-"""Prove an immutable, PID-independent TTGIR load footprint.
+"""Prove the variation scope of immutable TTGIR buffer reads.
 
 Launch geometry classes can have a concrete representative PID even for an
 address that varies across the class. Prove independence from SSA, not from
 the lack of a PID term in the representative's evaluated address.
 """
+from enum import Flag, auto
+
 from ..models.static_memory import written_bases
 from ..models.ttgir.memory_access import default_cache
 from .memory import Region
@@ -13,38 +15,62 @@ _PURE = frozenset(('tt.make_range', 'tt.get_num_programs', 'tt.splat', 'tt.broad
                    'tt.expand_dims', 'tt.reshape', 'tt.trans', 'ttg.convert_layout'))
 
 
-def stationary_loads(program, instance):
+class ReadScope(Flag):
+    LAUNCH = 0
+    CTA = auto()
+    ITERATION = auto()
+
+
+def immutable_load_scopes(program, instance):
+    """Label addresses AND predicates by where the same footprint can recur.
+
+    The same SSA load can execute again within a CTA even when PID changes
+    its address between CTAs. Loop occurrence is part of identity only
+    when an induction (or its bounds) can affect the request. Unknown
+    progress through a carry is never assumed to be a repeat.
+    """
     bindings = instance.get('provenance', {}).get('compiler_buffer_bindings', {})
     if not bindings:
-        return frozenset()
+        return {}
     written = written_bases(program)
     if any(name not in bindings or not bindings[name].get('storage') for name in written):
-        return frozenset()
+        return {}
     modified_storage = {bindings[name]['storage'] for name in written}
     inductions = {op.induction.uid: op.bounds for op in program.operations
                   if op.opcode == 'scf.for' and op.induction is not None}
     args = {arg.uid for arg in program.arguments}
-    uniform_cache = {}
+    memo = {}
 
-    def uniform(value):
-        if value.uid in uniform_cache:
-            return uniform_cache[value.uid]
-        uniform_cache[value.uid] = False
+    def combined(values):
+        scope = ReadScope.LAUNCH
+        for value in values:
+            other = variation(value)
+            if other is None:
+                return None
+            scope |= other
+        return scope
+
+    def variation(value):
+        if value.uid in memo:
+            return memo[value.uid]
+        memo[value.uid] = None
         producer = value.producer
+        scope = None
         if value.uid in args:
-            proved = True
+            scope = ReadScope.LAUNCH
         elif value.uid in inductions:
-            # At a matching iteration, every CTA has the same induction
-            # value. Unknown carries and loop results are not induction.
-            proved = all(uniform(v) for v in inductions[value.uid])
-        elif producer is not None and (producer.opcode in _PURE or producer.opcode.startswith('arith.')):
-            proved = all(uniform(v) for v in producer.operands)
-        else:
-            proved = False
-        uniform_cache[value.uid] = proved
-        return proved
+            bounds = combined(inductions[value.uid])
+            if bounds is not None:
+                scope = bounds | ReadScope.ITERATION
+        elif producer is not None:
+            if producer.opcode == 'tt.get_program_id':
+                scope = ReadScope.CTA
+            elif producer.opcode in _PURE or producer.opcode.startswith('arith.'):
+                scope = combined(producer.operands)
+        memo[value.uid] = scope
+        return scope
 
-    loads = set()
+    loads = {}
     for op in program.operations:
         if op.opcode != 'hcug.buffer_load' or len(op.operands) < 2 or not default_cache(op):
             continue
@@ -52,18 +78,26 @@ def stationary_loads(program, instance):
         bound = bindings.get(base.name.lstrip('%')) if base.uid in args and base.typ.pointer else None
         if not bound or not bound.get('storage') or bound['storage'] in modified_storage:
             continue
-        mask = next((v for v in op.operands[2:3] if v.typ.element == 'i1'), None)
-        if uniform(offset) and (mask is None or uniform(mask)):
-            loads.add(op.uid)
-    return frozenset(loads)
+        mask = op.operands[2:3]
+        scope = combined([offset, *(v for v in mask if v.typ.element == 'i1')])
+        if scope is not None:
+            loads[op.uid] = scope
+    return loads
 
 
-def read_key(op, region, geometry, eligible):
-    if op.uid not in eligible or not isinstance(region, Region) or not region.complete or not region.spans:
+def read_key(op, region, geometry, scopes):
+    scope = scopes.get(op.uid)
+    if scope is None or not isinstance(region, Region) or not region.complete or not region.spans:
         return None
-    if (any(row.get('unknown_control') for row in geometry)
-            or any(not symbol.startswith('iteration:') for terms, _, _ in region.spans for symbol, _ in terms)):
+    if any(row.get('unknown_control') for row in geometry):
         return None
-    # Iteration-local bounds are scoped again at the actual repeated event.
-    # The site identity also keeps distinct packet layouts from overlapping.
+    prefixes = ()
+    if scope & ReadScope.CTA:
+        prefixes += ('program_id:',)
+    if scope & ReadScope.ITERATION:
+        prefixes += ('iteration:',)
+    if any(not symbol.startswith(prefixes) for terms, _, _ in region.spans for symbol, _ in terms):
+        return None
+    # The site identity keeps distinct packet layouts, masks and aliases
+    # from being conflated. Runtime fills bind private/iteration scopes.
     return op.uid, region.storage, region.spans
