@@ -14,6 +14,7 @@ import re
 
 from .geometry import Expr, expression
 from .linear_layout import LayoutRegistry, balanced, split_top
+from .memory_access import MEMORY_OPS, cache_qualifiers
 from .safety import InputError, allowed_path, sha256
 
 SSA = r'%[-\w.$]+(?:#\d+)?'
@@ -29,6 +30,12 @@ class IRType:
 
     @property
     def pointer(self): return self.element.startswith('!tt.ptr<')
+    @property
+    def address_space(self):
+        if not self.pointer:
+            return None
+        fields = split_top(self.element[len('!tt.ptr<'):-1])
+        return 1 if len(fields) == 1 else int(fields[-1]) if fields[-1].isdigit() else None
     @property
     def pointee(self):
         return split_top(self.element[len('!tt.ptr<'):-1])[0] if self.pointer else self.element
@@ -337,6 +344,10 @@ class Reader:
                     if count > 1 and i == 0: scope[name] = v
                     scope[key] = v
             attrs = {}
+            if opcode in MEMORY_OPS:
+                modifiers = cache_qualifiers(syntax)
+                if modifiers:
+                    attrs['memory_qualifiers'] = modifiers
             for key,value in re.findall(r'([\w.]+)\s*=\s*(-?\d+|true|false)',syntax):
                 attrs[key] = int(value) if re.fullmatch(r'-?\d+',value) else value == 'true'
             # Discardable AxisInfo hints can be rank-shaped dense integer

@@ -1,17 +1,17 @@
 """Native-ranking.v1 API. No two-layout comparator or strategy fallback."""
-from contextlib import nullcontext
 from pathlib import Path
-import time, importlib
+import time
 import difflib, posixpath, struct
 from .storage import read_json, digest, identity
 from .inputs import InputError, validate_request, read_guard
 from .budget import analysis_budget, AnalysisTimeout
 from .models.ttgir.calibration import Calibration as TTCalibration
-from .models.ttgir.ttgir_model import TTGIRModel
 from .models.native.calibration import Calibration as ISACalibration
 from .models.native.model import NativeModel
 from .core.source import SourceModel
 from .core.machine import MachineModel
+from .core import plan as graph_replay
+from .plan_inputs import Unscorable
 from .configuration import MODES, validate_prediction_config
 from .models.grid_domain import DomainError
 from ._resources import PACKAGE_ROOT, reference_root, prediction_config, code_files
@@ -20,10 +20,6 @@ class Predictor:
     def __init__(self, config, model_factories=None, score_observer=None):
         config = prediction_config(config)
         validate_prediction_config(config)
-        for directory in ('ttgir','native'):
-            for module in sorted((PACKAGE_ROOT/'models'/directory).glob('*.py')):
-                if not module.stem.startswith('__'):
-                    importlib.import_module(__package__+'.models.'+directory+'.'+module.stem)
         self.score_observer=score_observer; self.score_observer_errors=[]
         self.config=dict(config,selection_strategy='independent-score',independent_score_policy='native-ranking')
         self.models={}; self.calibrations={}; self.calibration_files={}; self.initialization_reads={}
@@ -107,7 +103,6 @@ class Predictor:
             if deadline is not None and layer=='isa':
                 remaining=deadline-(time.monotonic()-pool_start)
                 if remaining<=0:
-                    from .scoring import Unscorable
                     try:
                         raise Unscorable('Pool deadline reached before this ISA analysis started','no_model_return_before_pool_deadline')
                     except Unscorable as exc:
@@ -161,8 +156,6 @@ class Predictor:
 
     def _score_candidate(self, request, candidate, layer, *, cache_result=True):
         """Guarded implementation; cache identity has no pool/opponent."""
-        from .scoring import score_plan
-        from .scoring import Unscorable
         from .inputs import _walk
         import copy
         if layer not in ('ttgir','isa'):raise ValueError('Unknown inference layer')
@@ -233,10 +226,9 @@ class Predictor:
             self._notify_score_event('analysis_started',candidate['id'],layer)
             with read_guard(files) as analysis_opened:
                 base.update(analysis_invoked=True,analysis_source='single-candidate-model')
-                scope = getattr(model, 'analysis_scope', nullcontext)
                 remaining=max(0.,budget-(time.monotonic()-start)) if budget is not None else None
                 if remaining is not None and remaining<=0:raise AnalysisTimeout('Iteration proof resolution exhausted the candidate analysis budget')
-                with analysis_budget(remaining), scope(), stage_memo.activate(model,closure,stage_conditions):
+                with analysis_budget(remaining), stage_memo.activate(model,closure,stage_conditions):
                     bound_instance=request['instance']
                     if request.get('input_facts'):
                         facts=read_json(request['input_facts'])
@@ -247,29 +239,8 @@ class Predictor:
                         proof=facts.get('producer',{})
                         if digest(proof['path'])!=proof['sha256']:raise InputError('Initializer producer source changed')
                         bound_instance=dict(bound_instance,source_constant_buffers=facts['buffers'])
-                    nominal=score_plan(model,spec,bound_instance,layer)
-                    policy=getattr(model,'backend_scenario','separate_dpp')
-                    witnesses={policy:nominal['score']} if layer=='ttgir' and not isinstance(model, SourceModel) else {}
-                    bound_rows=[nominal]
-                    if layer=='ttgir' and nominal.get('resource_lower_score',nominal['score'])!=nominal['score']:
-                        witnesses[policy+':source_packed_resource']=nominal['resource_lower_score']
-                    if layer=='ttgir' and nominal['dpp_eligible'] and getattr(model,'assess_backend',False):
-                        scenario=model.backend_scenario
-                        try:
-                            alternate='fused_dpp' if scenario=='separate_dpp' else 'separate_dpp'
-                            model.backend_scenario=alternate
-                            fused=score_plan(model,spec,bound_instance,layer)
-                            bound_rows.append(fused)
-                            witnesses[alternate]=fused['score']
-                            if fused.get('resource_lower_score',fused['score'])!=fused['score']:
-                                witnesses[alternate+':source_packed_resource']=fused['resource_lower_score']
-                        finally:model.backend_scenario=scenario
-                    if layer=='ttgir' and not isinstance(model, SourceModel):
-                        nominal['score_bounds']={
-                            'lower':min(row.get('score_bounds',{}).get('lower',row['score']) for row in bound_rows),
-                            'upper':max(row.get('score_bounds',{}).get('upper',row['score']) for row in bound_rows),
-                            'scope':'DPP, source fusion, packing and finite service model envelope; not GPU confidence limits'}
-                base.update(nominal,status='scored',witness_scores=witnesses)
+                    nominal = graph_replay.score_plan(model, spec, bound_instance, layer)
+                base.update(nominal, status='scored', witness_scores={})
             opened.update(analysis_opened)
         except (AnalysisTimeout,TimeoutError) as exc:
             base.update(execution_status='timed_out',reason=str(exc),reason_code='execution_timeout',error_type=type(exc).__name__)
@@ -322,10 +293,7 @@ class Predictor:
         model=self.models.get(layer)
         try:
             if model is None:raise RuntimeError('The previous model could not be reconstructed')
-            kwargs={}
-            if isinstance(model,TTGIRModel):
-                kwargs={'backend_scenario':model.backend_scenario,'assess_backend':model.assess_backend}
-            self.models[layer]=type(model)(self.calibrations[layer],**kwargs)
+            self.models[layer] = type(model)(self.calibrations[layer])
             if hasattr(model,'analysis_policy'):self.models[layer].analysis_policy=dict(model.analysis_policy)
             if isinstance(self.models[layer],NativeModel) and hasattr(model,'ttgir_model'):
                 self.models[layer].ttgir_model=self.models.get('ttgir')

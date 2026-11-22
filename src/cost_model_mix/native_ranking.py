@@ -165,7 +165,7 @@ def native_regions(model, kernel, instance, context):
             kernel, proofs = prove_native_recurrences(kernel, cfg)
     except RecurrenceNotProven as exc:
         from .iterations import location_key
-        from .scoring import Unscorable
+        from .plan_inputs import Unscorable
         resolution=getattr(model,'iteration_resolution',None)
         policy=getattr(model,'analysis_policy',{})
         permitted=resolution.permitted_sources if resolution is not None and policy.get('allow_unknown_iteration_fallback') else set()

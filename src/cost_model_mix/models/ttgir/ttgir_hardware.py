@@ -71,7 +71,10 @@ class Plan:
     counter: str = ''
     lds_completion_tail: object = None
     ordered_phases: list = field(default_factory=list)
-    reload_packets: list = field(default_factory=list)  # non-serialized TTGIR address/predicate witnesses
+    backing_charges: tuple = ()  # immutable priced byte counts; diagnostics are consumers only
+    packet_quota: object = None  # address-independent PacketQuota
+    access_packets: object = None  # bound after template instantiation, never cached
+    cold_raw: float | None = None  # pre-credit RAW tail, for transactional withdrawal
     lds_packet_stream: object = None
     register_reduce_suffix: object = None
 
@@ -87,6 +90,7 @@ class Plan:
         merge_work(self.wave_demand, other.wave_demand)
         merge_work(self.wave_unknown_peak, other.wave_unknown_peak, alternative=True)
         self.issue_packets += other.issue_packets
+        self.backing_charges += other.backing_charges
         for key,value in other.eliminable_demand.items():self.eliminable_demand[key]=self.eliminable_demand.get(key,0.)+value
         self.eliminable_latency+=other.eliminable_latency
         for key,value in other.conditional_demand.items():self.conditional_demand[key]=self.conditional_demand.get(key,0.)+value
@@ -382,20 +386,17 @@ class HardwareInference:
         sample = address(coordinate())
         is_lds = isinstance(sample,Pointer) and sample.address_space == 3
         base = sample.base if isinstance(sample,Pointer) else ''
-        if (not is_lds and getattr(self.cal, 'packet_geometry', False) and op.opcode == 'tt.load'
-                and not typ.shape and typ.bytes == 4 and isinstance(sample, Pointer) and sample.address_space == 1):
-            if not hasattr(self, 'entry_smem_sites'):
-                from .scalar_memory import entry_scalar_loads
-                self.entry_smem_sites = entry_scalar_loads(self.p, self.scalar_uniform)
-            if op.uid in self.entry_smem_sites:
-                plan = self.primitive('s_load_dword', 'smem_load', 1, width=4, waves=waves)
-                plan.memory_base, plan.reads = base, True
-                plan.geometry.append({'scalar_load_lowering': 'entry-live wave-uniform dword',
-                                      'compiler_rule': 'LLVM f6ded0b: AMDGPUAnnotateUniformValues / isUniformLoad',
-                                      'requested_payload_bytes': waves * 4,
-                                      'completion_price': plan.lookups[-1]['price']['evidence'] if plan.lookups else 'unavailable',
-                                      'merge_evidence': 'none; keep one request per source load and wave'})
-                return plan
+        from .scalar_memory import load_form
+        scalar_form = load_form(self, op, typ) if not is_lds else None
+        if scalar_form == 'entry_smem' and isinstance(sample, Pointer) and sample.address_space == 1:
+            plan = self.primitive('s_load_dword', 'smem_load', 1, width=4, waves=waves)
+            plan.memory_base, plan.reads = base, True
+            plan.geometry.append({'scalar_load_lowering': 'entry-live wave-uniform dword',
+                                  'compiler_rule': 'LLVM f6ded0b: AMDGPUAnnotateUniformValues / isUniformLoad',
+                                  'requested_payload_bytes': waves * 4,
+                                  'completion_price': plan.lookups[-1]['price']['evidence'] if plan.lookups else 'unavailable',
+                                  'merge_evidence': 'none; keep one request per source load and wave'})
+            return plan
         if is_lds and atomic and hasattr(self.cal,'atomic_burst_contract'):
             from .runtime_atomics import summarized_atomic
             summary=summarized_atomic(self,op,typ,pointer,mask,sample,registers,coordinate,in_bounds,canonical_owner)
@@ -431,12 +432,10 @@ class HardwareInference:
             vector //= 2
         width = vector * ebytes
         out = Plan(memory_base=base, reads=not store, writes=store or atomic)
-        if not is_lds and getattr(self.cal, 'packet_geometry', False) and width == 8:
-            from .scalar_memory import low_word_load
-            if low_word_load(op, self.demand.users):
-                width = 4
-                out.geometry.append({'scalar_load_lowering': 'only low i32 word used',
-                                     'source_stride_bytes': ebytes, 'estimated_request_bytes': width})
+        if scalar_form == 'low_word':
+            width = 4
+            out.geometry.append({'scalar_load_lowering': 'only low i32 word used',
+                                 'source_stride_bytes': ebytes, 'estimated_request_bytes': width})
         kind = ('lds_' if is_lds else '')+('atomic' if atomic else 'store' if store else 'load')
         if not is_lds and not atomic: kind = 'vmem_'+('store' if store else 'load')
         cache,cache_proof = self.cache_scene(base) if not is_lds else ('L2',{})
@@ -456,32 +455,12 @@ class HardwareInference:
             primitive = path+('_atomic_add' if atomic else '_store_' if store else '_load_')
             if not atomic: primitive += ('dwordx4' if width == 16 else 'dwordx2' if width == 8 else 'dword' if width >= 4
                                         else ('short' if store else 'ushort') if width == 2 else ('byte' if store else 'ubyte'))
-        reload_kind = ''
-        reload_bases = getattr(self, 'reload_bases', None)
-        paired_read = (getattr(self.cal, 'vmem_line_burst', False) and getattr(self, 'streaming_packet_view', False) and
-                       self.p.target == 'hip:gfx936' and self.p.wave_size == 64 and waves == 1 and
-                       op.opcode == 'tt.load' and primitive == 'global_load_dwordx4' and registers == 4 * vector)
-        local_reads = getattr(self, 'local_read_window', None)
-        local_return = local_reads is not None and not local_reads.disabled
-        if ((reload_bases is not None or paired_read or local_return) and base and isinstance(sample, Pointer) and
-                sample.address_space == 1):
-            from ...core.source_cache_replay import wire_kind
-            binding = self.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
-            storage = binding.get('storage', base)
-            reload_kind = wire_kind(op, primitive)
-            if reload_kind == 'buffer_store' and reload_bases is not None:
-                reload_bases.add(storage)
-            elif reload_kind == 'global_load' and not paired_read and storage not in (reload_bases or ()):
-                reload_kind = ''
-            elif reload_kind == 'buffer_load' and not local_return:
-                reload_kind = ''
         maximum_latency = 0.; issued_positions = 0; seen_requests = set()
         atomic_requests=[]
         cohort_capable=is_lds and atomic and hasattr(self.cal,'atomic_burst_contract')
         support=self.atomic_address_support(pointer,typ) if cohort_capable else None
         for reg in range(0,registers,vector):
             offsets,active = [],[]; lds_lanes = []; mask_states=[];compile_mask_states=[];request_coordinates=[];runtime_active=[]
-            reload_lanes = []
             for warp in range(waves):
                 for lane in range(64):
                     c = coordinate(reg,lane,warp); on = enabled(c,reg,lane,warp) and in_bounds(reg,lane,warp)
@@ -496,16 +475,6 @@ class HardwareInference:
                     compile_mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if compile_value is None else 'known_false' if compile_value==0 else 'known_true')
                     addr = address(c); offset = addr.offset.times(ebytes) if isinstance(addr,Pointer) else None
                     offsets.append(offset); active.append(on)
-                    if reload_kind and on:
-                        if (not isinstance(addr, Pointer) or addr.base != base or addr.address_space != 1 or
-                                type(offset.const) is not int or any(type(v) is not int for _, v in offset.terms)):
-                            reload_kind = ''
-                        else:
-                            predicate = self.eval.evaluate(mask, c) if mask is not None else True
-                            literal = known(predicate)
-                            if literal != 0:
-                                key = True if literal == 1 else predicate if isinstance(predicate, Expr) and predicate.terms else None
-                                reload_lanes.append((warp, offset.terms, offset.const, key))
                     # A lane kept active only because its mask bit provably
                     # depends on runtime data is feasible traffic, not known
                     # traffic. Non-runtime unresolved masks stay in the point.
@@ -623,13 +592,9 @@ class HardwareInference:
             issued_positions += 1; out.add(part,serial=False); out.geometry.append(geom)
             packet = {'register_group':reg,'vector_elements':vector,'plan':part}
             if physical_packets:
-                packet.update(footprint_growth=footprint_delta,
+                packet.update(width=width, footprint_growth=footprint_delta,
                               packet_line_bytes=64*sum(row['lines'] for row in geom['waves']))
             out.issue_packets.append(packet)
-            if reload_kind:
-                out.reload_packets.append((width, tuple(reload_lanes)))
-        if not reload_kind or len(out.reload_packets) != len(out.issue_packets):
-            out.reload_packets.clear()
         if not is_lds and not atomic:
             direction = 'store' if store else 'load'
             units = active_compute_units(self.cal, self.eval.grid)
@@ -638,29 +603,8 @@ class HardwareInference:
                        conditional_quantity=traffic.conditional_quantity)
             else:
                 quantities = packets.quantities(traffic.quantity)
-                first_fill = None
-                if paired_read and reload_kind == 'global_load' and cache == 'HBM':
-                    from .vmem_line_burst import paired_line_fill
-                    binding = self.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
-                    # The actual current ABI argument is aligned; a known
-                    # view origin may reduce the storage-relative alignment.
-                    align = math.gcd(64, getattr(self.arguments.get(base), 'alignment', 1),
-                                      binding.get('offset', 0)*ebytes)
-                    if align >= 16:
-                        first_fill = paired_line_fill(out.reload_packets, align)
-                request_bytes = sum(quantities.values())
-                if first_fill is not None and 0 < first_fill < request_bytes:
-                    repeats = int(request_bytes - first_fill)
-                    attach(out,self.cal,first_fill,direction,'HBM',units,primitive)
-                    attach(out,self.cal,repeats,direction,'L2',units,primitive)
-                    out.geometry.append({'read_line_burst': {'line_bytes': 64, 'issued_packets': 4, 'waves': 1,
-                        'packet_request_bytes': int(request_bytes), 'first_fill_bytes': first_fill,
-                        'repeated_request_bytes': repeats, 'worst_phase_alignment_bytes': align,
-                        'service_bytes_by_port': (('MEMORY_HBM', first_fill), ('MEMORY_L2', repeats)),
-                        'contract': 'measured paired-line burst scene; not a counter-observed fill or a shorter VMEM RAW'}})
-                else:
-                    for matched, quantity in quantities.items():
-                        attach(out,self.cal,quantity,direction,cache,units,primitive,full_packets=matched)
+                for matched, quantity in quantities.items():
+                    attach(out,self.cal,quantity,direction,cache,units,primitive,full_packets=matched)
                 # The packet geometry is pointer-relative. If the ABI only
                 # proves e.g. 16 B alignment, a different 64 B base phase
                 # can grow the compulsory footprint beyond the relative
@@ -673,7 +617,10 @@ class HardwareInference:
                 else:
                     quotas = tuple(p['packet_line_bytes'] for p in out.issue_packets)
                     packet_contract = 'physical request lines of each packet'
-                out.geometry.append({'physical_packet_bytes': sum(quantities.values()),
+                request_bytes = sum(quantities.values())
+                from .memory_access import PacketQuota
+                out.packet_quota = PacketQuota.certify(request_bytes, quotas, out.issue_packets, out.geometry)
+                out.geometry.append({'physical_packet_bytes': request_bytes,
                                      'compulsory_footprint_bytes': traffic.quantity,
                                      'device_packet_quotas':quotas,'device_packet_contract':packet_contract})
         if cohort_capable:
@@ -771,7 +718,7 @@ class HardwareInference:
                                    directions[is_store][repetition]))
                 if is_store and not wave_shared:
                     phase(self.primitive('s_barrier', 'barrier'))
-        if (getattr(self, 'streaming_packet_view', False) and self.p.target == 'hip:gfx936' and
+        if (getattr(self.cal, 'packet_geometry', False) and self.p.target == 'hip:gfx936' and
                 self.p.warps == 1 and wave_shared and source.element == dest.element == 'bf16' and
                 len(out.ordered_phases) == 2 and exchange.repetition_count == 1):
             from .ttgir_local_lds import conversion_read_stream
@@ -886,9 +833,10 @@ class HardwareInference:
                 phase(scratch.partial('lds_store', round_index))
             phase(self.primitive('s_barrier', 'barrier'))
             phase(scratch.broadcast_load())
-        if (getattr(self, 'streaming_packet_view', False) and single and typ.element == 'f32' and
-                combiner[0].opcode == 'arith.addf' and local_fold is not None and
-                op.operands[0].producer is not None and op.operands[0].producer.opcode == 'arith.extf'):
+        # This is an intrinsic decomposition of the same reduction. Whether
+        # the current operand has a packet frontier is checked on the SSA DAG.
+        if (getattr(self.cal, 'packet_geometry', False) and single and typ.element == 'f32' and
+                combiner[0].opcode == 'arith.addf' and local_fold is not None):
             out.register_reduce_suffix = (warp_plan, axis, register_reduce, outputs)
         out.geometry.append({'reduction_axis':axis,'intra_thread_extent':register_reduce,'intra_wave_extent':lane_reduce,'cross_wave_extent':warp_reduce,
                              'payload_32bit_components':components,'full_wave_target_fastpath':full_wave,'scratch_bytes':out.scratch_bytes,'scan':False,

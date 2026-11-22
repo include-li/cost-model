@@ -300,7 +300,30 @@ def replay_cohort(graphs, weights, blocks, resident):
     return max(end, max(ports.values(), default=0.)), used_classes
 
 
-def replay_streaming_device(domains, blocks, compute_units, resident, *, reuse_capacity=0):
+def device_cohorts(counts, event_counts, budget, initial_slots):
+    """Compress very large launches into drained cohorts of the same graph.
+
+    Distribute every class's *integer* launch count as evenly as possible.
+    At most one extra cohort shape per remainder is replayed, so neither a
+    rare edge class nor its share of device bytes goes missing.
+    """
+    variants = 1 + sum(n > 0 for n in counts)
+    if budget < variants:
+        return ()
+    load = sum(n * events for n, events in zip(counts, event_counts))
+    groups = max(2, math.ceil(load / (budget // variants)))
+    shares = [divmod(n, groups) for n in counts]
+    edges = sorted({0, groups, *(r for _, r in shares)})
+    batches = [(tuple(q + int(start < r) for q, r in shares), end - start)
+               for start, end in zip(edges, edges[1:])]
+    batches = [(sizes, repeat) for sizes, repeat in batches if sum(sizes)]
+    if (any(sum(sizes) < initial_slots for sizes, _ in batches) or
+            sum(sum(n * e for n, e in zip(sizes, event_counts)) for sizes, _ in batches) > budget):
+        return ()
+    return tuple(batches)
+
+
+def replay_streaming_device(domains, blocks, compute_units, resident, *, reuse_capacity=0, allow_cohorts=False):
     """Replay affine/acyclic CTA work with CU-local resources and shared HBM/L2.
 
     A device service slot wakes one FIFO request, not every blocked CTA.
@@ -308,8 +331,6 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *, reuse_c
     treating an opaque loop as a single all-card reservation would deny the
     overlap this model is intended to witness.
     """
-    from collections import defaultdict, deque
-    from .source_cache_replay import ReuseClock
     if not blocks or not any(key.startswith('MEMORY_')
                              for nodes, _ in domains for key in work_totals(nodes)):
         return None, {'reason': 'no streaming device work'}
@@ -324,8 +345,14 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *, reuse_c
     load = sum(n * len(g[1]) for n,g in zip(counts,graphs))
     unreduced = sum(n * len(t.events) for n,t in zip(counts,timelines))
     static_cost = {'estimated_dispatch_events':load, 'uncompressed_events':unreduced}
-    if load > 4 * _EVENT_BUDGET:
-        return None, dict(static_cost, reason='device event budget exceeded after clock contraction')
+    event_budget = 4 * _EVENT_BUDGET
+    if load > event_budget:
+        batches = (device_cohorts(counts, [len(g[1]) for g in graphs], event_budget, compute_units * resident)
+                   if allow_cohorts else ())
+        if not batches:
+            return None, dict(static_cost, reason_code='event_budget', reason='device event budget exceeded after clock contraction')
+    else:
+        batches = ((tuple(counts), 1),)
     wire_graphs=[]
     if reuse_capacity:
         for t,g in zip(timelines,graphs):
@@ -334,6 +361,41 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *, reuse_c
         if any(w is None for g in wire_graphs for w in g.values()):
             reuse_capacity=0
             static_cost['store_reload_reason']='incomplete device traffic bytes'
+    if load <= event_budget:
+        finish, details = _replay_device_graphs(graphs, counts, compute_units, resident, reuse_capacity, wire_graphs)
+        return finish, dict(static_cost, **details)
+    from collections import Counter
+    finish = 0.
+    totals = Counter()
+    ports = Counter()
+    minimum, maximum = None, 0
+    for sizes, repeats in batches:
+        time, proof = _replay_device_graphs(graphs, sizes, compute_units, resident, reuse_capacity, wire_graphs)
+        finish += time * repeats
+        for key in ('scheduled_ctas', 'scheduled_events', 'forwarded_load_bytes', 'reload_considered',
+                    'reload_within_window', 'mixed_request_hbm_order_ticks'):
+            totals[key] += proof.get(key, 0) * repeats
+        ports.update({name: ticks * repeats for name, ticks in proof.get('device_port_work', {}).items()})
+        lo = proof.get('reload_min_intervening_bytes')
+        if lo is not None:
+            minimum = lo if minimum is None else min(minimum, lo)
+        maximum = max(maximum, proof.get('reload_max_intervening_bytes', 0))
+    details = dict(static_cost, mode='drained_streaming_device_cohorts', active_cus=compute_units,
+                   launch_classes=counts, cohort_classes=batches,
+                   replayed_dispatch_events=sum(sum(n * len(g[1]) for n, g in zip(sizes, graphs)) for sizes, _ in batches),
+                   contract='Same joint FIFO replay; drain between repeated balanced CTA cohorts',
+                   **totals)
+    if reuse_capacity:
+        details.update(qualified_store_reload_window_bytes=reuse_capacity,
+                       reload_min_intervening_bytes=minimum, reload_max_intervening_bytes=maximum,
+                       device_port_work=dict(ports))
+    return finish, details
+
+
+def _replay_device_graphs(graphs, counts, compute_units, resident, reuse_capacity, wire_graphs):
+    from collections import defaultdict, deque
+    from .source_cache_replay import ReuseClock
+    blocks = sum(counts)
     ledger=ReuseClock(max((w.tail for g in wire_graphs for w in g.values()),default=0.)) if reuse_capacity else None
     port_work = defaultdict(float)
     serialized_hbm_order = 0.
@@ -341,7 +403,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *, reuse_c
     reuse_min=math.inf
     reuse_max=0
     compute_units = min(compute_units, blocks)
-    classes = iter(launch_classes(weights, blocks))
+    classes = iter(launch_classes(counts, blocks))
     q, r = divmod(blocks, compute_units)
     remaining = [q + int(cu < r) for cu in range(compute_units)]
     per_cu = [{} for _ in remaining]
@@ -447,7 +509,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *, reuse_c
                     heapq.heappush(calendar, (state.arrivals[child], cta, child, ''))
     finish = max(end, max(device.values(), default=0.),
                  max((max(cu.values(), default=0.) for cu in per_cu), default=0.))
-    proof={**static_cost, 'mode': 'streaming_device_ports', 'scheduled_ctas': launched,
+    proof={'mode': 'streaming_device_ports', 'scheduled_ctas': launched,
                     'active_cus': compute_units, 'scheduled_events': phases_completed,
                     'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}
     if ledger is not None:

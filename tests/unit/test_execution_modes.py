@@ -50,7 +50,7 @@ class RetryableAnalysisTests(unittest.TestCase):
                      'read_contract':{'ttgir':{str(path):digest(path)}}}
             for error in (AnalysisTimeout('budget'),RuntimeError('transient failure')):
                 predictor.candidate_score_cache.clear()
-                with patch('cost_model_mix.scoring.score_plan',side_effect=[error,{'score':1.,'dpp_eligible':False}]) as compute:
+                with patch('cost_model_mix.core.plan.score_plan',side_effect=[error,{'score':1.,'dpp_eligible':False}]) as compute:
                     first=predictor.score_candidate(request,candidate,'ttgir')
                     second=predictor.score_candidate(request,candidate,'ttgir')
                 self.assertNotEqual(first['execution_status'],'completed')

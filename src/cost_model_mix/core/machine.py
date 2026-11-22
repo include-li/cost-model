@@ -11,7 +11,7 @@ from ..models.native.native_lds import native_address_geometry
 from ..native_recurrence import _native_count, _source_count
 from ..native_expansion import physical_multiblock_count, regular_loop
 from .algebra import COUNTER_MAX
-from ..scoring import Unscorable
+from ..plan_inputs import Unscorable
 from . import VERSION
 from .hardware import Hardware, CacheReuse, memory_identity, residency
 from .algebra import Work, Loop, Flow, phases, walk

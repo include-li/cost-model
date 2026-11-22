@@ -1,0 +1,137 @@
+"""Synthetic SSA and clock counterexamples to the v31 audit findings."""
+from dataclasses import replace
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from cost_model_mix.core.algebra import Work, proved_expansion
+from cost_model_mix.core.calendar import replay_streaming_device
+from cost_model_mix.core.hardware_contract import GFX936
+from cost_model_mix.core.memory import Region
+from cost_model_mix.core.source import SourceModel
+from cost_model_mix.core.source_access import bind_packets
+from cost_model_mix.core.source_launch import price_launch
+from cost_model_mix.core.source_local_reads import CausalReadWindow
+from cost_model_mix.execution import execution_scope
+from cost_model_mix.models.ttgir.calibration import Price
+from cost_model_mix.models.ttgir.memory_access import default_cache
+from cost_model_mix.models.ttgir.plan_reuse import PlanTemplate, physical_mechanism_key
+from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference, Plan
+from cost_model_mix.models.ttgir.ttgir_ir import Reader
+
+
+LAYOUT = '''#b = #ttg.blocked<{sizePerThread = [1], threadsPerWarp = [64], warpsPerCTA = [1], order = [0]}>
+module attributes {"ttg.num-warps" = 1 : i32, "ttg.threads-per-warp" = 64 : i32, ttg.target = "hip:gfx936"} {
+'''
+
+
+class PrimitiveFixture:
+    device = {}
+    packet_geometry = True
+
+    def price(self, inst, **_):
+        return Price(10., 1., 'VALU', 'synthetic')
+
+
+def read_program():
+    return Reader(LAYOUT + ''' tt.func public @copy(%p: !tt.ptr<i32> {tt.divisibility = 64 : i32}) {
+    %r = tt.make_range {start = 0 : i32, end = 64 : i32} : tensor<64xi32, #b>
+    %delta = arith.constant dense<16> : tensor<64xi32, #b>
+    %cg = arith.addi %r, %delta : tensor<64xi32, #b>
+    %a = hcug.buffer_load %p[%r] : tensor<64xi32, #b>
+    %b = hcug.buffer_load %p[%cg] : tensor<64xi32, #b>
+    %c = hcug.buffer_load %p[%cg] cacheModifier = .cg : tensor<64xi32, #b>
+    tt.return
+ }
+}''').read()
+
+
+class SourceBinding(unittest.TestCase):
+    def test_translated_template_never_carries_old_address_packets(self):
+        p = read_program()
+        a, b, explicit = (op for op in p.operations if op.opcode == 'hcug.buffer_load')
+        hw = HardwareInference(p, PrimitiveFixture(), {'provenance': {'compiler_buffer_bindings': {'p': {'offset': 16}}}})
+        plan = Plan(memory_base='p', issue_packets=[{'register_group': 0, 'width': 4, 'plan': Plan()}],
+                    geometry=[{'waves': [{'offset_min': 0}], 'address_ranges': [{'terms': [], 'lower': 0, 'upper': 256}]}])
+        first = bind_packets(hw, a, plan, 'buffer_load')
+        self.assertTrue(default_cache(b))   # SSA %cg is not a cache attribute.
+        self.assertFalse(default_cache(explicit))
+        self.assertEqual(first.packets[0][1][0][2], 64)
+        translated = PlanTemplate(replace(plan, access_packets=first), ()).instantiate(hw, b, 64, 0)
+        self.assertEqual(translated.geometry[0]['address_ranges'][0]['lower'], 64)
+        self.assertIsNone(translated.access_packets)
+        second = bind_packets(hw, b, translated, 'buffer_load')
+        self.assertEqual(second.packets[0][1][0][2], 128)
+        self.assertEqual(first.packets[0][1][-1][2] + 64, second.packets[0][1][-1][2])
+
+    def test_intrinsic_reduction_template_is_independent_of_producer_and_launch(self):
+        region = ''' <{axis = 0 : i32}> ({
+    ^bb0(%x: f32, %y: f32):
+      %sum = arith.addf %x, %y : f32
+      tt.reduce.return %sum : f32
+    }) : (tensor<128xf32, #b>) -> f32
+'''
+        p = Reader(LAYOUT + ''' tt.func public @fold(%direct: tensor<128xf32, #b>, %narrow: tensor<128xbf16, #b>) {
+    %wide = arith.extf %narrow : tensor<128xbf16, #b> to tensor<128xf32, #b>
+    %a = "tt.reduce"(%direct)''' + region + '   %b = "tt.reduce"(%wide)' + region + '  tt.return\n }\n}').read()
+        a, b = (op for op in p.operations if op.opcode == 'tt.reduce')
+        self.assertEqual(b.operands[0].producer.opcode, 'arith.extf')
+        cal = PrimitiveFixture()
+        for order in ((a, b), (b, a)):
+            with execution_scope('fast') as session:
+                hw = HardwareInference(p, cal)
+                hw.mechanism_facts = {}
+                self.assertEqual(physical_mechanism_key(hw, a), physical_mechanism_key(hw, b))
+                for i, op in enumerate(order):
+                    hw.streaming_packet_view = bool(i)
+                    self.assertIsNotNone(hw.plan(op).register_reduce_suffix)
+                self.assertEqual(len(session.mechanisms), 1)
+
+    def test_production_source_has_no_reference_scheduler(self):
+        self.assertFalse(hasattr(SourceModel, 'regions'))
+        self.assertFalse(hasattr(SourceModel, 'analysis_scope'))
+
+
+class ReadCompletion(unittest.TestCase):
+    def test_using_a_read_does_not_make_it_completed_for_an_independent_request(self):
+        read = Region('global:a', (((), 0, 64),), True)
+        window = CausalReadWindow()
+        window.observe(1, (), ('load',), (read, 64, 17))
+        window.observe(2, ('load',), ('consumer',))
+        self.assertIsNone(window.price(read, ('unrelated',)))
+        self.assertIsNone(window.price(Region('global:a'), ('consumer',)))
+        self.assertEqual(window.price(read, ('consumer',))['source_read_lines'], [17])
+
+
+class ReplayBoundary(unittest.TestCase):
+    def test_joint_replay_even_when_independent_hbm_bound_is_smaller(self):
+        chain = [Work(10., outputs=('ready',)),
+                 Work(5., {'MEMORY_HBM': 4.}, inputs=('ready',), reads=True)]
+        cal = SimpleNamespace(cache_knees={}, contract=GFX936)
+        for rate in (None, {'ticks': 4.}):
+            nodes = chain[:1] + [replace(chain[1], stream_feed=rate)]
+            _, score, _, proof = price_launch(cal, [(nodes, 1.)], (4,), 2, 1, None)
+            self.assertEqual(proof['local_replay_ticks'], 30.)
+            self.assertEqual(proof['grid_memory_service_ticks']['MEMORY_HBM'], 16.)
+            self.assertEqual(proof['source_device_replay']['mode'], 'streaming_device_ports')
+            self.assertEqual(score, 34.)
+
+    def test_bounded_cohorts_preserve_launch_counts_and_joint_service(self):
+        a = [Work(5., {'MEMORY_HBM': 4.}, reads=True)]
+        b = [Work(6., {'MEMORY_HBM': 6.}, reads=True)]
+        with patch('cost_model_mix.core.calendar._EVENT_BUDGET', 20):
+            cost, proof = replay_streaming_device([(a, .9), (b, .1)], 100, 2, 1, allow_cohorts=True)
+        self.assertIsNotNone(cost)
+        self.assertEqual(proof['mode'], 'drained_streaming_device_cohorts')
+        self.assertEqual(proof['launch_classes'], [90, 10])
+        self.assertEqual(proof['scheduled_ctas'], 100)
+        self.assertLessEqual(proof['replayed_dispatch_events'], 80)
+        self.assertGreaterEqual(cost, 420.)
+
+    def test_replacement_cannot_drop_effects_outputs_or_port_work(self):
+        load = Work(10., {'MEMORY_HBM': 4.}, outputs=('whole',), reads=True, memory='buffer')
+        self.assertIsNone(proved_expansion(load, (replace(load, reads=False),), 'bad'))
+        self.assertIsNone(proved_expansion(load, (replace(load, outputs=('half',)),), 'bad'))
+        self.assertIsNone(proved_expansion(load, (replace(load, services={'MEMORY_HBM': 3.}),), 'bad'))
+        self.assertIsNone(proved_expansion(load, (replace(load, inputs=('missing',)),), 'bad'))
+        self.assertIsNotNone(proved_expansion(load, (load,), 'same'))

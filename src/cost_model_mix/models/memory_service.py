@@ -4,8 +4,18 @@ Opcode stream conditions and per-direction byte service are separate.
 Tick/ns conversion comes from paired columns, never operator timings.
 """
 from collections import defaultdict
+from dataclasses import dataclass
 import math
 from statistics import median
+
+
+@dataclass(frozen=True)
+class BackingCharge:
+    """One priced byte count, not an instruction count or a RAW clock."""
+
+    port: str
+    bytes: int | float
+    conditional: bool = False
 
 
 class MemoryService:
@@ -199,6 +209,7 @@ def attach(plan,calibration,quantity,op,cache,active_cus,opcode=None,conditional
     if result is None:return
     resource,work,proof=result
     plan.demand[resource]=plan.demand.get(resource,0.)+work
+    plan.backing_charges += (BackingCharge(resource, quantity),)
     removable=max(0.,work-proof['physical_channel_lower_ticks'])
     if removable and hasattr(plan,'eliminable_demand'):
         plan.eliminable_demand[resource]=plan.eliminable_demand.get(resource,0.)+removable
@@ -208,9 +219,10 @@ def attach(plan,calibration,quantity,op,cache,active_cus,opcode=None,conditional
             _,conditional_work,conditional_proof=conditional
             if hasattr(plan,'conditional_demand'):
                 plan.conditional_demand[conditional[0]]=plan.conditional_demand.get(conditional[0],0.)+conditional_work
-                conditional_proof['contract']=('Runtime-data-dependent active lanes are feasible traffic; kept as an explicit '
-                    'upper-side envelope term, not a known service point')
-                plan.geometry.append({'memory_conditional_service':conditional_proof})
+            plan.backing_charges += (BackingCharge(conditional[0], conditional_quantity, True),)
+            conditional_proof['contract']=('Runtime-data-dependent active lanes are feasible traffic; kept as an explicit '
+                'upper-side envelope term, not a known service point')
+            plan.geometry.append({'memory_conditional_service':conditional_proof})
     # This bounds channel occupation. The original instruction latency still
     # describes RAW completion; charging another additive latency double counts.
     plan.geometry.append({'memory_service_contract':proof})

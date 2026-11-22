@@ -1,10 +1,10 @@
 """TTGIR-only launch service separated from a CTA's local completion clocks."""
 from collections import Counter, defaultdict
 import math
-import re
 
 from ..models.grid_domain import coordinates
 from ..models.ttgir.geometry import Expr
+from ..models.ttgir.memory_access import default_cache
 from ..models.ttgir.runtime_facts import AffineBinding, SSAValueBinding
 from ..models.ttgir.ttgir_ir import Evaluator
 from .algebra import work_totals
@@ -125,8 +125,7 @@ class AccessWindow:
         bound = self.bindings.get(base.name.lstrip('%')) if base.argument and base.typ.pointer else None
         # Explicit bypass/cache policies and volatile accesses are not the
         # same memory service condition as a default coherent raw descriptor.
-        if not bound or not bound.get('storage') or base.typ.loaded().bytes != value.typ.bytes or re.search(
-                r'\b(?:volatile|isVolatile|cacheModifier|evictionPolicy|glc|slc|dlc|cv|cg|cs|wt|wb)\b', op.text):
+        if not bound or not bound.get('storage') or base.typ.loaded().bytes != value.typ.bytes or not default_cache(op):
             return False
         limits = self.interval(evaluator, offset)
         if limits is None or limits[0] < 0:
@@ -149,7 +148,7 @@ class AccessWindow:
                     return False
             elif code in ('tt.load', 'tt.store'):
                 # Explicit address space 3 cannot touch global backing.
-                if not op.operands or not re.search(r',\s*3\s*>', op.operands[0].typ.element):
+                if not op.operands or op.operands[0].typ.address_space != 3:
                     return False
             elif ('atomic' in code or 'async' in code or 'load_to_local' in code or
                   code in ('tt.call', 'tt.extern_elementwise', 'tt.elementwise_inline_asm')):
@@ -199,8 +198,7 @@ def compose(calibration, domains, grid, local_ticks, windows):
             writing += count * weight * work_totals(nodes, lambda w: w.writes).get('MEMORY_HBM', 0.)
     evidence = {'local_replay_ticks': local_ticks, 'streaming_grid_memory_service_ticks': dict(service),
                 'memory_overlap_contract': 'CTA dependency/issue replay and independent whole-grid channels'}
-    plateaus = calibration.cache_knees.get('platform_ends', ())
-    limit = min(calibration.contract.l2_bytes, plateaus[1]) if len(plateaus) > 1 else 0
+    limit = resident_capacity(calibration)
     if windows and sum(windows.values()) <= limit and reading > 0:
         channel = calibration.memory_service_contract
         hbm = channel.bound(1, 'load', 'HBM', 1)[1]
@@ -213,3 +211,8 @@ def compose(calibration, domains, grid, local_ticks, windows):
                                            'assumption': 'No conflict/interference eviction of finite read-only window; writes remain streaming'}
     evidence['grid_memory_service_ticks'] = dict(service)
     return max([local_ticks, *service.values()]), evidence
+
+
+def resident_capacity(calibration):
+    plateaus = calibration.cache_knees.get('platform_ends', ())
+    return min(calibration.contract.l2_bytes, plateaus[1]) if len(plateaus) > 1 else 0

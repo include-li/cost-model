@@ -53,8 +53,8 @@ def worker(args):
     before=time.perf_counter()
     from cost_model_mix.api import Predictor
     from cost_model_mix._resources import prediction_config
-    import cost_model_mix.scoring as scoring
-    original_stage=scoring._ttgir_stage
+    import cost_model_mix.core.source as scoring
+    original_stage=scoring.score_stage
     def traced_stage(*values,**options):
         try:return original_stage(*values,**options)
         except Exception as error:
@@ -72,7 +72,7 @@ def worker(args):
                 diagnostics=getattr(program,'loop_summary_diagnostics',None)
                 if diagnostics:print('loop_summary_diagnostics',json.dumps(diagnostics,sort_keys=True),file=sys.stderr,flush=True)
             raise
-    scoring._ttgir_stage=traced_stage
+    scoring.score_stage=traced_stage
     imported=time.perf_counter()
     destination=args.root/'results'/args.case/args.output_mode
     destination.mkdir(parents=True,exist_ok=False)

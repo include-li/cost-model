@@ -86,13 +86,60 @@ class Work:
     lds_completion_tail: object = None
     shared_allocations: tuple = ()  # pre-allocation proof for source-local effects
     barrier_scope: str = ''        # source LDS queue fence distinct from a legacy raw gate
-    device_packets: tuple = ()     # exact proved VMEM split for launch-level replay only
+    device_expansion: 'WorkExpansion | None' = None  # optional joint-replay subgraph
     source_operation: object = None  # stable TTGIR op for post-lowering pressure insertion
     wire: object = None              # physical device bytes and optional memory effect proof
     source_lowering: object = None  # optional source-only packet proof inputs
     lds_results: tuple = ()         # (SSA token, issue/RAW clock, bank-return clock)
     cold_raw: object = None        # pre-L1 witness latency; restored if private traffic is inserted
     stream_feed: object = None     # TTGIR proof for a complete isolated device read feed
+    backing_charges: tuple = ()    # physical byte accounting, independent of service clocks
+
+
+@dataclass(frozen=True)
+class WorkExpansion:
+    kind: str
+    nodes: tuple[Work, ...]
+
+
+def proved_expansion(work, parts, kind, *, frontier_inputs=()):
+    """Check the common contract of packet, LDS-prefix and compute rewrites.
+
+    A finer schedule may change readiness and issue clocks but must preserve
+    the parent operation's port work, memory effects, and whole SSA results.
+    Only explicit producer frontier tokens can replace a whole-SSA input.
+    """
+    parts = tuple(parts)
+    if not parts or work.barrier or work.gate or work.in_order or work.waits:
+        return None
+    required = set(work.inputs) | set(frontier_inputs)
+    produced = set()
+    service = {}
+    traffic = {}
+    effects = set()
+    for part in parts:
+        if (part.barrier or part.gate or part.in_order or part.waits or part.device_expansion is not None
+                or not required.issuperset(part.inputs) or produced.intersection(part.outputs)):
+            return None
+        produced.update(part.outputs)
+        required.update(part.outputs)
+        required.update(token for token, _, _ in part.lds_results)
+        if part.reads or part.writes:
+            effects.add((part.memory, part.reads, part.writes))
+        for port, amount in part.services.items():
+            service[port] = service.get(port, 0.) + amount
+        for charge in part.backing_charges:
+            traffic[charge.port, charge.conditional] = traffic.get((charge.port, charge.conditional), 0) + charge.bytes
+    parent_traffic = {}
+    for charge in work.backing_charges:
+        parent_traffic[charge.port, charge.conditional] = parent_traffic.get((charge.port, charge.conditional), 0) + charge.bytes
+    expected = {(work.memory, work.reads, work.writes)} if work.reads or work.writes else set()
+    if (not produced.issuperset(work.outputs) or effects != expected or traffic != parent_traffic or
+            any(not math.isclose(amount, other.get(k, 0.), rel_tol=1e-9, abs_tol=1e-9)
+                for mapping, other in ((service, work.services), (work.services, service))
+                for k, amount in mapping.items())):
+        return None
+    return WorkExpansion(kind, parts)
 
 
 @dataclass
@@ -117,7 +164,7 @@ def walk(nodes):
         else:yield node
 
 
-def work_totals(nodes, include=None):
+def work_totals(nodes, include=None, *, measure=None):
     result = {}
     for node in nodes:
         if isinstance(node,Flow):
@@ -126,13 +173,13 @@ def work_totals(nodes, include=None):
                 demand={}
                 for parent in parents:
                     for key,value in ends.get(parent,{}).items():demand[key]=max(demand.get(key,0.),value)
-                for key,value in work_totals(body, include).items():demand[key]=demand.get(key,0.)+value
+                for key,value in work_totals(body, include, measure=measure).items():demand[key]=demand.get(key,0.)+value
                 ends[block]=demand
             work={}
             for demand in ends.values():
                 for key,value in demand.items():work[key]=max(work.get(key,0.),value)
-        elif isinstance(node, Loop):work = work_totals(node.body, include)
-        else:work = node.services if include is None or include(node) else {}
+        elif isinstance(node, Loop):work = work_totals(node.body, include, measure=measure)
+        else:work = (node.services if measure is None else measure(node)) if include is None or include(node) else {}
         count = node.count if isinstance(node, Loop) else 1
         for key, value in work.items():
             result[key] = result.get(key, 0.) + count * value

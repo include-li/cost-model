@@ -36,7 +36,7 @@ class StageScoreMemo:
             model._stage_score_context = previous
 
     def resolve(self, key, compute):
-        from .scoring import Unscorable
+        from .plan_inputs import Unscorable
         def compute_entry():
             try: return ('scored', compute())
             except Unscorable as error:

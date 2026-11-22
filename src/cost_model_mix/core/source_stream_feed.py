@@ -7,19 +7,17 @@ ordinary service when any domain, including a masked edge, cannot match.
 """
 from dataclasses import dataclass, replace
 import math
-import re
 from itertools import product
 
 from ..models.ttgir.geometry import Expr
 from ..models.ttgir.ttgir_ir import Evaluator
 from ..models.ttgir.vmem_strided_feed import ROWS, ROW_BYTES, PROBE_CTAS, PITCHES, PHASES, WAVES, WIDTHS
 from .algebra import Work
-from .source_device_packets import device_stream, packet_proof
+from .source_device_packets import packet_proof
 from .source_grid import AccessWindow
 
 
 HBM = 'MEMORY_HBM'
-BYPASS = re.compile(r'\b(?:volatile|isVolatile|cacheModifier|evictionPolicy|glc|slc|dlc|cv|cg|cs|wt|wb)\b')
 
 
 @dataclass(frozen=True)
@@ -81,7 +79,7 @@ def rectangle_for_launch(cal, program, instance, grid):
         any(x in op.opcode for x in ('atomic', 'async', 'load_to_local')) for op in ops):
         return None
     op, = reads
-    if len(op.operands) < 2 or len(op.results) != 1 or BYPASS.search(op.text):
+    if len(op.operands) < 2 or len(op.results) != 1:
         return None
     base, offset = op.operands[:2]
     typ = op.results[0].typ
@@ -175,8 +173,10 @@ def _adjust(work, ratio):
     def scale(mapping):
         return ({k: value * ratio if k == HBM else value for k, value in mapping.items()}
                 if mapping is not None else None)
-    return replace(work, services=scale(work.services), issue=scale(work.issue),
-                   device_packets=tuple(_adjust(p, ratio) for p in work.device_packets))
+    expansion = work.device_expansion
+    if expansion is not None:
+        expansion = replace(expansion, nodes=tuple(_adjust(p, ratio) for p in expansion.nodes))
+    return replace(work, services=scale(work.services), issue=scale(work.issue), device_expansion=expansion)
 
 
 def apply_feed(domains):
@@ -198,20 +198,3 @@ def apply_feed(domains):
     updated = [([_adjust(n, proof['ticks']/amount) if n is read else n for n in nodes], weight)
                for (nodes, weight), read, amount in zip(domains, sites, old)]
     return updated, dict(proof, original_ticks_per_cta_range=[min(old),max(old)])
-
-
-def replay_feed(domains, blocks, units, resident):
-    """Do not mix a calibrated read with a bare max(load,compute) floor.
-
-    The old channel-dominance shortcut is inappropriate after substituting
-    a measured feed. Re-run *both* CU and backing traffic in one calendar,
-    even if local work now dominates. If the full graph cannot be replayed,
-    leave the complete original costs alone rather than favouring it.
-    """
-    updated, proof = apply_feed(domains)
-    if proof is None:
-        return domains, None, None
-    duration, schedule = device_stream(updated, blocks, units, resident)
-    if duration is None:
-        return domains, None, None
-    return updated, proof, (duration, schedule)

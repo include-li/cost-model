@@ -8,7 +8,7 @@ make no admission claim across uncertain control or multiple resident CTAs.
 from collections import defaultdict
 from dataclasses import dataclass
 
-from .memory import Region
+from .memory import Region, cache_covers
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,50 @@ class ReadWordSet:
     # Each (affine address, byte offset) maps to the predicates allowing it.
     words: dict
     source: int
+
+
+class ReadOrigins:
+    """Track the read *occurrences* required by an SSA value, not source order."""
+
+    def __init__(self):
+        self.by_value = {}
+
+    def required(self, inputs):
+        return set().union(*(self.by_value.get(v, ()) for v in inputs))
+
+    def bind(self, outputs, parents):
+        for value in outputs:
+            self.by_value[value] = frozenset(parents)
+
+    def clear(self):
+        self.by_value.clear()
+
+
+class CausalReadWindow:
+    """L2 RAW reuse in a proven launch-wide, disjoint read-only footprint.
+
+    The caller proves capacity for the *whole* launch, not the source-order
+    prefix. The request must wait for each covering read through its actual
+    operands. An independent request after a consumer does not qualify.
+    """
+
+    def __init__(self):
+        self.origins = ReadOrigins()
+        self.reads = {}
+
+    def price(self, region, inputs):
+        sources = [self.reads[uid] for uid in self.origins.required(inputs) if uid in self.reads]
+        if cache_covers(region, [(old, align) for old, align, _ in sources]):
+            return {'source_read_lines': sorted(line for old, _, line in sources if old.storage == region.storage),
+                    'contract': 'read-only launch capacity and consumer SSA dependency; backing budget unchanged'}
+        return None
+
+    def observe(self, uid, inputs, outputs, load=None):
+        parents = self.origins.required(inputs)
+        if load is not None:
+            self.reads[uid] = load
+            parents.add(uid)
+        self.origins.bind(outputs, parents)
 
 
 def read_words(region, packets, source, delta=0):
@@ -36,7 +80,7 @@ class LocalReadWindow:
         self.prefix = 0
         self.reads = {}
         self.completed = set()
-        self.by_value = {}
+        self.origins = ReadOrigins()
         self.disabled = self.capacity <= 0
 
     @classmethod
@@ -52,7 +96,7 @@ class LocalReadWindow:
         self.disabled = True
         self.reads.clear()
         self.completed.clear()
-        self.by_value.clear()
+        self.origins.clear()
 
     def price(self, load):
         if self.disabled or load is None or self.prefix > self.capacity:
@@ -82,7 +126,7 @@ class LocalReadWindow:
         if unknown or self.prefix + traffic > self.capacity:
             self.stop()
             return
-        parent_reads = set().union(*(self.by_value.get(v, ()) for v in inputs))
+        parent_reads = self.origins.required(inputs)
         self.prefix += traffic
         if write:
             # Hold a conservative traffic prefix, but no cache/storage
@@ -94,5 +138,4 @@ class LocalReadWindow:
         if load is not None:
             self.reads[uid] = load
             parent_reads.add(uid)
-        for v in outputs:
-            self.by_value[v] = parent_reads
+        self.origins.bind(outputs, parent_reads)

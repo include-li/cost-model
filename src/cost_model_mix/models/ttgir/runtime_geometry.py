@@ -318,8 +318,10 @@ def memory_prior(hw, op):
     argument=hw.arguments.get(sample.base) if isinstance(sample,Pointer) else None
     base_alignment=argument.alignment if argument is not None else 1
     return_used=any(hw.uses[v.uid] for v in op.results) if atomic else False
+    from .scalar_memory import load_form
+    form = load_form(hw, op, typ) if isinstance(sample, Pointer) and sample.address_space == 1 else None
     key=('runtime-atomic-summary-only' if atomic_summary else 'runtime-memory-prior' if estimated else 'exact-memory-facts',
-         'memory-slice-and-predicate-law.v2',op.opcode,repr(sorted(op.attrs.items())),allocation_base,base_alignment,return_used,mode,tuple(roots),
+         'memory-slice-and-predicate-law.v3',op.opcode,repr(sorted(op.attrs.items())),allocation_base,base_alignment,return_used,form,mode,tuple(roots),
          physical_type_key(hw.p,typ),(hw.p.target,hw.p.wave_size,hw.p.warps),
          tuple(sorted(policy.items())),repr(hw.instance),hw.eval.grid,bool(getattr(hw,'runtime_data_control',False)))
     return key,origin

@@ -1,7 +1,7 @@
 """Serial graph composition; every actual call occurrence contributes once."""
 import math
 from ..storage import read_json, identity
-from ..scoring import Unscorable, _caller, comparison_domain
+from ..plan_inputs import Unscorable, _caller, comparison_domain
 from ..stage_scoring import score_stage as memoized_stage
 from . import VERSION
 

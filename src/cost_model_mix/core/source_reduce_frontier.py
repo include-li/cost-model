@@ -8,9 +8,9 @@ the complete local partial set. Everything remains grouped on fallback.
 from collections import defaultdict
 from dataclasses import replace
 
-from .algebra import Work
+from .algebra import Work, proved_expansion
 from .source_device_packets import packet_proof
-from .source_operand_frontier import _read_frontier
+from .source_frontiers import lds_read_frontier
 
 
 def _widen(hw, cast, groups, replay_work):
@@ -54,7 +54,7 @@ def _extend(hw, cast, reader, replay_work, normalized):
         if stream is None:
             return None
         parts = {reg: i for i, reg in enumerate(stream.registers, 1)}
-        result = _read_frontier(hw, reader, parts, stream, normalized, scratch_phase=True)
+        result = lds_read_frontier(hw, reader, parts, stream, normalized, scratch_phase=True)
         if result is None or not result[0].lds_results:
             return None
         modified, raw = result
@@ -65,17 +65,18 @@ def _extend(hw, cast, reader, replay_work, normalized):
         groups = [(tuple(reg | offset for offset in subregs), raw[reg]) for reg in stream.registers]
     else:
         quotas = packet_proof(plan)
-        if quotas is None or len(reader.device_packets) != len(quotas) + 1:
+        expansion = reader.device_expansion
+        if quotas is None or expansion is None or expansion.kind != 'vmem_requests' or len(expansion.nodes) != len(quotas) + 1:
             return None
         modified = None
         groups = []
-        for i, (packet, part) in enumerate(zip(plan.issue_packets, reader.device_packets)):
+        for i, (packet, part) in enumerate(zip(plan.issue_packets, expansion.nodes)):
             r, n = packet['register_group'], packet['vector_elements']
             if n <= 0 or part.outputs != (('device-packet', producer.uid, i),):
                 return None
             groups.append((tuple(range(r, r + n)), part.outputs[0]))
     steps = _widen(hw, cast, groups, replay_work)
-    return (*steps, modified) if steps is not None else None
+    return (*steps, modified, tuple(raw for _, raw in groups)) if steps is not None else None
 
 
 def _locally_reduced(hw, reduction, packets, replay_work):
@@ -128,7 +129,7 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
         if n.source_lowering:
             op, plan = n.source_lowering
             if (len(n.outputs) == 1 and (op.opcode == 'arith.extf' or
-                    op.opcode in ('hcug.buffer_load', 'tt.load') and n.device_packets or
+                    op.opcode in ('hcug.buffer_load', 'tt.load') and n.device_expansion is not None or
                     op.opcode == 'ttg.convert_layout' and plan.lds_packet_stream is not None)):
                 definitions[n.outputs[0]] = n
             if op.opcode != 'tt.reduce' or len(n.inputs) != 1 or plan.register_reduce_suffix is None:
@@ -142,14 +143,19 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
             result = _extend(hw, convert, load, replay_work, normalized)
             if result is None:
                 continue
-            stages, packets, qualified = result
+            stages, packets, qualified, raw = result
             reduction = _locally_reduced(hw, n, packets, replay_work)
             if not reduction:
                 continue
-            if qualified is not None:
-                aliases[id(load)] = replace(load, device_packets=(qualified,))
-            aliases[id(convert)] = replace(convert, device_packets=stages)
-            aliases[id(n)] = replace(n, device_packets=reduction)
+            cast_expansion = proved_expansion(convert, stages, 'register_widen', frontier_inputs=raw)
+            fold_expansion = proved_expansion(n, reduction, 'register_reduce', frontier_inputs=packets.values())
+            read_expansion = proved_expansion(load, (qualified,), 'lds_prefix') if qualified is not None else None
+            if cast_expansion is None or fold_expansion is None or qualified is not None and read_expansion is None:
+                continue
+            if read_expansion is not None:
+                aliases[id(load)] = replace(load, device_expansion=read_expansion)
+            aliases[id(convert)] = replace(convert, device_expansion=cast_expansion)
+            aliases[id(n)] = replace(n, device_expansion=fold_expansion)
             evidence.append({'load_line': load.source, 'load_kind': 'LDS' if qualified is not None else 'VMEM',
                              'widen_line': convert.source, 'reduction_line': n.source,
                              'widen_packets': len(stages) - 1, 'register_fold_steps': len(reduction) - 1})
