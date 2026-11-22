@@ -141,7 +141,12 @@ class Timeline(Schedule):
         if self.placement and work.wave_services:
             self.active_lanes = self.placement.lanes(work.wave_services)
         try:
-            return super().issue(work)
+            super().issue(work)
+            if work.barrier and work.barrier_scope == 'lds_publication':
+                # The barrier's control clock already joins every prior
+                # instruction's issue. No stale wave-local chains cross it.
+                self.whole_issue.clear()
+                self.wave_issue.clear()
         finally:
             self.active_wire=None
             self.active_lanes = {}

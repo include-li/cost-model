@@ -96,6 +96,8 @@ class Work:
     backing_charges: tuple = ()    # physical byte accounting, independent of service clocks
     wave_services: tuple = ()     # TTGIR-proved (SIMD family, logical wave, total issue work)
     logical_wave: int | None = None  # explicitly lowered wave-local SSA packet
+    scratch_begin: bool = False  # first phase of a proved reused transient allocation
+    scratch_end: bool = False    # final LDS read of that operation
 
 
 @dataclass(frozen=True)
@@ -207,6 +209,11 @@ def memory_backend(resource):
     return resource in ('LDS_MEMORY', 'LDS_ATOMIC_SHARED') or resource.startswith('MEMORY_')
 
 
+def shared_region(region):
+    storage = getattr(region, 'storage', region)
+    return isinstance(storage, str) and storage.startswith('shared:')
+
+
 class Schedule:
     def __init__(self, limits=None, *, trace_events=False):
         self.values = {}
@@ -278,12 +285,20 @@ class Schedule:
             for index,clock in enumerate(queue):self.pending[family,index]=clock
         # gfx936 s_barrier is a CTA rendezvous and issue-order gate.  It does
         # not implicitly drain VMEM; explicit vmcnt waits remain separate.
+        publication = work.barrier and work.barrier_scope == 'lds_publication' and ('lgkm', 0) in work.waits
         if work.barrier_scope == 'lds_publication':
             # All waves must have *issued* their older instructions. The
             # explicit lgkm(0) above waits for LDS results. Unrelated VALU
             # writeback and outstanding VMEM responses are not implicitly
             # awaited by an LDS barrier.
             arrival = latest(arrival, self.pc, *(t for k,t in self.ports.items() if not memory_backend(k)))
+            if publication:
+                # The explicit LDS publication fence dominates prior shared
+                # effect clocks. Retain the dependency here, then drop the
+                # covered records. VMEM aliases and their counters survive.
+                for effects in (self.reads, self.stores):
+                    covered = [region for region in effects if shared_region(region)]
+                    arrival = latest(arrival, *(effects.pop(region) for region in covered))
         elif work.barrier:
             arrival = latest(arrival, self.barrier_finish)
         occupancy = work.services if work.issue is None else work.issue
@@ -335,7 +350,7 @@ class Schedule:
             self.values[value] = (latest(delay(start, issue_raw), delay(lds_start, service_raw))
                                   if lds_start is not None else finish)
         if work.reads:
-            self.reads[work.memory] = latest(self.reads.get(work.memory, {}), finish)
+            self.reads[work.memory] = self.checkpoint(latest(self.reads.get(work.memory, {}), finish))
         if work.writes:
             self.stores[work.memory] = finish
         if work.barrier:
@@ -351,7 +366,7 @@ class Schedule:
             family=work.request;limit=self.limits.get(family,0)
             queue=[self.pending.get((family,index),{}) for index in range(limit)]
             old=queue.pop(0) if queue else finish
-            self.older[family]=latest(self.older.get(family,{}),old)
+            self.older[family]=self.checkpoint(latest(self.older.get(family,{}),old))
             if limit:
                 queue.append(finish)
                 for index,clock in enumerate(queue):self.pending[family,index]=clock

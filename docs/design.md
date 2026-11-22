@@ -41,6 +41,8 @@
 
 时钟用 max-plus 转移表达。TTGIR 在预算内展开已知迭代并绑定逐次携带、保留同一作用域内已证的发射包。初始驻留和补位走同一回放；必经 CFG 块可展开，未知分支和超预算循环使用紧凑转移。已证的 wave 在均衡 SIMD 槽位发射，单端口 FIFO 只唤醒下一项。完成的 CTA 释放槽位给下一项。大网格超预算时，同类整数 CTA 可按等价 CU 副本成组：CU 发射平行，设备服务按实际副本数收费，成组结果等待最后一个请求；否则可使用排空的 CTA 批次或独立通道包络。以完整操作图确定成组数及排空批次，再尝试使用更细的包图。细图超预算时，先撤回 wave 私有事件并保留其他已证明的包，再退回完整操作。已选的 CTA 数、设备工作量和批次边界不变。证据标记采用的近似。纯就绪时钟只有在所有前置项时间都已确定后在图内传递；只有真实端口事件和 CTA 完成参与全局队列。物理读覆盖在组图时映射成稳定 ID，执行时不重复解析地址。VMEM/LGKM pending counter 与 native live-out 保留。LDS 原子的最后发射、CU 共享服务和完成分别记账。phase 只用于解释，真实硬件 wave 调度次序不可从 TTGIR 唯一恢复。
 
+若 TTGIR 不含显式或跨操作生存的共享 allocation，HCU `resolveScratchBufferLiveness` 将普通 scratch 限定在单个操作内，分配器可确证这些区域均从偏移 0 开始。按 `Membar` 在后续转换重写 scratch 前插入 LDS 发布；不在同一转换的写和读之间补造 CTA 屏障。显式 `lgkmcnt(0)` 出口可以收拢此前所有 LDS 别名时钟，VMEM 的别名、排队和完成仍独立保留。
+
 对于一维无 swizzle 的显式 LDS allocation，只有直接供普通标量 dword 读取使用的字面量地址才可折入 DS 的 16 位字节偏移。在同一控制作用域内，这些读取共享一次 base VGPR 物化；各次 LDS 请求、别名约束和等待保留。依据 `LocalPointersOpToLLVM.cpp` 和固定版 LLVM `SelectDS1Addr1Offset`。
 
 TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选 ISA 或真实寄存器分配。ISA 使用自身产物与资源；只有位置、宽度、访问语义、循环次数/作用域及完整有限迭代分类全部匹配，才允许 finalized TTGIR LinearLayout 几何指导 native global access。LDS/EXEC 仍分析实际下降产物；两层成本不混排。TTGIR 在实例几何之外尊重固定版 lowering 的 AxisInfo 宽度约束；ISA 层先按已证明的 launch 类查询物理 packet 价格，再按类基数组合，不假定运行时概率。无法覆盖的控制/下降/原语保留明确原因。

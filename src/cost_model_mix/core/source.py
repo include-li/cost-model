@@ -22,7 +22,7 @@ from .hardware import Hardware, normalized_services
 from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
 from .memory import Region, from_geometry
 from .source_lds_address import share_lds_read_bases
-from .source_membar import local_barriers
+from .source_membar import local_barriers, only_transient_lds, scratch_phases
 from .source_device_packets import expand_memory, packet_proof
 from .source_cache_replay import Wire
 from .source_circuits import expose_component_circuit
@@ -634,10 +634,14 @@ def extract(hw, region, evidence, multiplier=1):
         # phases. A barrier inside the op must not retroactively block its
         # earlier stores, or implicitly drain unrelated global memory.
         parts = plan.ordered_phases or [plan]
+        scratch = getattr(hw, 'reused_scratch_base', False) and scratch_phases(op, parts, plan)
         for index, part in enumerate(parts):
             incoming = inputs if index == 0 else (('source-phase', op.uid, index - 1),)
             outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
             work = replay_work(hw, op, part, incoming, outgoing)
+            if scratch:
+                work.scratch_begin = index == 0
+                work.scratch_end = index + 1 == len(parts)
             if index == 0 and (plan.lds_packet_stream is not None or
                                getattr(hw, 'source_operand_frontiers', False) and
                                (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or
@@ -698,12 +702,14 @@ def score_stage(model, record, instance, grid):
     windows = AccessWindow(program, instance, grid).prove()
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
     read_scopes = immutable_load_scopes(program, instance)
+    reused_scratch_base = program.warps > 1 and only_transient_lds(program)
     combined = []
     reports, domains = [], []
     for point, weight in domain_points(tuple(grid), program, instance):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=effective_waves
         hw.immutable_read_scopes = read_scopes
+        hw.reused_scratch_base = reused_scratch_base and program.target == 'hip:gfx936'
         hw.streaming_packet_view = launch_blocks > resident * units
         hw.strided_feed = strided_feed
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
