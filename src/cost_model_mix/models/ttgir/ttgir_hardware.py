@@ -582,6 +582,8 @@ class HardwareInference:
                 part = self.primitive(primitive,kind,1,width,issued,cache=cache)
                 for resource in part.demand: part.demand[resource] *= topo['factor']
                 geom['topology'] = topo; geom['cache_scene'] = {'level':cache,**cache_proof}
+            address_setup = None
+            transfer_latency = part.latency
             if op.opcode.startswith('hcug.buffer_') and mask is not None:
                 # BufferOpsEmitter::fillCommonArgs selects an out-of-bounds
                 # offset for masked lanes. This is address-generation work,
@@ -590,14 +592,16 @@ class HardwareInference:
                 # symbolic when proving an unconditional predicate.
                 unconditional = all(compile_mask(coordinate(reg,lane,warp)) == 1 for warp in range(waves) for lane in range(64))
                 if not unconditional:
-                    predication = self.primitive('v_cndmask_b32','valu',1,waves=issued,notes='Pinned HCU buffer emitter masks byte offsets with a select to the OOB sentinel; one select per vector request.')
-                    part = Plan().add(predication).add(part)
+                    address_setup = self.primitive('v_cndmask_b32','valu',1,waves=issued,notes='Pinned HCU buffer emitter masks byte offsets with a select to the OOB sentinel; one select per vector request.')
+                    part = Plan().add(address_setup).add(part)
                     geom['inferred_buffer_offset_predication'] = True
             # Independent memory requests overlap; retain a single tail plus
             # the issue/drain span, not sum(request latency).
             from .ttgir_issue_scope import assign_work
             owners = {wave: 1. for wave, info in enumerate(geom['waves']) if info['active_lanes'] > 0}
             assign_work(part, owners)
+            if address_setup is not None:
+                assign_work(address_setup, owners)
             if physical_packets:
                 if issued_cost:
                     part.wave_demand.update({('VMEM', wave): issued_cost * factor for wave, factor in factors.items()})
@@ -608,6 +612,8 @@ class HardwareInference:
             part._issue_scope_ready = True
             issued_positions += 1; out.add(part,serial=False); out.geometry.append(geom)
             packet = {'register_group':reg,'vector_elements':vector,'plan':part}
+            if address_setup is not None:
+                packet.update(address_setup=address_setup, transfer_latency=transfer_latency)
             if physical_packets:
                 packet.update(width=width, footprint_growth=footprint_delta,
                               packet_line_bytes=64*sum(row['lines'] for row in geom['waves']))

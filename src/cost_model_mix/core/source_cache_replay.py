@@ -134,10 +134,13 @@ def annotate_reload_pairs(nodes, rate):
             if cold is not None:
                 updated = mark(wire, writer, sum(cold))
                 expansion = work.device_expansion
-                packets = expansion.nodes if expansion is not None and expansion.kind == 'vmem_requests' else ()
-                if len(packets) == len(cold) + 1 and all(p.wire is not None for p in packets[:-1]):
-                    packets = tuple(replace(p, wire=mark(p.wire, writer, amount))
-                                    for p, amount in zip(packets, cold)) + packets[-1:]
+                steps = expansion.nodes if expansion is not None and expansion.kind == 'vmem_requests' else ()
+                reads = tuple(i for i, part in enumerate(steps) if part.reads)
+                packets = steps
+                if len(reads) == len(cold) and all(steps[i].wire is not None for i in reads):
+                    marks = dict(zip(reads, cold))
+                    packets = tuple(replace(p, wire=mark(p.wire, writer, marks[i])) if i in marks else p
+                                    for i, p in enumerate(steps))
                 if updated.hot_bytes or any(p.wire and p.wire.hot_bytes for p in packets):
                     found = True
                     if packets:

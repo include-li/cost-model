@@ -1,4 +1,4 @@
-# 当前结构：graph-replay-cost.v38
+# 当前结构：graph-replay-cost.v39
 
 更新于 2026-11-22。[当前验收进度](../HANDOFF/README.md) · [v34 独立校准与历史六池](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
 
@@ -37,7 +37,11 @@ TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取�
 
 [海光光合平台](https://developer.sourcefind.cn/) 给出 BW1000 产品及架构资料；建模的 CU、Wave64、LDS 和缓存容量取自 [智源设备枚举与实测](../../../../flagos/HARDWARE.md)。[AMD 的发行说明](https://rocm.docs.amd.com/projects/HIP/en/latest/understand/hardware_implementation.html) 用于参考 wave 发射和驻留机制，具体时间仍取 gfx936 微基准。FlagTree HCU 的 [TargetUtils](../../third_party/hcu/lib/TritonHCUGPUToLLVM/TargetUtils.cpp)、[BlockPingpong](../../third_party/hcu/lib/TritonHCUGPUTransforms/BlockPingpong.cpp) 和 [MemoryOpToLLVM](../../third_party/hcu/lib/TritonHCUGPUToLLVM/MemoryOpToLLVM.cpp) 分别说明目标 lowering 选择、不同 wave 的发射重叠、显式等待与 CTA 同步的边界。编译器的 ISA 家族分类不等价于实卡吞吐参数。
 
-未知访存保留连续性、广播、地址相等和掩码约束，剩余请求保守取数。缩短 TTGIR 的 L2 返回延迟仍需要整 launch 容量场景和前读的 SSA 完成依赖。对经 ABI 和 TTGIR 证明只读、地址不随 CTA 变化的加载，联合回放可根据已完成的同地址读和独立测得的容量改用 L2 端口费率，保留原依赖尾延迟。写后读则仍需 store 完成边及逐行覆盖。相同 native 地址寄存器版本的子区间、容量/别名/执行帧证明仍用于 ISA 回放。源码遍历顺序不等于读完成。LDS dual 指令保留两个真实 offset；不从 allocation 大小推断缓存命中，也不隐式建模跨 kernel/stream 缓存重叠。
+TTGIR 驻留按各 SIMD 的整 wave 槽约束，与均衡槽位回放一致。设备枚举的 196,608 个向量寄存器字按四个 SIMD、每 wave 64 lane 折算为每 SIMD 768 个 wave 级向量寄存器；与 [HCU 编译器 gfx936 的 `support-768-vgprs`](../../third_party/hcu/backend/compiler_hcu.py) 一致。每个 SIMD 内按分配粒度上取整后才能放入完整的 wave，剩余碎片不跨 SIMD 合用。输入仍然是 TTGIR typed liveness，不是后台分配或 spill 的实测值。
+
+HCU 默认 buffer 对掩掉的 lane 先选择 OOB 偏移。有地址和请求包证明时，把 `v_cndmask_b32` 作为本包的发射前置，允许下一包的偏移运算与上一包返回重叠。重写要守恒 CU 和 wave 发射工作、设备流量、内存副作用、完整 SSA 输出；未证的包继续作为整体预约。
+
+未知访存保留连续性、广播、地址相等和掩码约束，剩余请求保守取数。缩短 TTGIR 的 L2 返回延迟仍需要整 launch 容量场景和前读的 SSA 完成依赖。对 ABI 和 TTGIR 证明只读、地址不随 CTA 变化的加载，根据已完成的同地址读和实测容量选 L2 队列，并保留原依赖尾延迟。L2 拥塞只推迟服务；等到服务时重新核对容量，过期的请求再去 HBM。写后读仍需 store 完成边及逐行覆盖。相同 native 地址寄存器版本的子区间、容量/别名/执行帧证明仍用于 ISA 回放。源码遍历顺序不等于读完成。LDS dual 指令保留两个真实 offset；不从 allocation 大小推断缓存命中，也不隐式建模跨 kernel/stream 缓存重叠。
 
 ## 控制、选择和输入
 

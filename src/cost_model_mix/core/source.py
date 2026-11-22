@@ -18,7 +18,7 @@ from ..models.static_memory import bind as bind_static_memory,uniform_trip_count
 from . import VERSION
 from .algebra import Work, Loop, Flow, phases, work_totals
 from .dispatch import WavePlacement, wave_services
-from .hardware import Hardware, normalized_services, residency
+from .hardware import Hardware, normalized_services
 from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
 from .memory import Region, from_geometry
 from .source_membar import local_barriers
@@ -340,7 +340,10 @@ def replay_work(hw, op, plan, inputs, outputs):
         charges = [(local_services(hw, packet['plan'], hw.service_waves, False),
                     local_services(hw, packet['plan'], hw.p.warps, True)) for packet in plan.issue_packets]
         owners = tuple(wave_services(packet['plan'], hw.p.warps) for packet in plan.issue_packets)
-        work.device_expansion = expand_memory(work, op, plan, charges, wave_claims=owners)
+        prep = tuple(replay_work(hw, op, packet['address_setup'], inputs,
+                                 (('packet_address', op.uid, i),)) if 'address_setup' in packet else None
+                     for i, packet in enumerate(plan.issue_packets))
+        work.device_expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep)
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:
             work.stream_feed = matched_read(hw, scene, op, plan)
@@ -631,7 +634,7 @@ def score_stage(model, record, instance, grid):
             estimate['resource_estimate_details']['largest_explicit_allocation'] > physical.lds_bytes_per_cu):
         raise Unscorable('An explicit launch/allocation exceeds physical LDS or wave capacity',
                          'resource_capacity_exceeded', estimate)
-    resident = residency(physical, estimate)
+    resident = physical.balanced_occupancy(estimate)
     if resident == 0:
         # A typed SSA peak can exceed physical residency even for lowered
         # programs: splitting/rematerialization, RA spilling, and HCU scratch
@@ -642,9 +645,10 @@ def score_stage(model, record, instance, grid):
     launch_blocks = math.prod(grid)
     units = model.cal.device['compute_units']
     blocks = math.ceil(launch_blocks / units)
-    context=model.context(kernel,instance,grid)
+    active_cus = min(units, launch_blocks)
+    effective_waves = program.warps * min(resident, launch_blocks / active_cus)
     placement = WavePlacement(physical.simd_per_cu, program.warps,
-                              physical.issue_capacity('VALU', context.effective_waves))
+                              physical.issue_capacity('VALU', effective_waves))
     strided_feed = rectangle_for_launch(model.cal, program, instance, tuple(grid)) if launch_blocks > resident * units else None
     windows = AccessWindow(program, instance, grid).prove()
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
@@ -653,7 +657,7 @@ def score_stage(model, record, instance, grid):
     reports, domains = [], []
     for point, weight in domain_points(tuple(grid), program, instance):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
-        hw.service_waves=context.effective_waves
+        hw.service_waves=effective_waves
         hw.stationary_loads = stationary
         hw.streaming_packet_view = launch_blocks > resident * units
         hw.strided_feed = strided_feed
