@@ -1072,6 +1072,20 @@ class HardwareInference:
             else: count = min(count,self.compiler_component_groups(op.results[0]))
         scalar_integer = not typ.shape and (typ.element.startswith('i') or typ.pointer) and self.scalar_uniform(op.results[0])
 
+        if code == 'arith.cmpi' and len(op.operands) == 2 and op.operands[0].typ.element == 'i32':
+            predicate = op.attrs.get('predicate', '')
+            relation = {'eq':'eq', 'ne':'lg' if scalar_integer else 'ne', 'slt':'lt', 'sle':'le',
+                        'sgt':'gt', 'sge':'ge', 'ult':'lt', 'ule':'le', 'ugt':'gt', 'uge':'ge'}.get(predicate)
+            if relation is not None:
+                form = 's' if scalar_integer else 'v'
+                kind = 'salu' if scalar_integer else 'valu'
+                signedness = 'i' if predicate.startswith('s') else 'u'
+                return self.primitive(f'{form}_cmp_{relation}_{signedness}32', kind, count, waves=waves,
+                                      notes='Typed i32 comparison; use the primitive family price for its predicate register.')
+        if code == 'arith.select' and typ.bits == 32 and not typ.pointer:
+            return self.primitive('s_cselect_b32' if scalar_integer else 'v_cndmask_b32',
+                                  'salu' if scalar_integer else 'valu', count, waves=waves,
+                                  notes='Select uses a predicate and two data operands, rather than an integer add.')
         if code in ('arith.andi','arith.ori','arith.xori') and typ.element=='i1':
             key={'arith.andi':'s_and_b','arith.ori':'s_or_b','arith.xori':'s_xor_b'}[code]+str(self.p.wave_size)
             return self.primitive(key,'salu',count,waves=waves,

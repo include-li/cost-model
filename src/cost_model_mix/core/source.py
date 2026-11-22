@@ -23,6 +23,7 @@ from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
 from .memory import Region, from_geometry
 from .source_lds_address import share_lds_read_bases
 from .source_lds_read_packing import pack_scalar_lds_reads
+from .source_scalar_controls import prove_scalar_controls
 from .source_membar import local_barriers, only_transient_lds, scratch_phases
 from .source_device_packets import expand_memory, packet_proof
 from .source_cache_replay import Wire
@@ -622,6 +623,9 @@ def extract(hw, region, evidence, multiplier=1):
                         nodes.append(Work(0., inputs=(source.uid,), outputs=(result.uid,)))
             continue
         plan = hw.bound_plan(op)
+        scalar_controls = getattr(hw, 'scalar_controls', None)
+        if scalar_controls is not None:
+            plan = scalar_controls.plan(hw, op, plan)
         missing = {key: value for key, value in plan.unknown.items() if value}
         if missing:
             raise Unscorable('Unpriced lowered work', 'missing_primitive', {'line': op.source_line, 'unknown_work': missing})
@@ -714,6 +718,7 @@ def score_stage(model, record, instance, grid):
         hw.streaming_packet_view = launch_blocks > resident * units
         hw.strided_feed = strided_feed
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
+        hw.scalar_controls = prove_scalar_controls(hw) if hw.source_operand_frontiers else None
         plateaus = getattr(model.cal, 'cache_knees', {}).get('platform_ends', ())
         if hw.source_operand_frontiers and launch_blocks <= units and plateaus:
             hw.local_read_window = LocalReadWindow(plateaus[0])
