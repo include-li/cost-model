@@ -56,14 +56,15 @@ def _same_wave_view(hw, op):
 
 def _scalar_lds_read(hw, op, work):
     pointer = op.operands[0].producer if plain_load(op) else None
-    return (pointer is not None and len(work.shared_allocations) == 1 and work.memory
+    address_proved = (work.uniform_lds_packet or
+                      pointer is not None and work.outputs == tuple(v.uid for v in op.results)
+                      and literal_lds_read_address(hw, pointer) is not None)
+    return (address_proved and len(work.shared_allocations) == 1 and work.memory
             and work.reads and not work.writes and work.request == 'lgkm'
             and work.lds_completion_tail is not None
             and set(work.services) == {'LGKM', 'LDS_MEMORY'}
             and work.completion is not None and 'LDS_MEMORY' in work.completion
-            and work.issue is not None and 'LDS_MEMORY' in work.issue
-            and work.outputs == tuple(v.uid for v in op.results)
-            and literal_lds_read_address(hw, pointer) is not None)
+            and work.issue is not None and 'LDS_MEMORY' in work.issue)
 
 
 def _wave_local(hw, op, work):
