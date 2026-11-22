@@ -1,0 +1,45 @@
+{
+  "schema": "gfx936-independent-buffer-rectangle-feed-v1",
+  "gfx_arch": "gfx936",
+  "wave_size": 64,
+  "ctas": 4096,
+  "rows_per_cta": 64,
+  "row_bytes": 128,
+  "device_pci": "0000:09:00.0",
+  "pitches": [
+    128,
+    512,
+    4096
+  ],
+  "phases": [
+    0,
+    16,
+    32,
+    48
+  ],
+  "waves": [
+    1,
+    4
+  ],
+  "widths": [
+    8,
+    16
+  ],
+  "repeats": 7,
+  "operator_timing_inputs": [],
+  "trace_contract": "default buffer loads with dedicated address VGPR; x-fast adjacent column tiles, y rows, z stripes; all addresses visited once in logical bytes",
+  "files_sha256": {
+    "samples-0.csv": "a7cad163d24542cb26f8e89760123bf941d706d13d2c1e94f3d32888db4367b3",
+    "device-0.log": "01d9fd30dac582ef4233ecced873b8d2ddbabf2c52351663174278adc1e400b1",
+    "gpu0-exit-0.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "compile-exit-0.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "emitted-0.s": "d7b32fe2320534a1e7cd897829aa46e439d6a2ea72fe174b4a46f136f09d1837",
+    "probe-0.cpp": "6b3eaa0bbeab93bf7eada986fe5803061e1cf996d4057e927fa8b1c2ae71ede4",
+    "samples-1.csv": "3b292cb72585b96aca8aa6db33192af220dda5b2f264bb795f0ed483245ea87d",
+    "device-1.log": "01d9fd30dac582ef4233ecced873b8d2ddbabf2c52351663174278adc1e400b1",
+    "gpu0-exit-1.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "compile-exit-1.txt": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+    "emitted-1.s": "d7b32fe2320534a1e7cd897829aa46e439d6a2ea72fe174b4a46f136f09d1837",
+    "probe-1.cpp": "d1683e9c663d4cf04550abdfdb1016c3f283e7a84422dfeb44bf57dfcb8f5fbc"
+  }
+}
