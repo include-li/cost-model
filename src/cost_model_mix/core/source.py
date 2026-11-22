@@ -27,9 +27,10 @@ from .source_cache_replay import Wire
 from .source_circuits import expose_component_circuit
 from .source_access import bound_packets, price_paired_lines
 from .source_local_reads import CausalReadWindow, LocalReadWindow, read_words
-from .source_read_reuse import read_key, stationary_loads
+from .source_read_reuse import immutable_load_scopes, read_key
 from .source_operand_frontier import expose_frontiers
 from .source_view_frontier import expose_register_views
+from .source_wave_frontier import expose_wave_frontiers
 from .source_reduce_frontier import expose_register_reductions
 from .source_prefetch import layout_prefetch_body, retime_loop_entries
 from .source_stream_feed import matched_read, rectangle_for_launch
@@ -322,9 +323,10 @@ def replay_work(hw, op, plan, inputs, outputs):
             else:
                 wire = Wire(int(count), tail)
             if len(by_port) == 1 and 'MEMORY_HBM' in by_port and plan.reads and not plan.writes:
-                key = read_key(op, region, plan.geometry, getattr(hw, 'stationary_loads', ()))
+                scopes = getattr(hw, 'immutable_read_scopes', {})
+                key = read_key(op, region, plan.geometry, scopes)
                 if key is not None:
-                    wire = replace(wire, read_key=key)
+                    wire = replace(wire, read_key=key, read_scope=scopes[op.uid])
     work = Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
                 request=request, waits=(('lgkm', 0),) if publication else (),
@@ -590,6 +592,8 @@ def extract(hw, region, evidence, multiplier=1):
         outputs = tuple(value.uid for value in op.results)
         if getattr(hw.p,'pressure_recipe',None) is not None and scalar_narrow_load(op,plan):
             hw.scalar_pressure_loads.add(op.results[0].uid)
+        keep_wave_proof = (hw.p.warps > hw.cal.contract.simd_per_cu and
+                           op.opcode in ('tt.reduce', 'ttg.convert_layout'))
         # Shared layout conversions contain store/publication/load/reuse
         # phases. A barrier inside the op must not retroactively block its
         # earlier stores, or implicitly drain unrelated global memory.
@@ -601,6 +605,7 @@ def extract(hw, region, evidence, multiplier=1):
             if index == 0 and (plan.lds_packet_stream is not None or
                                getattr(hw, 'source_operand_frontiers', False) and
                                (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or
+                                keep_wave_proof or
                                 plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
@@ -656,13 +661,13 @@ def score_stage(model, record, instance, grid):
     strided_feed = rectangle_for_launch(model.cal, program, instance, tuple(grid)) if launch_blocks > resident * units else None
     windows = AccessWindow(program, instance, grid).prove()
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
-    stationary = stationary_loads(program, instance) if launch_blocks > 1 else frozenset()
+    read_scopes = immutable_load_scopes(program, instance)
     combined = []
     reports, domains = [], []
     for point, weight in domain_points(tuple(grid), program, instance):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=effective_waves
-        hw.stationary_loads = stationary
+        hw.immutable_read_scopes = read_scopes
         hw.streaming_packet_view = launch_blocks > resident * units
         hw.strided_feed = strided_feed
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
@@ -687,6 +692,12 @@ def score_stage(model, record, instance, grid):
         if program.warps > 1:
             nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
             evidence['implicit_lds_publication'] = sites
+        if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
+            wave_packets = []
+            nodes = expose_wave_frontiers(hw, nodes, wave_packets, physical.simd_per_cu)
+            if wave_packets:
+                evidence['wave_local_packets'] = len(wave_packets)
+                evidence['wave_local_edges'] = sum(chained for _, _, chained in wave_packets)
         domains.append((nodes, weight))
         evidence['cache_bytes'] = work_totals(nodes, measure=backing_bytes)
         reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
@@ -706,6 +717,9 @@ def score_stage(model, record, instance, grid):
     result = {'score': cost, **memory_proof, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
               'phases': combined, 'calendar': replay_proof, 'loops': [loop for row in reports for loop in row['loops']]}
+    for kind in ('wave_local_packets', 'wave_local_edges'):
+        if any(kind in row for row in reports):
+            result[kind] = sum(row.get(kind, 0) for row in reports)
     # The source summary is not an ordering certificate after an
     # ownership-sensitive collective or redistribution lowers to hardware.
     result['native_refinement_required'] = any(

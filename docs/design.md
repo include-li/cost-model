@@ -21,7 +21,7 @@
 | `core/dispatch.py` | 按已证 logical wave 分配 SIMD 发射；物理槽位是可复算的均衡场景 |
 | `models/ttgir/ttgir_lowering.py`、`core/source_circuits.py` | 已定价的独立寄存器分量、依赖与发射分包 |
 | `core/source_frontiers.py`、`core/source_view_frontier.py` | VMEM/LDS 寄存器包的就绪证明，纯寄存器视图的字段依赖 |
-| `core/source_read_reuse.py`、`core/source_cache_replay.py` | 已证不可写且 CTA 不变的读、完成后的字节距离和缓存端口记账 |
+| `core/source_read_reuse.py`、`core/source_cache_replay.py` | 不可写读的 CTA / 迭代身份、完成后的字节距离和缓存端口记账 |
 | `core/plan.py` | 每个真实 kernel 调用计费，按串行 Graph 合成完整方案 |
 | `selection.py` | 点分比较、物理实现精化前沿、失败/并列与稳定代表 |
 
@@ -33,17 +33,19 @@
 
 软件转换和有证明的 DPP 归约保留分量间的独立性；各 wave 必须有相同且完整的分量工作量证明。算术包在现有 CTA 图中按时钟发射，原完整 SSA 结果仍等所有输出包，且保持同一原语价格和端口工作量。超预算时每包可包含多个同类分量。严格 FP32 除法跨 `DIV_SCALE` 与 `DIV_FMAS` 的 VCC 等 wave 状态未获重命名证据，保留聚合价格；不在推测的指令顺序里打散物理状态。
 
-地址区间放得进 L2 只提供容量信息。TTGIR 即使证明全窗口可容纳，也继续走联合设备回放；既不预先把 HBM 读取改算 L2，也不跳过 CTA 到达和端口竞争。未能构造设备事件图时用原通道工作量包络。按原价发射后，只有实际完成的填充、保留距离和别名证明允许改算对应的请求。
+地址区间放得进 L2 只提供容量信息。TTGIR 即使证明全窗口可容纳，也继续走联合设备回放；既不预先把 HBM 读取改算 L2，也不跳过 CTA 到达和端口竞争。未能构造设备事件图时用原通道工作量包络。按原价发射后，只有实际完成的填充、保留距离和别名证明允许改算对应的请求。地址或谓词依赖 PID 时，填充只能在同一真实 CTA 内复用；依赖循环归纳量时，迭代也参与身份。未识别的 loop carry 不作为重复证明。CU 成组回放只保留可证明的跨 CTA 同址读。
 
 已定价的 VMEM 包和可证明的 LDS 读取前缀共享同一寄存器就绪接口。`tt.reshape`、`tt.split` 只有通过 `ViewOpToLLVM.cpp` 的寄存器顺序及逐 lane/wave 线性布局检查，才可按实际字段等待。完整读返回、缓存行占用、LGKM 和 LDS 同步不缩短；遇到不明映射或重写撤回仍使用完整 SSA。
 
-时钟用 max-plus 转移表达。TTGIR 在预算内展开已知迭代并绑定逐次携带、保留同一作用域内已证的发射包。初始驻留和补位走同一回放；必经 CFG 块可展开，未知分支和超预算循环使用紧凑转移。已证的 wave 在均衡 SIMD 槽位发射，单端口 FIFO 只唤醒下一项。完成的 CTA 释放槽位给下一项。大网格超预算时，同类整数 CTA 可按等价 CU 副本成组：CU 发射平行，设备服务按实际副本数收费，成组结果等待最后一个请求；否则可使用排空的 CTA 批次或独立通道包络。证据标记采用的近似。VMEM/LGKM pending counter 与 native live-out 保留。LDS 原子的最后发射、CU 共享服务和完成分别记账。phase 只用于解释，真实硬件 wave 调度次序不可从 TTGIR 唯一恢复。
+同一 SIMD 上驻留多个 wave 时，能证明 wave 所有权不变的运算可用各自的 SSA 时钟。回放仍按同一物理端口的顺序发射；跨 wave 传输、严格除法、共享内存副作用和控制边界沿用完整时钟。无跨 wave 通信的 shuffle 可产生各 wave 的结果，`lgkmcnt(0)` 仍等待最迟完成项；部分 wait 不采用这一投影。
+
+时钟用 max-plus 转移表达。TTGIR 在预算内展开已知迭代并绑定逐次携带、保留同一作用域内已证的发射包。初始驻留和补位走同一回放；必经 CFG 块可展开，未知分支和超预算循环使用紧凑转移。已证的 wave 在均衡 SIMD 槽位发射，单端口 FIFO 只唤醒下一项。完成的 CTA 释放槽位给下一项。大网格超预算时，同类整数 CTA 可按等价 CU 副本成组：CU 发射平行，设备服务按实际副本数收费，成组结果等待最后一个请求；否则可使用排空的 CTA 批次或独立通道包络。以完整操作图确定成组数及排空批次，再尝试使用更细的包图。超预算只撤回包图，已选的 CTA 数、设备工作量和批次边界不变。证据标记采用的近似。VMEM/LGKM pending counter 与 native live-out 保留。LDS 原子的最后发射、CU 共享服务和完成分别记账。phase 只用于解释，真实硬件 wave 调度次序不可从 TTGIR 唯一恢复。
 
 TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选 ISA 或真实寄存器分配。ISA 使用自身产物与资源；只有位置、宽度、访问语义、循环次数/作用域及完整有限迭代分类全部匹配，才允许 finalized TTGIR LinearLayout 几何指导 native global access。LDS/EXEC 仍分析实际下降产物；两层成本不混排。TTGIR 在实例几何之外尊重固定版 lowering 的 AxisInfo 宽度约束；ISA 层先按已证明的 launch 类查询物理 packet 价格，再按类基数组合，不假定运行时概率。无法覆盖的控制/下降/原语保留明确原因。
 
 独立价格来自冻结的硬件微基准。issue/completion 按路径、宽度、状态、策略等匹配，无就近几何查询。窄 scalar-subword 缺精确 completion 时仅在同路径/策略/方法家族内作保守组合，明确标注机制推导。16-wave 空队列 Barrier 与已匹配的窄宽 `glc` load 价格见 [GPU0 补测](bw1000-supplement-calibration-20261121.md)；默认策略窄宽、SMEM 以及无隐式 LGKM 排空的 ISA Barrier 见 [GPU3 校准](bw1000-gpu3-integration-20261122.md)。不能直接匹配的事务拓扑逐 wave 按已证明 cohort 组合；同方向/缓存条件的最快流量只作字节服务参考，不将同宽 global 流速别名为 buffer 通道。匹配的单宽 stream 保留为独立场景而不是总分；匹配的 SMEM 使用 32 MiB 冲刷场景的独立完成数据，保留标量 issue、RAW 和 LGKM。字节通道与发射端口是不同约束，completion 不作为额外带宽费用重复相加。SSA line union 只跟踪 compulsory footprint；对无已完成复用证明的物理包分别计通道工作。
 
-[海光光合平台](https://developer.sourcefind.cn/) 给出 BW1000 产品及架构资料；建模的 CU、Wave64、LDS 和缓存容量取自 [智源设备枚举与实测](../../../../flagos/HARDWARE.md)。[AMD 的发行说明](https://rocm.docs.amd.com/projects/HIP/en/latest/understand/hardware_implementation.html) 用于参考 wave 发射和驻留机制，具体时间仍取 gfx936 微基准。FlagTree HCU 的 [TargetUtils](../../third_party/hcu/lib/TritonHCUGPUToLLVM/TargetUtils.cpp)、[BlockPingpong](../../third_party/hcu/lib/TritonHCUGPUTransforms/BlockPingpong.cpp) 和 [MemoryOpToLLVM](../../third_party/hcu/lib/TritonHCUGPUToLLVM/MemoryOpToLLVM.cpp) 分别说明目标 lowering 选择、不同 wave 的发射重叠、显式等待与 CTA 同步的边界。编译器的 ISA 家族分类不等价于实卡吞吐参数。
+[海光光合平台](https://developer.sourcefind.cn/) 提供 BW1000 产品说明，未公开具体调度时钟；建模的 CU、Wave64、LDS 和缓存容量取自 [智源设备枚举与实测](../../../../flagos/HARDWARE.md)。[AMD 的发行说明](https://rocm.docs.amd.com/projects/HIP/en/latest/understand/hardware_implementation.html) 用于参考 wave 发射和驻留机制，具体时间仍取 gfx936 微基准。FlagTree HCU 的 [TargetUtils](../../third_party/hcu/lib/TritonHCUGPUToLLVM/TargetUtils.cpp)、[BlockPingpong](../../third_party/hcu/lib/TritonHCUGPUTransforms/BlockPingpong.cpp) 和 [MemoryOpToLLVM](../../third_party/hcu/lib/TritonHCUGPUToLLVM/MemoryOpToLLVM.cpp) 分别说明目标 lowering 选择、不同 wave 的发射重叠、显式等待与 CTA 同步的边界。编译器的 ISA 家族分类不等价于实卡吞吐参数。
 
 TTGIR 驻留按各 SIMD 的整 wave 槽约束，与均衡槽位回放一致。设备枚举的 196,608 个向量寄存器字按四个 SIMD、每 wave 64 lane 折算为每 SIMD 768 个 wave 级向量寄存器；与 [HCU 编译器 gfx936 的 `support-768-vgprs`](../../third_party/hcu/backend/compiler_hcu.py) 一致。每个 SIMD 内按分配粒度上取整后才能放入完整的 wave，剩余碎片不跨 SIMD 合用。输入仍然是 TTGIR typed liveness，不是后台分配或 spill 的实测值。
 

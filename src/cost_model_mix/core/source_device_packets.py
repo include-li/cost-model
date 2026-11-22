@@ -85,8 +85,9 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=()):
                             counter=work.counter, completion={channel: cost},
                             backing_charges=(BackingCharge(channel, amount),) if amount else (),
                             wave_services=lanes,
-                            wire=Wire(int(amount), max(raw, cost), read_key=(work.wire.read_key, index)
-                                      if work.wire.read_key is not None else None) if work.wire else None))
+                            wire=Wire(int(amount), max(raw, cost),
+                                      read_key=(work.wire.read_key, index) if work.wire.read_key is not None else None,
+                                      read_scope=work.wire.read_scope) if work.wire else None))
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.
     packets.append(Work(0., inputs=tuple(completion), outputs=work.outputs, source=work.source))
@@ -145,15 +146,8 @@ def device_stream(domains, blocks, compute_units, resident, *,
     count = packets['source_packet_events']
     score, evidence = replay_streaming_device(expanded, blocks, compute_units, resident,
                                               reuse_capacity=window, read_capacity=read_capacity, l2_rate=l2_rate,
-                                              expose_loops=True,
-                                              allow_cohorts=not count, placement=placement)
-    if count and score is None and evidence.get('reason_code') == 'event_budget':
-        # Use the same device scheduling contract with aggregate access
-        # arrivals when the extra packet expansion itself exceeds budget.
-        score, evidence = replay_streaming_device(grouped, blocks, compute_units, resident,
-                                                  reuse_capacity=window, read_capacity=read_capacity, l2_rate=l2_rate,
-                                                  allow_cohorts=True,
-                                                  expose_loops=True, placement=placement)
-        evidence['packets_budgeted_as_bursts'] = count
-        packets['source_packet_events'] = 0
+                                              expose_loops=True, allow_cohorts=True, placement=placement,
+                                              coarse_domains=grouped if count else None)
+    if evidence.get('device_packet_fallback'):
+        packets.update(packets_budgeted_as_bursts=count, source_packet_events=0)
     return score, dict(evidence, **packets)

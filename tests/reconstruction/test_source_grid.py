@@ -7,7 +7,7 @@ from cost_model_mix.core.hardware_contract import GFX936
 from cost_model_mix.core.source import local_services
 from cost_model_mix.core.source_grid import AccessWindow, compose
 from cost_model_mix.core.source_launch import price_launch
-from cost_model_mix.core.source_read_reuse import stationary_loads
+from cost_model_mix.core.source_read_reuse import ReadScope, immutable_load_scopes
 from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
 
@@ -56,12 +56,14 @@ class SourceGridTests(unittest.TestCase):
             ir = Reader(PRELUDE + body + ' tt.return\n }\n}').read()
             instance = {'provenance': {'compiler_buffer_bindings': {'src': {'storage': 'A'},
                                                                     'dst': {'storage': output}}}}
-            return stationary_loads(ir, instance)
+            return immutable_load_scopes(ir, instance)
 
         same = BODY.replace('%src[%idx]', '%src[%col]')
         independent_loop_index = BODY.replace('tt.splat %pos', 'tt.splat %i')
-        self.assertEqual(len(reads(same, 'B')), 1)
-        self.assertEqual(len(reads(independent_loop_index, 'B')), 1)
+        self.assertEqual(list(reads(same, 'B').values()), [ReadScope.LAUNCH])
+        self.assertEqual(list(reads(independent_loop_index, 'B').values()), [ReadScope.ITERATION])
+        private = BODY.replace('tt.splat %pos', 'tt.splat %row')
+        self.assertEqual(list(reads(private, 'B').values()), [ReadScope.CTA])
         self.assertFalse(reads(BODY, 'B'))
         self.assertFalse(reads(same, 'A'))
 
