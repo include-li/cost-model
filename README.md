@@ -1,8 +1,8 @@
 # Graph Replay Layout Cost Model
 
-当前默认核心：`graph-replay-cost.v34`（2026-11-22）。gfx936 / Wave64 的 TTGIR 回放分开处理布局 lowering、当前地址与就绪证明、发射和设备端口服务；不读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
+当前默认核心：`graph-replay-cost.v38`（2026-11-22）。gfx936 / Wave64 的 TTGIR 回放分开处理布局 lowering、地址与就绪证明、SIMD 发射、CU 驻留与设备端口服务。TTGIR 不读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
 
-**GPU3 独立校准已接入，智源 CPU 1,065 项通过。** 原六个 LDS 冻结完整池仅用 TTGIR：1,019/1,019 可评分，6/6 在各池最快实测均值 3% 内；3 项严格最快，最差 +1.17%，选择与 v33 一致。[校准接入及证据](docs/bw1000-gpu3-integration-20261122.md) · [逐池结果](validation/cost-reconstruction-gpu3-v34-final-20261122/evaluation/operators.csv) · [结构](docs/design.md)。历史全 55 池结果不计入 v34 验收。
+依赖时钟与 CTA 调度的七池验收进度见 [交接](HANDOFF/README.md)。GPU3 独立校准继续用于原语价格；原六个 LDS 池的 6/6 是 [v34 的冻结结果](docs/bw1000-gpu3-integration-20261122.md)。各版本结果按对应快照报告。[当前结构](docs/design.md)
 
 ## 使用
 
@@ -40,4 +40,4 @@ PYTHONPATH=src python3 -m cost_model_mix predict \
 
 `tools/reconstruction/` 提供独立流程：准备全部 55 池的无标签输入、部署冻结快照、串行运行机制/接口检查、逐算子评分、回收收据、在预测冻结后独立评估。
 
-`run55.py` 算子间串行、池内按私有 CPU 配额设置并行 worker，某项失败后继续下一项；`progress.json` 与 `complete.json` 保存终态。`--mode ttgir-only` 可只评分 TTGIR；`--operators` 选择定向完整池，`--input-facts` 绑定初始化证明；定向评估使用 `evaluate55.py --subset`，不生成全域准确率。证据与未完成项见交接。当前无后台队列；不得把定向评估写作全域结果。不要把原有 hard81/score60 历史性能命令当成本轮授权范围。
+`run55.py` 算子间串行、池内按私有 CPU 配额设置并行 worker，某项失败后继续下一项；`progress.json` 与 `complete.json` 保存终态。`--mode ttgir-only` 可只评分 TTGIR；`--operators` 选择定向完整池，`--input-facts` 绑定初始化证明；定向评估使用 `evaluate55.py --subset`，不生成全域准确率。证据和进度见交接。

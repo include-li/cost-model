@@ -94,6 +94,7 @@ class Work:
     cold_raw: object = None        # pre-L1 witness latency; restored if private traffic is inserted
     stream_feed: object = None     # TTGIR proof for a complete isolated device read feed
     backing_charges: tuple = ()    # physical byte accounting, independent of service clocks
+    wave_services: tuple = ()     # TTGIR-proved (SIMD family, logical wave, total issue work)
 
 
 @dataclass(frozen=True)
@@ -202,7 +203,7 @@ def counter_limits(nodes):
 
 
 def memory_backend(resource):
-    return resource == 'LDS_MEMORY' or resource.startswith('MEMORY_')
+    return resource in ('LDS_MEMORY', 'LDS_ATOMIC_SHARED') or resource.startswith('MEMORY_')
 
 
 class Schedule:
@@ -246,6 +247,9 @@ class Schedule:
     def checkpoint(self, clock):
         return clock
 
+    def issue_floor(self, issue):
+        return issue
+
     def issue(self, work):
         arrival = latest(self.control, *(self.values.get(v, self.control) for v in work.inputs))
         if work.in_order:arrival=latest(arrival,self.pc)
@@ -273,7 +277,7 @@ class Schedule:
         elif work.barrier:
             arrival = latest(arrival, self.barrier_finish)
         occupancy = work.services if work.issue is None else work.issue
-        issue = {key: value for key, value in occupancy.items() if value and not memory_backend(key)}
+        issue = self.issue_floor({key: value for key, value in occupancy.items() if value and not memory_backend(key)})
         start = latest(arrival, *(self.ports.get(key, {}) for key in issue))
         compute = {key: value for key, value in work.services.items() if not memory_backend(key)}
         start = self.reserve(start, compute)
@@ -326,7 +330,7 @@ class Schedule:
             self.stores[work.memory] = finish
         if work.barrier:
             self.control = finish
-        if work.barrier or any(not memory_backend(key) for key in occupancy) or 'LDS_MEMORY' in occupancy:
+        if work.barrier or any(not key.startswith('MEMORY_') for key in occupancy):
             self.barrier_finish = self.checkpoint(latest(self.barrier_finish, finish))
         if work.gate:self.control=finish
         # Even a reorderable source DAG has issued-work history: a control

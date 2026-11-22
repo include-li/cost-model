@@ -1,6 +1,6 @@
-# 当前结构：graph-replay-cost.v34
+# 当前结构：graph-replay-cost.v38
 
-更新于 2026-11-22。原六个 LDS 冻结池只用 TTGIR 返回 6/6 在最快实测均值 3% 内；[v34 校准与复验](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
+更新于 2026-11-22。[当前验收进度](../HANDOFF/README.md) · [v34 独立校准与历史六池](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
 
 ## 单一计算路径
 
@@ -18,6 +18,8 @@
 | `core/grid_memory.py`、`models/native/buffer_ranges.py` | 设备通道工作量、冷读驻留条件与 LLVM 字节窗口 |
 | `core/hardware.py` | 独立条件价格、issue/completion、字节服务、容量与缓存证明 |
 | `core/algebra.py`、`core/calendar.py` | 依赖/端口时钟、Flow/Loop 转移、有限驻留端口事件日历 |
+| `core/dispatch.py` | 按已证 logical wave 分配 SIMD 发射；物理槽位是可复算的均衡场景 |
+| `core/source_read_reuse.py`、`core/source_cache_replay.py` | 已证不可写且 CTA 不变的读、完成后的字节距离和缓存端口记账 |
 | `core/plan.py` | 每个真实 kernel 调用计费，按串行 Graph 合成完整方案 |
 | `selection.py` | 点分比较、物理实现精化前沿、失败/并列与稳定代表 |
 
@@ -27,13 +29,15 @@
 
 发射间隔控制资源下次接收工作的时间，完成延迟控制依赖就绪。独立资源可重叠，真正的字节区域 RAW/WAR/WAW、wait、barrier 约束保留。不能把整个 storage 的所有访问强制串行化，也不能把地址未知当作互不别名。
 
-时钟用 max-plus 转移表达。已证明的循环通过紧凑转移合成，驻留 CTA 共享端口按依赖就绪事件重放，必经 CFG 块展开；分支包络和紧凑 loop 的服务仍用保守预约。超大网格使用同一事件图按排空的 CTA 批次重放，显式标记近似。VMEM/LGKM pending counter 与 native live-out 跨 CFG/循环边界保留。wave/CTA 发射与 CU 共享服务分别归一化；LDS/VMEM 后端排队延缓完成，但不阻塞独立前端发射。phase 统计仍保留必经同步点和未等待 counter，不再用整个 phase 同时占用多个端口来计价。仍不保证复现真实硬件 warp 调度。
+时钟用 max-plus 转移表达。TTGIR 在预算内展开已知迭代并绑定逐次携带、保留同一作用域内已证的发射包。初始驻留和补位走同一回放；必经 CFG 块可展开，未知分支和超预算循环使用紧凑转移。已证的 wave 在均衡 SIMD 槽位发射，单端口 FIFO 只唤醒下一项。完成的 CTA 释放槽位给下一项。大网格超预算时，同类整数 CTA 可按等价 CU 副本成组：CU 发射平行，设备服务按实际副本数收费，成组结果等待最后一个请求；否则可使用排空的 CTA 批次或独立通道包络。证据标记采用的近似。VMEM/LGKM pending counter 与 native live-out 保留。LDS 原子的最后发射、CU 共享服务和完成分别记账。phase 只用于解释，真实硬件 wave 调度次序不可从 TTGIR 唯一恢复。
 
 TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选 ISA 或真实寄存器分配。ISA 使用自身产物与资源；只有位置、宽度、访问语义、循环次数/作用域及完整有限迭代分类全部匹配，才允许 finalized TTGIR LinearLayout 几何指导 native global access。LDS/EXEC 仍分析实际下降产物；两层成本不混排。TTGIR 在实例几何之外尊重固定版 lowering 的 AxisInfo 宽度约束；ISA 层先按已证明的 launch 类查询物理 packet 价格，再按类基数组合，不假定运行时概率。无法覆盖的控制/下降/原语保留明确原因。
 
 独立价格来自冻结的硬件微基准。issue/completion 按路径、宽度、状态、策略等匹配，无就近几何查询。窄 scalar-subword 缺精确 completion 时仅在同路径/策略/方法家族内作保守组合，明确标注机制推导。16-wave 空队列 Barrier 与已匹配的窄宽 `glc` load 价格见 [GPU0 补测](bw1000-supplement-calibration-20261121.md)；默认策略窄宽、SMEM 以及无隐式 LGKM 排空的 ISA Barrier 见 [GPU3 校准](bw1000-gpu3-integration-20261122.md)。不能直接匹配的事务拓扑逐 wave 按已证明 cohort 组合；同方向/缓存条件的最快流量只作字节服务参考，不将同宽 global 流速别名为 buffer 通道。匹配的单宽 stream 保留为独立场景而不是总分；匹配的 SMEM 使用 32 MiB 冲刷场景的独立完成数据，保留标量 issue、RAW 和 LGKM。字节通道与发射端口是不同约束，completion 不作为额外带宽费用重复相加。SSA line union 只跟踪 compulsory footprint；对无已完成复用证明的物理包分别计通道工作。
 
-未知访存不使用概率或随机地址。保留连续性、广播、地址相等和掩码约束，剩余请求保守取数。TTGIR 的 L2 返回需要整 launch 的已证容量场景和当前消费者的前读 SSA 依赖；写后读需要实际的 store 完成边和逐行覆盖。相同 native 地址寄存器版本的子区间、容量/别名/执行帧证明仍用于 ISA 回放。源码遍历顺序不等于读完成。LDS dual 指令保留两个真实 offset，不把不支持直接写成 64-way 已证冲突。不从 allocation 大小直接推断缓存命中，不隐式建模跨 kernel/stream 缓存重叠。
+[海光光合平台](https://developer.sourcefind.cn/) 给出 BW1000 产品及架构资料；建模的 CU、Wave64、LDS 和缓存容量取自 [智源设备枚举与实测](../../../../flagos/HARDWARE.md)。[AMD 的发行说明](https://rocm.docs.amd.com/projects/HIP/en/latest/understand/hardware_implementation.html) 用于参考 wave 发射和驻留机制，具体时间仍取 gfx936 微基准。FlagTree HCU 的 [TargetUtils](../../third_party/hcu/lib/TritonHCUGPUToLLVM/TargetUtils.cpp)、[BlockPingpong](../../third_party/hcu/lib/TritonHCUGPUTransforms/BlockPingpong.cpp) 和 [MemoryOpToLLVM](../../third_party/hcu/lib/TritonHCUGPUToLLVM/MemoryOpToLLVM.cpp) 分别说明目标 lowering 选择、不同 wave 的发射重叠、显式等待与 CTA 同步的边界。编译器的 ISA 家族分类不等价于实卡吞吐参数。
+
+未知访存保留连续性、广播、地址相等和掩码约束，剩余请求保守取数。缩短 TTGIR 的 L2 返回延迟仍需要整 launch 容量场景和前读的 SSA 完成依赖。对经 ABI 和 TTGIR 证明只读、地址不随 CTA 变化的加载，联合回放可根据已完成的同地址读和独立测得的容量改用 L2 端口费率，保留原依赖尾延迟。写后读则仍需 store 完成边及逐行覆盖。相同 native 地址寄存器版本的子区间、容量/别名/执行帧证明仍用于 ISA 回放。源码遍历顺序不等于读完成。LDS dual 指令保留两个真实 offset；不从 allocation 大小推断缓存命中，也不隐式建模跨 kernel/stream 缓存重叠。
 
 ## 控制、选择和输入
 
@@ -47,4 +51,4 @@ fast/evidence 使用相同评分和选择；fast 保留逐候选紧凑记录，e
 
 ## 当前限制
 
-未知动态次数不猜测；有界但不能展开的控制保留可行路径包络。驻留窗口是已证字节范围的容量场景，并不提供逐 CTA 冷填顺序或实际命中计数。LDS 生存期给出分配干涉关系，不保证精确 allocator 偏移。混合 wait/Barrier、SMEM 并发服务、外部 lowering 和未匹配访存形状仍有证据缺口。v33 未验收全 55 池；只可引用上述六池结果，不拼接历史版本。
+有界但不能展开的控制保留可达路径包络。容量场景不提供实际命中计数。LDS 生存期给出分配干涉关系，不保证精确 allocator 偏移。混合 wait/Barrier、SMEM 并发服务和外部 lowering 仍有证据缺口。均衡槽位和成组 CU 是调度场景；其计价需要独立验证，不能拼接不同版本的选优成绩。

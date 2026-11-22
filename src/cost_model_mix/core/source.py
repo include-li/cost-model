@@ -17,6 +17,7 @@ from ..plan_inputs import Unscorable
 from ..models.static_memory import bind as bind_static_memory,uniform_trip_count
 from . import VERSION
 from .algebra import Work, Loop, Flow, phases, work_totals
+from .dispatch import WavePlacement, wave_services
 from .hardware import Hardware, normalized_services, residency
 from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
 from .memory import Region, from_geometry
@@ -25,6 +26,7 @@ from .source_device_packets import expand_memory, packet_proof
 from .source_cache_replay import Wire
 from .source_access import bound_packets, price_paired_lines
 from .source_local_reads import CausalReadWindow, LocalReadWindow, read_words
+from .source_read_reuse import read_key, stationary_loads
 from .source_operand_frontier import expose_frontiers
 from .source_reduce_frontier import expose_register_reductions
 from .source_prefetch import layout_prefetch_body, retime_loop_entries
@@ -273,6 +275,14 @@ def replay_work(hw, op, plan, inputs, outputs):
     services = local_services(hw, plan, hw.service_waves, False)
     issue = local_services(hw, plan, hw.p.warps, True)
     price_rows = [row['price'] for row in plan.lookups if row.get('price')]
+    atomic = 'LDS_ATOMIC_SHARED' in services
+    if atomic:
+        # The isolated last-enqueue endpoint is a CTA issue bound. Do not
+        # reserve that measured span again as CU-wide atomic bank service.
+        enqueue = max((row.get('atomic_burst_contract', {}).get('measured_last_issue_delta_ticks', 0.)
+                       for row in plan.lookups), default=0.)
+        if enqueue:
+            issue['LGKM'] = max(enqueue, issue.get('LGKM', 0.))
 
     def uniform(field):
         values = {row[field] for row in price_rows if row.get(field)}
@@ -289,13 +299,13 @@ def replay_work(hw, op, plan, inputs, outputs):
     # LDS and SMEM share the gfx936 LGKM counter. An aggregate plan is
     # represented by its latest completion; this is sufficient for cnt(0),
     # but not for claiming a candidate's exact partial wait instruction.
-    request = 'lgkm' if plan.counter == 'lgkm' or services.get('LDS_MEMORY', 0.) or issue.get('LGKM', 0.) else ''
+    request = 'lgkm' if atomic or plan.counter == 'lgkm' or services.get('LDS_MEMORY', 0.) or issue.get('LGKM', 0.) else ''
     barrier = bool(plan.barriers)
     publication = barrier and bool(price_rows) and all(row.get('kind') == 'barrier' for row in plan.lookups)
     storage = getattr(region, 'storage', '')
     explicit_shared = isinstance(storage, str) and storage.startswith('shared:') and not storage.endswith(':?')
     wire = None
-    if getattr(hw, 'streaming_packet_view', False) and plan.backing_charges and not explicit_shared:
+    if plan.backing_charges and not explicit_shared:
         by_port = backing_bytes(plan)
         count = sum(by_port.values())
         tail = max([plan.latency, *[v for k, v in issue.items() if k.startswith('MEMORY_')]])
@@ -309,22 +319,28 @@ def replay_work(hw, op, plan, inputs, outputs):
                 wire = Wire(int(count), tail, witness.kind, witness.alignment, witness.packets)
             else:
                 wire = Wire(int(count), tail)
+            if len(by_port) == 1 and 'MEMORY_HBM' in by_port and plan.reads and not plan.writes:
+                key = read_key(op, region, plan.geometry, getattr(hw, 'stationary_loads', ()))
+                if key is not None:
+                    wire = replace(wire, read_key=key)
     work = Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
                 request=request, waits=(('lgkm', 0),) if publication else (),
                 completion={key: value for key, value in issue.items()
-                            if key.startswith('MEMORY_') or key == 'LDS_MEMORY'},
+                            if key.startswith('MEMORY_') or key in ('LDS_MEMORY', 'LDS_ATOMIC_SHARED')},
                 issue_scope=uniform('issue_scope'), service_scope=uniform('service_scope'),
                 counter=uniform('counter'), lds_completion_tail=plan.lds_completion_tail,
                 shared_allocations=(storage,) if explicit_shared else (),
                 barrier_scope='lds_publication' if publication else '', source_operation=op.uid,
-                wire=wire, cold_raw=plan.cold_raw, backing_charges=plan.backing_charges)
-    if (getattr(hw, 'streaming_packet_view', False) and not explicit_shared
+                wire=wire, cold_raw=plan.cold_raw, backing_charges=plan.backing_charges,
+                wave_services=wave_services(plan, hw.p.warps))
+    if (getattr(hw, 'source_operand_frontiers', False) and not explicit_shared
             and op.opcode in ('tt.load', 'hcug.buffer_load')
             and packet_proof(plan) is not None):
         charges = [(local_services(hw, packet['plan'], hw.service_waves, False),
                     local_services(hw, packet['plan'], hw.p.warps, True)) for packet in plan.issue_packets]
-        work.device_expansion = expand_memory(work, op, plan, charges)
+        owners = tuple(wave_services(packet['plan'], hw.p.warps) for packet in plan.issue_packets)
+        work.device_expansion = expand_memory(work, op, plan, charges, wave_claims=owners)
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:
             work.stream_feed = matched_read(hw, scene, op, plan)
@@ -576,9 +592,9 @@ def extract(hw, region, evidence, multiplier=1):
             outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
             work = replay_work(hw, op, part, incoming, outgoing)
             if index == 0 and (plan.lds_packet_stream is not None or
-                               getattr(hw, 'source_operand_frontiers', False) and op.opcode == 'tt.dot' or
-                               getattr(hw, 'streaming_packet_view', False) and
-                               (work.device_expansion or op.opcode == 'arith.extf' or plan.register_reduce_suffix is not None)):
+                               getattr(hw, 'source_operand_frontiers', False) and
+                               (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or
+                                plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
                 work.source_lowering = (op, part)
@@ -627,14 +643,18 @@ def score_stage(model, record, instance, grid):
     units = model.cal.device['compute_units']
     blocks = math.ceil(launch_blocks / units)
     context=model.context(kernel,instance,grid)
+    placement = WavePlacement(physical.simd_per_cu, program.warps,
+                              physical.issue_capacity('VALU', context.effective_waves))
     strided_feed = rectangle_for_launch(model.cal, program, instance, tuple(grid)) if launch_blocks > resident * units else None
     windows = AccessWindow(program, instance, grid).prove()
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
+    stationary = stationary_loads(program, instance) if launch_blocks > 1 and not resident_reads else frozenset()
     combined = []
     reports, domains = [], []
     for point, weight in domain_points(tuple(grid), program, instance):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=context.effective_waves
+        hw.stationary_loads = stationary
         hw.streaming_packet_view = launch_blocks > resident * units
         hw.strided_feed = strided_feed
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
@@ -653,8 +673,7 @@ def score_stage(model, record, instance, grid):
         evidence = _facts(evidence_enabled())
         nodes = materialization_pressure(hw, extract(hw, program.root, evidence), evidence)
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
-            if hw.streaming_packet_view:
-                nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work, local_services)
+            nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work, local_services)
             nodes = expose_frontiers(hw, nodes, evidence.setdefault('operand_frontiers', []), replay_work, local_services)
         if program.warps > 1:
             nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
@@ -666,7 +685,8 @@ def score_stage(model, record, instance, grid):
     pressure = any(row.get('projected_pressure') for row in reports)
     domains, cost, replay_proof, memory_proof = price_launch(
         model.cal, domains, grid, units, resident, None if pressure else windows,
-        allow_feed=strided_feed is not None and not pressure)
+        allow_feed=strided_feed is not None and not pressure, placement=placement)
+    replay_proof['wave_placement'] = 'balanced resident SIMD slots; refills inherit freed slots'
     for nodes, weight in domains:
         for index, row in enumerate(phases(nodes)):
             while len(combined) <= index:

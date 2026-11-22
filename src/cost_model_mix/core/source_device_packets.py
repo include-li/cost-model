@@ -1,13 +1,14 @@
-"""Qualified packet exposure for device streaming, not a second ranking layer.
+"""Qualified packet exposure for TTGIR CU and device calendars.
 
 Expand a VMEM issue burst, keeping its original bytes and conservative
 whole-SSA completion. No probe placement, dynamic address, or compiled
 instruction order is invented by the event scheduler.
 """
 import math
+from dataclasses import replace
 
 from ..models.memory_service import BackingCharge
-from .algebra import Work, proved_expansion
+from .algebra import Flow, Loop, Work, proved_expansion
 from .calendar import live_in, replay_streaming_device
 from .source_cache_replay import Wire, annotate_reload_pairs
 
@@ -17,7 +18,7 @@ def packet_proof(plan):
     return quota.by_packet if quota is not None else None
 
 
-def expand_memory(work, op, plan, charges):
+def expand_memory(work, op, plan, charges, *, wave_claims=()):
     """Preserve the exact launch traffic charge but expose request arrivals.
 
     ``charges`` is one (resident-CU demand, CTA issue) pair per packet.
@@ -26,7 +27,10 @@ def expand_memory(work, op, plan, charges):
     """
     quotas = packet_proof(plan)
     channels = [(key, value) for key, value in work.services.items() if key.startswith('MEMORY_')]
-    if quotas is None or len(channels) != 1 or len(charges) != len(quotas) or work.barrier:
+    if (quotas is None or len(channels) != 1 or len(charges) != len(quotas)
+            or work.barrier or work.cold_raw is not None):
+        # A proved warm return for a whole load does not prove the same
+        # timing for every separately scheduled packet of the load.
         return None
     channel, quantity = channels[0]
     if quantity <= 0 or not math.isfinite(quantity):
@@ -46,52 +50,76 @@ def expand_memory(work, op, plan, charges):
                             issue=issue, issue_scope=work.issue_scope, service_scope=work.service_scope,
                             counter=work.counter, completion={channel: cost},
                             backing_charges=(BackingCharge(channel, amount),) if amount else (),
-                            wire=Wire(int(amount), max(raw, cost)) if work.wire else None))
+                            wave_services=wave_claims[index] if wave_claims else (),
+                            wire=Wire(int(amount), max(raw, cost), read_key=(work.wire.read_key, index)
+                                      if work.wire.read_key is not None else None) if work.wire else None))
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.
     packets.append(Work(0., inputs=tuple(completion), outputs=work.outputs, source=work.source))
     return proved_expansion(work, packets, 'vmem_requests')
 
 
-def device_stream(domains, blocks, compute_units, resident, *, reuse_capacity=0, l2_rate=0.):
-    """Schedule a streaming launch only after single-CU cost is available."""
-    if blocks <= compute_units * resident:
-        return None, {'reason': 'whole launch fits initial residency'}
-    expanded = []
-    grouped=[]
+def expose_packets(domains):
+    """Select complete producer/consumer rewrites within their control scopes.
+
+    The same bound packet graph is visible to both replay scopes. An absent
+    producer withdraws the whole rewrite, so a later consumer cannot use a
+    frontier token that a grouped producer never published.
+    """
     count = 0
-    proofs=False
-    valid = True
-    for nodes, weight in domains:
-        if any(not isinstance(n, Work) for n in nodes):
-            return None, {'reason': 'unexpanded control scope'}
-        if reuse_capacity and l2_rate:
-            nodes,found=annotate_reload_pairs(nodes,l2_rate)
-            proofs|=found
-        grouped.append((nodes,weight))
+    rewrites = 0
+
+    def expand(nodes):
+        nonlocal count, rewrites
         out = []
-        for work in nodes:
-            if work.device_expansion is not None:
-                count += len(work.device_expansion.nodes) - 1
-                out.extend(work.device_expansion.nodes)
+        for node in nodes:
+            if isinstance(node, Loop):
+                out.append(replace(node, body=expand(node.body)))
+            elif isinstance(node, Flow):
+                out.append(replace(node, blocks=tuple((name, expand(body), parents)
+                                                      for name, body, parents in node.blocks)))
+            elif node.device_expansion is not None:
+                rewrites += 1
+                count += len(node.device_expansion.nodes) - 1
+                out.extend(node.device_expansion.nodes)
             else:
-                out.append(work)
-        if len(out) != len(nodes) or any(work.device_expansion is not None for work in nodes):
-            valid &= live_in(out)[0] <= live_in(nodes)[0]
+                out.append(node)
+        return out
+
+    expanded = []
+    for nodes, weight in domains:
+        before = rewrites
+        out = expand(nodes)
+        if rewrites != before and not live_in(out)[0] <= live_in(nodes)[0]:
+            return domains, {'source_packet_events': 0, 'rejected_device_expansion': 'unbound frontier dependency'}
         expanded.append((out, weight))
+    return expanded, {'source_packet_events': count}
+
+
+def device_stream(domains, blocks, compute_units, resident, *,
+                  reuse_capacity=0, read_capacity=0, l2_rate=0., placement=None):
+    """Replay whole-device service even when no CTA needs a refill slot."""
+    grouped = []
+    proofs = False
+    for nodes, weight in domains:
+        if reuse_capacity and l2_rate and all(isinstance(node, Work) for node in nodes):
+            nodes, found = annotate_reload_pairs(nodes, l2_rate)
+            proofs |= found
+        grouped.append((nodes, weight))
+    expanded, packets = expose_packets(grouped)
     window=reuse_capacity if proofs else 0
-    if not valid:
-        # Withdraw the whole rewrite, not one producer in a group of
-        # dependent expansions. Keep the same joint port clocks.
-        score, evidence = replay_streaming_device(grouped, blocks, compute_units, resident,
-                                                  reuse_capacity=window, allow_cohorts=True)
-        return score, dict(evidence, source_packet_events=0, rejected_device_expansion='unbound frontier dependency')
-    score, evidence = replay_streaming_device(expanded, blocks, compute_units, resident,reuse_capacity=window)
-    if score is None and evidence.get('reason_code') == 'event_budget':
+    count = packets['source_packet_events']
+    score, evidence = replay_streaming_device(expanded, blocks, compute_units, resident,
+                                              reuse_capacity=window, read_capacity=read_capacity, l2_rate=l2_rate,
+                                              expose_loops=True,
+                                              allow_cohorts=not count, placement=placement)
+    if count and score is None and evidence.get('reason_code') == 'event_budget':
         # Use the same device scheduling contract with aggregate access
         # arrivals when the extra packet expansion itself exceeds budget.
         score, evidence = replay_streaming_device(grouped, blocks, compute_units, resident,
-                                                  reuse_capacity=window, allow_cohorts=True)
+                                                  reuse_capacity=window, read_capacity=read_capacity, l2_rate=l2_rate,
+                                                  allow_cohorts=True,
+                                                  expose_loops=True, placement=placement)
         evidence['packets_budgeted_as_bursts'] = count
-        count = 0
-    return score, dict(evidence, source_packet_events=count)
+        packets['source_packet_events'] = 0
+    return score, dict(evidence, **packets)

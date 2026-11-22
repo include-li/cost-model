@@ -4,12 +4,14 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.core.algebra import Work, proved_expansion
-from cost_model_mix.core.calendar import replay_streaming_device
+from cost_model_mix.core.algebra import Loop, Work, proved_expansion
+from cost_model_mix.core.calendar import replay, replay_streaming_device
+from cost_model_mix.core.dispatch import WavePlacement
 from cost_model_mix.core.hardware_contract import GFX936
 from cost_model_mix.core.memory import Region
 from cost_model_mix.core.source import SourceModel
 from cost_model_mix.core.source_access import bind_packets
+from cost_model_mix.core.source_cache_replay import Wire
 from cost_model_mix.core.source_launch import price_launch
 from cost_model_mix.core.source_local_reads import CausalReadWindow
 from cost_model_mix.execution import execution_scope
@@ -104,6 +106,64 @@ class ReadCompletion(unittest.TestCase):
 
 
 class ReplayBoundary(unittest.TestCase):
+    def test_stationary_reads_keep_raw_and_never_use_outstanding_misses(self):
+        work = Work(8., {'MEMORY_HBM': 4.}, reads=True, outputs=('new',),
+                    wire=Wire(64, 8., read_key=('weight',)))
+        kw = dict(read_capacity=128, l2_rate=1. / 64)
+        elapsed, hits = replay_streaming_device([([work], 1.)], 3, 1, 1, **kw)
+        self.assertEqual(elapsed, 24.)
+        self.assertEqual(hits['stationary_read_l2_bytes'], 128)
+        self.assertEqual(hits['device_port_work'], {'MEMORY_HBM': 4., 'MEMORY_L2': 2.})
+        _, overlapping = replay_streaming_device([([work], 1.)], 2, 1, 2, **kw)
+        self.assertEqual(overlapping['stationary_read_l2_bytes'], 0)
+        body = [replace(work, inputs=('prev',))]
+        loop = Loop(body, 2, (('prev', 'init', 'new', 'last'),))
+        _, distinct_iterations = replay_streaming_device([([loop], 1.)], 1, 1, 1,
+                                                         expose_loops=True, **kw)
+        self.assertEqual(distinct_iterations['stationary_read_l2_bytes'], 0)
+
+    def test_one_wave_ctas_share_a_simd_only_when_their_slots_do(self):
+        # Four one-wave CTAs issue on four independent SIMDs, with no
+        # quarter-duration serialization of the second through fourth CTA.
+        work = Work(12., {'VALU': 2.}, issue={'VALU': 8.}, wave_services=(('VALU', 0, 8.),))
+        placement = WavePlacement(4, 1, 4.)
+        domains = [([work], 1.)]
+        self.assertEqual(replay(domains, 4, 4, placement=placement)[0], 12.)
+        self.assertEqual(replay(domains, 5, 5, placement=placement)[0], 20.)
+
+    def test_first_available_cu_refills_without_quota_on_slower_cu(self):
+        domains = [([Work(latency, {'MEMORY_HBM': 1.}, reads=True)], 1. / 3)
+                   for latency in (20., 2., 10.)]
+        elapsed, proof = replay_streaming_device(domains, 3, 2, 1)
+        self.assertEqual(elapsed, 20.)
+        self.assertEqual(proof['scheduled_ctas'], 3)
+
+    def test_identical_cu_replicas_charge_and_return_each_request(self):
+        work = Work(10., {'MEMORY_HBM': 4.}, reads=True)
+        domains = [([work], 1.)]
+        baseline, _ = replay_streaming_device(domains, 8, 8, 1)
+        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 8):
+            elapsed, proof = replay_streaming_device(domains, 8, 8, 1)
+        self.assertEqual(elapsed, baseline)
+        self.assertEqual(elapsed, 38.)
+        self.assertEqual(proof['mode'], 'replicated_device_ports')
+        self.assertEqual(proof['scheduled_ctas'], 8)
+        self.assertLessEqual(proof['replayed_dispatch_events'], 8)
+
+    def test_known_loop_can_overlap_requests_from_initial_residents(self):
+        body = [Work(5., {'MEMORY_HBM': 4.}, inputs=('prev',), outputs=('next',), reads=True)]
+        chain = [Loop(body, 2, (('prev', 'seed', 'next', 'sum'),)),
+                 Work(2., inputs=('sum',))]
+        # Two resident CTAs issue at 0, 4, 8 and 12. The last one then
+        # waits five for its own load and two for the carried-use tail.
+        elapsed, proof = replay_streaming_device([(chain, 1.)], 2, 1, 2, expose_loops=True)
+        self.assertEqual(elapsed, 19.)
+        self.assertEqual(proof['expanded_iterations'], 2)
+        with patch('cost_model_mix.core.calendar._LOOP_WORK_BUDGET', 2):
+            elapsed, proof = replay_streaming_device([(chain, 1.)], 2, 1, 2, expose_loops=True)
+        self.assertIsNone(elapsed)
+        self.assertIn('opaque control', proof['reason'])
+
     def test_joint_replay_even_when_independent_hbm_bound_is_smaller(self):
         chain = [Work(10., outputs=('ready',)),
                  Work(5., {'MEMORY_HBM': 4.}, inputs=('ready',), reads=True)]
@@ -119,7 +179,7 @@ class ReplayBoundary(unittest.TestCase):
     def test_bounded_cohorts_preserve_launch_counts_and_joint_service(self):
         a = [Work(5., {'MEMORY_HBM': 4.}, reads=True)]
         b = [Work(6., {'MEMORY_HBM': 6.}, reads=True)]
-        with patch('cost_model_mix.core.calendar._EVENT_BUDGET', 20):
+        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 80):
             cost, proof = replay_streaming_device([(a, .9), (b, .1)], 100, 2, 1, allow_cohorts=True)
         self.assertIsNotNone(cost)
         self.assertEqual(proof['mode'], 'drained_streaming_device_cohorts')

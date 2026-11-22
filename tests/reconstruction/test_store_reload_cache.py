@@ -78,7 +78,7 @@ class ReloadDeviceReplay(unittest.TestCase):
         self.assertEqual(stats['forwarded_load_bytes'], 0)
         untracked = Work(20., {'MEMORY_HBM': 13.})
         _, stats = device_stream([(pair + [untracked], 1.)], 4, 1, 1, reuse_capacity=2048, l2_rate=.05)
-        self.assertEqual(stats['store_reload_reason'], 'incomplete device traffic bytes')
+        self.assertEqual(stats['cache_replay_reason'], 'incomplete device traffic bytes')
 
     def test_partial_and_full_hits_charge_real_ports_once_preserving_raw(self):
         for n, hbm, serialized in ((64, 48., 0.), (128, 96., 12.8)):

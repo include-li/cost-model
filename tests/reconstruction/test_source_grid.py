@@ -6,6 +6,7 @@ from cost_model_mix.core.algebra import Loop, Work
 from cost_model_mix.core.hardware_contract import GFX936
 from cost_model_mix.core.source import local_services
 from cost_model_mix.core.source_grid import AccessWindow, compose
+from cost_model_mix.core.source_read_reuse import stationary_loads
 from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
 
@@ -48,6 +49,20 @@ class SourceGridTests(unittest.TestCase):
         hw = SimpleNamespace(cal=SimpleNamespace(contract=GFX936), active_cus=16)
         p = Plan(demand={'MEMORY_HBM': 32., 'LDS_MEMORY': 3., 'VMEM': 4.})
         self.assertEqual(local_services(hw, p, 4, False), {'MEMORY_HBM': 2., 'LDS_MEMORY': 3., 'VMEM': 1.})
+
+    def test_repeated_read_proves_ssa_independence_and_disjoint_storage(self):
+        def reads(body, output):
+            ir = Reader(PRELUDE + body + ' tt.return\n }\n}').read()
+            instance = {'provenance': {'compiler_buffer_bindings': {'src': {'storage': 'A'},
+                                                                    'dst': {'storage': output}}}}
+            return stationary_loads(ir, instance)
+
+        same = BODY.replace('%src[%idx]', '%src[%col]')
+        independent_loop_index = BODY.replace('tt.splat %pos', 'tt.splat %i')
+        self.assertEqual(len(reads(same, 'B')), 1)
+        self.assertEqual(len(reads(independent_loop_index, 'B')), 1)
+        self.assertFalse(reads(BODY, 'B'))
+        self.assertFalse(reads(same, 'A'))
 
     def test_launch_composition_checks_cold_capacity_and_direction(self):
         channel = SimpleNamespace(bound=lambda n, op, cache, *args: ('MEMORY_'+cache, n*(.1 if cache=='HBM' else .02), {}))

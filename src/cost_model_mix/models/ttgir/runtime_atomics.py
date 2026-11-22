@@ -71,7 +71,7 @@ def estimate_cohort(hw,op,typ,pointers,mask,primitive,requests):
     if domain_info is None:return None
     allocation,domain,domain_proof=domain_info
     groups=Counter((issued,tuple(counts)) for issued,counts in requests)
-    total=0.;completion=0.;price=None;anchors=[]
+    total=0.;completion=0.;issue_span=0.;price=None;anchors=[]
     buckets=(1,2,4,8,16,32,64)
     anchor=getattr(hw.cal,'atomic_routing_anchor',hw.cal.atomic_burst_contract)
     for (issued,counts),count in groups.items():
@@ -89,11 +89,13 @@ def estimate_cohort(hw,op,typ,pointers,mask,primitive,requests):
                 if any(value is None for value in conditions):return None
                 service=max(value.service_work for value in conditions)
                 endpoint=max(value.completion for value in conditions)
+                issue=max(value.proof.get('measured_last_issue_delta_ticks', 0.) for value in conditions)
                 total+=service;completion+=max(endpoint,service);price=conditions[0].price
+                issue_span+=issue
                 anchors.append({'known_requests_per_wave':batch,'encoded_owner_waves':waves,
                     'active_lane_support_upper':active,'unique_address_support':[1,support],
                     'measured_unique_conditions':unique_conditions,'service_work':service,
-                    'completion_bound':max(endpoint,service),
+                    'completion_bound':max(endpoint,service),'issue_bound':issue,
                     'anchor_source':conditions[0].proof.get('source',price.source)})
                 remaining_waves-=waves
             remaining_requests-=batch
@@ -102,6 +104,7 @@ def estimate_cohort(hw,op,typ,pointers,mask,primitive,requests):
         'routing_domain_elements':domain,'routing_domain_evidence':domain_proof,
         'routing_distribution_assumed':False,'known_work_counts_preserved':True,
         'tensor_contents_observed':False,'anchors':anchors,
+        'measured_last_issue_delta_ticks':issue_span,
         'contract':'Envelope of measured feasible contention conditions; larger cohorts are serialized measured cohorts, with every completion tail retained.'}
     return AtomicCohort(price,completion,total,proof)
 
