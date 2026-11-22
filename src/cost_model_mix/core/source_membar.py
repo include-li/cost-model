@@ -2,8 +2,9 @@
 
 HCU inserts local barriers after its shared-allocation effect analysis.
 Model the subset provable before allocation: RAW, WAR and WAW on the same
-explicit allocation, with path/loop joins. Allocation reuse and async-memory
-filters require backend facts and are not invented by this pass.
+explicit allocation, plus scratch reuse when all buffers have disjoint
+single-operation lifetimes. Both use the same path/loop joins. General
+allocation overlap and async-memory filters require more lowering facts.
 """
 from dataclasses import dataclass, replace
 
@@ -14,21 +15,47 @@ from .algebra import Flow, Loop, Work
 class Effects:
     reads: frozenset = frozenset()
     writes: frozenset = frozenset()
+    scratch_pending: bool = False
 
     def union(self, other):
-        return Effects(self.reads | other.reads, self.writes | other.writes)
+        return Effects(self.reads | other.reads, self.writes | other.writes,
+                       self.scratch_pending or other.scratch_pending)
 
     def conflicts(self, other):
         return bool(self.writes & (other.reads | other.writes) or self.reads & other.writes)
 
 
 def _merge(states):
-    reads = frozenset()
-    writes = frozenset()
+    combined = Effects()
     for state in states:
-        reads |= state.reads
-        writes |= state.writes
-    return Effects(reads, writes)
+        combined = combined.union(state)
+    return combined
+
+
+def only_transient_lds(program):
+    """Prove there are no buffers spanning more than a single operation.
+
+    The pinned allocator gives each ordinary scratch op the half-open
+    lifetime [operation, operation + 1). With no explicit, virtual or
+    function-wide buffer, the first free location for every scratch interval
+    is offset zero, regardless of its byte count and alignment. Calls and
+    warp specialization can create additional buffers and are excluded.
+    """
+    def shared(value):
+        return value.typ.storage == 'shared' or value.typ.address_space == 3
+
+    return (not any(shared(value) for value in program.arguments)
+            and not any(op.opcode.startswith(('tt.call', 'func.call', 'ttg.warp_specialize',
+                                             'ttg.local_', 'ttg.async_', 'hcug.async_'))
+                        or any(shared(v) for v in (*op.operands, *op.results))
+                        for op in program.operations))
+
+
+def scratch_phases(op, phases, plan):
+    """Qualify only an ordered conversion whose last phase reads scratch."""
+    return (op.opcode == 'ttg.convert_layout' and plan.scratch_bytes > 0 and len(phases) > 1
+            and any(row['kind'] == 'lds_store' for row in phases[0].lookups)
+            and any(row['kind'] == 'lds_load' for row in phases[-1].lookups))
 
 
 def local_barriers(nodes, latency):
@@ -71,11 +98,15 @@ def local_barriers(nodes, latency):
                 continue
             if item.barrier:
                 state = empty
-            if not item.shared_allocations:
+            if not (item.shared_allocations or item.scratch_begin or item.scratch_end):
                 continue
             roots = frozenset(item.shared_allocations)
-            current = Effects(roots if item.reads else frozenset(), roots if item.writes else frozenset())
-            if id(item) not in sites and state.conflicts(current):
+            current = Effects(roots if item.reads else frozenset(), roots if item.writes else frozenset(),
+                              item.scratch_end)
+            if id(item) not in sites and state.scratch_pending and item.scratch_begin:
+                sites[id(item)] = {'line': item.source, 'allocations': ('transient-scratch-at-zero',),
+                                   'read': False, 'write': True, 'kind': 'transient_scratch_reuse'}
+            elif id(item) not in sites and state.conflicts(current):
                 sites[id(item)] = {'line': item.source, 'allocations': tuple(sorted(roots)),
                                    'read': item.reads, 'write': item.writes}
             if id(item) in sites:
