@@ -41,7 +41,10 @@ class DevicePackets(unittest.TestCase):
                                          backing_charges=(BackingCharge('MEMORY_HBM', 256),))
         w.device_expansion=expand_memory(w,op,plan(),[({'VMEM':3.},{'VMEM':3.})]*2)
         domains=[([w],1.)]
-        self.assertIsNone(device_stream(domains,2,2,1)[0])
+        initial, proof = device_stream(domains,2,2,1)
+        self.assertEqual(proof['scheduled_ctas'],2)
+        self.assertEqual(proof['source_packet_events'],2)
+        self.assertGreaterEqual(initial,24.)
         t,p=device_stream(domains,4,2,1)
         self.assertEqual(p['scheduled_ctas'],4)
         self.assertEqual(p['source_packet_events'],2)

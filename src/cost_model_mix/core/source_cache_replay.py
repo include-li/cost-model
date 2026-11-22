@@ -25,6 +25,7 @@ class Wire:
     hot_bytes: int = 0
     hot_ticks: float = 0.
     port_bytes: tuple = ()  # optional explicit split; never forward an already mixed burst
+    read_key: object = None  # identical immutable load footprint in the replay scope
 
     def port(self, resource):
         if not self.port_bytes:
@@ -165,3 +166,28 @@ class ReuseClock:
         self.pending.append((now + self.tail, amount))
         self.total += amount
         self.inflight += amount
+
+
+class ReadResidency:
+    """A repeated load can use L2 only after a completed cold fill.
+
+    Count all interfering traffic including outstanding requests. The capacity
+    is the measured L2 plateau; this is a retention scenario, not a measured
+    hit rate or a claim that a pending miss merges with another wave's miss.
+    """
+    def __init__(self, capacity):
+        self.capacity = capacity
+        self.fills = {}
+
+    def covers(self, key, ready, admitted_bytes, request_bytes):
+        if key is None or key not in self.fills:
+            return False
+        complete, position = self.fills[key]
+        return complete <= ready and admitted_bytes - position + request_bytes <= self.capacity
+
+    def admit(self, key, ready, position, raw, hot):
+        if key is None:
+            return
+        previous = self.fills.get(key)
+        if hot or previous is None or previous[0] <= ready:
+            self.fills[key] = (ready if hot else ready + raw), position
