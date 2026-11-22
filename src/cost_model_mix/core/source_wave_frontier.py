@@ -100,6 +100,8 @@ def _wave_local(hw, op, work):
     # supplies no boundary at which other wave-local work may enter it.
     if op.opcode in ('arith.divf', 'arith.remf', 'arith.divsi', 'arith.divui', 'arith.remsi', 'arith.remui'):
         return False
+    if op.opcode == 'tt.scan' and work.source_lowering:
+        return bool(work.source_lowering[1].wave_steps)
     if (not op.opcode.startswith(('arith.', 'math.')) and op.opcode not in
             ('tt.fp_to_fp', 'tt.clampf', 'tt.addptr', 'tt.make_range',
              'tt.get_program_id', 'tt.get_num_programs')):
@@ -121,6 +123,21 @@ def _partition(work, waves, shared):
             for amount in row.values()) for row in ports.values()):
         return None
     return {family: rows[0] for family, rows in ports.items()}
+
+
+def scan_steps(work, waves, issue):
+    """The source-known wave scan circuit keeps the primitive service sum."""
+    if not work.source_lowering or work.source_lowering[0].opcode != 'tt.scan':
+        return None
+    steps = work.source_lowering[1].wave_steps
+    demand = defaultdict(float)
+    for _, port, amount in steps:
+        demand[port] += amount
+    if (demand.keys() != issue.keys() or not all(math.isclose(value, issue[port], rel_tol=1e-9)
+                                                for port, value in demand.items())):
+        return None
+    return tuple((latency, port, amount, work.services[port] * amount / (demand[port] * waves))
+                 for latency, port, amount in steps)
 
 
 def expose_wave_frontiers(hw, nodes, evidence, simds):
@@ -176,15 +193,29 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if read else None
             parts = []
             frontiers = set()
+            stages = scan_steps(work, waves, issue)
+            ready_outputs = []
             for wave in range(waves):
                 args = tuple(('wave-value', arg, wave) if arg in previous else arg for arg in work.inputs)
                 frontiers.update(value for arg, value in zip(work.inputs, args) if arg in previous)
-                parts.append(replace(work, services=per_wave, inputs=args, issue=wave_issue,
-                                     outputs=tuple(('wave-value', value, wave) for value in work.outputs),
-                                     request='', completion=completion, source_lowering=None, logical_wave=wave,
-                                     wave_services=tuple((family, wave, amount) for family, amount in issue.items())))
-            parts.append(Work(0., inputs=tuple(value for part in parts for value in part.outputs),
-                              outputs=work.outputs, source=work.source, request=work.request))
+                outputs = tuple(('wave-value', value, wave) for value in work.outputs)
+                ready_outputs.extend(outputs)
+                if stages:
+                    # Same-wave data edges order shuffles, combiner and
+                    # masks. Other waves can use the independent pipelines
+                    # without waiting for this entire scan to return.
+                    for k, (latency, port, amount, service) in enumerate(stages):
+                        result = (('wave-scan-step', work.outputs[0], wave, k),) if k + 1 < len(stages) else outputs
+                        parts.append(Work(latency, {port: service}, args, result, source=work.source,
+                                          issue={port: amount}, logical_wave=wave,
+                                          wave_services=((port, wave, amount),)))
+                        args = result
+                else:
+                    parts.append(replace(work, services=per_wave, inputs=args, issue=wave_issue, outputs=outputs,
+                                         request='', completion=completion, source_lowering=None, logical_wave=wave,
+                                         wave_services=tuple((family, wave, amount) for family, amount in issue.items())))
+            parts.append(Work(0., inputs=tuple(ready_outputs), outputs=work.outputs,
+                              source=work.source, request=work.request))
             expansion = proved_expansion(work, parts, 'wave_local', frontier_inputs=frontiers)
             if expansion is not None:
                 out[-1] = replace(work, device_expansion=expansion)

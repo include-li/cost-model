@@ -3,7 +3,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Loop, Work
+from cost_model_mix.core.algebra import Loop, Work, work_totals
 from cost_model_mix.core.calendar import replay
 from cost_model_mix.core.dispatch import WavePlacement
 from cost_model_mix.core.source_device_packets import expose_packets
@@ -41,6 +41,24 @@ class WaveLocalFrontier(unittest.TestCase):
         self.assertTrue(_same_wave_view(hw, op))
         layouts['dest'] = LinearLayout((2, 4), ((), ((1, 0),), ((1, 2),), ()))
         self.assertFalse(_same_wave_view(hw, op))
+
+    def test_wave_scan_preserves_stage_order_and_lets_the_other_wave_issue(self):
+        typ = SimpleNamespace(shape=(16,), layout='#blocked')
+        op = SimpleNamespace(uid=10, opcode='tt.scan', operands=(),
+                             results=(SimpleNamespace(uid=10, typ=typ),))
+        plan = SimpleNamespace(wave_steps=((10., 'LGKM', 2.), (4., 'VALU', 2.)))
+        scan = Work(14., {'LGKM': 4., 'VALU': 4.}, outputs=(10,), request='lgkm',
+                    source_operation=10, source_lowering=(op, plan), issue={'LGKM': 4., 'VALU': 4.},
+                    wave_services=(('LGKM', 0, 2.), ('LGKM', 1, 2.), ('VALU', 0, 2.), ('VALU', 1, 2.)))
+        hw = SimpleNamespace(p=SimpleNamespace(warps=2, operations=(op,)))
+        expanded, = expose_wave_frontiers(hw, [scan], [], 1)
+        parts = expanded.device_expansion.nodes
+        self.assertEqual(work_totals(parts), work_totals([scan]))
+        self.assertEqual([part.logical_wave for part in parts], [0, 0, 1, 1, None])
+        self.assertEqual(parts[-1].request, 'lgkm')
+        # The second wave issues its shuffle at 2 and can finish at 16.
+        ticks, _ = replay([(parts, 1.)], 1, 1, placement=WavePlacement(1, 2, 1.))
+        self.assertEqual(ticks, 16.)
 
     def test_wait_zero_keeps_latest_wave_and_loop_carry_whole(self):
         scalar = SimpleNamespace(shape=(), layout=None)

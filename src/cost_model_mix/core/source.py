@@ -25,7 +25,7 @@ from .source_lds_address import share_lds_read_bases
 from .source_lds_read_packing import pack_scalar_lds_reads
 from .source_scalar_controls import prove_scalar_controls
 from .source_membar import local_barriers, only_transient_lds, scratch_phases
-from .source_device_packets import expand_memory, packet_proof
+from .source_device_packets import attach_memory_packets, expand_memory, packet_proof
 from .source_cache_replay import Wire
 from .source_circuits import expose_component_circuit
 from .source_access import bound_packets, price_paired_lines
@@ -389,8 +389,9 @@ def replay_work(hw, op, plan, inputs, outputs):
                                  (('packet_address', op.uid, i),)) if 'address_setup' in packet else None
                      for i, packet in enumerate(plan.issue_packets))
         read_keys = packet_read_keys(hw, op, plan) if work.wire and work.wire.read_key is not None else ()
-        work.device_expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
-                                              read_keys=read_keys)
+        expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
+                                  read_keys=read_keys)
+        work = attach_memory_packets(work, expansion)
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:
             work.stream_feed = matched_read(hw, scene, op, plan)
@@ -637,7 +638,7 @@ def extract(hw, region, evidence, multiplier=1):
         if getattr(hw.p,'pressure_recipe',None) is not None and scalar_narrow_load(op,plan):
             hw.scalar_pressure_loads.add(op.results[0].uid)
         keep_wave_proof = (hw.p.warps > hw.cal.contract.simd_per_cu and
-                           op.opcode in ('tt.reduce', 'ttg.convert_layout'))
+                           op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout'))
         # Shared layout conversions contain store/publication/load/reuse
         # phases. A barrier inside the op must not retroactively block its
         # earlier stores, or implicitly drain unrelated global memory.

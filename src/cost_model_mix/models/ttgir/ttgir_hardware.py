@@ -78,6 +78,7 @@ class Plan:
     lds_packet_stream: object = None
     register_reduce_suffix: object = None
     component_circuit: object = None
+    wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
 
     def add(self,other,serial=True):
         self.latency = self.latency+other.latency if serial else max(self.latency,other.latency)
@@ -899,48 +900,74 @@ class HardwareInference:
         combine_count = max(1,len(arith)); components = max(1,len(op.operands))
         key = 'v_add_f32' if typ.element.startswith(('f','bf')) else 'v_add_u32'
         out = Plan()
+        steps = []
+        def append(part):
+            out.add(part)
+            steps.append(part)
+
+        def flip():
+            # flipSrcValues executes the high-to-low XOR network before scan
+            # and again after it; the two networks have separate RAW tails.
+            for bit in reversed(range(self.p.wave_size.bit_length() - 1)):
+                stride = 1 << bit
+                shuffle_key = 'ds_bpermute_b32' if stride == 32 else 'ds_swizzle_b32' if stride == 16 else 'v_mov_b32_dpp'
+                updates = 2 if stride in (4,8) else 1
+                append(self.primitive(shuffle_key, 'shuffle', registers * components * updates, 4,
+                                      notes='flip(scan(flip())) reverse scan'))
+
         def combine(count,depth=1,notes=''):
-            out.add(self.primitive(key,'valu',count*combine_count,serial_depth=max(depth,1)*combine_count,notes=notes))
+            append(self.primitive(key,'valu',count*combine_count,serial_depth=max(depth,1)*combine_count,notes=notes))
+        if op.attrs.get('reverse'):
+            flip()
         if spt > 1:
             combine(chunks*(spt-1),spt-1,'scanThreadContiguousElements: ordered prefix within each contiguous register chunk')
         # shuffleUp is implemented with DS bpermute on this pinned HCU path,
         # not the XOR/DPP reduction network. Each scan step also predicates
         # laneIdAxis>=distance and preserves the prefix in earlier lanes.
         for bit in range(lane_bits):
-            out.add(self.primitive('ds_bpermute_b32','shuffle',chunks*components,4,notes='HCU shuffleUp distance '+str(1 << bit)+' for chunk ends'))
+            append(self.primitive('ds_bpermute_b32','shuffle',chunks*components,4,notes='HCU shuffleUp distance '+str(1 << bit)+' for chunk ends'))
             combine(chunks)
-            out.add(self.primitive('v_cndmask_b32','valu',chunks*components,notes='warpScan preserves lanes below the prefix distance'))
+            append(self.primitive('v_cndmask_b32','valu',chunks*components,notes='warpScan preserves lanes below the prefix distance'))
         if axis_waves > 1:
             parallel_lanes = max(1,self.p.warps//axis_waves)*(64//lanes)
             out.scratch_bytes = self.p.warps*(64//lanes)*parallel_chunks*axis_blocks*sum(max(1,v.typ.bytes) for v in op.operands)
-            out.add(self.primitive('ds_write_b32','lds_store',chunks*components,4,notes='storeWarpAccumulator: one last-lane partial per chunk and scan stream'))
-            out.add(self.primitive('s_barrier','barrier'))
-            out.add(self.primitive('ds_read_b32','lds_load',chunks*axis_waves*components,4,notes='AddPartialReduce: each chunk reads the partial from every unique axis wave'))
+            append(self.primitive('ds_write_b32','lds_store',chunks*components,4,notes='storeWarpAccumulator: one last-lane partial per chunk and scan stream'))
+            append(self.primitive('s_barrier','barrier'))
+            append(self.primitive('ds_read_b32','lds_load',chunks*axis_waves*components,4,notes='AddPartialReduce: each chunk reads the partial from every unique axis wave'))
             partial_combines = parallel_chunks*(axis_blocks*axis_waves-1)
             combine(partial_combines,max(axis_waves-1,1))
-            out.add(self.primitive('v_cndmask_b32','valu',partial_combines*components,notes='partial prefix selects the participating preceding waves'))
+            append(self.primitive('v_cndmask_b32','valu',partial_combines*components,notes='partial prefix selects the participating preceding waves'))
             combine(chunks)  # last element receives the preceding-wave carry
-            out.add(self.primitive('ds_bpermute_b32','shuffle',chunks*components,4,notes='previous lane prefix for updating the other contiguous elements'))
-            out.add(self.primitive('v_cndmask_b32','valu',chunks*components))
+            append(self.primitive('ds_bpermute_b32','shuffle',chunks*components,4,notes='previous lane prefix for updating the other contiguous elements'))
+            append(self.primitive('v_cndmask_b32','valu',chunks*components))
             if spt > 1:
                 combine(chunks*(spt-1))
             # Only the first axis block has first-wave/first-thread guards.
-            out.add(self.primitive('v_cndmask_b32','valu',parallel_chunks*spt*components))
+            append(self.primitive('v_cndmask_b32','valu',parallel_chunks*spt*components))
         elif registers > 1:
             if lanes > 1:
-                out.add(self.primitive('ds_bpermute_b32','shuffle',chunks*components,4))
-                out.add(self.primitive('v_cndmask_b32','valu',chunks*components))
+                append(self.primitive('ds_bpermute_b32','shuffle',chunks*components,4))
+                append(self.primitive('v_cndmask_b32','valu',chunks*components))
                 if axis_blocks > 1:
-                    out.add(self.primitive('ds_bpermute_b32','shuffle',chunks*components,4,notes='last-lane prefix carries between register tiles'))
+                    append(self.primitive('ds_bpermute_b32','shuffle',chunks*components,4,notes='last-lane prefix carries between register tiles'))
             if axis_blocks > 1: combine(parallel_chunks*(axis_blocks-1))
             if spt > 1: combine(chunks*(spt-1))
         if op.attrs.get('reverse'):
-            # Pinned lowering reverses both input and output with XOR networks.
-            for bit in range(6):
-                stride = 1 << bit
-                shuffle_key = 'ds_bpermute_b32' if stride == 32 else 'ds_swizzle_b32' if stride == 16 else 'v_mov_b32_dpp'
-                updates = 2 if stride in (4,8) else 1
-                out.add(self.primitive(shuffle_key,'shuffle',2*registers*components*updates,4,notes='flip(scan(flip())) reverse scan'))
+            flip()
+        if axis_waves == 1 and not out.unknown and not out.scratch_bytes:
+            recipe = []
+            for part in steps:
+                if not part.demand:
+                    continue
+                if len(part.demand) != 1:
+                    recipe.clear()
+                    break
+                port, quantity = next(iter(part.demand.items()))
+                if port not in ('VALU', 'LGKM') or quantity <= 0:
+                    recipe.clear()
+                    break
+                recipe.append((part.latency, port, quantity / self.p.warps))
+            out.wave_steps = tuple(recipe)
         out.geometry.append({'scan_axis':axis,'contiguous_elements_per_thread':spt,'register_chunks':chunks,'axis_blocks':axis_blocks,
                              'unique_axis_lanes':lanes,'unique_axis_waves':axis_waves,'scratch_bytes':out.scratch_bytes,
                              'source':'pinned HCU ScanOpToLLVM.cpp and ScanLoweringHelper; no operator name or measurement used'})
