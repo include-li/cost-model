@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from cost_model_mix.core.algebra import Work, Schedule
 from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_device_packets import packet_proof, expand_memory, device_stream
+from cost_model_mix.core.source_device_packets import attach_memory_packets, device_stream, expand_memory, packet_proof
 from cost_model_mix.models.memory_service import BackingCharge, Traffic
 from cost_model_mix.models.ttgir.geometry import Expr
 from cost_model_mix.models.ttgir.memory_access import PacketQuota
@@ -54,8 +54,12 @@ class DevicePackets(unittest.TestCase):
         work = Work(40., {'VMEM': 6., 'MEMORY_HBM': 12.}, outputs=('result',), reads=True,
                     backing_charges=(BackingCharge('MEMORY_HBM', 256),),
                     wire=Wire(256, 40., read_key=('whole',)))
-        parts = expand_memory(work, op, plan(), [({'VMEM': 3.}, {'VMEM': 3.})] * 2,
-                              read_keys=(('line', 0), None)).nodes
+        expansion = expand_memory(work, op, plan(), [({'VMEM': 3.}, {'VMEM': 3.})] * 2,
+                                  read_keys=(('line', 0), None))
+        grouped = attach_memory_packets(work, expansion)
+        self.assertEqual(grouped.backing_charges, work.backing_charges)
+        self.assertIsNone(grouped.wire.read_key)
+        parts = grouped.device_expansion.nodes
         self.assertEqual(parts[0].wire.read_key, ('line', 0))
         self.assertEqual(parts[1].wire.read_key, (27, 1, ('whole',)))
         self.assertEqual(sum(part.wire.bytes for part in parts if part.wire), 256)

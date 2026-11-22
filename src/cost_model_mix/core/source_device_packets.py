@@ -97,6 +97,16 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), 
     return proved_expansion(work, packets, 'vmem_requests')
 
 
+def attach_memory_packets(work, expansion):
+    """A grouped completion cannot attest to its earlier packet arrivals."""
+    wire = work.wire
+    if wire is not None and expansion is not None and sum(part.reads for part in expansion.nodes) > 1:
+        # The per-packet identities remain bound inside the proof. CPU
+        # fallback preserves the cold backing charges and whole RAW clock.
+        wire = replace(wire, read_key=None)
+    return replace(work, device_expansion=expansion, wire=wire)
+
+
 def expose_packets(domains, *, include_waves=True):
     """Select complete producer/consumer rewrites within their control scopes.
 
