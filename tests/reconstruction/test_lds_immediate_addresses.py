@@ -1,5 +1,6 @@
 """Proof boundaries for one LDS base VGPR and an instruction offset."""
 from types import SimpleNamespace
+from unittest.mock import patch
 import unittest
 
 from cost_model_mix.core.algebra import Work, work_totals
@@ -7,6 +8,8 @@ from cost_model_mix.core.calendar import replay
 from cost_model_mix.core.dispatch import WavePlacement
 from cost_model_mix.core.source_device_packets import expose_packets
 from cost_model_mix.core.source_lds_address import share_lds_read_bases
+from cost_model_mix.core.source_lds_read_packing import pack_scalar_lds_reads
+from cost_model_mix.core.memory import Region
 from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
 from cost_model_mix.models.ttgir.ttgir_demand import ElementDemand
 from cost_model_mix.models.ttgir.ttgir_ir import Evaluator, Reader
@@ -80,6 +83,39 @@ class LDSImmediateAddresses(unittest.TestCase):
         # result, then the 3-tick rendezvous. A result available to the
         # earlier wave cannot stand in for the full LGKM completion.
         self.assertEqual(elapsed, 14.)
+
+    def test_four_literals_form_one_packet_only_within_the_same_read_epoch(self):
+        text, suffix = PROGRAM.split('    tt.return', 1)
+        for i in (0, 1):
+            text += f"""    %c{i} = arith.constant {i} : i32
+    %p{i} = "tle.local_pointers"(%smem, %c{i}) : (!ttg.memdesc<8xi32, #s, #smem, mutable>, i32) -> !tt.ptr<i32, 3>
+    %val{i} = tt.load %p{i} : !tt.ptr<i32, 3>
+"""
+        ir = Reader(text + '    tt.return' + suffix).read()
+        symbolic = Evaluator(ir, {}, symbolic_runtime=True)
+        hw = SimpleNamespace(p=ir, symbolic=symbolic, demand=ElementDemand(ir, symbolic))
+        loads = [op for op in ir.operations if op.opcode == 'tt.load']
+        region = 'shared:test'
+        nodes = [Work(10., {'LGKM': 4., 'LDS_MEMORY': 8.}, tuple(v.uid for v in op.operands),
+                      tuple(v.uid for v in op.results), source_operation=op.uid,
+                      memory=Region(region, (((), i * 4, i * 4 + 4),), True),
+                      reads=True, request='lgkm', shared_allocations=(region,))
+                 for i, op in zip((2, 3, 0, 1), loads)]
+        plan = SimpleNamespace(unknown=(), demand={'LGKM': 4., 'LDS_MEMORY': 12.}, lds_completion_tail=6.)
+
+        def price(_hw, _op, p, inputs, outputs):
+            return Work(18., p.demand, inputs, outputs, lds_completion_tail=p.lds_completion_tail)
+
+        scope = 'cost_model_mix.core.source_lds_read_packing.'
+        with patch(scope + 'packet_profiles', return_value=((), {'factor': 1})), patch(scope + 'issue_bursts', return_value=plan):
+            packaged, = pack_scalar_lds_reads(hw, nodes, [], price)
+            self.assertEqual(packaged.outputs, tuple(x for n in nodes for x in n.outputs))
+            self.assertEqual(packaged.inputs, nodes[0].inputs)
+            self.assertEqual(packaged.memory, Region(region, (((), 0, 16),), True))
+            self.assertEqual(packaged.request, 'lgkm')
+            barrier = Work(4., barrier=True)
+            separated = [*nodes[:2], barrier, *nodes[2:]]
+            self.assertEqual(pack_scalar_lds_reads(hw, separated, [], price), separated)
 
     def test_dynamic_index_or_nonplain_load_cannot_share_the_proof(self):
         for text in (PROGRAM.replace('%smem, %c3', '%smem, %i'),

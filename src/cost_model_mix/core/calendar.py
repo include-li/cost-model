@@ -271,12 +271,20 @@ def compact_clock_events(events):
         for prev in c:
             outgoing[prev].add(i)
     eliminated = set()
-    for i, (clock, ports) in enumerate(events[1:-1],1):
+    # Even a sequence of one-reader joins can be quadratic: eliminating
+    # each prefix copies the entire growing dependency set to the next
+    # join. Charge substitutions to the original sparse edge count. A
+    # retained join is exact and forwards in place during replay.
+    work_left = 4 * sum(len(row) for row in incoming)
+    for i, (_, ports) in enumerate(events[1:-1], 1):
         if ports:
             continue
         preds, readers = incoming[i], outgoing[i]
-        if len(preds) * len(readers) > len(preds) + len(readers):
+        operations = len(preds) * len(readers)
+        degree = len(preds) + len(readers)
+        if operations > degree or operations + degree > work_left:
             continue
+        work_left -= operations + degree
         for child in readers:
             target = incoming[child]
             elapsed = target.pop(i)
@@ -418,12 +426,12 @@ def replay(domains, blocks, resident, *, expose_loops=False, placement=None, coa
     reference = domains if coarse_domains is None else coarse_domains
     timelines = [Timeline(nodes, expose_loops=expose_loops, placement=placement) for nodes, _ in reference]
     graphs = [t.graph(compact=placement is not None) for t in timelines]
-    cohort = min(blocks, max(resident, _EVENT_BUDGET // max(len(graph[1]) for graph in graphs)))
+    cohort = min(blocks, max(resident, _EVENT_BUDGET // max(dispatch_units(graph) for graph in graphs)))
     refinement = {}
     if coarse_domains is not None:
         timelines, graphs, level, rejected = packet_graphs(
             (timelines, graphs), (('packets_and_waves', domains), ('packets', without_wave_values)),
-            lambda fine: cohort * max(len(g[1]) for g in fine) <= 2 * _EVENT_BUDGET,
+            lambda fine: cohort * max(dispatch_units(g) for g in fine) <= 2 * _EVENT_BUDGET,
             expose_loops=expose_loops, placement=placement)
         refinement['replay_graph_detail'] = level
         if rejected:
@@ -533,8 +541,15 @@ def cu_replicas(counts, compute_units, events, budget):
     return next((n for n in range(needed, common + 1) if common % n == 0), common)
 
 
+def dispatch_units(graph):
+    # Only port admissions, plus admission and retirement of the CTA, go
+    # into the scheduling queues. Pure max-plus joins do not choose CU
+    # replicas or drained cohorts and are bounded during graph construction.
+    return 2 + sum(bool(ports) for ports in graph[2])
+
+
 def dispatch_event_count(graphs, counts):
-    return sum(n * len(g[1]) for g, n in zip(graphs, counts))
+    return sum(n * dispatch_units(g) for g, n in zip(graphs, counts))
 
 
 def bind_wire_graphs(timelines, graphs):
@@ -584,7 +599,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     compute_units //= replicas
     counts = [n // replicas for n in launch_counts]
     if load // replicas > event_budget:
-        batches = (device_cohorts(counts, [len(g[1]) for g in graphs], event_budget, compute_units * resident)
+        batches = (device_cohorts(counts, [dispatch_units(g) for g in graphs], event_budget, compute_units * resident)
                    if allow_cohorts else ())
         if not batches:
             return None, {'estimated_dispatch_events': load, 'reason_code': 'event_budget',
@@ -610,7 +625,8 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         static_cost['replay_graph_detail'] = level
         if rejected:
             static_cost['device_packet_fallback'] = rejected
-    static_cost.update(estimated_dispatch_events=dispatch_event_count(graphs, launch_counts),
+    static_cost.update(estimated_dispatch_events=sum(n * len(g[1]) for n, g in zip(launch_counts, graphs)),
+                       physical_dispatch_events=dispatch_event_count(graphs, launch_counts),
                        uncompressed_events=sum(n * len(t.events) for n, t in zip(launch_counts, timelines)),
                        replayed_dispatch_events=sum(dispatch_event_count(graphs, sizes) for sizes, _ in batches),
                        expanded_iterations=sum(t.expanded_iterations for t in timelines))

@@ -20,6 +20,28 @@ class CompactClockReplay(unittest.TestCase):
                 *[({5:5.},svc) for _ in range(4)],({6:1.,7:1.,8:1.,9:1.},())]
         self.assertEqual(compact_clock_events(events),events)
 
+    def test_long_accumulator_keeps_sparse_joins_after_its_work_budget(self):
+        # Repeatedly eliminating one-reader maxima would grow each next
+        # predecessor set by one, then copy all previous entries again.
+        events = [({}, ())]
+        previous = 0
+        for i in range(400):
+            events.append(({0: float(i % 23)}, (('VALU', 1.),)))
+            events.append(({previous: 0., len(events) - 1: float(i % 13)}, ()))
+            previous = len(events) - 1
+        events.append(({previous: 1.}, ()))
+        reduced = compact_clock_events(events)
+        self.assertGreater(len(reduced), 450)
+        self.assertLess(max(len(clock) for clock, _ in reduced), 128)
+
+        def finish(graph):
+            ticks = []
+            for incoming, _ in graph:
+                ticks.append(max((ticks[k] + t for k, t in incoming.items()), default=0.))
+            return ticks[-1]
+
+        self.assertEqual(finish(reduced), finish(events))
+
     def test_merged_cta_frontier_matches_the_full_fifo_replay(self):
         first=Work(40.,{'VMEM':4.,'MEMORY_HBM':12.},outputs=('a',))
         other=Work(30.,{'VALU':3.},outputs=('b',))

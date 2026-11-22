@@ -98,6 +98,7 @@ class Work:
     logical_wave: int | None = None  # explicitly lowered wave-local SSA packet
     scratch_begin: bool = False  # first phase of a proved reused transient allocation
     scratch_end: bool = False    # final LDS read of that operation
+    uniform_lds_packet: bool = False  # validated wide load of scalar LDS values
 
 
 @dataclass(frozen=True)

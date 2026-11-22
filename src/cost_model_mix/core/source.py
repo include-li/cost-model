@@ -22,6 +22,7 @@ from .hardware import Hardware, normalized_services
 from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
 from .memory import Region, from_geometry
 from .source_lds_address import share_lds_read_bases
+from .source_lds_read_packing import pack_scalar_lds_reads
 from .source_membar import local_barriers, only_transient_lds, scratch_phases
 from .source_device_packets import expand_memory, packet_proof
 from .source_cache_replay import Wire
@@ -736,6 +737,7 @@ def score_stage(model, record, instance, grid):
             nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
             evidence['implicit_lds_publication'] = sites
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
+            nodes = pack_scalar_lds_reads(hw, nodes, evidence.setdefault('lds_scalar_read_packets', []), replay_work)
             wave_packets = []
             nodes = expose_wave_frontiers(hw, nodes, wave_packets, physical.simd_per_cu)
             if wave_packets:
@@ -781,7 +783,7 @@ def score_stage(model, record, instance, grid):
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
     for kind in ('register_reduction_frontiers', 'operand_frontiers', 'register_view_frontiers',
-                 'read_line_bursts', 'local_read_returns', 'loop_entry_layouts', 'lds_immediate_reads'):
+                 'read_line_bursts', 'local_read_returns', 'loop_entry_layouts', 'lds_immediate_reads', 'lds_scalar_read_packets'):
         proofs = [dict(site, domain_point=row['domain_point']) for row in reports for site in row.get(kind, ())]
         if proofs:
             result[kind] = proofs
