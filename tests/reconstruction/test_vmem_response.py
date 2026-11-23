@@ -8,7 +8,7 @@ from cost_model_mix.core.algebra import Work
 from cost_model_mix.core.calendar import replay_streaming_device
 from cost_model_mix.core.dispatch import WavePlacement
 from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER, buffer_reply, buffer_replies
+from cost_model_mix.core.source_vmem_response import GPU3_CONTRACT, PLAIN_BUFFER, buffer_reply, buffer_replies
 
 
 def read(name, key, inputs=(), *, hot=20., report=PLAIN_BUFFER):
@@ -66,6 +66,42 @@ class VMEMReplyTests(unittest.TestCase):
         # A previous unbound wave invalidates even a later fully bound hit.
         _,proof=replay([p,replace(h,wave_services=claims)],waves=2)
         self.assertEqual(proof['l2_response_retimed_reads'],0)
+
+    def test_complete_group_on_time_shared_simds_retains_reply_order(self):
+        claims = tuple(('VMEM', w, 1.) for w in range(8))
+        p = replace(read('ready', 'a'), wave_services=claims)
+        h = replace(read('hot', 'a', ('ready',)), wave_services=claims)
+        duration, proof = replay([p, h], waves=8)
+        self.assertEqual(duration, 120.)
+        self.assertEqual(proof['l2_response_retimed_reads'], 1)
+        _, proof = replay([replace(p, wave_services=claims[:-1]), h], waves=8)
+        self.assertEqual(proof['l2_response_retimed_reads'], 0)
+        _, proof = replay([replace(p, logical_wave=0), h], waves=8)
+        self.assertEqual(proof['l2_response_retimed_reads'], 0)
+
+    def test_exact_independent_narrow_response_does_not_borrow_a_width_family(self):
+        def outcome(level, opcode='buffer_load_ushort'):
+            return SimpleNamespace(evidence='measured', latency=592. if level == 'HBM' else 256.,
+                source=f"{GPU3_CONTRACT}:independent:{opcode}:offen:default:cache={level!r}")
+        class Table:
+            def __init__(self, measured):
+                self.gpu3_narrow = {('buffer_load_ushort', 2, 'offen', phase): {}
+                                    for phase in ('HBM', 'L2') if phase == 'HBM' or measured}
+            def vmem(self, opcode, width, level, store, policy, mode):
+                assert (width, store, policy, mode) == (2, False, 'default', 'offen')
+                return outcome(level, opcode)
+        op = SimpleNamespace(opcode='hcug.buffer_load', attrs={})
+        target = SimpleNamespace(warps=8, wave_size=64, target='hip:gfx936')
+        row = dict(primitive='buffer_load_ushort', kind='vmem_load', issued_waves=8,
+                   inferred_instructions_per_wave=1, price=vars(outcome('HBM')))
+        packet = {'plan': SimpleNamespace(lookups=[row])}
+        self.assertEqual(buffer_reply(SimpleNamespace(p=target, cal=Table(True)), op, packet, 592.,
+                                      proved_offsets=True), (PLAIN_BUFFER, 256.))
+        self.assertEqual(buffer_reply(SimpleNamespace(p=target, cal=Table(False)), op, packet, 592.,
+                                      proved_offsets=True), (PLAIN_BUFFER, None))
+        row['primitive'] = 'buffer_load_ubyte'
+        self.assertEqual(buffer_reply(SimpleNamespace(p=target, cal=Table(True)), op, packet, 592.,
+                                      proved_offsets=True), (PLAIN_BUFFER, None))
 
     def test_measured_response_is_one_exact_primitive_not_width_family(self):
         class Table:
