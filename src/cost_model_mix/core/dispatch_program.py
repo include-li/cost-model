@@ -6,6 +6,7 @@ cache fills still belong to a replay, never to a template.
 """
 from dataclasses import dataclass
 import math
+from .clock_factoring import factor_clock_links
 
 
 @dataclass(frozen=True)
@@ -14,9 +15,12 @@ class ClockProgram:
     joins: tuple
 
     @classmethod
-    def compile(cls, graph):
+    def compile(cls, graph, *, share_clocks=True):
         uses, pending, services = graph
         terminal = len(services) - 1
+        factored = factor_clock_links(uses, pending) if share_clocks else None
+        if factored is not None:
+            uses, pending = factored
         slots = [-1] * len(pending)
         counts = []
         for event, n in enumerate(pending):
@@ -24,6 +28,7 @@ class ClockProgram:
                 slots[event] = len(counts)
                 counts.append(n)
         external = [bool(ports) or event == terminal for event, ports in enumerate(services)]
+        external.extend(False for _ in range(len(pending) - len(external)))
         links = tuple(tuple((target, delta, slots[target], external[target]) for target, delta in children)
                       for children in uses)
         return cls(links, tuple(counts))

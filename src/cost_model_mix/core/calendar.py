@@ -774,7 +774,9 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
     launched = end = 0
     used_classes = [0] * len(graphs)
     variants = [placement.rotations(graph) for graph in graphs] if placement else [(g,) for g in graphs]
-    instructions = [ClockProgram.compile(graph) if blocks > 1 else None for graph in graphs]
+    counts = apportion_classes(weights, blocks) if blocks > 1 else ()
+    instructions = [ClockProgram.compile(graph, share_clocks=n >= 4) if n > 1 else None
+                    for graph, n in zip(graphs, counts)] if counts else [None] * len(graphs)
 
     def launch(time, slot):
         nonlocal launched
@@ -987,7 +989,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         def compute():
             slots = no_refill_slots(sum(sizes), compute_units, resident)
             if slots not in compiled:
-                compiled[slots] = device_programs(variants, slots, placement)
+                compiled[slots] = device_programs(variants, slots, placement, counts)
             return _replay_device_graphs(variants, sizes, compute_units, resident, reuse_capacity, wire_graphs,
                                          placement=placement, read_capacity=read_capacity, l2_rate=l2_rate,
                                          replicas=replicas, facts=facts, programs=compiled[slots])
@@ -1101,7 +1103,7 @@ def no_refill_slots(blocks, units, resident):
     return None
 
 
-def device_programs(variants, slots, placement):
+def device_programs(variants, slots, placement, counts):
     graphs = [family[0] for family in variants]
     if slots is not None:
         private = exclusive_ports(graphs, slots, placement)
@@ -1109,7 +1111,8 @@ def device_programs(variants, slots, placement):
             graphs[i] = ordered_port_projection(graph, private)
         variants = [family if graph is family[0] else placement.rotations(graph) if placement else (graph,)
                     for family, graph in zip(variants, graphs)]
-    return variants, [ClockProgram.compile(graph) for graph in graphs]
+    return variants, [ClockProgram.compile(graph, share_clocks=count >= 4) if count else None
+                      for graph, count in zip(graphs, counts)]
 
 
 def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capacity, wire_graphs, *,
@@ -1118,7 +1121,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     from .source_cache_replay import ReadResidency, ReuseClock
     blocks = sum(counts)
     tail, common, other_capacity, requests = facts or device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas)
-    variants, instructions = programs or device_programs(variants, no_refill_slots(blocks, compute_units, resident), placement)
+    variants, instructions = programs or device_programs(variants, no_refill_slots(blocks, compute_units, resident),
+                                                         placement, counts)
     ledger = ReuseClock(tail) if tail is not None else None
     readonly = ReadResidency(read_capacity) if read_capacity and l2_rate else None
     other_ledger = ReuseClock(ledger.tail) if common else None
