@@ -66,6 +66,35 @@ class TranslationProofTests(unittest.TestCase):
         (b, right), _ = self.projections(stride=256)
         self.assertNotEqual(left.bind({a: 0}), right.bind({b: 0}))
 
+    def test_capacity_hull_can_include_masked_out_slots_without_proving_a_hit(self):
+        text = INVARIANTS.replace('$stride', '128').replace('$limit', '127')
+        program = Reader(text + LOOP + '\n tt.return\n }\n}').read()
+        loop = next(op for op in program.operations if op.opcode == 'scf.for')
+        load = next(op for op in program.operations if op.opcode == 'hcug.buffer_load')
+        token = repeat_token(loop, 0)
+        f = PrivateReadFrame(AccessWindow(program, {}, (16,))).loop(loop, (0, 128, 64), 0, 1, 2, token)
+        region = Region('global:source', (((), 3584, 3840),), True)
+        self.assertIsNone(f.project(load, region, (7, 0, 0), 64))
+        self.assertEqual(f.cache_line_bound(load), 320)
+
+    def test_plain_uniform_scalar_accesses_bound_interference_not_residency(self):
+        fixture = """module attributes {"ttg.num-warps" = 4 : i32} {
+          tt.func public @scalar(%src: !tt.ptr<i32> {tt.divisibility = 16 : i32}, %dst: !tt.ptr<i32>) {
+            %pid = tt.get_program_id x : i32
+            %p = tt.addptr %src, %pid : !tt.ptr<i32>, i32
+            %v = tt.load %p : !tt.ptr<i32>
+            %q = tt.addptr %dst, %pid : !tt.ptr<i32>, i32
+            tt.store %q, %v : !tt.ptr<i32>
+            %p2 = tt.addptr %src, %v : !tt.ptr<i32>, i32
+            %v2 = tt.load %p2 : !tt.ptr<i32>
+            tt.return
+          }
+        }"""
+        program = Reader(fixture).read()
+        f = PrivateReadFrame(AccessWindow(program, {}, (16,)))
+        values = [f.cache_line_bound(op) for op in program.operations if op.opcode in ('tt.load', 'tt.store')]
+        self.assertEqual(values, [64, 128, 0])  # refuse the data-derived pointer
+
     def test_nonzero_store_region_does_not_select_a_different_ssa_operand(self):
         text = INVARIANTS.replace('$stride', '128').replace('$limit', '128')
         body = LOOP.replace('    scf.yield',

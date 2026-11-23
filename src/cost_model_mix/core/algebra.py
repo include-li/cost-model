@@ -117,7 +117,8 @@ def queued_lds_wave(work, port):
     return work.logical_wave is not None and (
         (port == 'LDS_ATOMIC_SHARED' and work.relaxed_lds_atomic)
         or (port == 'LDS_MEMORY' and (work.queued_lds_store or
-                                     (work.queued_lds_read and work.reads and not work.writes))))
+                                     (work.queued_lds_read and not work.writes and
+                                      (work.reads or work.scratch_end and not work.memory)))))
 
 
 def proved_expansion(work, parts, kind, *, frontier_inputs=()):

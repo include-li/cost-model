@@ -312,10 +312,10 @@ def packet_read_geometry(hw, op, plan):
             key = read_key(op, region, [geometry], scopes, alignment=alignment)
             frame = getattr(hw, 'private_read_frame', None)
             private_scope = key is not None and scopes[op.uid] & ReadScope.CTA
-            proof = (frame.project(op, region, hw.eval.pid, alignment)
-                     if frame is not None and (key is None or private_scope) else None)
-            private = proof if private_scope else None
-            result.append((key, private, proof.line_bound() if proof is not None else 0))
+            needs_bound = frame is not None and (key is None or private_scope)
+            proof = frame.project(op, region, hw.eval.pid, alignment) if needs_bound else None
+            footprint = proof.line_bound() if proof is not None else frame.cache_line_bound(op) if needs_bound else 0
+            result.append((key, proof if private_scope else None, footprint))
     return tuple(result)
 
 
@@ -376,14 +376,14 @@ def replay_work(hw, op, plan, inputs, outputs):
                 if key is not None:
                     scope = scopes[op.uid]
             frame = getattr(hw, 'private_read_frame', None)
-            footprint = (frame.project(op, region, hw.eval.pid, alignment, capacity_only=True)
-                         if frame is not None and len(by_port) == 1 and (key is None or scope & ReadScope.CTA)
-                         else None)
-            if key is not None or footprint is not None:
+            needs_bound = frame is not None and len(by_port) == 1 and (key is None or scope & ReadScope.CTA)
+            footprint = frame.project(op, region, hw.eval.pid, alignment, capacity_only=True) if needs_bound else None
+            bound = footprint.line_bound() if footprint is not None else frame.cache_line_bound(op) if needs_bound else 0
+            if key is not None or footprint is not None or bound:
                 wire = replace(wire, read_key=key, read_scope=scope,
                                immutable_l2_bytes=0 if scope & ReadScope.CTA else immutable_footprint_bound(key),
                                private_projection=footprint if scope & ReadScope.CTA else None,
-                               l2_line_bound=footprint.line_bound() if footprint is not None else 0)
+                               l2_line_bound=bound)
             if plan.cold_raw is None:
                 replies = buffer_replies(hw, op, plan)
             if len(replies) == 1 and set(services) == {'VMEM', 'MEMORY_HBM'}:
@@ -796,7 +796,8 @@ def score_stage(model, record, instance, grid):
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
             nodes = pack_scalar_lds_reads(hw, nodes, evidence.setdefault('lds_scalar_read_packets', []), replay_work)
             wave_packets = []
-            nodes = expose_wave_frontiers(hw, nodes, wave_packets, physical.simd_per_cu)
+            nodes = expose_wave_frontiers(hw, nodes, wave_packets, physical.simd_per_cu,
+                                           lds_evidence=evidence.setdefault('lds_wave_returns', []))
             if wave_packets:
                 evidence['wave_local_packets'] = len(wave_packets)
                 evidence['wave_local_edges'] = sum(chained for _, _, chained in wave_packets)
@@ -840,7 +841,8 @@ def score_stage(model, record, instance, grid):
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
     for kind in ('register_reduction_frontiers', 'operand_frontiers', 'register_view_frontiers',
-                 'read_line_bursts', 'local_read_returns', 'loop_entry_layouts', 'lds_immediate_reads', 'lds_scalar_read_packets'):
+                 'read_line_bursts', 'local_read_returns', 'loop_entry_layouts', 'lds_immediate_reads',
+                 'lds_scalar_read_packets', 'lds_wave_returns'):
         proofs = [dict(site, domain_point=row['domain_point']) for row in reports for site in row.get(kind, ())]
         if proofs:
             result[kind] = proofs
