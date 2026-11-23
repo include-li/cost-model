@@ -32,7 +32,8 @@ def _remaining_port_work(total, sub):
     return result
 
 
-def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), read_keys=(), replies=()):
+def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), read_keys=(), replies=(),
+                  private_projections=()):
     """Preserve the exact launch traffic charge but expose request arrivals.
 
     ``charges`` is one (resident-CU demand, CTA issue) pair per packet.
@@ -95,7 +96,9 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), 
                             wire=Wire(int(amount), max(raw, cost),
                                       read_key=resident_key,
                                       read_scope=work.wire.read_scope, immutable_l2_bytes=immutable_l2_bytes,
-                                      report_kind=report, l2_reply_ticks=l2_reply) if work.wire else None))
+                                      report_kind=report, l2_reply_ticks=l2_reply,
+                                      private_projection=private_projections[index] if private_projections else None)
+                            if work.wire else None))
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.
     packets.append(Work(0., inputs=tuple(completion), outputs=work.outputs, source=work.source))
@@ -108,7 +111,7 @@ def attach_memory_packets(work, expansion):
     if wire is not None and expansion is not None and sum(part.reads for part in expansion.nodes) > 1:
         # The per-packet identities remain bound inside the proof. CPU
         # fallback preserves the cold backing charges and whole RAW clock.
-        wire = replace(wire, read_key=None, immutable_l2_bytes=0)
+        wire = replace(wire, read_key=None, immutable_l2_bytes=0, private_projection=None)
     return replace(work, device_expansion=expansion, wire=wire)
 
 
