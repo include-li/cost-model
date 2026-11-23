@@ -29,6 +29,9 @@ class Wire:
     immutable_l2_bytes: int = 0  # a bound on distinct 64B lines of one identical read
     report_kind: str = ''   # one source-proved request of a known result-return class
     l2_reply_ticks: float | None = None  # matched L2 RAW, not a service-clock credit
+    private_projection: object = None  # symbolic byte geometry; freeze at counted-loop emission
+    private_group_key: object = None  # bound launch-relative identity, never shared between CTAs
+    private_group_covers: tuple = ()  # candidate line-cover witnesses in the same private group
 
     def port(self, resource):
         if not self.port_bytes:

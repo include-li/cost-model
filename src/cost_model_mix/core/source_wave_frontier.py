@@ -249,6 +249,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 else:
                     parts.append(replace(work, services=per_wave, inputs=args, issue=wave_issue, outputs=outputs,
                                          request='', completion=completion, source_lowering=None, logical_wave=wave,
+                                         queued_lds_read=bool(read and getattr(work.memory, 'complete', False)),
                                          wave_services=tuple((family, wave, amount) for family, amount in issue.items())))
             if work.request and shuffle_tails:
                 # Publication waits for the actual final permutation in

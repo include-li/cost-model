@@ -28,6 +28,7 @@ from .source_membar import local_barriers, only_transient_lds, scratch_last_phas
 from .source_device_packets import attach_memory_packets, expand_memory, packet_proof
 from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies
+from .source_relative_reads import PrivateReadFrame, repeat_token
 from .source_cache_replay import Wire
 from .source_circuits import expose_component_circuit
 from .source_access import bound_packets, price_paired_lines
@@ -151,6 +152,7 @@ class Inference(HardwareInference):
         self.causal_read_window = None
         self.prime_stores = None
         self.paired_reads = False
+        self.private_read_frame = None
 
     def runtime_context(self, bindings, evaluation_epoch):
         child = super().runtime_context(bindings, evaluation_epoch)
@@ -304,10 +306,14 @@ def packet_read_keys(hw, op, plan):
     for packet in plan.issue_packets:
         geometry = rows.get(packet['register_group'])
         if geometry is None:
-            result.append(None)
+            result.append((None, None))
         else:
             region = from_geometry(base, [geometry], hw.instance, element_bytes=width)
-            result.append(read_key(op, region, [geometry], scopes, alignment=alignment))
+            key = read_key(op, region, [geometry], scopes, alignment=alignment)
+            frame = getattr(hw, 'private_read_frame', None)
+            proof = (frame.project(op, region, hw.eval.pid, alignment)
+                     if frame is not None and key is not None and scopes[op.uid] & ReadScope.CTA else None)
+            result.append((key, proof))
     return tuple(result)
 
 
@@ -366,8 +372,12 @@ def replay_work(hw, op, plan, inputs, outputs):
                                alignment=backing_read_alignment(hw, plan.memory_base))
                 if key is not None:
                     scope = scopes[op.uid]
+                    frame = getattr(hw, 'private_read_frame', None)
+                    proof = (frame.project(op, region, hw.eval.pid, backing_read_alignment(hw, plan.memory_base))
+                             if frame is not None and scope & ReadScope.CTA else None)
                     wire = replace(wire, read_key=key, read_scope=scope,
-                                   immutable_l2_bytes=0 if scope & ReadScope.CTA else immutable_footprint_bound(key))
+                                   immutable_l2_bytes=0 if scope & ReadScope.CTA else immutable_footprint_bound(key),
+                                   private_projection=proof)
             if plan.cold_raw is None:
                 replies = buffer_replies(hw, op, plan)
             if len(replies) == 1 and set(services) == {'VMEM', 'MEMORY_HBM'}:
@@ -407,7 +417,8 @@ def replay_work(hw, op, plan, inputs, outputs):
                      for i, packet in enumerate(plan.issue_packets))
         read_keys = packet_read_keys(hw, op, plan) if work.wire and work.wire.read_key is not None else ()
         expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
-                                  read_keys=read_keys, replies=replies)
+                                  read_keys=tuple(k for k, _ in read_keys), replies=replies,
+                                  private_projections=tuple(p for _, p in read_keys))
         work = attach_memory_packets(work, expansion)
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:
@@ -588,10 +599,15 @@ def extract(hw, region, evidence, multiplier=1):
             previous=False
             for indices,repetitions in groups:
                 cycle=[]
+                token = repeat_token(op, indices[0])
+                parent_frame = getattr(hw, 'private_read_frame', None)
                 for position,index in enumerate(indices):
                     current,bounds,_=loop_bindings(hw.p,op,hw.eval,int(count),proof,index)
                     child=hw.runtime_context(current,hw.eval.evaluation_epoch+((op.uid,index),))
                     child.eval.symbol_bounds=bounds
+                    child.private_read_frame = (parent_frame.loop(op, proof.get('bounds'), index,
+                                                                 len(indices), repetitions, token)
+                                                if parent_frame is not None else None)
                     if position:
                         cycle.extend(Work(0.,inputs=(value.uid,),outputs=(arg.uid,)) for arg,value in zip(op.loop_arguments,yielded))
                     if op.opcode=='scf.while':
@@ -600,11 +616,13 @@ def extract(hw, region, evidence, multiplier=1):
                             cycle.extend(extract(child,child_region,evidence,multiplier*repetitions))
                     else:cycle.extend(extract(child,iteration_body,evidence,multiplier*repetitions))
                 bindings_ready=tuple((arg,result if previous else initial,yielded,result) for arg,initial,yielded,result in carries)
-                nodes.append(Loop(cycle,repetitions,bindings_ready,op.source_line));previous=True
+                nodes.append(Loop(cycle, repetitions, bindings_ready, op.source_line,
+                                  token if parent_frame is not None else None));previous=True
             if op.opcode=='scf.while':
                 final,bounds,_=loop_bindings(hw.p,op,hw.eval,int(count),proof,int(count))
                 child=hw.runtime_context(final,hw.eval.evaluation_epoch+((op.uid,int(count)),))
                 child.eval.symbol_bounds=bounds
+                child.private_read_frame = None
                 nodes.extend(Work(0.,inputs=(result.uid,),outputs=(arg.uid,)) for arg,result in zip(op.regions[0].arguments,op.results))
                 nodes.extend(extract(child,op.regions[0],evidence,multiplier))
             evidence['loops'].append({'line': op.source_line, 'count': count, 'latch_layout_lines':latch_conversions,
@@ -724,9 +742,12 @@ def score_stage(model, record, instance, grid):
     placement = WavePlacement(physical.simd_per_cu, program.warps,
                               physical.issue_capacity('VALU', effective_waves))
     strided_feed = rectangle_for_launch(model.cal, program, instance, tuple(grid)) if launch_blocks > resident * units else None
-    windows = AccessWindow(program, instance, grid).prove()
+    window = AccessWindow(program, instance, grid)
+    windows = window.prove()
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
     read_scopes = immutable_load_scopes(program, instance)
+    private_frame = (PrivateReadFrame(window) if program.target == 'hip:gfx936' and launch_blocks > resident * units
+                     and any(scope & ReadScope.CTA for scope in read_scopes.values()) else None)
     reused_scratch_base = program.warps > 1 and only_transient_lds(program)
     tle_membar = program.target == 'hip:gfx936' and any(op.opcode.startswith('tle.') for op in program.operations)
     combined = []
@@ -735,6 +756,7 @@ def score_stage(model, record, instance, grid):
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=effective_waves
         hw.immutable_read_scopes = read_scopes
+        hw.private_read_frame = private_frame
         hw.reused_scratch_base = reused_scratch_base and program.target == 'hip:gfx936'
         hw.tle_membar = tle_membar
         hw.streaming_packet_view = launch_blocks > resident * units
