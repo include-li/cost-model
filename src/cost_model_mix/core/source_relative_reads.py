@@ -38,28 +38,12 @@ class PrivateReadProjection:
                                       for _, lo, hi in cache_line_coverage(self.spans, 1))
 
 
-@dataclass(frozen=True)
-class AffineShape:
-    """One uniform actor translation plus a range of lane-relative offsets."""
-    slope: Expr
-    lo: int
-    hi: int
-
-    def plus(self, other):
-        return AffineShape(self.slope.plus(other.slope), self.lo + other.lo, self.hi + other.hi)
-
-    def scaled(self, factor):
-        low, high = sorted((self.lo * factor, self.hi * factor))
-        return AffineShape(self.slope.times(factor), low, high)
-
-
 class PrivateReadFrame:
     """A shape proof with symbolic grid IDs and exact counted-loop variables."""
     def __init__(self, window, evaluator=None):
         self.window = window
         self.eval = window.eval if evaluator is None else evaluator
-        self._affine = {}
-        self._cache_line_bound = {}
+        self._slope = {}
         self._loops = {}
         self._masked = {}
 
@@ -99,104 +83,42 @@ class PrivateReadFrame:
     def interval(self, value):
         return self.window.interval(self.eval, value)
 
-    def shape(self, value):
-        if value.uid not in self._affine:
-            self._affine[value.uid] = None
-            self._affine[value.uid] = self._form(value)
-        return self._affine[value.uid]
+    def shift(self, value):
+        if value.uid not in self._slope:
+            self._slope[value.uid] = None
+            self._slope[value.uid] = self._shift(value)
+        return self._slope[value.uid]
 
-    def _form(self, value):
+    def _shift(self, value):
         bounds = self.interval(value)
-        if bounds is None or any(type(v) is not int for v in bounds):
+        if bounds is None:
             return None  # includes a possible signed-i32 overflow
         if bounds[0] == bounds[1]:
-            return AffineShape(Expr(), *bounds)
+            return Expr()
         if value.uid in self.eval.bindings:
             item = self.eval.bindings[value.uid]
-            return (AffineShape(Expr(0, item.terms), item.const, item.const)
-                    if isinstance(item, Expr) and type(item.const) is int else None)
+            return Expr(0, item.terms) if isinstance(item, Expr) else None
         op = value.producer
         if op is None:
             return None
         code, args = op.opcode, op.operands
         if code == 'tt.get_program_id':
             axis = op.attrs.get('dimension', 0)
-            return AffineShape(Expr.symbol(_PID + str(axis)), 0, 0) if type(axis) is int and 0 <= axis < 3 else None
+            return Expr.symbol(_PID + str(axis)) if type(axis) is int and 0 <= axis < 3 else None
         if code in ('tt.make_range', 'arith.constant'):
-            return AffineShape(Expr(), *bounds)
-        if (code in self.window.forwards or code in ('arith.extsi', 'arith.extui', 'arith.trunci', 'arith.index_cast')) and len(args) == 1:
-            # AccessWindow has rejected reinterpretations or overflow in
-            # the allowed actor range. A pure layout view only permutes or
-            # selects a subset of the lane-relative values.
-            return self.shape(args[0])
+            return Expr()
+        if code in self.window.forwards and len(args) == 1:
+            return self.shift(args[0])
         if code in ('arith.addi', 'arith.subi') and len(args) == 2:
-            a, b = (self.shape(v) for v in args)
-            return a.plus(b.scaled(-1 if code == 'arith.subi' else 1)) if a is not None and b is not None else None
+            a, b = (self.shift(v) for v in args)
+            return a.plus(b.times(-1 if code == 'arith.subi' else 1)) if a is not None and b is not None else None
         if code == 'arith.muli' and len(args) == 2:
             for data, factor in (args, args[::-1]):
                 factor_range = self.interval(factor)
-                if factor_range is not None and factor_range[0] == factor_range[1] and type(factor_range[0]) is int:
-                    shape = self.shape(data)
-                    return None if shape is None else shape.scaled(factor_range[0])
+                if factor_range is not None and factor_range[0] == factor_range[1]:
+                    shift = self.shift(data)
+                    return None if shift is None else shift.times(factor_range[0])
         return None
-
-    def known_actors(self, shape):
-        extents = getattr(self.eval, 'symbol_bounds', {})
-        return shape is not None and all(type(step) is int and
-            (name in ('program_id:0', 'program_id:1', 'program_id:2') or name.startswith(_REPEAT) and name in extents)
-            for name, step in shape.slope.terms)
-
-    def cache_line_bound(self, op):
-        if op.uid not in self._cache_line_bound:
-            self._cache_line_bound[op.uid] = self._line_bound(op)
-        return self._cache_line_bound[op.uid]
-
-    def _line_bound(self, op):
-        """Bound interference, even when no precise read identity exists.
-
-        Raw buffer masks can suppress any subset, but cannot add addresses.
-        For unprojected scalar traffic prove the entire CTA uses one scalar
-        pointer chain; this is a line bound, not a cacheability/SMEM claim.
-        """
-        if not default_cache(op) or not op.operands:
-            return 0
-        store = op.opcode in ('hcug.buffer_store', 'tt.store')
-        if not store and len(op.results) != 1:
-            return 0
-        if op.opcode in ('hcug.buffer_load', 'hcug.buffer_store'):
-            first = int(store)
-            if len(op.operands) < first + 2:
-                return 0
-            base, offset = op.operands[first:first + 2]
-            typ = (op.operands[0] if store else op.results[0]).typ
-            if not base.argument or base.typ.shape or base.typ.address_space != 1 or base.typ.loaded().bytes != typ.bytes:
-                return 0
-            absolute = self.interval(offset)
-            shape = self.shape(offset)
-            if (not self.known_actors(shape) or absolute is None or absolute[0] < 0
-                    or typ.bytes * (absolute[1] + 1) > (1 << 31) - 2):
-                return 0
-            n = (shape.hi - shape.lo + 1) * typ.bytes
-            return CACHE_LINE_BYTES * ((n + 2 * CACHE_LINE_BYTES - 2) // CACHE_LINE_BYTES)
-        if op.opcode not in ('tt.load', 'tt.store') or len(op.operands) < 1 + int(store):
-            return 0
-        typ = (op.operands[1] if store else op.results[0]).typ
-        pointer = op.operands[0]
-        if typ.shape or not 0 < typ.bytes <= CACHE_LINE_BYTES:
-            return 0
-        seen = set()
-        while (pointer.uid not in seen and not pointer.typ.shape and pointer.typ.address_space == 1
-               and pointer.typ.loaded().bytes == typ.bytes):
-            if pointer.argument:
-                natural = pointer.alignment % typ.bytes == 0 and CACHE_LINE_BYTES % typ.bytes == 0
-                return CACHE_LINE_BYTES if natural else 2 * CACHE_LINE_BYTES
-            seen.add(pointer.uid)
-            step = pointer.producer
-            if (step is None or step.opcode != 'tt.addptr' or len(step.operands) != 2
-                    or step.operands[1].typ.shape or not self.known_actors(self.shape(step.operands[1]))):
-                return 0
-            pointer = step.operands[0]
-        return 0
 
     def mask_all(self, value):
         if value.uid not in self._masked:
@@ -245,15 +167,15 @@ class PrivateReadFrame:
             if terms or type(lo) is not int or type(hi) is not int or not 0 <= lo < hi:
                 return None  # cannot deproject an already-symbolic or incomplete representative
         offset = op.operands[first_operand + 1]
-        bound, shape = self.interval(offset), self.shape(offset)
+        bound, shift = self.interval(offset), self.shift(offset)
         width = (op.operands[0] if store else op.results[0]).typ.bytes
-        if (bound is None or not self.known_actors(shape) or bound[0] < 0 or width not in (1, 2, 4, 8)
+        if (bound is None or shift is None or bound[0] < 0 or width not in (1, 2, 4, 8)
                 or width * (bound[1] + 1) > (1 << 31) - 2):
             return None  # no descriptor overflow or masked-offset sentinel alias
         if len(op.operands) > first_operand + 2 and not self.mask_all(op.operands[first_operand + 2]):
             return None  # must prove every lane predicate across the translated domain
         pid_terms, repeats, origin = [], [], 0
-        for name, step in shape.slope.terms:
+        for name, step in shift.terms:
             if type(step) is not int:
                 return None
             if name.startswith(_PID):

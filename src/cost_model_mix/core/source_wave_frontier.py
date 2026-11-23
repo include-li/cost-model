@@ -56,23 +56,14 @@ def _same_wave_view(hw, op):
     return True
 
 
-def _lds_wave_read(hw, op, work):
-    """Prove which LDS returns can expose the destination's logical wave.
-
-    Exact LDS packets still carry their allocation read effect. For a
-    transient conversion the publication and reuse fences are already in
-    the source graph; scratch_end marks its final read phase, not an alias
-    claim for arbitrary hidden storage.
-    """
+def _scalar_lds_read(hw, op, work):
     pointer = op.operands[0].producer if plain_load(op) else None
-    full_outputs = work.outputs == tuple(v.uid for v in op.results)
-    explicit = (work.reads and not work.writes and len(work.shared_allocations) == 1 and work.memory and (
-        work.uniform_lds_packet
-        or full_outputs and pointer is not None and literal_lds_read_address(hw, pointer) is not None
-        or full_outputs and op.opcode == 'ttg.local_load' and getattr(work.memory, 'complete', False)))
-    scratch = (work.scratch_end and not work.memory and not work.reads and not work.writes
-               and full_outputs and op.opcode == 'ttg.convert_layout')
-    return ((explicit or scratch) and work.request == 'lgkm' and work.lds_completion_tail is not None
+    address_proved = (work.uniform_lds_packet or
+                      pointer is not None and work.outputs == tuple(v.uid for v in op.results)
+                      and literal_lds_read_address(hw, pointer) is not None)
+    return (address_proved and len(work.shared_allocations) == 1 and work.memory
+            and work.reads and not work.writes and work.request == 'lgkm'
+            and work.lds_completion_tail is not None
             and set(work.services) == {'LGKM', 'LDS_MEMORY'}
             and work.completion is not None and 'LDS_MEMORY' in work.completion
             and work.issue is not None and 'LDS_MEMORY' in work.issue)
@@ -155,7 +146,7 @@ def collective_steps(work, waves, issue, steps):
                  for latency, port, amount in steps)
 
 
-def expose_wave_frontiers(hw, nodes, evidence, simds, *, lds_evidence=None):
+def expose_wave_frontiers(hw, nodes, evidence, simds):
     """Bind wave-local SSA without weakening memory effect ordering.
 
     A CTA with more waves than SIMD slots time-shares those slots. Keeping
@@ -169,7 +160,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds, *, lds_evidence=None):
     waves = hw.p.warps
     time_shared = waves > simds
     operations = {op.uid: op for op in hw.p.operations}
-    if not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce', 'tt.atomic_rmw', 'ttg.convert_layout', 'ttg.local_load') for op in operations.values()):
+    if not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce', 'tt.atomic_rmw') for op in operations.values()):
         return nodes
     # Whole completion can stand for identical per-wave requests at cnt(0).
     # A partial wait would require distinct outstanding queues, which this
@@ -177,33 +168,28 @@ def expose_wave_frontiers(hw, nodes, evidence, simds, *, lds_evidence=None):
     partial_lgkm = bool(counter_limits(nodes).get('lgkm', 0))
 
     def scope(body):
-        bound, atomic_results, lds_returns = set(), set(), set()
+        bound, atomic_results = set(), set()
         out = []
         for work in body:
             if isinstance(work, Loop):
                 out.append(replace(work, body=scope(work.body)))
                 bound.clear()
                 atomic_results.clear()
-                lds_returns.clear()
                 continue
             if isinstance(work, Flow):
                 out.append(replace(work, blocks=tuple((name, scope(block), parents) for name, block, parents in work.blocks)))
                 bound.clear()
                 atomic_results.clear()
-                lds_returns.clear()
                 continue
             out.append(work)
             if work.barrier or work.gate or work.in_order or work.waits:
                 bound.clear()
                 atomic_results.clear()
-                lds_returns.clear()
                 continue
             previous = set(work.inputs) & bound
             follows_atomic = not atomic_results.isdisjoint(work.inputs)
-            follows_lds = not lds_returns.isdisjoint(work.inputs)
             bound.difference_update(work.outputs)
             atomic_results.difference_update(work.outputs)
-            lds_returns.difference_update(work.outputs)
             op = operations.get(work.source_operation)
             if (op is None or work.device_expansion is not None or work.lds_results
                     or work.request not in ('', 'lgkm') or (work.request == 'lgkm' and partial_lgkm)):
@@ -223,9 +209,9 @@ def expose_wave_frontiers(hw, nodes, evidence, simds, *, lds_evidence=None):
                     evidence.append((work.source, waves, True))
                 continue
             recipe = getattr(work.source_lowering[1], 'wave_steps', ()) if work.source_lowering else ()
-            read = waves > 1 and _lds_wave_read(hw, op, work)
-            if not time_shared and not recipe and not (follows_atomic or read or follows_lds):
+            if not time_shared and not recipe and not follows_atomic:
                 continue
+            read = _scalar_lds_read(hw, op, work)
             if not read and (work.memory or work.reads or work.writes or work.shared_allocations
                              or not _wave_local(hw, op, work)):
                 continue
@@ -239,7 +225,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds, *, lds_evidence=None):
             parts = []
             frontiers = set()
             stages = collective_steps(work, waves, issue, recipe) if recipe else None
-            if not time_shared and not stages and not (follows_atomic or read or follows_lds):
+            if not time_shared and not stages and not follows_atomic:
                 continue
             shuffle_tails = []
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
@@ -263,7 +249,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds, *, lds_evidence=None):
                 else:
                     parts.append(replace(work, services=per_wave, inputs=args, issue=wave_issue, outputs=outputs,
                                          request='', completion=completion, source_lowering=None, logical_wave=wave,
-                                         queued_lds_read=bool(read and (work.scratch_end or getattr(work.memory, 'complete', False))),
+                                         queued_lds_read=bool(read and getattr(work.memory, 'complete', False)),
                                          wave_services=tuple((family, wave, amount) for family, amount in issue.items())))
             if work.request and shuffle_tails:
                 # Publication waits for the actual final permutation in
@@ -277,11 +263,6 @@ def expose_wave_frontiers(hw, nodes, evidence, simds, *, lds_evidence=None):
                 bound.update(work.outputs)
                 if follows_atomic:
                     atomic_results.update(work.outputs)
-                if read or follows_lds:
-                    lds_returns.update(work.outputs)
-                if read and lds_evidence is not None:
-                    lds_evidence.append({'line': work.source, 'waves': waves,
-                                         'op': op.opcode, 'transient_scratch': work.scratch_end})
                 evidence.append((work.source, waves, bool(previous)))
         return out
 
