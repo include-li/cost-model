@@ -1,5 +1,5 @@
 """Source/ABI validation and comparison identity, independent of the scorer."""
-from .storage import read_json, identity
+from .storage import read_bound_json as read_json, identity
 from .compiler_graph import stages as compiler_stages
 from .launch_projection import validate_ttgir_launch_projection
 

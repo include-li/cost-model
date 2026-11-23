@@ -101,6 +101,7 @@ class Traffic:
         self.store=store;self.alignment=math.gcd(max(1,int(alignment)),64)
         self.lines=defaultdict(set);self.bytes=set();self.unknown=0
         self.conditional_lines=defaultdict(set);self.conditional_bytes=set();self.conditional_unknown=0
+        self._seen = set()
 
     def _record(self,lane_store,lane_lines,offset,width):
         # Loads fetch and stores dirty whole 64-byte lines at the channel;
@@ -118,6 +119,10 @@ class Traffic:
                 if runtime:self.conditional_unknown+=64
                 else:self.unknown+=64
                 continue
+            key = bool(runtime), offset.const, tuple(offset.terms), width
+            if key in self._seen:
+                continue
+            self._seen.add(key)
             if runtime:self._record(self.conditional_bytes,self.conditional_lines,offset,width)
             else:self._record(self.bytes,self.lines,offset,width)
 

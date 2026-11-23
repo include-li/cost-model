@@ -105,43 +105,70 @@ class LoopValue(SSAValueBinding):
         return token
 
 
-def loop_bindings(program,op,evaluator,count,proof,index=None):
-    """Use one common iteration atom; only genuinely unknown carries are opaque."""
-    token='iteration:'+str(op.uid)+':'+repr(evaluator.evaluation_epoch)
-    iteration=Expr.symbol(token) if index is None else index
-    bounds=dict(getattr(evaluator,'symbol_bounds',{}));bounds[token]=(0,max(count-1,0))
-    bindings={};body=op.regions[-1]
-    yielded=next((term for term in reversed(body.operations) if term.opcode=='scf.yield'),None)
-    values=yielded.operands if yielded else []
-    steps={}
-    for position,(argument,value) in enumerate(zip(op.loop_arguments,values)):
-        body_argument=body.arguments[position] if op.opcode=='scf.while' and position<len(body.arguments) else argument
-        step=affine_step(evaluator,body_argument,value)
-        steps[argument.uid]=step
-        initial=evaluator.snapshot_binding(argument.initial)
-        if count == 1 or step == 0:
-            binding = initial
-        elif step is not None:
-            delta = iteration.times(step) if isinstance(iteration, Expr) else index * step
-            # Snapshotting scalar SSA returns its immutable value, not a
-            # lazy tensor binding. Preserve scalar/pointer affine states
-            # without constructing an AffineBinding around a raw Expr.
-            if isinstance(initial, SSAValueBinding):
-                binding = AffineBinding(initial, delta)
-            elif isinstance(initial, Pointer):
-                binding = Pointer(initial.base, initial.offset.plus(delta),
-                                  initial.element_bytes, initial.address_space)
+@dataclass(frozen=True)
+class LoopBindingRecipe:
+    op: object
+    evaluator: object
+    count: int
+    literal_bounds: tuple | None
+    token: str
+    bounds: dict
+    carries: tuple
+    steps: dict
+
+    def bind(self, index=None):
+        iteration = Expr.symbol(self.token) if index is None else index
+        bindings = {}
+        for uid, step, initial, axes in self.carries:
+            if axes is not None:
+                # Unknown recurrences keep isolated evaluation and their
+                # existing opaque identity in every representative frame.
+                self.evaluator.snapshot_binding(initial)
+                binding = LoopValue(self.evaluator.fork(), initial,
+                                    'carried:' + str(self.op.uid) + ':' + str(uid) + ':' + repr(self.evaluator.evaluation_epoch), axes)
+            elif self.count == 1 or not step:
+                binding = initial
             else:
-                binding = Expr().plus(initial).plus(delta)
+                delta = iteration.times(step) if isinstance(iteration, Expr) else index * step
+                if isinstance(initial, SSAValueBinding):
+                    binding = AffineBinding(initial, delta)
+                elif isinstance(initial, Pointer):
+                    binding = Pointer(initial.base, initial.offset.plus(delta), initial.element_bytes, initial.address_space)
+                else:
+                    binding = Expr().plus(initial).plus(delta)
+            bindings[uid] = binding
+        if self.op.induction is not None:
+            start, _, step = self.literal_bounds
+            bindings[self.op.induction.uid] = iteration.times(step).plus(start) if isinstance(iteration, Expr) else start + index * step
+        elif self.op.opcode == 'scf.while':
+            for child in self.op.regions:
+                for argument, carry in zip(child.arguments, self.op.loop_arguments):
+                    bindings[argument.uid] = bindings[carry.uid]
+        return bindings, dict(self.bounds), self.steps
+
+
+def prepare_loop_bindings(program, op, evaluator, count, proof):
+    """Capture invariants once for all representative indices in one frame."""
+    token = 'iteration:' + str(op.uid) + ':' + repr(evaluator.evaluation_epoch)
+    bounds = dict(getattr(evaluator, 'symbol_bounds', {}))
+    bounds[token] = (0, max(count - 1, 0))
+    body = op.regions[-1]
+    yielded = next((term for term in reversed(body.operations) if term.opcode == 'scf.yield'), None)
+    carries, steps = [], {}
+    for position, (argument, value) in enumerate(zip(op.loop_arguments, yielded.operands if yielded else ())):
+        body_argument = body.arguments[position] if op.opcode == 'scf.while' and position < len(body.arguments) else argument
+        step = affine_step(evaluator, body_argument, value)
+        steps[argument.uid] = step
+        if step is None and count != 1:
+            axes = tuple(sorted(coordinate_axes(value, program)))
+            initial = argument.initial
         else:
-            axes=tuple(sorted(coordinate_axes(value,program)))
-            binding=LoopValue(evaluator.fork(),argument.initial,'carried:'+str(op.uid)+':'+str(argument.uid)+':'+repr(evaluator.evaluation_epoch),axes)
-        bindings[argument.uid]=binding
-    if op.induction is not None:
-        start,_,step=proof['bounds']
-        bindings[op.induction.uid]=iteration.times(step).plus(start) if isinstance(iteration,Expr) else start+index*step
-    elif op.opcode=='scf.while':
-        for child in op.regions:
-            for argument,carry in zip(child.arguments,op.loop_arguments):
-                bindings[argument.uid]=bindings[carry.uid]
-    return bindings,bounds,steps
+            axes = None
+            initial = evaluator.snapshot_binding(argument.initial)
+        carries.append((argument.uid, step, initial, axes))
+    return LoopBindingRecipe(op, evaluator, count, proof['bounds'] if op.induction is not None else None,
+                             token, bounds, tuple(carries), steps)
+
+
+def loop_bindings(program, op, evaluator, count, proof, index=None):
+    return prepare_loop_bindings(program, op, evaluator, count, proof).bind(index)

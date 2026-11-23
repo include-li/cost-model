@@ -2,7 +2,7 @@
 from pathlib import Path
 import time
 import difflib, posixpath, struct
-from .storage import read_json, digest, identity
+from .storage import read_json, read_bound_json, digest, identity, VerifiedInputs
 from .inputs import InputError, validate_request, read_guard
 from .budget import analysis_budget, AnalysisTimeout
 from .models.ttgir.calibration import Calibration as TTCalibration
@@ -69,14 +69,17 @@ class Predictor:
         self.code_hash=identity({'src/cost_model_mix/'+p.relative_to(PACKAGE_ROOT).as_posix():digest(p) for p in code_files()})
         self.config_hash=identity(self.config)
         self._calibration_fingerprints={layer:identity(files) for layer,files in self.calibration_files.items()}
+        self._code_read_files = frozenset(str(p.resolve()) for p in code_files(include_bytecode=True))
         self._canonical_request=None;self._canonical_contracts={}
+        self._unique_ttgir_stages=frozenset()
         from .iterations import IterationResolver
         self.iteration_resolver=None
 
 
     def predict(self, request, mode=None, *, diagnostics="full", output_mode="evidence"):
         from .execution import execution_scope, fast_prediction
-        with execution_scope(output_mode):
+        effective_mode = getattr(self, 'config', {}).get('mode', 'mix') if mode is None else mode
+        with execution_scope(output_mode, selection_only=effective_mode == 'ttgir-only'):
             result = self._predict(request, mode, diagnostics=diagnostics)
         if output_mode == 'fast':
             result=fast_prediction(result)
@@ -92,7 +95,8 @@ class Predictor:
         validate_request(request, verify_hashes=False)
         for memo in getattr(self,'stage_score_memos',{}).values(): memo.clear()
         mode=self.config.get('mode','mix') if mode is None else mode
-        previous=(getattr(self,'_canonical_request',None),getattr(self,'_canonical_contracts',{}))
+        previous=(getattr(self,'_canonical_request',None),getattr(self,'_canonical_contracts',{}),
+                  getattr(self,'_unique_ttgir_stages',frozenset()))
         self._prepare_request(request)
         # The pool deadline is the same outer wall clock the driver already
         # enforces; honouring it inside selection keeps partial ISA evidence
@@ -120,7 +124,7 @@ class Predictor:
             result=select(request,bounded_score,
                           mode,self.config.get('numeric_resolution',1e-9), score_batch=score_batch)
         finally:
-            self._canonical_request,self._canonical_contracts=previous
+            self._canonical_request,self._canonical_contracts,self._unique_ttgir_stages=previous
         effective=dict(self.config,selection_strategy='independent-score',mode=mode)
         result.update(code_hash=self.code_hash,config_hash=self.config_hash,
                       effective_prediction_config=effective,effective_config_hash=identity(effective),
@@ -138,6 +142,24 @@ class Predictor:
         self._canonical_request=request
         self._canonical_contracts={layer:{str(Path(p).resolve()):h for p,h in paths.items()}
                                    for layer,paths in request.get('read_contract',{}).items()}
+        # An exact memo key contains the record. Unique primary paths cannot
+        # hit a request-local stage memo, regardless of binding or grid.
+        seen, unique = set(), set()
+        for candidate in request.get('candidates', ()):
+            records = candidate.get('layers', {}).get('ttgir', {}).get('kernels')
+            if not isinstance(records, (list, tuple)):
+                continue
+            for record in records:
+                if not isinstance(record, dict):
+                    continue
+                primary = record.get('ttgir')
+                if isinstance(primary, str):
+                    if primary in seen:
+                        unique.discard(primary)
+                    else:
+                        seen.add(primary)
+                        unique.add(primary)
+        self._unique_ttgir_stages = frozenset(unique)
 
     def score_candidate(self, request, candidate, layer, *, output_mode="evidence"):
         """Public timing-free scoring API; apply the same firewall as predict.
@@ -157,6 +179,8 @@ class Predictor:
     def _score_candidate(self, request, candidate, layer, *, cache_result=True):
         """Guarded implementation; cache identity has no pool/opponent."""
         from .inputs import _walk
+        from .execution import output_mode, selection_only
+        from contextlib import nullcontext
         import copy
         if layer not in ('ttgir','isa'):raise ValueError('Unknown inference layer')
         start=time.monotonic();opened=set();stage_memo=None;stage_before={}
@@ -172,6 +196,7 @@ class Predictor:
             contract=(self._canonical_contracts.get(layer,{}) if getattr(self,'_canonical_request',None) is request else
                       {str(Path(p).resolve()):h for p,h in request.get('read_contract',{}).get(layer,{}).items()})
             closure={};visited=set()
+            verified = VerifiedInputs() if layer == 'ttgir' else None
             def walk(value):
                 if isinstance(value,dict):
                     for v in value.values():walk(v)
@@ -185,13 +210,14 @@ class Predictor:
                         except (OSError,ValueError):return
                     if path in contract and path not in visited:
                         visited.add(path)
-                        if digest(path)!=contract[path]:raise Unscorable('Frozen candidate input changed: '+path, 'artifact_hash_mismatch', {'path':path})
+                        matches = (verified.verify(path, contract[path]) if verified is not None else digest(path)==contract[path])
+                        if not matches:raise Unscorable('Frozen candidate input changed: '+path, 'artifact_hash_mismatch', {'path':path})
                         closure[path]=contract[path]
                         if Path(path).suffix=='.json':
-                            data=read_json(path);_walk(data);walk(data)
+                            data=read_bound_json(path);_walk(data);walk(data)
             # Traverse only files reachable from THIS candidate. The firewall
             # denies undeclared primary assets instead of widening the closure.
-            with read_guard(contract,canonical=True) as opened:
+            with read_guard(contract,canonical=True) as opened, (verified.activate() if verified is not None else nullcontext()):
                 walk(spec)
                 if request.get('input_facts'):walk(request['input_facts'])
                 for record in spec.get('kernels',[]):
@@ -210,7 +236,8 @@ class Predictor:
             if resolution is not None:conditions=dict(conditions,iteration_contract=resolution.identity)
             calibration_key=getattr(self,'_calibration_fingerprints',{}).get(layer)
             if calibration_key is None:calibration_key=identity(self.calibration_files[layer])
-            key=identity([layer,spec,request['instance'],closure,self.code_hash,calibration_key,conditions])
+            key=identity([layer,spec,request['instance'],closure,self.code_hash,calibration_key,conditions,
+                          output_mode(), selection_only()])
             base['model_conditions']=conditions
             if not hasattr(self,'candidate_score_cache'):self.candidate_score_cache={}
             if key in self.candidate_score_cache:
@@ -218,20 +245,26 @@ class Predictor:
                 return dict(copy.deepcopy(self.candidate_score_cache[key]),cache_hit=True,analysis_invoked=False,
                             analysis_source='candidate-score-cache',analysis_seconds=time.monotonic()-start,opened_files=sorted(opened))
             files=set(closure)|set(self.calibration_files[layer])
-            files|={str(p) for p in code_files(include_bytecode=True)}
+            code_read_files = getattr(self, '_code_read_files', None)
+            if code_read_files is None:
+                code_read_files = (str(p.resolve()) for p in code_files(include_bytecode=True))
+            files.update(code_read_files)
             model=self.models[layer]
             stage_memo=self.stage_score_memos[layer];stage_before=dict(stage_memo.stats)
             shared_conditions={name:value for name,value in conditions.items() if name!='iteration_contract'}
             stage_conditions=identity((self.code_hash,self.config_hash,calibration_key,shared_conditions))
             self._notify_score_event('analysis_started',candidate['id'],layer)
-            with read_guard(files) as analysis_opened:
+            with read_guard(files, canonical=True) as analysis_opened, (verified.activate() if verified is not None else nullcontext()):
                 base.update(analysis_invoked=True,analysis_source='single-candidate-model')
                 remaining=max(0.,budget-(time.monotonic()-start)) if budget is not None else None
                 if remaining is not None and remaining<=0:raise AnalysisTimeout('Iteration proof resolution exhausted the candidate analysis budget')
-                with analysis_budget(remaining), stage_memo.activate(model,closure,stage_conditions):
+                unique = (getattr(self, '_unique_ttgir_stages', ())
+                          if getattr(self, '_canonical_request', None) is request and selection_only() and layer == 'ttgir'
+                          else ())
+                with analysis_budget(remaining), stage_memo.activate(model,closure,stage_conditions, unique=unique):
                     bound_instance=request['instance']
                     if request.get('input_facts'):
-                        facts=read_json(request['input_facts'])
+                        facts=read_bound_json(request['input_facts'])
                         if (facts.get('schema')!='source-initializer-facts.v1' or facts.get('tensor_payload_read') is not False
                                 or facts.get('gpu_execution') is not False or facts.get('operator_timings_used') is not False
                                 or facts.get('compiler_graph_id')!=request['instance'].get('provenance',{}).get('compiler_graph_id')):

@@ -136,7 +136,7 @@ def attach_memory_packets(work, expansion):
     return replace(work, device_expansion=expansion, wire=wire)
 
 
-def expose_packets(domains, *, include_waves=True):
+def expose_packets(domains, *, include_waves=True, deferred=False):
     """Select complete producer/consumer rewrites within their control scopes.
 
     The same bound packet graph is visible to both replay scopes. An absent
@@ -156,11 +156,16 @@ def expose_packets(domains, *, include_waves=True):
                                                       for name, body, parents in node.blocks)))
             elif node.device_expansion is not None and (include_waves or node.device_expansion.kind != 'wave_local'):
                 rewrites += 1
-                extra = len(node.device_expansion.nodes) - 1
+                expansion = node.device_expansion
+                size = getattr(expansion, 'packet_count', None)
+                extra = (len(expansion.nodes) if size is None else size) - 1
                 count += extra
                 if node.device_expansion.kind == 'wave_local':
                     wave_count += extra
-                out.extend(node.device_expansion.nodes)
+                if deferred and size is not None:
+                    out.append(expansion)
+                else:
+                    out.extend(expansion.nodes)
             else:
                 out.append(node)
         return out
@@ -175,15 +180,15 @@ def expose_packets(domains, *, include_waves=True):
     stats = {'source_packet_events': count}
     if wave_count:
         stats['source_wave_packet_events'] = wave_count
-    return expanded, stats
+    return (expanded if rewrites else domains), stats
 
 
-def packet_variants(domains):
+def packet_variants(domains, *, deferred=False):
     """Keep earlier register and memory proofs if wave detail is withdrawn."""
-    expanded, detail = expose_packets(domains)
+    expanded, detail = expose_packets(domains, deferred=deferred)
     wave = detail.get('source_wave_packet_events', 0)
     if 0 < wave < detail['source_packet_events']:
-        reduced, retained = expose_packets(domains, include_waves=False)
+        reduced, retained = expose_packets(domains, include_waves=False, deferred=deferred)
         if retained['source_packet_events']:
             return expanded, reduced, detail, retained
     return expanded, None, detail, {'source_packet_events': 0}
@@ -199,7 +204,8 @@ def used_packets(proof, detail, retained):
 
 
 def device_stream(domains, blocks, compute_units, resident, *,
-                  reuse_capacity=0, read_capacity=0, l2_rate=0., placement=None):
+                  reuse_capacity=0, read_capacity=0, l2_rate=0., placement=None,
+                  variants=None, preparation=None, totals=None):
     """Replay whole-device service even when no CTA needs a refill slot."""
     grouped = []
     proofs = False
@@ -208,12 +214,17 @@ def device_stream(domains, blocks, compute_units, resident, *,
             nodes, found = annotate_reload_pairs(nodes, l2_rate)
             proofs |= found
         grouped.append((nodes, weight))
-    expanded, reduced, packets, retained = packet_variants(grouped)
+    if all(a is b for (a, _), (b, _) in zip(domains, grouped)):
+        grouped = domains
+    else:
+        variants = None  # Rebind the wire annotations; never reuse old packets.
+    expanded, reduced, packets, retained = variants or packet_variants(grouped, deferred=True)
     window=reuse_capacity if proofs else 0
     count = packets['source_packet_events']
     score, evidence = replay_streaming_device(expanded, blocks, compute_units, resident,
                                               reuse_capacity=window, read_capacity=read_capacity, l2_rate=l2_rate,
                                               expose_loops=True, allow_cohorts=True, placement=placement,
                                               coarse_domains=grouped if count else None,
-                                              without_wave_values=reduced)
+                                              without_wave_values=reduced, preparation=preparation,
+                                              totals=totals if count or expanded is grouped else None)
     return score, dict(evidence, **used_packets(evidence, packets, retained))

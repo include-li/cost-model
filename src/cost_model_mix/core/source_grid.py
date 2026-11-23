@@ -186,12 +186,13 @@ class AccessWindow:
         return dict(size)
 
 
-def compose(calibration, domains, grid, local_ticks, windows):
+def compose(calibration, domains, grid, local_ticks, windows, *, totals=None):
     """The backing-work bound precedes any chronological cache credits."""
     count = math.prod(grid)
     service = Counter()
-    for nodes, weight in domains:
-        for channel, ticks in work_totals(nodes).items():
+    rows = totals if totals is not None else (work_totals(nodes) for nodes, _ in domains)
+    for (_, weight), work in zip(domains, rows):
+        for channel, ticks in work.items():
             if channel.startswith('MEMORY_'):
                 service[channel] += count * weight * ticks
     evidence = {'local_replay_ticks': local_ticks, 'streaming_grid_memory_service_ticks': dict(service),

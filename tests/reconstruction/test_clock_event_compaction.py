@@ -54,6 +54,11 @@ class CompactClockReplay(unittest.TestCase):
         self.assertEqual(reduced,reference)
 
     def test_forwarding_clock_joins_preserves_shared_port_admissions_and_refills(self):
+        from cost_model_mix.core.calendar import ActiveCTA
+
+        def full_state(graph, program, time, slot):
+            return ActiveCTA(graph, graph[1].copy(), [time] * len(graph[1]), slot)
+
         def schedule_every_event(state, index, tick):
             for child, delta in state.graph[0][index]:
                 state.arrivals[child] = max(state.arrivals[child], tick + delta)
@@ -70,7 +75,8 @@ class CompactClockReplay(unittest.TestCase):
                    ([independent, common, join, following], .4)]
         with patch('cost_model_mix.core.calendar.compact_clock_events', side_effect=lambda events: events):
             fast, proof = replay_streaming_device(domains, 11, 3, 2, read_capacity=512, l2_rate=1. / 64)
-            with patch('cost_model_mix.core.calendar.ready_successors', schedule_every_event):
+            with patch('cost_model_mix.core.calendar.ready_successors', schedule_every_event), \
+                    patch('cost_model_mix.core.calendar.clock_state', full_state):
                 old, original = replay_streaming_device(domains, 11, 3, 2, read_capacity=512, l2_rate=1. / 64)
         self.assertEqual(fast, old)
         self.assertEqual(proof['scheduled_ctas'], 11)

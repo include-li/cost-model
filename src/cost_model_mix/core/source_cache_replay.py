@@ -154,7 +154,7 @@ def annotate_reload_pairs(nodes, rate):
                         expansion = replace(expansion, nodes=packets)
                     work = replace(work, wire=updated, device_expansion=expansion)
         out.append(work)
-    return out, found
+    return (nodes if all(a is b for a, b in zip(nodes, out)) else out), found
 
 
 class ReuseClock:

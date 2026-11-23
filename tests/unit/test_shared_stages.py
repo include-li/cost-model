@@ -17,6 +17,13 @@ def shared_compute(root,counter,queue):
     queue.put(store.resolve('a'*64,compute)[0])
 
 
+def independent_stage(root, key, barrier):
+    def compute():
+        barrier.wait(timeout=3)
+        return ('scored', {'score': 7.})
+    SharedStageStore(root).resolve(key, compute)
+
+
 class SharedStageTests(unittest.TestCase):
     def test_process_single_flight_and_private_store(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -27,6 +34,17 @@ class SharedStageTests(unittest.TestCase):
             self.assertEqual(counter.value,1)
             for _ in processes:self.assertEqual(queue.get(timeout=1),('scored',{'score':7.}))
             queue.close()
+    def test_same_prefix_does_not_serialize_different_stages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = multiprocessing.get_context('fork')
+            barrier = ctx.Barrier(2)
+            tasks = [ctx.Process(target=independent_stage, args=(tmp, 'ab' + c * 62, barrier)) for c in ('1', '2')]
+            for task in tasks:
+                task.start()
+            for task in tasks:
+                task.join(10)
+            self.assertEqual([task.exitcode for task in tasks], [0, 0])
+
     def test_compute_is_still_under_input_firewall(self):
         with tempfile.TemporaryDirectory() as tmp:
             secret=Path(tmp)/'secret';secret.write_text('forbidden')

@@ -94,6 +94,7 @@ def clone_summary(plan, delta=0, geometry_memo=None, memory_base=None):
     # Address/predicate witnesses belong to a live evaluator frame. Only the
     # relative geometry below is translatable; never clone an access proof.
     out.access_packets = None
+    out.bound_region = None
     out.cold_raw = None
     if memory_base is not None and plan.memory_base==memory_base[0]:out.memory_base=memory_base[1]
     for field in ('demand','eliminable_demand','unknown','issue_demand','wave_demand','wave_unknown_peak','conditional_demand'):

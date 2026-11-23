@@ -2,8 +2,10 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 from collections import OrderedDict
+import pickle
 
 _mode = ContextVar('cost_model_output_mode', default='evidence')
+_selection_only = ContextVar('cost_model_selection_only', default=False)
 _session = ContextVar('cost_model_analysis_session', default=None)
 
 
@@ -18,11 +20,15 @@ class RequestAnalysisSession:
         self.mechanisms = OrderedDict()
         self.memory = OrderedDict()
         self.packets = OrderedDict()
+        self.replays = OrderedDict()
+        self.replay_bytes = 0
 
     def clear(self):
         self.mechanisms.clear()
         self.memory.clear()
         self.packets.clear()
+        self.replays.clear()
+        self.replay_bytes = 0
 
     def sizes(self):
         return {'mechanisms': len(self.mechanisms), 'memory': len(self.memory),
@@ -47,12 +53,44 @@ def packet_facts():
     return session.packets if session is not None else None
 
 
+def replay_result(kind, bindings, compute):
+    """Memoize an exact completed dispatch, not a summary or a partial clock.
+
+    Bindings include the weighted graph in event order and all dynamic
+    initial conditions. Exact serialized equality is required; a syntactic
+    miss is safe. The value contains counters as well as the score.
+    """
+    session = _session.get()
+    if session is None:
+        return compute()
+    key = pickle.dumps((kind, bindings), protocol=5)
+    if len(key) > 2 << 20:
+        return compute()
+    cache = session.replays
+    if key in cache:
+        cache.move_to_end(key)
+        return pickle.loads(cache[key])
+    result = compute()  # Exceptions/timeouts must never publish a result.
+    saved = pickle.dumps(result, protocol=5)
+    cache[key] = saved
+    session.replay_bytes += len(key) + len(saved)
+    while len(cache) > 64 or session.replay_bytes > 24 << 20:
+        old_key, old = cache.popitem(last=False)
+        session.replay_bytes -= len(old_key) + len(old)
+    return result
+
+
 def output_mode():
     return _mode.get()
 
 
 def evidence_enabled():
     return _mode.get() == 'evidence'
+
+
+def selection_only():
+    """The caller consumes a compact TTGIR-only selection, not stage evidence."""
+    return _selection_only.get()
 
 
 @contextmanager
@@ -67,16 +105,18 @@ def output_scope(mode):
 
 
 @contextmanager
-def execution_scope(mode, *, session=None):
+def execution_scope(mode, *, session=None, selection_only=False):
     """Activate output and analysis independently; own a session by default."""
     owned = session is None
     if owned:
         session = RequestAnalysisSession()
     token = _session.set(session)
+    compact = _selection_only.set(mode == 'fast' and selection_only)
     try:
         with output_scope(mode):
             yield session
     finally:
+        _selection_only.reset(compact)
         _session.reset(token)
         if owned:
             session.clear()

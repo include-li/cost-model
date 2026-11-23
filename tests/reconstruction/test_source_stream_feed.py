@@ -51,7 +51,7 @@ class StreamFeed(unittest.TestCase):
         self.assertLess(unresolved[4096,0,1,8],unresolved[4096,0,4,8])
 
     def test_certified_feed_requires_a_complete_joint_device_replay(self):
-        from unittest.mock import patch
+        from unittest.mock import ANY, patch
         cal=SimpleNamespace(cache_knees={}, contract=GFX936)
         a=Work(1000., {'MEMORY_HBM':20.}, reads=True, stream_feed={'ticks':5.})
         domains=[([a],1.)]
@@ -65,4 +65,5 @@ class StreamFeed(unittest.TestCase):
             self.assertEqual(updated[0][0][0].services,{'MEMORY_HBM':5.})
             self.assertEqual(proof['strided_read_feed']['original_ticks_per_cta_range'],[20.,20.])
             self.assertEqual(proof['source_device_replay_ticks'],12.)
-            replay.assert_called_once_with(updated,8,2,1,reuse_capacity=0,read_capacity=0,l2_rate=0.,placement=None)
+            replay.assert_called_once_with(updated,8,2,1,reuse_capacity=0,read_capacity=0,l2_rate=0.,placement=None,
+                                           variants=ANY, preparation=ANY, totals=[{'MEMORY_HBM':5.}])

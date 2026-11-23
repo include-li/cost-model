@@ -74,6 +74,7 @@ class Plan:
     backing_charges: tuple = ()  # immutable priced byte counts; diagnostics are consumers only
     packet_quota: object = None  # address-independent PacketQuota
     access_packets: object = None  # bound after template instantiation, never cached
+    bound_region: object = None  # (ABI element width, absolute region) in the live source frame
     cold_raw: float | None = None  # pre-credit RAW tail, for transactional withdrawal
     lds_packet_stream: object = None
     register_reduce_suffix: object = None
@@ -375,7 +376,15 @@ class HardwareInference:
         # These caches live for ONE memory operation in ONE exact evaluator
         # epoch. Vector-width probes and final geometry share values; neither
         # loop iterations nor dynamic bindings share addresses or masks.
-        addresses = {}; bound_masks = {}; compile_masks = {}; canonical = {}
+        frame = getattr(self, 'memory_frame', None)
+        if frame is None or frame['operation'] is not op or frame['evaluator'] is not self.eval:
+            frame = {}
+        addresses = frame.setdefault('addresses', {})
+        bound_masks = frame.setdefault('bound_masks', {})
+        compile_masks = frame.setdefault('compile_masks', {})
+        canonical = frame.setdefault('canonical', {})
+        packet_masks = frame.setdefault('packet_masks', {})
+        exact_addresses = frame.setdefault('direct_addresses', {})
         template=None;predicate_estimator=None;runtime_mask=False
         from .abstract_addresses import evaluate as address_value
         if self.eval.analysis_policy.get('runtime_data_estimates'):
@@ -406,6 +415,7 @@ class HardwareInference:
             if isinstance(value,Pointer) and pointer[1] is not None:
                 value = Pointer(value.base,value.offset.plus(address_value(self.eval,pointer[1],c)),ebytes,value.address_space)
             addresses[c] = value
+            exact_addresses[c] = value
             if template is not None:
                 from .address_templates import remember
                 remember(template,c,value)
@@ -419,7 +429,11 @@ class HardwareInference:
                 if estimate is not None:
                     from ..predicate_support import exact
                     bound_masks[c]=int(estimate[0]) if exact(estimate) else None
-                else:bound_masks[c]=known(self.eval.evaluate(mask,c)) if mask is not None else 1
+                elif mask is not None:
+                    raw = packet_masks[c] = self.eval.evaluate(mask, c)
+                    bound_masks[c] = known(raw)
+                else:
+                    bound_masks[c] = 1
             return bound_masks[c] != 0
         sample = address(coordinate())
         is_lds = isinstance(sample,Pointer) and sample.address_space == 3
@@ -453,8 +467,9 @@ class HardwareInference:
             maximum = min(maximum, ll.contiguous_registers())
             if pessimistic_axis_info(pointer[1], 'tt.contiguity') or pessimistic_axis_info(mask, 'tt.constancy'):
                 maximum = 1
-        vector = min(maximum,registers)
-        while vector > 1:
+        proven_width = frame.get('vector')
+        vector = min(maximum,registers) if proven_width is None else proven_width
+        while proven_width is None and vector > 1:
             valid = True
             for reg in range(0,registers,vector):
                 for warp in range(waves):
@@ -477,6 +492,7 @@ class HardwareInference:
                 if not valid: break
             if valid: break
             vector //= 2
+        frame['vector'] = vector
         width = vector * ebytes
         out = Plan(memory_base=base, reads=not store, writes=store or atomic)
         if scalar_form == 'low_word':
@@ -506,32 +522,38 @@ class HardwareInference:
         atomic_requests=[]
         cohort_capable=is_lds and atomic and hasattr(self.cal,'atomic_burst_contract')
         support=self.atomic_address_support(pointer,typ) if cohort_capable else None
+        # A hot-return proof may reprice a global load in this very frame.
+        # Its ownership, EXEC lanes and byte geometry do not depend on the
+        # cache scene. Keep the raw (unpriced) row, never the hot clock.
+        raw_rows = frame.setdefault('unpriced_rows', {}) if 'operation' in frame and not (is_lds or atomic or store) else None
         for reg in range(0,registers,vector):
-            offsets,active = [],[]; lds_lanes = []; mask_states=[];compile_mask_states=[];request_coordinates=[];runtime_active=[]
-            for warp in range(waves):
-                for lane in range(64):
-                    c = coordinate(reg,lane,warp); on = enabled(c,reg,lane,warp) and in_bounds(reg,lane,warp)
-                    request_coordinates.append(c)
-                    from .ttgir_masks import status
-                    eligible=in_bounds(reg,lane,warp) and (not (store or atomic) or canonical_owner(reg,lane,warp))
-                    if predicate_estimator is not None:
+            saved = raw_rows.get(reg) if raw_rows is not None else None
+            if saved is not None:
+                offsets, active, runtime_active, request_key, _ = saved
+            else:
+                offsets,active = [],[]; lds_lanes = []; mask_states=[];compile_mask_states=[];request_coordinates=[];runtime_active=[]
+                for warp in range(waves):
+                    for lane in range(64):
+                        c = coordinate(reg,lane,warp); on = enabled(c,reg,lane,warp) and in_bounds(reg,lane,warp)
+                        request_coordinates.append(c)
+                        eligible=in_bounds(reg,lane,warp) and (not (store or atomic) or canonical_owner(reg,lane,warp))
                         bound=bound_masks.get(c)
                         mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if bound is None else 'known_false' if bound==0 else 'known_true')
-                    else:mask_states.append(status(self,mask,c,eligible))
-                    compile_value=compile_mask(c)
-                    compile_mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if compile_value is None else 'known_false' if compile_value==0 else 'known_true')
-                    addr = address(c); offset = addr.offset.times(ebytes) if isinstance(addr,Pointer) else None
-                    offsets.append(offset); active.append(on)
-                    # A lane kept active only because its mask bit provably
-                    # depends on runtime data is feasible traffic, not known
-                    # traffic. Non-runtime unresolved masks stay in the point.
-                    runtime_active.append(on and predicate_estimator is not None and mask_states[-1]=='unresolved'
-                                          and not getattr(self.cal,'price_feasible_memory',False))
-                    if is_lds:
-                        lds_lanes.append({'active':on,'unknown':offset is None,'constant':offset.const if offset else 0,'bank_terms':list(offset.terms) if offset else [],'symbol_group':repr(offset.terms) if offset else '?'})
+                        compile_value=compile_mask(c)
+                        compile_mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if compile_value is None else 'known_false' if compile_value==0 else 'known_true')
+                        addr = address(c); offset = addr.offset.times(ebytes) if isinstance(addr,Pointer) else None
+                        offsets.append(offset); active.append(on)
+                        # A lane kept active only because its mask bit provably
+                        # depends on runtime data is feasible traffic, not known
+                        # traffic. Non-runtime unresolved masks stay in the point.
+                        runtime_active.append(on and predicate_estimator is not None and mask_states[-1]=='unresolved'
+                                              and not getattr(self.cal,'price_feasible_memory',False))
+                        if is_lds:
+                            lds_lanes.append({'active':on,'unknown':offset is None,'constant':offset.const if offset else 0,'bank_terms':list(offset.terms) if offset else [],'symbol_group':repr(offset.terms) if offset else '?'})
             # Value equality in a bound launch is not compiler CSE. Only
             # duplicate logical SSA coordinates can eliminate a load packet.
-            request_key = (tuple(request_coordinates), tuple(compile_mask_states)) if physical_packets else (tuple(offsets),tuple(active))
+            if saved is None:
+                request_key = (tuple(request_coordinates), tuple(compile_mask_states)) if physical_packets else (tuple(offsets),tuple(active))
             if not atomic and request_key in seen_requests: continue
             seen_requests.add(request_key)
             footprint_delta = ()
@@ -541,26 +563,41 @@ class HardwareInference:
                 if before:
                     after = traffic.footprint_counts()
                     footprint_delta = tuple((r, new - old) for (r, new), (_, old) in zip(after,before))
-            # TTGIR already has the complete bank-term rows below. Avoid
-            # building and hashing the legacy LLVM rows only to overwrite them.
-            geom = Access(kind,width,base,offsets,active,op.block,str(op.uid),'TTGIR symbolic ownership').geometry(include_lds_offsets=False)
-            if not atomic or self.eval.analysis_policy.get('runtime_data_estimates'):
-                from .mask_templates import bounded_geometry
-                geom=bounded_geometry(self,mask,request_coordinates,offsets,active,width,geom)
-            geom['source'] = 'TTGIR SSA + LinearLayout hardware coordinates'; geom['register_group'] = reg; geom['vector_elements'] = vector
-            if (self.eval.analysis_policy.get('runtime_data_estimates') and self.eval.analysis_policy.get('nonlinear_runtime_value_atoms') and
-                    any(getattr(v,'runtime_data_dependent',False) for v in pointer if v is not None)):
-                geom['runtime_address_estimate']={'kind':'structural address with unavailable SSA coordinate classes',
-                    'affine_offsets_retained':True,'broadcast_identity_retained':True,'compiler_integer_congruence_retained':True,
-                    'distinct_unproved_coordinates_assumed_independent':True,'tensor_contents_observed':False}
-            from .ttgir_masks import evidence
-            geom['mask_evidence']=evidence(mask_states,compile_mask_states)
-            geom['unknown_control']=geom['mask_evidence']['bound_context_counts']['unresolved']>0
-            if is_lds:
-                geom['lds_lane_offsets'] = lds_lanes
-                if self.eval.analysis_policy.get('runtime_data_estimates'):
-                    from .runtime_estimates import runtime_dependent
-                    geom['runtime_data_address_unknown']=any(runtime_dependent(value) for value in pointer if value is not None)
+            if saved is not None:
+                geom = dict(saved[4])
+            else:
+                # TTGIR already has the complete bank-term rows below. Avoid
+                # building and hashing the legacy LLVM rows only to overwrite them.
+                geom = Access(kind,width,base,offsets,active,op.block,str(op.uid),'TTGIR symbolic ownership').geometry(include_lds_offsets=False)
+                if not atomic or self.eval.analysis_policy.get('runtime_data_estimates'):
+                    from .mask_templates import bounded_geometry
+                    geom=bounded_geometry(self,mask,request_coordinates,offsets,active,width,geom)
+                geom['source'] = 'TTGIR SSA + LinearLayout hardware coordinates'; geom['register_group'] = reg; geom['vector_elements'] = vector
+                if (self.eval.analysis_policy.get('runtime_data_estimates') and self.eval.analysis_policy.get('nonlinear_runtime_value_atoms') and
+                        any(getattr(v,'runtime_data_dependent',False) for v in pointer if v is not None)):
+                    geom['runtime_address_estimate']={'kind':'structural address with unavailable SSA coordinate classes',
+                        'affine_offsets_retained':True,'broadcast_identity_retained':True,'compiler_integer_congruence_retained':True,
+                        'distinct_unproved_coordinates_assumed_independent':True,'tensor_contents_observed':False}
+                from .ttgir_masks import evidence
+                geom['mask_evidence']=evidence(mask_states,compile_mask_states)
+                geom['unknown_control']=geom['mask_evidence']['bound_context_counts']['unresolved']>0
+                if is_lds:
+                    geom['lds_lane_offsets'] = lds_lanes
+                    if self.eval.analysis_policy.get('runtime_data_estimates'):
+                        from .runtime_estimates import runtime_dependent
+                        geom['runtime_data_address_unknown']=any(runtime_dependent(value) for value in pointer if value is not None)
+                if any(runtime_active) and any(w['active_lanes'] for w in geom['waves']):
+                    # Compile-proven lanes only: a possibly-active lane whose bit
+                    # depends on runtime data is a feasible request, not a known
+                    # one. An issued instruction still makes at least one request
+                    # covering at least one line, so each feasible wave keeps a
+                    # unit floor; the dense remainder stays in the disclosed
+                    # runtime_mask_bound above.
+                    from ..memory_geometry import wave_geometry
+                    point_waves=wave_geometry(offsets,[on and not runtime for on,runtime in zip(active,runtime_active)],width,64,64,expression)
+                    geom['point_waves']=point_waves
+                if raw_rows is not None:
+                    raw_rows[reg] = offsets, active, runtime_active, request_key, dict(geom)
             issued = sum(w['active_lanes'] > 0 for w in geom['waves'])
             if not issued:
                 # The emitted access still has an origin/width when this
@@ -568,16 +605,6 @@ class HardwareInference:
                 # for cross-layer binding, without inventing memory work.
                 out.geometry.append(geom)
                 continue
-            if any(runtime_active):
-                # Compile-proven lanes only: a possibly-active lane whose bit
-                # depends on runtime data is a feasible request, not a known
-                # one. An issued instruction still makes at least one request
-                # covering at least one line, so each feasible wave keeps a
-                # unit floor; the dense remainder stays in the disclosed
-                # runtime_mask_bound above.
-                from ..memory_geometry import wave_geometry
-                point_waves=wave_geometry(offsets,[on and not runtime for on,runtime in zip(active,runtime_active)],width,64,64,expression)
-                geom['point_waves']=point_waves
             if atomic:
                 if cohort_capable:
                     atomic_requests.append((issued,tuple(w['active_lanes'] for w in geom['waves'])))
@@ -1471,24 +1498,30 @@ class HardwareInference:
         from .ttgir_shared_liveness import live_shared
         shared_live, largest_allocation = live_shared(self.p)
         live = {}; peak = 0; packed_peak = 0; scratch_peak = 0
+        live_words = live_packed = 0
         explicit_peak = max(shared_live.values(), default=0)
         shared_peak = explicit_peak
         for op in self.p.operations:
             if op.opcode in ('tt.reduce.return','tt.scan.return'): continue
-            before=sum(live.values())
             if op.opcode in ('arith.truncf','tt.fp_to_fp'):
                 circuit=self.arithmetic(op)
-                peak=max(peak,before+circuit.temporary_registers[1])
+                peak=max(peak,live_words+circuit.temporary_registers[1])
             for value in op.operands:
                 key = root(value.uid); remaining[key] -= 1
-                if remaining[key] <= 0: live.pop(key,None)
+                if remaining[key] <= 0 and key in live:
+                    words = live.pop(key)
+                    live_words -= words
+                    live_packed -= packed_words.get(key, words)
             if not register_alias(op) and op.opcode not in ('arith.constant','ub.poison'):
                 for value in op.results:
                     key = root(value.uid)
-                    if value.typ.storage == 'register' and (value.typ.shape or not value.typ.pointer) and remaining[key] > 0:
-                        live[key] = storage_words[key]
-            peak = max(peak,sum(live.values()))
-            packed_peak=max(packed_peak,sum(packed_words.get(key,words) for key,words in live.items()))
+                    if (value.typ.storage == 'register' and (value.typ.shape or not value.typ.pointer)
+                            and remaining[key] > 0 and key not in live):
+                        words = live[key] = storage_words[key]
+                        live_words += words
+                        live_packed += packed_words.get(key, words)
+            peak = max(peak, live_words)
+            packed_peak = max(packed_peak, live_packed)
             scratch = 0
             if op.opcode=='tle.exclusive_cumsum' and op.operands:
                 value=op.operands[0]

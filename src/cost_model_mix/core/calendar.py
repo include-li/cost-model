@@ -10,11 +10,13 @@ import math
 from dataclasses import dataclass, replace
 from itertools import count
 
-from .algebra import (COUNTER_MAX, Flow, Loop, Schedule, counter_limits, delay, latest,
+from .algebra import (COUNTER_MAX, Flow, Loop, Schedule, Work, counter_limits, delay, latest,
                       memory_backend, queued_lds_wave, work_totals)
 from .source_read_reuse import ReadScope, immutable_footprint_bound
 from .source_relative_reads import private_read_covers
 from .source_vmem_response import PLAIN_BUFFER
+from .dispatch_program import ClockProgram, device_port, exclusive_ports, ordered_port_projection
+from ..execution import replay_result
 
 
 def expose_mandatory_blocks(flow):
@@ -86,9 +88,11 @@ def live_in(nodes, defined=None):
 
 
 class Timeline(Schedule):
-    def __init__(self, nodes, *, expose_loops=False, placement=None, device_queue=False, refinement=False):
+    def __init__(self, nodes, *, expose_loops=False, placement=None, device_queue=False, refinement=False,
+                 alias_facts=None, loop_facts=None):
         super().__init__({family: min(threshold, COUNTER_MAX.get(family, threshold))
-                          for family, threshold in counter_limits(nodes).items()})
+                          for family, threshold in counter_limits(nodes).items()}, alias_facts=alias_facts,
+                         loop_facts=loop_facts)
         self.events = [({}, ())]  # Event zero is CTA admission.
         self.wire_events = {}
         self.active_wire = None
@@ -113,18 +117,15 @@ class Timeline(Schedule):
         self.events.append((self.finish, ()))  # Free the CTA slot at completion.
 
     def reserve(self, arrival, services):
-        if self.placement and any(not memory_backend(key) for key in services):
-            used = self.placement.ports(services, self.active_lanes)
-        else:
-            used = tuple(sorted((port, amount) for port, amount in services.items() if amount))
-        if not used:
+        groups = admission_groups(services, self.placement, self.active_lanes)
+        if not groups:
             return arrival
-        if (len(used) > 1 and len(self.active_lanes) == len(used)
-                and len({port[0] for port, _ in used}) == 1):
+        if len(groups) > 1:
             # The same instruction family on independent SIMD lanes need
             # not acquire every lane at once. Keep the whole-SSA join and
             # its return tail after the last admission.
-            return self.checkpoint(latest(*(self.event(arrival, (entry,)) for entry in used)))
+            return self.checkpoint(latest(*(self.event(arrival, group) for group in groups)))
+        used, = groups
         if (self.active_wire is not None and len(used) == 1 and isinstance(used[0][0], str)
                 and used[0][0].startswith('MEMORY_')):
             # Service tuples survive the clock-only contraction unchanged.
@@ -372,6 +373,16 @@ class ActiveCTA:
     pending: list
     arrivals: list
     slot: int = 0
+    program: ClockProgram | None = None
+    origin: float = 0.
+
+
+def clock_state(graph, program, time, slot):
+    # Most events have one predecessor. Only a genuine join needs a counter
+    # and an accumulated timestamp per resident CTA.
+    if program is None:
+        return ActiveCTA(graph, graph[1].copy(), [time] * len(graph[1]), slot)
+    return ActiveCTA(graph, list(program.joins), [time] * len(program.joins), slot, program, time)
 
 
 def ready_successors(state, index, tick):
@@ -382,8 +393,28 @@ def ready_successors(state, index, tick):
     is already final; forwarding it early does not change the readiness or
     tie order of any physical event.
     """
-    uses, _, ports = state.graph
     arrivals, pending = state.arrivals, state.pending
+    if state.program is not None:
+        links, origin = state.program.links, state.origin
+        joins = []
+        while True:
+            for child, delta, slot, deliver in links[index]:
+                if slot < 0:
+                    ready = max(origin, tick + delta)
+                else:
+                    ready = max(arrivals[slot], tick + delta)
+                    arrivals[slot] = ready
+                    pending[slot] -= 1
+                    if pending[slot]:
+                        continue
+                if deliver:
+                    yield ready, child
+                else:
+                    joins.append((child, ready))
+            if not joins:
+                return
+            index, tick = joins.pop()
+    uses, _, ports = state.graph
     terminal = len(ports) - 1
     joins = []
     while True:
@@ -436,6 +467,27 @@ _LOOP_WORK_BUDGET = 4096
 _DEVICE_EVENT_BUDGET = 1 << 19
 
 
+def admission_groups(services, placement, lanes):
+    """The physical vertices emitted by reserve(), with no dependency clocks."""
+    if placement and any(not memory_backend(key) for key in services):
+        used = placement.ports(services, lanes)
+    else:
+        used = tuple(sorted((port, amount) for port, amount in services.items() if amount))
+    if not used:
+        return ()
+    if len(used) > 1 and len(lanes) == len(used) and len({port[0] for port, _ in used}) == 1:
+        return tuple((entry,) for entry in used)
+    return (used,)
+
+
+def work_admissions(work, placement):
+    lanes = placement.lanes(work.wave_services) if placement and work.wave_services else {}
+    compute = {key: amount for key, amount in work.services.items() if not memory_backend(key)}
+    occupancy = work.services if work.issue is None else work.issue
+    return len(admission_groups(compute, placement, lanes)) + sum(
+        bool(amount and work.services.get(key)) for key, amount in occupancy.items() if memory_backend(key))
+
+
 def expanded_work(node, limit):
     if isinstance(node, Loop):
         if not node.count:
@@ -451,73 +503,269 @@ def expanded_work(node, limit):
         return total * node.count
     if isinstance(node, Flow):
         return limit + 1  # Path-conditioned clocks are kept symbolic.
-    return 1
+    return getattr(node, 'packet_count', 1)
 
 
-def packet_graphs(reference, proposals, fits, *, expose_loops, placement, device_queue=False):
-    """Select the finest graph that fits without changing CTA dispatch."""
+@dataclass(frozen=True)
+class ReplayShape:
+    opaque: int
+    expanded_iterations: int
+    dispatch_units: int | None
+
+
+class ReplayPreparation:
+    """Prepare a launch once. No clocks, queues or cache fills live here."""
+    def __init__(self, placement, expose_loops):
+        self.placement = placement
+        self.expose_loops = expose_loops
+        self.shapes = {}
+        self.admissions = {}
+        self.materialized = {}
+        self.alias_facts = {}
+        self.loop_facts = {}
+
+    def bind(self, nodes):
+        if id(nodes) not in self.materialized:
+            self.materialized[id(nodes)] = nodes, materialize_packets(nodes)
+        return self.materialized[id(nodes)][1]
+
+    def describe(self, nodes, refinement):
+        budget = _LOOP_WORK_BUDGET * (2 if refinement else 1) if self.expose_loops else 0
+        key = id(nodes), budget
+        if key in self.shapes:
+            return self.shapes[key][1]
+
+        def scan(body, expanding=False):
+            nonlocal budget
+            opaque = iterations = admissions = 0
+            for node in body:
+                if isinstance(node, Flow):
+                    exposed = expose_mandatory_blocks(node)
+                    if exposed is None:
+                        opaque += 1
+                        continue
+                    o, i, a = scan(exposed, expanding)
+                elif isinstance(node, Loop):
+                    if not node.count:
+                        continue
+                    if not expanding:
+                        size = expanded_work(node, budget) if budget else 1
+                        if size > budget:
+                            opaque += 1
+                            continue
+                        budget -= size
+                    o, i, a = scan(node.body, True)
+                    o, i, a = o * node.count, (i + 1) * node.count, a * node.count
+                else:
+                    entry = self.admissions.get(id(node))
+                    if entry is None:
+                        amount = (work_admissions(node, self.placement) if isinstance(node, Work) else
+                                  node.admissions(self.placement, work_admissions))
+                        self.admissions[id(node)] = (node, amount)
+                    else:
+                        amount = entry[1]
+                    admissions += amount
+                    continue
+                opaque += o
+                iterations += i
+                admissions += a
+            return opaque, iterations, admissions
+
+        opaque, iterations, admissions = scan(nodes)
+        shape = ReplayShape(opaque, iterations, None if opaque else 2 + admissions)
+        self.shapes[key] = (nodes, shape)
+        return shape
+
+    def proposal(self, domains, *, refinement=False, device_queue=False, compact=True):
+        return ReplayGraph(self, domains, refinement, device_queue, compact)
+
+
+def materialize_packets(nodes):
+    """Turn bounded wave recipes into Work only for an admitted graph."""
+    result = []
+    changed = False
+    for node in nodes:
+        bound = node
+        if isinstance(node, Loop):
+            body = materialize_packets(node.body)
+            if body is not node.body:
+                bound = replace(node, body=body)
+        elif isinstance(node, Flow):
+            blocks = tuple((name, materialize_packets(body), parents) for name, body, parents in node.blocks)
+            if any(before[1] is not after[1] for before, after in zip(node.blocks, blocks)):
+                bound = replace(node, blocks=blocks)
+        elif not isinstance(node, Work):
+            result.extend(node.nodes)
+            changed = True
+            continue
+        changed |= bound is not node
+        result.append(bound)
+    return result if changed else nodes
+
+
+class ReplayGraph:
+    def __init__(self, prep, domains, refinement, device_queue, compact):
+        self.prep, self.domains = prep, domains
+        self.refinement, self.device_queue, self.compact = refinement, device_queue, compact
+        self._shapes = self._compiled = None
+
+    @property
+    def shapes(self):
+        if self._shapes is None:
+            self._shapes = tuple(self.prep.describe(nodes, self.refinement) for nodes, _ in self.domains)
+        return self._shapes
+
+    def compile(self):
+        if self._compiled is None:
+            timelines = [Timeline(self.prep.bind(nodes), expose_loops=self.prep.expose_loops,
+                                  placement=self.prep.placement, device_queue=self.device_queue,
+                                  refinement=self.refinement, alias_facts=self.prep.alias_facts,
+                                  loop_facts=self.prep.loop_facts) for nodes, _ in self.domains]
+            self._compiled = timelines, [t.graph(compact=self.compact) for t in timelines]
+        return self._compiled
+
+    def units(self):
+        if any(shape.opaque for shape in self.shapes):
+            return tuple(dispatch_units(graph) for graph in self.compile()[1])
+        return tuple(shape.dispatch_units for shape in self.shapes)
+
+
+def packet_graphs(reference, proposals, fits):
+    """Choose detail before compiling a single candidate event graph."""
     rejected = {}
     for level, domains in proposals:
         if domains is None:
             continue
-        timelines = [Timeline(nodes, expose_loops=expose_loops, placement=placement,
-                              device_queue=device_queue, refinement=True) for nodes, _ in domains]
-        if any(t.opaque for t in timelines):
+        proposal = reference.prep.proposal(domains, refinement=True, device_queue=reference.device_queue)
+        if any(shape.opaque for shape in proposal.shapes):
             rejected[level] = 'packet scope has no explicit event order'
-            continue
-        graphs = [t.graph(compact=True) for t in timelines]
-        if not fits(graphs):
+        elif not fits(proposal.units()):
             rejected[level] = 'detail exceeded fixed dispatch replay budget'
-            continue
-        return timelines, graphs, level, rejected
-    return reference[0], reference[1], 'whole', rejected
+        else:
+            return proposal, level, rejected
+    return reference, 'whole', rejected
+
+
+def prepare_cu_replay(domains, blocks, resident, *, expose_loops=False, placement=None,
+                      coarse_domains=None, without_wave_values=None, preparation=None):
+    """Describe the old CU replay, without running a calendar or building a fine graph."""
+    if not blocks:
+        return lambda ceiling=None: 0., {'mode': 'port_events', 'opaque_control_scopes': 0}
+    if blocks == 1 and placement is None:
+        def tail(nodes):
+            nodes = materialize_packets(nodes)
+            finish = Schedule().run(nodes).finish
+            return max(max(finish.values(), default=0.), max(work_totals(nodes).values(), default=0.))
+        return lambda ceiling=None: max(tail(nodes) for nodes, _ in domains), {'mode': 'single_cta'}
+    prep = preparation or ReplayPreparation(placement, expose_loops)
+    resident = max(1, min(resident, blocks))
+    reference = domains if coarse_domains is None else coarse_domains
+    selected = prep.proposal(reference, compact=placement is not None)
+    cohort = min(blocks, max(resident, _EVENT_BUDGET // max(selected.units()))) if blocks > 1 else 1
+    proof = {}
+    if coarse_domains is not None:
+        selected, level, rejected = packet_graphs(
+            selected, (('packets_and_waves', domains), ('packets', without_wave_values)),
+            lambda counts: cohort * max(counts) <= 2 * _EVENT_BUDGET)
+        proof['replay_graph_detail'] = level
+        if rejected:
+            proof['local_packet_fallback'] = rejected
+    proof.update(opaque_control_scopes=sum(t.opaque for t in selected.shapes),
+                 expanded_iterations=sum(t.expanded_iterations for t in selected.shapes))
+    if blocks == 1:
+        # The sole CTA could be any launch class, including a rare one.
+        def run(ceiling=None):
+            scores = []
+            for graph in selected.compile()[1]:
+                cost = independent_single_cta(graph)
+                scores.append(cost if cost is not None else replay_cohort([graph], [1.], 1, 1, placement=placement)[0])
+            return max(scores)
+        return run, dict(proof, mode='single_cta')
+    weights = [weight for _, weight in domains]
+    count, remainder = divmod(blocks, cohort)
+    proof['mode'] = 'port_events'
+    classes = apportion_classes(weights, cohort)
+    if cohort < blocks:
+        last_classes = apportion_classes(weights, remainder) if remainder else [0] * len(classes)
+        classes = [count * n + tail for n, tail in zip(classes, last_classes)]
+        proof.update(mode='drained_port_event_cohorts', replayed_ctas_per_cohort=cohort)
+    proof['representative_cu_ctas_by_launch_class'] = classes
+
+    def run(ceiling=None):
+        _, graphs = selected.compile()
+        if ceiling is not None:
+            bounds = [serial_graph_bound(graph) for graph in graphs]
+            if all(bound is not None for bound in bounds):
+                # Use the actual old cohort composition, including the
+                # independently apportioned tail. Integers under 2**52
+                # bound floating clock additions without rounding down.
+                batch = sum(n * b for n, b in zip(apportion_classes(weights, cohort), bounds))
+                last = sum(n * b for n, b in zip(last_classes, bounds)) if remainder else 0
+                bound = count * batch + last
+                if bound < (1 << 52) and bound <= ceiling:
+                    return None
+        def dispatch():
+            score = replay_cohort(graphs, weights, cohort, resident, placement=placement)[0]
+            if cohort < blocks:
+                last = replay_cohort(graphs, weights, remainder, resident, placement=placement)[0] if remainder else 0.
+                score = count * score + last
+            return score
+        # Cache only when a substantial number of CTA copies amortizes the
+        # structural key. This changes no graph budget or numerical price.
+        if cohort >= 4:
+            return replay_result('cu', (graphs, weights, blocks, resident, cohort, placement), dispatch)
+        return dispatch()
+    return run, proof
 
 
 def replay(domains, blocks, resident, *, expose_loops=False, placement=None, coarse_domains=None,
            without_wave_values=None):
     """Earliest-ready deterministic replay, not an instruction-issue oracle."""
-    if not blocks:
-        return 0., {'mode': 'port_events', 'opaque_control_scopes': 0}
-    if blocks == 1 and placement is None:
-        # No other CTA can delay admissions. Preserve the feasible completion
-        # envelope when a single modeled CTA could be any launch class.
-        def tail(nodes):
-            finish = Schedule().run(nodes).finish
-            return max(max(finish.values(), default=0.), max(work_totals(nodes).values(), default=0.))
-        return max(tail(nodes) for nodes, _ in domains), {'mode': 'single_cta'}
-    resident = max(1, min(resident, blocks))
-    reference = domains if coarse_domains is None else coarse_domains
-    timelines = [Timeline(nodes, expose_loops=expose_loops, placement=placement) for nodes, _ in reference]
-    graphs = [t.graph(compact=placement is not None) for t in timelines]
-    cohort = min(blocks, max(resident, _EVENT_BUDGET // max(dispatch_units(graph) for graph in graphs)))
-    refinement = {}
-    if coarse_domains is not None:
-        timelines, graphs, level, rejected = packet_graphs(
-            (timelines, graphs), (('packets_and_waves', domains), ('packets', without_wave_values)),
-            lambda fine: cohort * max(dispatch_units(g) for g in fine) <= 2 * _EVENT_BUDGET,
-            expose_loops=expose_loops, placement=placement)
-        refinement['replay_graph_detail'] = level
-        if rejected:
-            refinement['local_packet_fallback'] = rejected
-    if blocks == 1:
-        # The sole CTA on the worst local CU can be any launch class.
-        # Keep the previous envelope rather than rounding a rare class away.
-        return max(replay_cohort([graph], [1.], 1, 1, placement=placement)[0] for graph in graphs), {
-            'mode': 'single_cta', 'opaque_control_scopes': sum(t.opaque for t in timelines),
-            'expanded_iterations': sum(t.expanded_iterations for t in timelines), **refinement}
-    weights = [weight for _, weight in domains]
-    count, remainder = divmod(blocks, cohort)
-    score, classes = replay_cohort(graphs, weights, cohort, resident, placement=placement)
-    proof = {'mode': 'port_events', 'opaque_control_scopes': sum(t.opaque for t in timelines),
-             'expanded_iterations': sum(t.expanded_iterations for t in timelines),
-             'representative_cu_ctas_by_launch_class': classes, **refinement}
-    if cohort < blocks:
-        last_cost, last_classes = (replay_cohort(graphs, weights, remainder, resident, placement=placement)
-                                   if remainder else (0., [0] * len(classes)))
-        score = count * score + last_cost
-        proof.update(mode='drained_port_event_cohorts', replayed_ctas_per_cohort=cohort,
-                     representative_cu_ctas_by_launch_class=[count * n + tail for n, tail in zip(classes, last_classes)])
-    return score, proof
+    run, proof = prepare_cu_replay(domains, blocks, resident, expose_loops=expose_loops,
+                                   placement=placement, coarse_domains=coarse_domains,
+                                   without_wave_values=without_wave_values)
+    return run(), proof
+
+
+def serial_graph_bound(graph):
+    """Integer upper budget for all readiness and port steps of one CTA.
+
+    A clock comes from admission, a predecessor plus a lag, or a previous
+    reservation plus service. Its critical chain cannot use the same event
+    twice. Include both the largest incoming lag and longest service at every
+    vertex, even when they could overlap. A negative/unbounded weight opts out.
+    """
+    uses, _, services = graph
+    lags = [0] * len(uses)
+    for parent, edges in enumerate(uses):
+        for child, delta in edges:
+            if child <= parent or not math.isfinite(delta) or delta < 0:
+                return None
+            lags[child] = max(lags[child], math.ceil(delta))
+    for ports in services:
+        if any(not math.isfinite(amount) or amount < 0 for _, amount in ports):
+            return None
+    return sum(lags) + sum(math.ceil(max((amount for _, amount in ports), default=0)) for ports in services)
+
+
+def independent_single_cta(graph):
+    """Exact direct propagation when earliest clocks cannot contend for a port."""
+    uses, pending, services = graph
+    arrivals = [0.] * len(uses)
+    ends = {}
+    for index, (edges, ports) in enumerate(zip(uses, services)):
+        if index and not pending[index]:
+            return None
+        ready = arrivals[index]
+        for port, amount in ports:
+            if not math.isfinite(amount) or amount < 0 or ready < ends.get(port, 0.):
+                return None
+            ends[port] = ready + amount
+        for child, delta in edges:
+            if child <= index or not math.isfinite(delta) or delta < 0:
+                return None
+            arrivals[child] = max(arrivals[child], ready + delta)
+    return max(arrivals[-1], max(ends.values(), default=0.))
 
 
 def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
@@ -526,6 +774,7 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
     launched = end = 0
     used_classes = [0] * len(graphs)
     variants = [placement.rotations(graph) for graph in graphs] if placement else [(g,) for g in graphs]
+    instructions = [ClockProgram.compile(graph) if blocks > 1 else None for graph in graphs]
 
     def launch(time, slot):
         nonlocal launched
@@ -533,8 +782,7 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
         if kind is None:
             return
         graph = variants[kind][placement.slot_offset(slot) if placement else 0]
-        pending = graph[1].copy()
-        active[launched] = ActiveCTA(graph, pending, [time] * len(pending), slot)
+        active[launched] = clock_state(graph, instructions[kind], time, slot)
         heapq.heappush(calendar, (time, launched, 0))
         used_classes[kind] += 1
         launched += 1
@@ -659,7 +907,8 @@ def bind_wire_graphs(timelines, graphs):
 def replay_streaming_device(domains, blocks, compute_units, resident, *,
                             reuse_capacity=0, read_capacity=0, l2_rate=0.,
                             allow_cohorts=False, expose_loops=False, placement=None,
-                            coarse_domains=None, without_wave_values=None):
+                            coarse_domains=None, without_wave_values=None, preparation=None,
+                            totals=None):
     """Replay CTA work with CU-local resources and shared HBM/L2.
 
     Choose the dispatch scenario on whole operations before optional packet
@@ -668,29 +917,32 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     launch classes merely because it added vertices to the clock graph.
     """
     reference = domains if coarse_domains is None else coarse_domains
-    if not blocks or not any(key.startswith('MEMORY_')
-                             for nodes, _ in reference for key in work_totals(nodes)):
+    totals = totals if totals is not None else [work_totals(nodes) for nodes, _ in reference]
+    if not blocks or not any(key.startswith('MEMORY_') for work in totals for key in work):
         return None, {'reason': 'no streaming device work'}
-    timelines = [Timeline(nodes, expose_loops=expose_loops, placement=placement, device_queue=True) for nodes, _ in reference]
-    if any(t.opaque for t in timelines):
+    prep = preparation or ReplayPreparation(placement, expose_loops)
+    selected = prep.proposal(reference, device_queue=True)
+    if any(t.opaque for t in selected.shapes):
         return None, {'reason': 'opaque control scope has no streaming event order'}
-    graphs = [t.graph(compact=True) for t in timelines]
+    admissions = selected.units()
+    def visits(sizes, units):
+        return sum(n * amount for n, amount in zip(sizes, units))
     launch_counts = apportion_classes([weight for _, weight in reference], blocks)
-    load = dispatch_event_count(graphs, launch_counts)
+    load = visits(launch_counts, admissions)
     event_budget = _DEVICE_EVENT_BUDGET
     compute_units = min(compute_units, blocks)
     replicas = cu_replicas(launch_counts, compute_units, load, event_budget)
     compute_units //= replicas
     counts = [n // replicas for n in launch_counts]
     if load // replicas > event_budget:
-        batches = (device_cohorts(counts, [dispatch_units(g) for g in graphs], event_budget, compute_units * resident)
+        batches = (device_cohorts(counts, admissions, event_budget, compute_units * resident)
                    if allow_cohorts else ())
         if not batches:
             return None, {'estimated_dispatch_events': load, 'reason_code': 'event_budget',
                           'reason': 'device event budget exceeded by whole-operation graph'}
     else:
         batches = ((tuple(counts), 1),)
-    coarse_visits = sum(dispatch_event_count(graphs, sizes) for sizes, _ in batches)
+    coarse_visits = sum(visits(sizes, admissions) for sizes, _ in batches)
     static_cost = {'reference_dispatch_events': load, 'reference_replay_events': coarse_visits}
     if replicas > 1:
         static_cost['identical_cu_replicas'] = replicas
@@ -702,13 +954,13 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     if coarse_domains is not None:
         # The extra budget is for readiness detail only. Every graph uses
         # the same CU replicas, batches and canonical launch class counts.
-        timelines, graphs, level, rejected = packet_graphs(
-            (timelines, graphs), (('packets_and_waves', domains), ('packets', without_wave_values)),
-            lambda fine: sum(dispatch_event_count(fine, sizes) for sizes, _ in batches) <= event_budget + coarse_visits,
-            expose_loops=expose_loops, placement=placement, device_queue=True)
+        selected, level, rejected = packet_graphs(
+            selected, (('packets_and_waves', domains), ('packets', without_wave_values)),
+            lambda fine: sum(visits(sizes, fine) for sizes, _ in batches) <= event_budget + coarse_visits)
         static_cost['replay_graph_detail'] = level
         if rejected:
             static_cost['device_packet_fallback'] = rejected
+    timelines, graphs = selected.compile()
     static_cost.update(estimated_dispatch_events=sum(n * len(g[1]) for n, g in zip(launch_counts, graphs)),
                        physical_dispatch_events=dispatch_event_count(graphs, launch_counts),
                        uncompressed_events=sum(n * len(t.events) for n, t in zip(launch_counts, timelines)),
@@ -728,10 +980,24 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
                        for g in wire_graphs for w in g.values()):
                 read_capacity = 0
     variants = [placement.rotations(graph) for graph in graphs] if placement else [(g,) for g in graphs]
+    facts = device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas)
+    compiled = {}
+
+    def dispatch(sizes):
+        def compute():
+            slots = no_refill_slots(sum(sizes), compute_units, resident)
+            if slots not in compiled:
+                compiled[slots] = device_programs(variants, slots, placement)
+            return _replay_device_graphs(variants, sizes, compute_units, resident, reuse_capacity, wire_graphs,
+                                         placement=placement, read_capacity=read_capacity, l2_rate=l2_rate,
+                                         replicas=replicas, facts=facts, programs=compiled[slots])
+        if sum(sizes) >= 4:
+            return replay_result('device', (graphs, wire_graphs, sizes, compute_units, resident, placement,
+                                             reuse_capacity, read_capacity, l2_rate, replicas), compute)
+        return compute()
+
     if len(batches) == 1 and batches[0][1] == 1:
-        finish, details = _replay_device_graphs(variants, counts, compute_units, resident, reuse_capacity, wire_graphs,
-                                               placement=placement, read_capacity=read_capacity, l2_rate=l2_rate,
-                                               replicas=replicas)
+        finish, details = dispatch(tuple(counts))
         if replicas > 1:
             details['mode'] = 'replicated_device_ports'
         return finish, dict(static_cost, **details)
@@ -741,9 +1007,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     ports = Counter()
     minimum, maximum = None, 0
     for sizes, repeats in batches:
-        time, proof = _replay_device_graphs(variants, sizes, compute_units, resident, reuse_capacity, wire_graphs,
-                                           placement=placement, read_capacity=read_capacity, l2_rate=l2_rate,
-                                           replicas=replicas)
+        time, proof = dispatch(sizes)
         finish += time * repeats
         for key in ('scheduled_ctas', 'scheduled_events', 'forwarded_load_bytes', 'reload_considered',
                      'reload_within_window', 'mixed_request_hbm_order_ticks', 'stationary_read_l2_bytes', 'private_read_l2_bytes',
@@ -769,20 +1033,94 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     return finish, details
 
 
-def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capacity, wire_graphs, *,
-                          placement=None, read_capacity=0, l2_rate=0., replicas=1):
-    from collections import defaultdict, deque
-    from .source_cache_replay import ReadResidency, ReuseClock, common_line_budget, common_line_key
-    blocks = sum(counts)
+@dataclass(frozen=True, slots=True)
+class DeviceRequest:
+    port: str
+    wire: object
+    request_bytes: int
+    read_token: object
+    private: bool
+    projected: bool
+    shared_fill: bool
+    footprint: int
+    other_footprint: int
+    cold: tuple
+    hot: tuple | None
+
+
+def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2_rate, common):
+    from .source_cache_replay import common_line_key
+    count = wire.bytes * replicas if wire is not None else 0
+    token = wire.read_key if allow_read and port == 'MEMORY_HBM' else None
+    private = bool(token is not None and wire.read_scope & ReadScope.CTA)
+    projected = (private and (replicas == 1 or not reuse_capacity)
+                 and wire.private_group_key is not None and wire.immutable_l2_bytes > 0)
+    if private:
+        token = wire.private_group_key if projected else token if replicas == 1 else None
+    shared_fill = (replicas > 1 and token is not None and not private and not reuse_capacity
+                   and 0 < wire.immutable_l2_bytes < count)
+    footprint = wire.immutable_l2_bytes if shared_fill else count
+    if projected:
+        footprint = max(footprint, replicas * wire.immutable_l2_bytes)
+    other = replicas * wire.l2_line_bound if common and common_line_key(wire) not in common else 0
+    amount = single * replicas
+    cold = amount, amount - single, False
+    hot = None
+    if token is not None:
+        single = l2_rate * wire.bytes
+        amount = single * replicas
+        tail = wire.tail if wire.l2_reply_ticks is None else wire.l2_reply_ticks
+        response = max(single, tail)
+        # Match the original arithmetic grouping exactly.
+        hot = amount, (amount - single) + (response - wire.tail), response < wire.tail
+    return DeviceRequest(port, wire, count, token, private, projected, shared_fill, footprint, other, cold, hot)
+
+
+def device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas):
+    from .source_cache_replay import common_line_budget
     largest_device_request = max((amount for family in variants for ports in family[0][2]
                                   for port, amount in ports if isinstance(port, str) and port.startswith('MEMORY_')),
                                  default=0.) if replicas > 1 and read_capacity else 0.
-    ledger = (ReuseClock(max((w.tail for g in wire_graphs for w in g.values()), default=0.)
-                         + (replicas - 1) * largest_device_request)
-              if reuse_capacity or read_capacity else None)
-    readonly = ReadResidency(read_capacity) if read_capacity and l2_rate else None
+    tail = (max((w.tail for g in wire_graphs for w in g.values()), default=0.)
+            + (replicas - 1) * largest_device_request if reuse_capacity or read_capacity else None)
     common, other_capacity = (common_line_budget(wire_graphs, read_capacity)
-                              if readonly is not None and replicas > 1 else (frozenset(), read_capacity))
+                              if read_capacity and l2_rate and replicas > 1 else (frozenset(), read_capacity))
+    requests = []
+    for index, family in enumerate(variants):
+        wires = wire_graphs[index] if tail is not None else {}
+        requests.append(tuple(prebind_request(ports[0][0], ports[0][1], wires.get(i), replicas, reuse_capacity,
+                                               bool(read_capacity and l2_rate), l2_rate, common)
+                              if len(ports) == 1 and device_port(ports[0][0]) else None
+                              for i, ports in enumerate(family[0][2])))
+    return tail, common, other_capacity, requests
+
+
+def no_refill_slots(blocks, units, resident):
+    if units and 0 < blocks <= units * resident:
+        return (blocks + units - 1) // units
+    return None
+
+
+def device_programs(variants, slots, placement):
+    graphs = [family[0] for family in variants]
+    if slots is not None:
+        private = exclusive_ports(graphs, slots, placement)
+        for i, graph in enumerate(graphs):
+            graphs[i] = ordered_port_projection(graph, private)
+        variants = [family if graph is family[0] else placement.rotations(graph) if placement else (graph,)
+                    for family, graph in zip(variants, graphs)]
+    return variants, [ClockProgram.compile(graph) for graph in graphs]
+
+
+def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capacity, wire_graphs, *,
+                          placement=None, read_capacity=0, l2_rate=0., replicas=1, facts=None, programs=None):
+    from collections import defaultdict, deque
+    from .source_cache_replay import ReadResidency, ReuseClock
+    blocks = sum(counts)
+    tail, common, other_capacity, requests = facts or device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas)
+    variants, instructions = programs or device_programs(variants, no_refill_slots(blocks, compute_units, resident), placement)
+    ledger = ReuseClock(tail) if tail is not None else None
+    readonly = ReadResidency(read_capacity) if read_capacity and l2_rate else None
     other_ledger = ReuseClock(ledger.tail) if common else None
     other_residency = ReadResidency(other_capacity) if common else None
     stationary_bytes = private_bytes = replica_private_bytes = private_cover_bytes = 0
@@ -799,7 +1137,6 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     per_cu = [{} for _ in range(compute_units)]
     calendar = []
     active = {}
-    live_wires = {}
     stores = {}
     private_reads = defaultdict(set)
     device = {}
@@ -836,11 +1173,9 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             return
         kind = next(classes)
         graph = variants[kind][placement.slot_offset(slot) if placement else 0]
-        pending = graph[1].copy()
-        active[launched] = (cu, ActiveCTA(graph, pending, [time] * len(pending), slot))
-        scheduled_events += len(pending)
+        active[launched] = (cu, clock_state(graph, instructions[kind], time, slot), requests[kind])
+        scheduled_events += len(graph[1])
         if ledger is not None:
-            live_wires[launched]=wire_graphs[kind]
             stores[launched]={}
         heapq.heappush(calendar, (time, launched, 0, ''))
         launched += 1
@@ -855,40 +1190,20 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             if not queue:
                 continue
             cta, index = queue.popleft()
-        cu, state = active[cta]
+        cu, state, routes = active[cta]
         _, _, services = state.graph
         ports = services[index]
-        if len(ports) == 1 and isinstance(ports[0][0], str) and ports[0][0].startswith('MEMORY_'):
-            origin, single = ports[0]
+        request = routes[index]
+        if request is not None:
+            origin = request.port
             port = wake[1] if wake else origin
-            wire = live_wires[cta][index] if ledger is not None else None
-            request_bytes = wire.bytes * replicas if wire is not None else 0
-            read_id = wire.read_key if readonly is not None and origin == 'MEMORY_HBM' else None
-            private = read_id is not None and wire.read_scope & ReadScope.CTA
-            projected_private = (private and (replicas == 1 or not reuse_capacity)
-                                 and wire.private_group_key is not None and wire.immutable_l2_bytes > 0)
-            if private:
-                if projected_private:
-                    read_id = (cta, wire.private_group_key)
-                else:
-                    read_id = (cta, read_id) if replicas == 1 else None
-            # Replicas of a TTGIR-proved identical immutable packet can
-            # touch the same cache lines. Their physical channel requests
-            # and last-member CTA join still pay the complete group. Keep
-            # the separate store-reload traffic distance untouched.
-            shared_fill = (replicas > 1 and read_id is not None and not private and not reuse_capacity
-                           and 0 < wire.immutable_l2_bytes < request_bytes)
-            footprint = wire.immutable_l2_bytes if shared_fill else request_bytes
-            if projected_private:
-                # Different replicas may refer to completely different
-                # rows. Credit only each member's own repeated request, and
-                # bound the cache union by the sum across all members.
-                footprint = max(footprint, replicas * wire.immutable_l2_bytes)
-            # Unknown/private events keep a full distinct-footprint charge
-            # for each physical replica; every shared line is already paid
-            # once in the fixed reservation. Backing bytes remain separate.
-            other_footprint = (replicas * wire.l2_line_bound if other_residency is not None
-                               and common_line_key(wire) not in common else 0)
+            wire, request_bytes = request.wire, request.request_bytes
+            read_id = request.read_token
+            private, projected_private = request.private, request.projected
+            if private and read_id is not None:
+                read_id = (cta, read_id)
+            shared_fill = request.shared_fill
+            footprint, other_footprint = request.footprint, request.other_footprint
             event_key = cta, index
             covered_by_group = covered_by_distinct = False
             if read_id is not None and event_key not in failed_read_route:
@@ -919,16 +1234,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                         wake_at(max(device.get(wake[1], 0.), ready), wake)
                     wake = ''
             hot = read_id is not None and port == 'MEMORY_L2'
-            if hot:
-                single = l2_rate * wire.bytes
-            amount = single * replicas
-            join_delay = amount - single
-            warmed_response = False
-            if hot:
-                tail = wire.tail if wire.l2_reply_ticks is None else wire.l2_reply_ticks
-                response = max(single, tail)
-                join_delay += response - wire.tail
-                warmed_response = response < wire.tail
+            amount, join_delay, warmed_response = request.hot if hot else request.cold
             busy = device.get(port, 0.)
             key = -1, port
             if queue_for(ready, cta, index, key, busy, wake):
@@ -1016,7 +1322,6 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
         if index == len(services) - 1:
             del active[cta]
             if ledger is not None:
-                del live_wires[cta]
                 del stores[cta]
             if cta in private_reads:
                 keys = private_reads.pop(cta)

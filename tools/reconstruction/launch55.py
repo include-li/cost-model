@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--operators', nargs='+')
     parser.add_argument('--input-facts')
     parser.add_argument('--mode', choices=('mix', 'ttgir-only', 'isa-only'), default='mix')
+    parser.add_argument('--compact-ttgir', action='store_true')
     parser.add_argument('--jobs', type=int, choices=range(1, 17), default=8, metavar='1..16')
     args = parser.parse_args()
     _, identity = verify_sources(ROOT, ROOT / 'validation' / args.epoch / 'source-identity.json')
@@ -30,6 +31,10 @@ def main():
         command.extend(('--operators', *args.operators))
     if args.input_facts:
         command.extend(('--input-facts', args.input_facts))
+    if args.compact_ttgir:
+        if args.mode != 'ttgir-only':
+            parser.error('--compact-ttgir requires --mode ttgir-only')
+        command.append('--compact-ttgir')
     payload = '\n'.join((shlex.join(command), 'campaign_status=$?',
                          'printf "%s\\n" "$campaign_status" > ' + shlex.quote(root + '/campaign.exit'),
                          'exit "$campaign_status"'))

@@ -41,7 +41,9 @@ class SharedStageStore:
             raise ValueError('Invalid exact stage identity')
         path = self.root/(key+'.stage')
         with infrastructure_io():
-            fd = self._open(self.root/(key[:2]+'.lock'), os.O_CREAT | os.O_RDWR)
+            # An expensive miss holds this lock through computation. Distinct
+            # stages must not serialize just because their digests share a byte.
+            fd = self._open(self.root/(key+'.lock'), os.O_CREAT | os.O_RDWR)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
             with infrastructure_io():

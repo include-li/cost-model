@@ -32,8 +32,23 @@ def _relative_line_bound(granule,offsets,width,line_size):
         if intervals and offset<=intervals[-1][1]+1:
             intervals[-1]=(intervals[-1][0],max(end,intervals[-1][1]))
         else:intervals.append((offset,end))
+    phases = range(0, line_size, granule)
+    if granule < line_size and all(type(v) is int and abs(v) + line_size < 1 << 52
+                                   for interval in intervals for v in interval):
+        # The projected interval union can change only when an endpoint
+        # crosses a line boundary. Consider the first allowed residue at
+        # each such boundary, not every byte phase in between. Keep the
+        # old arithmetic for large or non-integral offsets.
+        critical = {0}
+        for interval in intervals:
+            for endpoint in interval:
+                crossing = line_size - endpoint % line_size
+                phase = -(-crossing // granule) * granule
+                if phase < line_size:
+                    critical.add(phase)
+        phases = sorted(critical)
     maximum=0
-    for phase in range(0,line_size,granule):
+    for phase in phases:
         count=0;previous=None
         for start,end in intervals:
             lo=math.floor((start+phase)/line_size);hi=math.floor((end+phase)/line_size)
