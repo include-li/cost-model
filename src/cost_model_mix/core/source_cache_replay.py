@@ -32,6 +32,7 @@ class Wire:
     private_projection: object = None  # symbolic byte geometry; freeze at counted-loop emission
     private_group_key: object = None  # bound launch-relative identity, never shared between CTAs
     private_group_covers: tuple = ()  # candidate line-cover witnesses in the same private group
+    l2_line_bound: int = 0  # distinct backing-line upper bound across all representative translations
 
     def port(self, resource):
         if not self.port_bytes:
@@ -204,3 +205,33 @@ class ReadResidency:
         previous = self.fills.get(key)
         if hot or previous is None or previous[0] <= ready:
             self.fills[key] = (ready if hot else ready + raw), position
+
+
+def common_line_key(wire):
+    # A numerically equal representative packet may still be CTA private.
+    # Test the actual event's scope even after identities are interned.
+    return (wire.read_key if wire.read_key is not None and not wire.read_scope & ReadScope.CTA
+            and wire.immutable_l2_bytes > 0 else None)
+
+
+def common_line_budget(graphs, capacity):
+    """Reserve the entire proven immutable set once, independent of recency.
+
+    Covers only byte identities that are shared by every physical CTA. For
+    all other device requests require a translated line-footprint bound; a
+    byte charge, first-touch quota or one sampled address union is insufficient.
+    Unknown writes, split bursts and unbound packet geometry disable the
+    extra capacity certificate, not the existing chronological replay.
+    """
+    common = {}
+    for graph in graphs:
+        for wire in graph.values():
+            key = common_line_key(wire)
+            if key is not None:
+                common[key] = max(common.get(key, 0), wire.immutable_l2_bytes)
+            elif wire.l2_line_bound <= 0:
+                return frozenset(), capacity
+    total = sum(common.values())
+    if not 0 < total < capacity:
+        return frozenset(), capacity
+    return frozenset(common), capacity - total

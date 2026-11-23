@@ -6,12 +6,14 @@ for a missing L2 width or different address form.
 from math import isfinite
 from functools import lru_cache
 
+from ..models.bw1000_gpu3 import NAME as GPU3_CONTRACT
 from ..models.ttgir.abstract_addresses import evaluate as address_value
 from ..models.ttgir.memory_access import default_cache
 from ..models.ttgir.ttgir_ir import Expr
 
 
 PLAIN_BUFFER = 'gfx936_buffer_nosampler_default'
+_NARROW_OFFEN = {'buffer_load_ushort': 2, 'buffer_load_sshort': 2, 'buffer_load_sbyte': 1}
 
 
 @lru_cache(maxsize=16)
@@ -25,6 +27,27 @@ def _l2_dword(calibration):
     return price.latency
 
 
+
+@lru_cache(maxsize=64)
+def _narrow_reply(calibration, opcode):
+    """Use only the exact independently qualified GPU3 pair for this opcode."""
+    width = _NARROW_OFFEN[opcode]
+    table = getattr(calibration, 'gpu3_narrow', {})
+    if not all((opcode, width, 'offen', level) in table for level in ('HBM', 'L2')):
+        return None
+    prices = []
+    try:
+        for level in ('HBM', 'L2'):
+            price = calibration.vmem(opcode, width, level, False, 'default', 'offen')
+            if (price.evidence != 'measured' or not price.source.startswith(GPU3_CONTRACT + ':')
+                    or not price.source.endswith(f":{opcode}:offen:default:cache={level!r}")
+                    or not isfinite(price.latency)):
+                return None
+            prices.append((price.latency, price.source))
+    except ValueError:
+        return None
+    return tuple(prices)
+
 def buffer_reply(hw, op, packet, raw, *, proved_offsets):
     """One same-family instruction per logical wave and optional L2 tail."""
     if (op.opcode != 'hcug.buffer_load' or getattr(hw.p, 'wave_size', 0) != 64
@@ -36,15 +59,20 @@ def buffer_reply(hw, op, packet, raw, *, proved_offsets):
             or priced[0].get('issued_waves') != hw.p.warps or priced[0].get('inferred_instructions_per_wave') != 1):
         return '', None
     row = priced[0]
-    price = row['price']
-    if (row['primitive'] != 'buffer_load_dword' or price.get('evidence') != 'measured'
-            or "'HBM'" not in price.get('source', '') or "'offen'" not in price.get('source', '')
-            or "'default'" not in price.get('source', '') or price.get('latency') != raw):
+    price, opcode = row['price'], row['primitive']
+    source = price.get('source', '')
+    if price.get('evidence') != 'measured' or price.get('latency') != raw or "'HBM'" not in source:
         return PLAIN_BUFFER, None
     try:
-        hot = _l2_dword(hw.cal)
+        if opcode == 'buffer_load_dword' and "'offen'" in source and "'default'" in source:
+            hot = _l2_dword(hw.cal)
+        elif opcode in _NARROW_OFFEN:
+            pair = _narrow_reply(hw.cal, opcode)
+            hot = pair[1][0] if pair is not None and pair[0] == (raw, source) else None
+        else:
+            hot = None
     except TypeError:  # synthetic unhashable adapters don't qualify
-        return PLAIN_BUFFER, None
+        hot = None
     return PLAIN_BUFFER, hot if hot is not None and 0. < hot < raw else None
 
 
@@ -58,18 +86,22 @@ def buffer_replies(hw, op, plan):
     """
     if (op.opcode != 'hcug.buffer_load' or getattr(hw.p, 'target', '') != 'hip:gfx936'
             or getattr(hw.p, 'wave_size', 0) != 64 or not default_cache(op)
-            or not plan.issue_packets or hw.p.warps > getattr(getattr(hw.cal, 'contract', None), 'simd_per_cu', 0)):
+            or not plan.issue_packets or hw.p.warps <= 0 or getattr(hw.cal, 'contract', None) is None):
         return ()
     typ, (_, offset), mask, _, _ = hw._memory_spec(op)
     if offset is None or not typ.shape:
         return ()
     layout = hw.layout(typ)
     known_bytes = {}
+    affine_frame = getattr(hw, 'private_read_frame', None)
+    # The emitted mask-select instruction still exists, even if every lane
+    # is enabled in the bound launch. Do not mistake caller sizes for CSE.
+    all_enabled = mask is None or (affine_frame is not None and affine_frame.mask_all(mask))
 
     def enabled_offset(coord):
         if coord not in known_bytes:
             known_bytes[coord] = None
-            if mask is not None and hw.symbolic.compile_facts.get(mask, coord).exact != 1:
+            if not all_enabled and hw.symbolic.compile_facts.get(mask, coord).exact != 1:
                 return None
             value = address_value(hw.eval, offset, coord)
             if type(value) is int:

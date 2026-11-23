@@ -92,7 +92,7 @@ class Timeline(Schedule):
         self.events = [({}, ())]  # Event zero is CTA admission.
         self.wire_events = {}
         self.active_wire = None
-        self.vmem_order_known = bool(device_queue and placement and 1 <= placement.waves <= placement.simds)
+        self.vmem_order_known = bool(device_queue and placement and placement.waves >= 1)
         self.vmem_reply_clock = {}
         self.active_report = False
         self.placement = placement
@@ -160,7 +160,8 @@ class Timeline(Schedule):
             # different native event kind or an unbound aggregate.
             occupancy = work.services if work.issue is None else work.issue
             exact_waves = tuple(sorted(w for p, w, amount in work.wave_services if p == 'VMEM' and amount > 0.))
-            self.active_report = (work.reads and not work.writes and self.active_wire is not None
+            self.active_report = (work.reads and not work.writes and work.logical_wave is None
+                                  and self.active_wire is not None
                                   and self.active_wire.report_kind == PLAIN_BUFFER
                                   and not self.active_wire.port_bytes and set(work.services) == {'VMEM', 'MEMORY_HBM'}
                                   and occupancy.get('MEMORY_HBM', 0.) > 0.
@@ -196,7 +197,9 @@ class Timeline(Schedule):
         if self.active_report:
             # Each wave reports in issue order. If both groups have every
             # wave, their whole-SSA maxima obey the same order (even though
-            # unrelated lanes are not synchronized). This is a return edge,
+            # unrelated lanes are not synchronized). Complete groups retain
+            # that property when two waves time-share a SIMD; the admission
+            # clock already pays all their issue work. This is a return edge,
             # not an enqueue dependency.
             finish = self.checkpoint(latest(self.vmem_reply_clock, finish))
             self.vmem_reply_clock = finish
@@ -745,7 +748,8 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         for key in ('scheduled_ctas', 'scheduled_events', 'forwarded_load_bytes', 'reload_considered',
                      'reload_within_window', 'mixed_request_hbm_order_ticks', 'stationary_read_l2_bytes', 'private_read_l2_bytes',
                      'l2_response_retimed_reads', 'replica_read_fill_events', 'replica_read_footprint_bytes_saved',
-                     'replica_private_read_l2_bytes', 'replica_private_cover_l2_bytes'):
+                     'replica_private_read_l2_bytes', 'replica_private_cover_l2_bytes',
+                     'distinct_residency_l2_bytes', 'projected_private_read_l2_bytes'):
             totals[key] += proof.get(key, 0) * repeats
         ports.update({name: ticks * repeats for name, ticks in proof.get('device_port_work', {}).items()})
         lo = proof.get('reload_min_intervening_bytes')
@@ -768,7 +772,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
 def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capacity, wire_graphs, *,
                           placement=None, read_capacity=0, l2_rate=0., replicas=1):
     from collections import defaultdict, deque
-    from .source_cache_replay import ReadResidency, ReuseClock
+    from .source_cache_replay import ReadResidency, ReuseClock, common_line_budget, common_line_key
     blocks = sum(counts)
     largest_device_request = max((amount for family in variants for ports in family[0][2]
                                   for port, amount in ports if isinstance(port, str) and port.startswith('MEMORY_')),
@@ -777,7 +781,12 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                          + (replicas - 1) * largest_device_request)
               if reuse_capacity or read_capacity else None)
     readonly = ReadResidency(read_capacity) if read_capacity and l2_rate else None
+    common, other_capacity = (common_line_budget(wire_graphs, read_capacity)
+                              if readonly is not None and replicas > 1 else (frozenset(), read_capacity))
+    other_ledger = ReuseClock(ledger.tail) if common else None
+    other_residency = ReadResidency(other_capacity) if common else None
     stationary_bytes = private_bytes = replica_private_bytes = private_cover_bytes = 0
+    distinct_residency_bytes = projected_private_bytes = 0
     retimed_reads = 0
     replica_fill_events = replica_footprint_saved = 0
     port_work = defaultdict(float)
@@ -856,10 +865,10 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             request_bytes = wire.bytes * replicas if wire is not None else 0
             read_id = wire.read_key if readonly is not None and origin == 'MEMORY_HBM' else None
             private = read_id is not None and wire.read_scope & ReadScope.CTA
-            replica_private = (private and replicas > 1 and not reuse_capacity
-                               and wire.private_group_key is not None and wire.immutable_l2_bytes > 0)
+            projected_private = (private and (replicas == 1 or not reuse_capacity)
+                                 and wire.private_group_key is not None and wire.immutable_l2_bytes > 0)
             if private:
-                if replica_private:
+                if projected_private:
                     read_id = (cta, wire.private_group_key)
                 else:
                     read_id = (cta, read_id) if replicas == 1 else None
@@ -870,20 +879,34 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             shared_fill = (replicas > 1 and read_id is not None and not private and not reuse_capacity
                            and 0 < wire.immutable_l2_bytes < request_bytes)
             footprint = wire.immutable_l2_bytes if shared_fill else request_bytes
-            if replica_private:
+            if projected_private:
                 # Different replicas may refer to completely different
                 # rows. Credit only each member's own repeated request, and
                 # bound the cache union by the sum across all members.
                 footprint = max(footprint, replicas * wire.immutable_l2_bytes)
+            # Unknown/private events keep a full distinct-footprint charge
+            # for each physical replica; every shared line is already paid
+            # once in the fixed reservation. Backing bytes remain separate.
+            other_footprint = (replicas * wire.l2_line_bound if other_residency is not None
+                               and common_line_key(wire) not in common else 0)
             event_key = cta, index
-            covered_by_group = False
+            covered_by_group = covered_by_distinct = False
             if read_id is not None and event_key not in failed_read_route:
                 covered = readonly.covers(read_id, ready, ledger.total, footprint)
-                if not covered and replica_private and wire.private_group_covers:
-                    covered_by_group = any(
-                        all(readonly.covers((cta, part), ready, ledger.total, footprint) for part in cover)
-                        for cover in wire.private_group_covers)
-                if covered or covered_by_group:
+                if not covered and other_residency is not None:
+                    covered_by_distinct = other_residency.covers(read_id, ready, other_ledger.total, other_footprint)
+                if not covered and not covered_by_distinct and projected_private and wire.private_group_covers:
+                    for cover in wire.private_group_covers:
+                        ordinary = [readonly.covers((cta, p), ready, ledger.total, footprint) for p in cover]
+                        if all(ordinary):
+                            covered_by_group = True
+                        elif other_residency is not None and all(
+                                hit or other_residency.covers((cta, part), ready, other_ledger.total, other_footprint)
+                                for hit, part in zip(ordinary, cover)):
+                            covered_by_group = covered_by_distinct = True
+                        if covered_by_group:
+                            break
+                if covered or covered_by_group or covered_by_distinct:
                     port = 'MEMORY_L2'
                 elif port == 'MEMORY_L2':
                     # The footprint can leave L2 while waiting behind older
@@ -924,10 +947,14 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                         stationary_bytes += request_bytes
                         if private:
                             private_bytes += request_bytes
-                        if replica_private:
-                            replica_private_bytes += request_bytes
+                        if projected_private:
+                            projected_private_bytes += request_bytes
+                            if replicas > 1:
+                                replica_private_bytes += request_bytes
                         if covered_by_group:
                             private_cover_bytes += request_bytes
+                        if covered_by_distinct:
+                            distinct_residency_bytes += request_bytes
                     # On an HBM miss, the first physical copy fills the
                     # shared lines. The local SSA group still returns only
                     # after the last copy. A not-yet-complete fill never
@@ -937,6 +964,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                         replica_footprint_saved += request_bytes - footprint
                     fill_tail = wire.tail if shared_fill else wire.tail + join_delay
                     readonly.admit(read_id, ready, ledger.stamp(ready), fill_tail, hot)
+                    if other_residency is not None:
+                        other_residency.admit(read_id, ready, other_ledger.stamp(ready), fill_tail, hot)
                 elif port == 'MEMORY_HBM' and wire.reload_of in stores[cta]:
                     attempts += 1
                     distance = ledger.total - stores[cta][wire.reload_of] + wire.bytes
@@ -959,6 +988,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                             serialized_hbm_order += wire.hot_ticks if physical else 0.
                             forwarded += wire.hot_bytes
                 ledger.admit(ready, footprint)
+                if other_ledger is not None and other_footprint:
+                    other_ledger.admit(ready, other_footprint)
             port_work[port] += physical
             device[port] = ready + amount
             if waiting[key]:
@@ -988,7 +1019,10 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                 del live_wires[cta]
                 del stores[cta]
             if cta in private_reads:
-                readonly.forget(private_reads.pop(cta))
+                keys = private_reads.pop(cta)
+                readonly.forget(keys)
+                if other_residency is not None:
+                    other_residency.forget(keys)
             end = max(end, ready)
             launch(cu, ready, state.slot)
         else:
@@ -1014,5 +1048,9 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                      replica_read_fill_events=replica_fill_events,
                      replica_read_footprint_bytes_saved=replica_footprint_saved,
                      replica_private_read_l2_bytes=replica_private_bytes,
-                     replica_private_cover_l2_bytes=private_cover_bytes)
+                     replica_private_cover_l2_bytes=private_cover_bytes,
+                     projected_private_read_l2_bytes=projected_private_bytes)
+    if common:
+        proof.update(resident_common_lines_reserved_bytes=read_capacity - other_capacity,
+                     distinct_residency_l2_bytes=distinct_residency_bytes)
     return finish,proof

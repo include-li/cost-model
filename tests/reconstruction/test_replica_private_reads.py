@@ -73,7 +73,7 @@ class TranslationProofTests(unittest.TestCase):
 
 
 class ReplayProjectionTests(unittest.TestCase):
-    def replay(self, certified=True, different=False, capacity=4096):
+    def replay(self, certified=True, different=False, capacity=4096, direct=False):
         def work(name, index, coeff):
             shape = (((('program_id:0', coeff),), 0, 64),)
             projection = PrivateReadProjection('global:a', shape, 64, ((index, 64),)) if certified else None
@@ -83,8 +83,9 @@ class ReplayProjectionTests(unittest.TestCase):
         a = Loop([work('a', 'i', 128)], 2, (('ain', 'start', 'aout', 'done-a'),), private_read_frame='i')
         b = Loop([work('b', 'j', 256 if different else 128)], 2,
                  (('bin', 'done-a', 'bout', 'done-b'),), private_read_frame='j')
+        blocks = 1 if direct else 2
         with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 7):
-            return replay_streaming_device([([a, b], 1.)], 2, 2, 1, read_capacity=capacity,
+            return replay_streaming_device([([a, b], 1.)], blocks, blocks, 1, read_capacity=capacity,
                                            l2_rate=1./64., expose_loops=True)
 
     def test_charge_each_replica_and_wait_for_last_fill_in_private_group(self):
@@ -94,6 +95,14 @@ class ReplayProjectionTests(unittest.TestCase):
         self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 16., 'MEMORY_L2': 4.})
         self.assertEqual(proof['replica_private_read_l2_bytes'], 256)
         self.assertEqual(proof['replica_read_footprint_bytes_saved'], 0)
+
+    def test_direct_cta_can_reuse_a_completed_slice_in_a_different_loop(self):
+        _, proof = self.replay(direct=True)
+        self.assertNotIn('identical_cu_replicas', proof)
+        self.assertEqual(proof['projected_private_read_l2_bytes'], 128)
+        self.assertEqual(proof['replica_private_read_l2_bytes'], 0)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 8., 'MEMORY_L2': 2.})
+        self.assertEqual(self.replay(certified=False, direct=True)[1]['private_read_l2_bytes'], 0)
 
     def test_wider_request_waits_for_all_narrow_covering_packets(self):
         def read(start, stop, output, waits=()):

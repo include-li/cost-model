@@ -25,7 +25,7 @@ from .source_lds_address import share_lds_read_bases
 from .source_lds_read_packing import pack_scalar_lds_reads
 from .source_scalar_controls import prove_scalar_controls
 from .source_membar import local_barriers, only_transient_lds, scratch_last_phase
-from .source_device_packets import attach_memory_packets, expand_memory, packet_proof
+from .source_device_packets import attach_memory_packets, expand_memory, packet_proof, single_masked_reply_quota
 from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies
 from .source_relative_reads import PrivateReadFrame, repeat_token
@@ -291,7 +291,7 @@ def backing_read_alignment(hw, base):
     return math.gcd(argument.alignment, offset)
 
 
-def packet_read_keys(hw, op, plan):
+def packet_read_geometry(hw, op, plan):
     # One geometry row per register group; inactive groups do not emit a
     # packet. Never divide a whole-operation address span into fake packets.
     rows = {r['register_group']: r for r in plan.geometry if 'register_group' in r and 'waves' in r}
@@ -306,14 +306,16 @@ def packet_read_keys(hw, op, plan):
     for packet in plan.issue_packets:
         geometry = rows.get(packet['register_group'])
         if geometry is None:
-            result.append((None, None))
+            result.append((None, None, 0))
         else:
             region = from_geometry(base, [geometry], hw.instance, element_bytes=width)
             key = read_key(op, region, [geometry], scopes, alignment=alignment)
             frame = getattr(hw, 'private_read_frame', None)
+            private_scope = key is not None and scopes[op.uid] & ReadScope.CTA
             proof = (frame.project(op, region, hw.eval.pid, alignment)
-                     if frame is not None and key is not None and scopes[op.uid] & ReadScope.CTA else None)
-            result.append((key, proof))
+                     if frame is not None and (key is None or private_scope) else None)
+            private = proof if private_scope else None
+            result.append((key, private, proof.line_bound() if proof is not None else 0))
     return tuple(result)
 
 
@@ -366,18 +368,22 @@ def replay_work(hw, op, plan, inputs, outputs):
                 wire = Wire(int(count), tail, witness.kind, witness.alignment, witness.packets)
             else:
                 wire = Wire(int(count), tail)
+            key, scope = None, ReadScope.LAUNCH
+            alignment = backing_read_alignment(hw, plan.memory_base)
             if len(by_port) == 1 and 'MEMORY_HBM' in by_port and plan.reads and not plan.writes:
                 scopes = getattr(hw, 'immutable_read_scopes', {})
-                key = read_key(op, region, plan.geometry, scopes,
-                               alignment=backing_read_alignment(hw, plan.memory_base))
+                key = read_key(op, region, plan.geometry, scopes, alignment=alignment)
                 if key is not None:
                     scope = scopes[op.uid]
-                    frame = getattr(hw, 'private_read_frame', None)
-                    proof = (frame.project(op, region, hw.eval.pid, backing_read_alignment(hw, plan.memory_base))
-                             if frame is not None and scope & ReadScope.CTA else None)
-                    wire = replace(wire, read_key=key, read_scope=scope,
-                                   immutable_l2_bytes=0 if scope & ReadScope.CTA else immutable_footprint_bound(key),
-                                   private_projection=proof)
+            frame = getattr(hw, 'private_read_frame', None)
+            footprint = (frame.project(op, region, hw.eval.pid, alignment, capacity_only=True)
+                         if frame is not None and len(by_port) == 1 and (key is None or scope & ReadScope.CTA)
+                         else None)
+            if key is not None or footprint is not None:
+                wire = replace(wire, read_key=key, read_scope=scope,
+                               immutable_l2_bytes=0 if scope & ReadScope.CTA else immutable_footprint_bound(key),
+                               private_projection=footprint if scope & ReadScope.CTA else None,
+                               l2_line_bound=footprint.line_bound() if footprint is not None else 0)
             if plan.cold_raw is None:
                 replies = buffer_replies(hw, op, plan)
             if len(replies) == 1 and set(services) == {'VMEM', 'MEMORY_HBM'}:
@@ -408,17 +414,19 @@ def replay_work(hw, op, plan, inputs, outputs):
         work.device_expansion = expose_component_circuit(work, op.uid, plan.component_circuit)
     if (getattr(hw, 'source_operand_frontiers', False) and not explicit_shared
             and op.opcode in ('tt.load', 'hcug.buffer_load')
-            and packet_proof(plan) is not None):
+            and (packet_proof(plan) is not None or single_masked_reply_quota(work, plan, replies) is not None)):
         charges = [(local_services(hw, packet['plan'], hw.service_waves, False),
                     local_services(hw, packet['plan'], hw.p.warps, True)) for packet in plan.issue_packets]
         owners = tuple(wave_services(packet['plan'], hw.p.warps) for packet in plan.issue_packets)
         prep = tuple(replay_work(hw, op, packet['address_setup'], inputs,
                                  (('packet_address', op.uid, i),)) if 'address_setup' in packet else None
                      for i, packet in enumerate(plan.issue_packets))
-        read_keys = packet_read_keys(hw, op, plan) if work.wire and work.wire.read_key is not None else ()
+        read_rows = packet_read_geometry(hw, op, plan) if work.wire and (work.wire.read_key is not None
+                                                                       or work.wire.l2_line_bound) else ()
         expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
-                                  read_keys=tuple(k for k, _ in read_keys), replies=replies,
-                                  private_projections=tuple(p for _, p in read_keys))
+                                  read_keys=tuple(k for k, _, _ in read_rows) if work.wire and work.wire.read_key is not None else (),
+                                  replies=replies, private_projections=tuple(p for _, p, _ in read_rows),
+                                  l2_line_bounds=tuple(b for _, _, b in read_rows))
         work = attach_memory_packets(work, expansion)
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:
@@ -746,7 +754,7 @@ def score_stage(model, record, instance, grid):
     windows = window.prove()
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
     read_scopes = immutable_load_scopes(program, instance)
-    private_frame = (PrivateReadFrame(window) if program.target == 'hip:gfx936' and launch_blocks > resident * units
+    private_frame = (PrivateReadFrame(window) if program.target == 'hip:gfx936'
                      and any(scope & ReadScope.CTA for scope in read_scopes.values()) else None)
     reused_scratch_base = program.warps > 1 and only_transient_lds(program)
     tle_membar = program.target == 'hip:gfx936' and any(op.opcode.startswith('tle.') for op in program.operations)

@@ -12,11 +12,31 @@ from .algebra import Flow, Loop, Work, proved_expansion
 from .calendar import live_in, replay_streaming_device
 from .source_cache_replay import Wire, annotate_reload_pairs
 from .source_read_reuse import ReadScope, immutable_footprint_bound
+from .source_vmem_response import PLAIN_BUFFER
 
 
 def packet_proof(plan):
     quota = plan.packet_quota
     return quota.by_packet if quota is not None else None
+
+
+def single_masked_reply_quota(work, plan, replies):
+    """A proved single raw packet can separate its EXEC-offset setup.
+
+    No division of a multi-packet byte envelope is inferred. All original
+    backing bytes belong to the one transparent packet, and the existing
+    expansion validator still conserves SSA, issue work and memory effects.
+    """
+    wire = work.wire
+    if (wire is None or wire.port_bytes or wire.read_key is None or not work.reads or work.writes
+            or not getattr(work.memory, 'complete', False) or work.cold_raw is not None
+            or len(replies) != 1 or replies[0][0] != PLAIN_BUFFER or replies[0][1] is None
+            or len(plan.issue_packets) != 1 or 'address_setup' not in plan.issue_packets[0]):
+        return None
+    charges = work.backing_charges
+    if charges and all(c.port == 'MEMORY_HBM' for c in charges) and sum(c.bytes for c in charges) == wire.bytes:
+        return (wire.bytes,) if wire.bytes > 0 else None
+    return None
 
 
 def _remaining_port_work(total, sub):
@@ -33,14 +53,14 @@ def _remaining_port_work(total, sub):
 
 
 def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), read_keys=(), replies=(),
-                  private_projections=()):
+                  private_projections=(), l2_line_bounds=()):
     """Preserve the exact launch traffic charge but expose request arrivals.
 
     ``charges`` is one (resident-CU demand, CTA issue) pair per packet.
     The caller produces it using the current TTGIR instruction pricing.
     The device-side traffic allocation is from source packet line counts.
     """
-    quotas = packet_proof(plan)
+    quotas = packet_proof(plan) or single_masked_reply_quota(work, plan, replies)
     channels = [(key, value) for key, value in work.services.items() if key.startswith('MEMORY_')]
     if (quotas is None or len(channels) != 1 or len(charges) != len(quotas)
             or work.barrier or work.cold_raw is not None):
@@ -97,7 +117,8 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), 
                                       read_key=resident_key,
                                       read_scope=work.wire.read_scope, immutable_l2_bytes=immutable_l2_bytes,
                                       report_kind=report, l2_reply_ticks=l2_reply,
-                                      private_projection=private_projections[index] if private_projections else None)
+                                      private_projection=private_projections[index] if private_projections else None,
+                                      l2_line_bound=l2_line_bounds[index] if l2_line_bounds else 0)
                             if work.wire else None))
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.
