@@ -12,7 +12,7 @@ from itertools import product
 from ..models.ttgir.geometry import Expr
 from ..models.ttgir.ttgir_ir import Evaluator
 from ..models.ttgir.vmem_strided_feed import ROWS, ROW_BYTES, PROBE_CTAS, PITCHES, PHASES, WAVES, WIDTHS
-from .algebra import Work
+from .algebra import Work, WorkExpansion
 from .source_device_packets import packet_proof
 from .source_grid import AccessWindow
 
@@ -175,7 +175,7 @@ def _adjust(work, ratio):
                 if mapping is not None else None)
     expansion = work.device_expansion
     if expansion is not None:
-        expansion = replace(expansion, nodes=tuple(_adjust(p, ratio) for p in expansion.nodes))
+        expansion = WorkExpansion(expansion.kind, tuple(_adjust(p, ratio) for p in expansion.nodes))
     return replace(work, services=scale(work.services), issue=scale(work.issue), device_expansion=expansion)
 
 

@@ -32,6 +32,14 @@ def bind_packets(hw, op, plan, kind):
     if not plan.memory_base or not typ.shape or not plan.issue_packets:
         return None
     layout = hw.layout(typ)
+    from ..models.ttgir.memory_owners import owner_coordinates, owner_properties
+    coordinates = owner_coordinates(layout, hw.p.warps) if hw.p.wave_size == 64 else None
+    owners = owner_properties(layout, hw.p.warps, typ.shape) if coordinates is not None else None
+    frame = getattr(hw, 'memory_frame', None)
+    if frame is None or frame['operation'] is not op or frame['evaluator'] is not hw.eval:
+        frame = {}
+    exact_addresses = frame.get('direct_addresses', {})
+    packet_masks = frame.get('packet_masks', {})
     offsets = {}
     predicates = {}
     base = plan.memory_base
@@ -44,11 +52,18 @@ def bind_packets(hw, op, plan, kind):
         addresses = []
         for wave in range(hw.p.warps):
             for lane in range(hw.p.wave_size):
-                coord = layout.apply(reg, lane, wave)
-                if any(i >= n for i, n in zip(coord, typ.shape)) or (store and not layout.canonical_owner(reg, lane, wave)):
-                    continue
+                if owners is None:
+                    coord = layout.apply(reg, lane, wave)
+                    if any(i >= n for i, n in zip(coord, typ.shape)) or (store and not layout.canonical_owner(reg, lane, wave)):
+                        continue
+                else:
+                    slot = wave * 64 + lane
+                    if not owners[0][reg][slot] or (store and not owners[1][reg][slot]):
+                        continue
+                    coord = coordinates[reg][slot]
                 if coord not in predicates:
-                    value = hw.eval.evaluate(mask, coord) if mask is not None else True
+                    value = (packet_masks[coord] if coord in packet_masks else
+                             hw.eval.evaluate(mask, coord) if mask is not None else True)
                     literal = known(value)
                     predicates[coord] = (literal != 0, True if literal == 1 else value
                                          if isinstance(value, Expr) and value.terms else None)
@@ -56,12 +71,13 @@ def bind_packets(hw, op, plan, kind):
                 if not active:
                     continue
                 if coord not in offsets:
-                    pointer_value = address_value(hw.eval, pointer, coord)
+                    direct = coord in exact_addresses
+                    pointer_value = exact_addresses[coord] if direct else address_value(hw.eval, pointer, coord)
                     if (not isinstance(pointer_value, Pointer) or pointer_value.base != base or
                             pointer_value.address_space != 1):
                         return None
                     address = pointer_value.offset
-                    if offset is not None:
+                    if offset is not None and not direct:
                         address = address.plus(address_value(hw.eval, offset, coord))
                     address = address.times(typ.bytes)
                     if type(address.const) is not int or any(type(v) is not int for _, v in address.terms):

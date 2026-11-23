@@ -4,7 +4,7 @@ import copy
 import math
 from pathlib import Path
 import re
-from .storage import read_json, digest, identity
+from .storage import read_bound_json as read_json, digest, identity
 DIALECT = 'compiler_operator_graph.v1'
 
 

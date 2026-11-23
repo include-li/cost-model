@@ -33,19 +33,20 @@ def write(path, data):
     temporary.replace(path)
 
 
-def initialize(predictor, request):
-    global _predictor, _request, _session
+def initialize(predictor, request, compact_ttgir=False):
+    global _predictor, _request, _session, _compact_ttgir
     _predictor, _request = predictor, request
+    _compact_ttgir = compact_ttgir
     _predictor._prepare_request(request)
     _session = RequestAnalysisSession()
 
 
 def score(candidate, layer):
-    with execution_scope('fast', session=_session):
+    with execution_scope('fast', session=_session, selection_only=_compact_ttgir and layer == 'ttgir'):
         return _predictor._score_candidate(_request, candidate, layer)
 
 
-def one(entry, output, jobs, input_facts=None, mode='mix'):
+def one(entry, output, jobs, input_facts=None, mode='mix', compact_ttgir=False):
     output.mkdir(parents=True, exist_ok=False)
     payload = Path(entry['request']).read_bytes()
     if hashlib.sha256(payload).hexdigest() != entry['request_sha256']:
@@ -78,7 +79,7 @@ def one(entry, output, jobs, input_facts=None, mode='mix'):
     progress = {'operator': entry['operator'], 'candidate_count': len(request['candidates']), 'layers': {}}
     write(output / 'progress.json', progress)
     with ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context('fork'),
-                             initializer=initialize, initargs=(predictor, request)) as workers:
+                             initializer=initialize, initargs=(predictor, request, compact_ttgir)) as workers:
         def batch(candidates, layer):
             rows = {}
             pending = {workers.submit(score, candidate, layer): candidate['id'] for candidate in candidates}
@@ -119,6 +120,7 @@ def one(entry, output, jobs, input_facts=None, mode='mix'):
             result = predictor._predict(request, mode=mode, score_batch=batch)
     result['analysis_seconds'] = time.monotonic() - started
     result['workers'] = jobs
+    result['compact_ttgir'] = compact_ttgir
     result['baseline_id']=entry['baseline_id']
     result['pool_identity'] = entry['request_sha256']
     result['input_facts_sha256']=initializer_sha
@@ -141,10 +143,13 @@ def main():
     parser.add_argument('--jobs', type=int, default=8)
     parser.add_argument('--input-facts',type=Path)
     parser.add_argument('--mode', choices=('mix', 'ttgir-only', 'isa-only'), default='mix')
+    parser.add_argument('--compact-ttgir', action='store_true', help='Use the production compact TTGIR-only score path')
     selection=parser.add_mutually_exclusive_group()
     selection.add_argument('--operator')
     selection.add_argument('--operators',nargs='+',help='Focused serial campaign; complete pools, no candidate filtering')
     args = parser.parse_args()
+    if args.compact_ttgir and args.mode != 'ttgir-only':
+        parser.error('--compact-ttgir requires --mode ttgir-only')
     if not 1 <= args.jobs <= 16:
         raise ValueError('Worker count must respect the private container CPU quota')
     index = json.loads((args.pools / 'index.json').read_text())
@@ -152,7 +157,7 @@ def main():
         raise ValueError('Unexpected frozen pool domain')
     if args.operator:
         entry = next(row for row in index if row['operator'] == args.operator)
-        one(entry, args.output, args.jobs, args.input_facts, args.mode)
+        one(entry, args.output, args.jobs, args.input_facts, args.mode, args.compact_ttgir)
         return 0
     if args.operators:
         wanted=set(args.operators)
@@ -168,6 +173,7 @@ def main():
             command=[sys.executable, '-B', str(Path(__file__).resolve()), str(args.pools),
                 str(destination), '--jobs', str(args.jobs), '--operator', entry['operator'], '--mode', args.mode]
             if args.input_facts is not None:command+=['--input-facts',str(args.input_facts)]
+            if args.compact_ttgir:command.append('--compact-ttgir')
             code = subprocess.run(command,
                 stdout=log, stderr=subprocess.STDOUT).returncode
         record = {'operator': entry['operator'], 'exit_code': code}

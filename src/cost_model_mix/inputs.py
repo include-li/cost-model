@@ -8,14 +8,16 @@ class InputError(ValueError): pass
 _FORBIDDEN = {'timing', 'timings', 'winner', 'gap', 'observed_best', 'ground_truth', 'samples_us',
               'median_us', 'mean_us', 'latency_us', 'time_us', 'speedup', 'performance', 'trials', 'best_candidate'}
 _state = ContextVar('mix_read_guard', default=None)
-def _audit(event, args):
+def record_read(path):
     state = _state.get()
-    if event != 'open' or state is None: return
-    path = args[0]
-    if not isinstance(path, (str, bytes, Path)): return
+    if state is None: return
     p = str(Path(path).resolve())
     if p not in state['allowed']: raise InputError('Prediction attempted undeclared file access: ' + p)
     state['opened'].add(p)
+
+def _audit(event, args):
+    if event == 'open' and isinstance(args[0], (str, bytes, Path)):
+        record_read(args[0])
 sys.addaudithook(_audit)
 @contextmanager
 def read_guard(files, *, canonical=False):

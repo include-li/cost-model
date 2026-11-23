@@ -8,7 +8,7 @@ expanded here. Issue occupation and dependent completion remain separate.
 from dataclasses import dataclass, field
 import math
 import heapq
-from .memory import may_alias
+from .memory import EffectClocks, alias_clocks
 from .hardware_contract import GFX936
 
 
@@ -56,7 +56,9 @@ def repeat(transfer, inputs, count):
             inputs = [substitute(row, inputs) for row in transfer]
         count >>= 1
         if count:
-            transfer = [substitute(row, transfer) for row in transfer]
+            # Invariant external inputs and untouched effect slots are
+            # identity rows at every power. Never square those rows.
+            transfer = [row if row == {i: 0.} else substitute(row, transfer) for i, row in enumerate(transfer)]
     return inputs
 
 
@@ -230,12 +232,14 @@ def shared_region(region):
 
 
 class Schedule:
-    def __init__(self, limits=None, *, trace_events=False):
+    def __init__(self, limits=None, *, trace_events=False, alias_facts=None, loop_facts=None):
         self.values = {}
         self.ports = {}
-        self.stores = {}
-        self.reads = {}
-        self.atomic_completions = {}
+        self.stores = EffectClocks()
+        self.reads = EffectClocks()
+        self.atomic_completions = EffectClocks()
+        self.alias_facts = {} if alias_facts is None else alias_facts
+        self.loop_facts = {} if loop_facts is None else loop_facts
         self.control = {0: 0.}
         self.finish = {0: 0.}
         self.barrier_finish = {0: 0.}
@@ -246,9 +250,11 @@ class Schedule:
         self.execution_events = [] if trace_events else None
 
     def copy(self):
-        result=Schedule(self.limits)
-        for field in ('values','ports','stores','reads','atomic_completions','pending','older'):
+        result=Schedule(self.limits, alias_facts=self.alias_facts, loop_facts=self.loop_facts)
+        for field in ('values','ports','pending','older'):
             setattr(result,field,dict(getattr(self,field)))
+        for field in ('stores','reads','atomic_completions'):
+            setattr(result,field,EffectClocks(getattr(self,field)))
         # Diagnostics record visited events once; they are not flow state.
         result.execution_events = self.execution_events
         for field in ('control','finish','barrier_finish','pc'):setattr(result,field,getattr(self,field))
@@ -303,12 +309,11 @@ class Schedule:
         arrival = latest(self.control, *(self.values.get(v, self.control) for v in work.inputs))
         if work.in_order:arrival=latest(arrival,self.pc)
         if work.memory:
-            arrival = latest(arrival, *(clock for region,clock in self.stores.items() if may_alias(region,work.memory)))
+            arrival = latest(arrival, *alias_clocks(self.stores, work.memory, self.alias_facts))
             if work.writes:
-                arrival = latest(arrival, *(clock for region,clock in self.reads.items() if may_alias(region,work.memory)))
+                arrival = latest(arrival, *alias_clocks(self.reads, work.memory, self.alias_facts))
             if not work.relaxed_lds_atomic:
-                arrival = latest(arrival, *(clock for region, clock in self.atomic_completions.items()
-                                            if may_alias(region, work.memory)))
+                arrival = latest(arrival, *alias_clocks(self.atomic_completions, work.memory, self.alias_facts))
         for family,keep in work.waits:
             keep=max(0,min(int(keep),COUNTER_MAX.get(family,int(keep))))
             limit=self.limits.get(family,0)
@@ -462,59 +467,70 @@ class Schedule:
             return
         # Bound state contains only actual recurrence/port/memory clocks. Pure
         # SSA temporaries are rebuilt once and never grow with the trip count.
-        body = Schedule(self.limits)
         inputs = [self.control]
         keys = [('control', None), ('finish', None), ('barrier_finish',None), ('pc',None)]
-        keys += [('ports', k) for k in sorted(set(self.ports) | set(resources(loop.body)))]
-        memories = set(self.stores) | set(self.reads)
-        memories.update(item.memory for item in walk(loop.body) if item.memory)
+        scope_key = 'scope', id(loop)
+        scope = self.loop_facts.get(scope_key)
+        if scope is None:
+            effects = tuple(walk(loop.body))
+            locals_ = {item.memory for item in effects if item.memory}
+            atomics = {item.memory for item in effects if item.relaxed_lds_atomic}
+            used = set()
+
+            def inputs_of(nodes):
+                for item in nodes:
+                    if isinstance(item, Loop):
+                        used.update(initial for _, initial, _, _ in item.carried)
+                        inputs_of(item.body)
+                    elif isinstance(item, Flow):
+                        for _, body, _ in item.blocks:
+                            inputs_of(body)
+                    else:
+                        used.update(item.inputs)
+
+            inputs_of(loop.body)
+            scope = loop, resources(loop.body), locals_, atomics, used
+            if len(self.loop_facts) < 256:
+                self.loop_facts[scope_key] = scope
+        _, ports, local_memory, local_atomics, used = scope
+        keys += [('ports', k) for k in sorted(set(self.ports) | set(ports))]
+        memories = set(self.stores) | set(self.reads) | local_memory
         keys += [(kind, key) for kind in ('stores', 'reads') for key in sorted(memories,key=repr)]
-        atomic_memories = set(self.atomic_completions)
-        atomic_memories.update(item.memory for item in walk(loop.body) if item.relaxed_lds_atomic)
+        atomic_memories = set(self.atomic_completions) | local_atomics
         keys += [('atomic_completions', key) for key in sorted(atomic_memories, key=repr)]
         keys += [('older',family) for family in sorted(self.limits)]
         keys += [('pending',(family,index)) for family,limit in sorted(self.limits.items()) for index in range(limit)]
         keys += [('values', arg) for arg, _, _, _ in loop.carried]
         carried = {arg: (initial, yielded, result) for arg, initial, yielded, result in loop.carried}
-        for index, (kind, key) in enumerate(keys):
-            if kind in ('control', 'finish','barrier_finish','pc'):
-                value = getattr(self, kind)
-                setattr(body, kind, {index: 0.})
-            else:
-                initial = carried[key][0] if kind == 'values' else key
-                value = getattr(self, kind).get(initial, self.control)
-                getattr(body, kind)[key] = {index: 0.}
-            if index == 0:
-                inputs[0] = value
-            else:
-                inputs.append(value)
-        # External loop-invariant dependencies must remain clock inputs too.
-        used = set()
-        def inputs_of(nodes):
-            for item in nodes:
-                if isinstance(item, Loop):
-                    used.update(initial for _, initial, _, _ in item.carried)
-                    inputs_of(item.body)
-                elif isinstance(item,Flow):
-                    for _,body,_ in item.blocks:inputs_of(body)
-                else:
-                    used.update(item.inputs)
-        inputs_of(loop.body)
+        inputs[:] = [getattr(self, kind) if kind in ('control', 'finish', 'barrier_finish', 'pc') else
+                     getattr(self, kind).get(carried[key][0] if kind == 'values' else key, self.control)
+                     for kind, key in keys]
         external = {key: value for key, value in self.values.items() if key not in carried and key in used}
-        for key, value in external.items():
-            body.values[key] = {len(inputs): 0.}
-            keys.append(('external', key))
-            inputs.append(value)
-        body.run(loop.body)
-        transfer = []
-        for index, (kind, key) in enumerate(keys):
-            if kind == 'external':
-                transfer.append({index: 0.})
-            elif kind in ('control', 'finish','barrier_finish','pc'):
-                transfer.append(getattr(body, kind))
-            else:
-                output = carried[key][1] if kind == 'values' else key
-                transfer.append(getattr(body, kind).get(output, {index: 0.}))
+        keys.extend(('external', key) for key in external)
+        inputs.extend(external.values())
+        transfer_key = 'transfer', id(loop), tuple(keys), tuple(self.limits.items())
+        cached = self.loop_facts.get(transfer_key)
+        if cached is None:
+            body = Schedule(self.limits, alias_facts=self.alias_facts, loop_facts=self.loop_facts)
+            for index, (kind, key) in enumerate(keys):
+                if kind in ('control', 'finish', 'barrier_finish', 'pc'):
+                    setattr(body, kind, {index: 0.})
+                else:
+                    getattr(body, 'values' if kind == 'external' else kind)[key] = {index: 0.}
+            body.run(loop.body)
+            transfer = []
+            for index, (kind, key) in enumerate(keys):
+                if kind == 'external':
+                    transfer.append({index: 0.})
+                elif kind in ('control', 'finish','barrier_finish','pc'):
+                    transfer.append(getattr(body, kind))
+                else:
+                    output = carried[key][1] if kind == 'values' else key
+                    transfer.append(getattr(body, kind).get(output, {index: 0.}))
+            if len(self.loop_facts) < 256 and sum(map(len, transfer)) <= 4096:
+                self.loop_facts[transfer_key] = loop, transfer
+        else:
+            transfer = cached[1]
         output = repeat(transfer, inputs, loop.count)
         for (kind, key), clock in zip(keys, output):
             if kind == 'external':

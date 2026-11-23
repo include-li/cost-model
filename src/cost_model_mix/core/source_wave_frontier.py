@@ -1,7 +1,8 @@
 """Independent logical-wave dependencies on a time-shared SIMD."""
 
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from functools import cached_property
 import math
 
 from ..models.ttgir.scalar_memory import plain_load
@@ -146,6 +147,99 @@ def collective_steps(work, waves, issue, steps):
                  for latency, port, amount in steps)
 
 
+@dataclass(frozen=True)
+class WaveExpansion:
+    """A certified wave product; no per-wave Work until a calendar needs it."""
+    work: Work
+    waves: int
+    previous: frozenset
+    services: dict
+    issue: dict
+    wave_issue: dict
+    completion: dict | None
+    stages: tuple | None
+    read: bool
+    shuffle: int
+
+    kind = 'wave_local'
+    lds_results = ()
+
+    def args(self, wave):
+        return tuple(('wave-value', arg, wave) if arg in self.previous else arg for arg in self.work.inputs)
+
+    def result(self, wave):
+        return tuple(('wave-value', value, wave) for value in self.work.outputs)
+
+    @cached_property
+    def inputs(self):
+        return tuple(dict.fromkeys(arg for wave in range(self.waves) for arg in self.args(wave)))
+
+    @cached_property
+    def outputs(self):
+        # Collective step temporaries are private to this expansion. Later
+        # rewrites can only name a whole SSA result or its wave-value token.
+        return self.work.outputs + tuple(v for wave in range(self.waves) for v in self.result(wave))
+
+    @property
+    def packet_count(self):
+        return self.waves * (len(self.stages) if self.stages else 1) + 1 + bool(self.work.request and self.shuffle >= 0)
+
+    def wave(self, wave):
+        work = self.work
+        args, outputs = self.args(wave), self.result(wave)
+        if self.stages:
+            for k, (latency, port, amount, service) in enumerate(self.stages):
+                result = (('wave-collective-step', work.outputs[0], wave, k),) if k + 1 < len(self.stages) else outputs
+                yield Work(latency, {port: service}, args, result, source=work.source,
+                           issue={port: amount}, logical_wave=wave, wave_services=((port, wave, amount),))
+                args = result
+        else:
+            yield replace(work, services=self.services, inputs=args, issue=self.wave_issue, outputs=outputs,
+                          request='', completion=self.completion, source_lowering=None, logical_wave=wave,
+                          queued_lds_read=bool(self.read and getattr(work.memory, 'complete', False)),
+                          wave_services=tuple((family, wave, amount) for family, amount in self.issue.items()))
+
+    @cached_property
+    def nodes(self):
+        parts, ready, shuffles = [], [], []
+        for wave in range(self.waves):
+            group = tuple(self.wave(wave))
+            parts.extend(group)
+            ready.extend(group[-1].outputs)
+            if self.shuffle >= 0:
+                shuffles.extend(group[self.shuffle].outputs)
+        if self.work.request and shuffles:
+            parts.append(Work(0., inputs=tuple(shuffles), source=self.work.source, request=self.work.request))
+        parts.append(Work(0., inputs=tuple(ready), outputs=self.work.outputs, source=self.work.source,
+                          request='' if shuffles else self.work.request))
+        return tuple(parts)
+
+    def admissions(self, placement, count):
+        # The only lane-labelled inputs to reserve() select one logical wave.
+        # Changing that wave rotates the occupied SIMD; it cannot change the
+        # number of reserved ports. Both suffix joins are clock-only.
+        return self.waves * sum(count(part, placement) for part in self.wave(0))
+
+    def certified(self):
+        work = self.work
+        # Fresh namespaces discharge the dependency/effect checks from
+        # proved_expansion without constructing the Cartesian wave product.
+        # Less regular inputs still use the original general proof.
+        if (self.waves < 1 or any(type(v) is not int for v in (*work.inputs, *work.outputs)) or
+                len(set(work.outputs)) != len(work.outputs) or work.backing_charges or
+                self.stages and (work.reads or work.writes)):
+            return False
+        service = {}
+        one_wave = tuple((port, amount) for _, port, _, amount in self.stages) if self.stages else tuple(self.services.items())
+        # Keep the legacy summation and its exact admission tolerance.
+        for _ in range(self.waves):
+            for port, amount in one_wave:
+                service[port] = service.get(port, 0.) + amount
+        return all(math.isclose(amount, other.get(key, 0.), rel_tol=1e-9, abs_tol=1e-9)
+                   for mapping, other in ((service, work.services), (work.services, service))
+                   for key, amount in mapping.items())
+
+
 def expose_wave_frontiers(hw, nodes, evidence, simds):
     """Bind wave-local SSA without weakening memory effect ordering.
 
@@ -222,42 +316,17 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             per_wave = {key: val / waves for key, val in work.services.items()}
             wave_issue = issue if not read else dict(issue, LDS_MEMORY=work.issue['LDS_MEMORY'] / waves)
             completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if read else None
-            parts = []
-            frontiers = set()
             stages = collective_steps(work, waves, issue, recipe) if recipe else None
             if not time_shared and not stages and not follows_atomic:
                 continue
-            shuffle_tails = []
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
-            ready_outputs = []
-            for wave in range(waves):
-                args = tuple(('wave-value', arg, wave) if arg in previous else arg for arg in work.inputs)
-                frontiers.update(value for arg, value in zip(work.inputs, args) if arg in previous)
-                outputs = tuple(('wave-value', value, wave) for value in work.outputs)
-                ready_outputs.extend(outputs)
-                if stages:
-                    # Full same-wave round dependencies; no partial counter
-                    # wait or component-level LLVM scheduling is inferred.
-                    for k, (latency, port, amount, service) in enumerate(stages):
-                        result = (('wave-collective-step', work.outputs[0], wave, k),) if k + 1 < len(stages) else outputs
-                        parts.append(Work(latency, {port: service}, args, result, source=work.source,
-                                          issue={port: amount}, logical_wave=wave,
-                                          wave_services=((port, wave, amount),)))
-                        if k == last_shuffle:
-                            shuffle_tails.extend(result)
-                        args = result
-                else:
-                    parts.append(replace(work, services=per_wave, inputs=args, issue=wave_issue, outputs=outputs,
-                                         request='', completion=completion, source_lowering=None, logical_wave=wave,
-                                         queued_lds_read=bool(read and getattr(work.memory, 'complete', False)),
-                                         wave_services=tuple((family, wave, amount) for family, amount in issue.items())))
-            if work.request and shuffle_tails:
-                # Publication waits for the actual final permutation in
-                # each wave, not for the subsequent arithmetic writeback.
-                parts.append(Work(0., inputs=tuple(shuffle_tails), source=work.source, request=work.request))
-            parts.append(Work(0., inputs=tuple(ready_outputs), outputs=work.outputs,
-                              source=work.source, request='' if shuffle_tails else work.request))
-            expansion = proved_expansion(work, parts, 'wave_local', frontier_inputs=frontiers)
+            recipe = WaveExpansion(work, waves, frozenset(previous), per_wave, issue, wave_issue,
+                                   completion, stages, read, last_shuffle)
+            if recipe.certified():
+                expansion = recipe
+            else:
+                frontiers = (('wave-value', value, wave) for wave in range(waves) for value in previous)
+                expansion = proved_expansion(work, recipe.nodes, 'wave_local', frontier_inputs=frontiers)
             if expansion is not None:
                 out[-1] = replace(work, device_expansion=expansion)
                 bound.update(work.outputs)

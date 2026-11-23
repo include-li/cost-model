@@ -1,6 +1,8 @@
 """Small affine memory regions shared by source and emitted-instruction facts."""
 from dataclasses import dataclass
-from functools import lru_cache
+from bisect import bisect_right
+from functools import cached_property, lru_cache
+from heapq import merge
 from itertools import groupby
 import math
 import re
@@ -15,14 +17,51 @@ class Region:
     spans: tuple = ()  # (shared affine coefficients, inclusive start, exclusive end)
     complete: bool = False
 
+    @cached_property
+    def space(self):
+        return self.storage.split(':', 1)[0]
+
+    @cached_property
+    def _hash(self):
+        return hash((self.storage, self.spans, self.complete))
+
+    def __hash__(self):
+        return self._hash
+
+    def __getstate__(self):
+        # A Python hash is process-local; never pickle a cached hash value.
+        return {'storage': self.storage, 'spans': self.spans, 'complete': self.complete}
+
+    @cached_property
+    def interval_index(self):
+        terms = self.spans[0][0] if self.spans else ()
+        uniform = all(row[0] == terms for row in self.spans)
+        return terms, uniform, tuple(sorted((lo, hi) for _, lo, hi in self.spans)) if uniform else ()
+
     def overlaps(self, other):
-        if self.storage.split(':',1)[0] != other.storage.split(':',1)[0]:return False
+        if self.space != other.space:return False
         if self.storage != other.storage:
             return self.storage.endswith(':?') or other.storage.endswith(':?')
         if not self.complete or not other.complete:
             return True
-        return any(a != b or not (hi <= start or end <= lo)
-                   for a, lo, hi in self.spans for b, start, end in other.spans)
+        if not self.spans or not other.spans:
+            return False
+        a, uniform_a, left = self.interval_index
+        b, uniform_b, right = other.interval_index
+        if not uniform_a or not uniform_b or a != b:
+            # The old rule permits overlap for ANY different affine terms.
+            return True
+        i = j = 0
+        while i < len(left) and j < len(right):
+            lo, hi = left[i]
+            start, end = right[j]
+            if hi <= start:
+                i += 1
+            elif end <= lo:
+                j += 1
+            else:
+                return True
+        return False
 
     @property
     def requested_bytes(self):
@@ -56,6 +95,91 @@ def may_alias(left, right):
     return left == right
 
 
+class EffectClocks(dict):
+    """Index candidate alias effects; clocks and dict insertion order are unchanged."""
+    def __init__(self, source=()):
+        self.by_space = {}
+        self.by_storage = {}
+        self.wildcards = {}
+        self.next_order = 0
+        for key, value in dict(source).items():
+            self[key] = value
+
+    def __setitem__(self, key, value):
+        if key not in self and isinstance(key, Region):
+            order = self.next_order
+            self.next_order += 1
+            self.by_space.setdefault(key.space, {})[key] = order
+            self.by_storage.setdefault(key.storage, {})[key] = order
+            if key.storage.endswith(':?'):
+                self.wildcards.setdefault(key.space, {})[key] = order
+        super().__setitem__(key, value)
+
+    def pop(self, key, *default):
+        if key in self and isinstance(key, Region):
+            del self.by_space[key.space][key]
+            del self.by_storage[key.storage][key]
+            if key.storage.endswith(':?'):
+                del self.wildcards[key.space][key]
+        return super().pop(key, *default)
+
+    def __delitem__(self, key):
+        self.pop(key)
+
+    def clear(self):
+        super().clear()
+        self.by_space.clear()
+        self.by_storage.clear()
+        self.wildcards.clear()
+        self.next_order = 0
+
+    def update(self, *args, **kwargs):
+        for key, value in dict(*args, **kwargs).items():
+            self[key] = value
+
+    def setdefault(self, key, default=None):
+        if key not in self:
+            self[key] = default
+        return self[key]
+
+    def popitem(self):
+        if not self:
+            raise KeyError('popitem(): dictionary is empty')
+        key = next(reversed(self))
+        return key, self.pop(key)
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
+
+    def matching(self, target, aliases):
+        if not isinstance(target, Region):
+            if target in self:
+                yield self[target]
+            return
+        if target.storage.endswith(':?'):
+            keys = self.by_space.get(target.space, {})
+        else:
+            same = self.by_storage.get(target.storage, {})
+            unknown = self.wildcards.get(target.space, {})
+            keys = merge(same, unknown, key=lambda k: (same if k in same else unknown)[k]) if same and unknown else same or unknown
+        for key in keys:
+            pair = key, target
+            hit = aliases.get(pair)
+            if hit is None:
+                hit = may_alias(key, target)
+                if len(aliases) < 8192:
+                    aliases[pair] = hit
+            if hit:
+                yield self[key]
+
+
+def alias_clocks(effects, target, aliases):
+    if isinstance(effects, EffectClocks):
+        return effects.matching(target, aliases)
+    return (clock for region, clock in effects.items() if may_alias(region, target))
+
+
 def cache_line_coverage(spans, alignment, line_bytes=CACHE_LINE_BYTES):
     """Canonical intervals touching identical lines at every ABI base phase.
 
@@ -63,6 +187,12 @@ def cache_line_coverage(spans, alignment, line_bytes=CACHE_LINE_BYTES):
     might, unless alignment proves more. Both the formal base and every
     affine coefficient constrain the grain used for this proof.
     """
+    spans = tuple(spans)
+    fn = _cached_line_coverage if len(spans) <= 64 else _line_coverage
+    return fn(spans, alignment, line_bytes)
+
+
+def _line_coverage(spans, alignment, line_bytes):
     intervals = []
     for terms, group in groupby(sorted(spans), key=lambda row: row[0]):
         grain = math.gcd(line_bytes, max(1, int(alignment)), *(abs(n) for _, n in terms))
@@ -74,6 +204,9 @@ def cache_line_coverage(spans, alignment, line_bytes=CACHE_LINE_BYTES):
             else:
                 intervals.append((terms, lo, hi))
     return tuple(intervals)
+
+
+_cached_line_coverage = lru_cache(maxsize=4096)(_line_coverage)
 
 
 def cache_covers(request, completed, line_bytes=CACHE_LINE_BYTES):
@@ -96,8 +229,12 @@ def cache_covers(request, completed, line_bytes=CACHE_LINE_BYTES):
             if rows and lo<=rows[-1][1]:rows[-1]=(rows[-1][0],max(rows[-1][1],hi))
             else:rows.append((lo,hi))
         merged[terms]=rows
-    return all(any(start<=lo and hi<=end for start,end in merged.get(terms,()))
-               for terms,lo,hi in request.spans)
+    for terms, lo, hi in request.spans:
+        spans = merged.get(terms, ())
+        index = bisect_right(spans, lo, key=lambda interval: interval[0]) - 1
+        if index < 0 or spans[index][1] < hi:
+            return False
+    return True
 
 
 def cache_may_share_line(left,right,line_bytes=CACHE_LINE_BYTES):

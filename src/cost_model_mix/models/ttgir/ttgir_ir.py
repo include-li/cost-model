@@ -16,6 +16,7 @@ from .geometry import Expr, expression
 from .linear_layout import LayoutRegistry, balanced, split_top
 from .memory_access import MEMORY_OPS, cache_qualifiers
 from .safety import InputError, allowed_path, sha256
+from ...storage import read_text
 
 SSA = r'%[-\w.$]+(?:#\d+)?'
 
@@ -423,7 +424,7 @@ def read_program(record):
     for path in paths:
         p = allowed_path(path)
         if p.suffix not in ('.ttgir','.mlir'): raise InputError('Only TTGIR/MLIR stage files may be opened by the IR model')
-        text = p.read_text(); hashes[str(p)] = hashlib.sha256(text.encode()).hexdigest(); resolved.append(str(p))
+        text = read_text(p); hashes[str(p)] = hashlib.sha256(text.encode()).hexdigest(); resolved.append(str(p))
         if re.search(r'tt\.func\s+(?:public\s+)?@',text): selected = text
     if selected is None: raise InputError('TTGIR process bundle contains no GPU function')
     program = Reader(selected).read(); program.paths = resolved; program.hashes = hashes

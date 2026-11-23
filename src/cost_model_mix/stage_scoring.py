@@ -9,7 +9,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from pathlib import Path
 import pickle
-from .storage import identity, read_json
+from .storage import identity, read_bound_json as read_json
 
 
 class StageScoreMemo:
@@ -27,9 +27,9 @@ class StageScoreMemo:
         for key in self.stats: self.stats[key] = 0
 
     @contextmanager
-    def activate(self, model, closure, conditions):
+    def activate(self, model, closure, conditions, *, unique=()):
         previous = getattr(model, '_stage_score_context', None)
-        model._stage_score_context = (self, closure, conditions)
+        model._stage_score_context = (self, closure, conditions, unique)
         try:
             yield
         finally:
@@ -100,16 +100,18 @@ def score_stage(model, record, instance, grid, layer, compute):
     context = getattr(model, '_stage_score_context', None)
     if context is None:
         return compute()
-    memo, closure, conditions = context
+    memo, closure, conditions, unique = context
+    if layer == 'ttgir' and record.get('ttgir') in unique:
+        return compute()
     inputs = _record_closure(record, closure)
     # Calls outside the guarded Predictor path are never accepted as cacheable
     # evidence. An undeclared primary asset must still hit the normal firewall.
     if not inputs:
         return compute()
-    from .execution import output_mode
+    from .execution import output_mode, selection_only
     iterations=getattr(model,'iteration_resolution',None)
     iteration_contract=iterations.record_contracts.get(record.get('ttgir'),'') if iterations is not None else ''
-    key = identity((output_mode(), layer, record, instance, grid, inputs, conditions,
+    key = identity((output_mode(), selection_only(), layer, record, instance, grid, inputs, conditions,
                     iteration_contract,
                     getattr(model, 'backend_scenario', None),
                     getattr(model, 'assess_backend', None)))

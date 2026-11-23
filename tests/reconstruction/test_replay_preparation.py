@@ -1,0 +1,158 @@
+"""Differential contracts for removing work, not for changing TTGIR prices."""
+import random
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from cost_model_mix.core.algebra import Flow, Loop, Work
+from cost_model_mix.core.calendar import (ReplayPreparation, Timeline, dispatch_units,
+    independent_single_cta, packet_graphs, prepare_cu_replay, replay_cohort, serial_graph_bound)
+from cost_model_mix.core.dispatch import WavePlacement
+from cost_model_mix.core.memory import EffectClocks, Region, alias_clocks
+from cost_model_mix.core.source_launch import price_launch
+from cost_model_mix.core.source_wave_frontier import WaveExpansion
+from cost_model_mix.execution import RequestAnalysisSession, execution_scope, replay_result
+from cost_model_mix.models.memory_geometry import _relative_line_bound
+
+
+class ShapeParity(unittest.TestCase):
+    def test_structure_matches_materialized_timeline(self):
+        place = WavePlacement(4, 2, 4.)
+        issue = Work(3., {'VALU': 2., 'MEMORY_HBM': 8.}, (), (7,),
+                     wave_services=(('VALU', 0, 1.), ('VALU', 1, 1.)))
+        wait = Work(2., {'LDS_MEMORY': 3.}, (7,), (8,), issue={'LDS_MEMORY': 3.})
+        inner = Loop([issue, wait], 2, (), None)
+        outer = Loop([inner], 3, (), None)
+        flow = Flow((('entry', [outer], ()), ('left', [issue], ('entry',)),
+                     ('right', [wait], ('entry',)), ('exit', [wait], ('left', 'right'))))
+        cases = ([issue, wait], [Loop([flow], 0, (), None), issue], [outer, outer], [flow])
+        with patch('cost_model_mix.core.calendar._LOOP_WORK_BUDGET', 28):
+            for expose in (False, True):
+                prep = ReplayPreparation(place, expose)
+                for nodes in cases:
+                    for refine in (False, True):
+                        shape = prep.describe(nodes, refine)
+                        for device in (False, True):
+                            timeline = Timeline(nodes, expose_loops=expose, refinement=refine,
+                                                placement=place, device_queue=device)
+                            self.assertEqual((shape.opaque, shape.expanded_iterations),
+                                             (timeline.opaque, timeline.expanded_iterations))
+                            if not shape.opaque:
+                                self.assertEqual(shape.dispatch_units, dispatch_units(timeline.graph(compact=True)))
+
+    def test_rejected_proposals_never_compile_or_materialize_waves(self):
+        work = Work(3., {'VALU': 8.}, (1,), (2,))
+        recipe = WaveExpansion(work, 8, frozenset(), {'VALU': 1.}, {'VALU': 1.},
+                               {'VALU': 1.}, None, None, False, -1)
+        self.assertTrue(recipe.certified())
+        prep = ReplayPreparation(WavePlacement(4, 8, 4.), True)
+        reference = prep.proposal([([work], 1.)])
+        proposals = [('packets_and_waves', [([recipe], 1.)]),
+                     ('packets', [([Loop([recipe], 9000, (), None)], 1.)])]
+        with patch('cost_model_mix.core.calendar.Timeline', side_effect=AssertionError('unnecessary build')):
+            chosen, detail, reasons = packet_graphs(reference, proposals, lambda sizes: max(sizes) <= 6)
+        self.assertIs(chosen, reference)
+        self.assertEqual(detail, 'whole')
+        self.assertEqual(reasons, {'packets_and_waves': 'detail exceeded fixed dispatch replay budget',
+                                   'packets': 'packet scope has no explicit event order'})
+        self.assertNotIn('nodes', vars(recipe))
+        expected = Timeline(list(recipe.nodes), placement=prep.placement).graph(compact=True)
+        self.assertEqual(prep.proposal(proposals[0][1], refinement=True).compile()[1], [expected])
+
+    def test_cold_local_execution_is_lazy_and_exact(self):
+        nodes = [Work(3., {'VALU': 2.}, (), (11,)), Work(2., {'VALU': 1.}, (11,), ())]
+        place = WavePlacement(4, 1, 1.)
+        with patch('cost_model_mix.core.calendar.Timeline', side_effect=AssertionError('premature compile')):
+            score, proof = prepare_cu_replay([(nodes, 1.)], 9, 2, placement=place)
+        self.assertEqual(proof['mode'], 'port_events')
+        self.assertEqual(proof['representative_cu_ctas_by_launch_class'], [9])
+        full = score()
+        self.assertEqual(float(full).hex(), float(score(-1.)).hex())
+        self.assertIsNone(score(1.e6))
+
+    def test_single_cta_fast_solver_refuses_a_real_collision(self):
+        for overlap in (False, True):
+            n1 = Work(3., {'VALU': 2.}, (), (11,), logical_wave=0, wave_services=(('VALU', 0, 2.),))
+            n2 = Work(2., {'VALU': 1.}, () if overlap else (11,), (), logical_wave=1,
+                      wave_services=(('VALU', 1, 1.),))
+            place = WavePlacement(1, 2, 1.)
+            graph = Timeline([n1, n2], placement=place).graph(compact=True)
+            old = replay_cohort([graph], [1.], 1, 1, placement=place)[0]
+            self.assertGreaterEqual(serial_graph_bound(graph), old)
+            if overlap:
+                self.assertIsNone(independent_single_cta(graph))
+            else:
+                self.assertEqual(independent_single_cta(graph), old)
+
+    def test_existing_joint_replacement_can_skip_cold_clock_in_compact_only(self):
+        local = Mock(return_value=19.)
+        cal = SimpleNamespace(cache_knees={})
+        device = dict(mode='streaming_device_ports', scheduled_ctas=4, expanded_iterations=3,
+                      l2_response_retimed_reads=1, stationary_read_l2_bytes=64, device_port_work={'MEMORY_L2': 2.})
+        plan = dict(mode='port_events', opaque_control_scopes=0, expanded_iterations=3)
+        domains = [([Work(2., {'MEMORY_HBM': 1.})], 1.)]
+        with patch('cost_model_mix.core.source_launch.prepare_cu_replay', side_effect=lambda *a, **k: (local, dict(plan))), \
+                patch('cost_model_mix.core.source_launch.device_stream', return_value=(13., device)):
+            with execution_scope('fast', selection_only=True):
+                self.assertEqual(price_launch(cal, domains, (4,), 2, 1, None, allow_feed=False)[1], 13.)
+                local.assert_not_called()
+            with execution_scope('evidence'):
+                score = price_launch(cal, domains, (4,), 2, 1, None, allow_feed=False)
+                self.assertEqual(score[1], 13.)
+                self.assertEqual(score[3]['pre_response_cold_local_ticks'], 19.)
+                local.assert_called_once_with()
+
+    def test_replay_reuse_does_not_share_mutable_state(self):
+        session = RequestAnalysisSession()
+        compute = Mock(return_value=(4., {'counts': {'load': 1}}))
+        with execution_scope('fast', session=session):
+            first = replay_result('device', ('same geometry and queues',), compute)
+            first[1]['counts']['load'] = 99
+            self.assertEqual(replay_result('device', ('same geometry and queues',), compute)[1]['counts']['load'], 1)
+            compute.assert_called_once_with()
+            replay_result('device', ('different addresses',), compute)
+            self.assertEqual(compute.call_count, 2)
+
+
+class SpatialParity(unittest.TestCase):
+    def test_index_matches_cartesian_alias_and_effect_order(self):
+        rng = random.Random(34219)
+        terms = ((), (('a', 2),), (('b', -1),))
+        regions = [Region(rng.choice(('global:a', 'global:b', 'global:?', 'shared:a', 'shared:?')),
+                          tuple((rng.choice(terms), n, n + rng.randrange(0, 14))
+                                for n in (rng.randrange(-24, 24) for _ in range(rng.randrange(5)))),
+                          bool(rng.randrange(2))) for _ in range(80)]
+
+        def old(left, right):
+            if left.storage.split(':', 1)[0] != right.storage.split(':', 1)[0]:
+                return False
+            if left.storage != right.storage:
+                return left.storage.endswith(':?') or right.storage.endswith(':?')
+            if not left.complete or not right.complete:
+                return True
+            return any(a != b or not (hi <= start or end <= lo)
+                       for a, lo, hi in left.spans for b, start, end in right.spans)
+
+        effects = EffectClocks()
+        refs = {}
+        for i, region in enumerate(regions):
+            effects[region] = refs[region] = i
+            if i % 5 == 0:
+                effects.pop(regions[i // 2], None)
+                refs.pop(regions[i // 2], None)
+        aliases = {}
+        for a in regions:
+            self.assertEqual(list(alias_clocks(effects, a, aliases)), [v for r, v in refs.items() if old(r, a)])
+            for b in regions:
+                self.assertEqual(a.overlaps(b), old(a, b))
+
+    def test_line_changes_at_critical_residues_match_exhaustive_counts(self):
+        rng = random.Random(77)
+        for _ in range(350):
+            offsets = tuple(sorted(rng.randrange(-170, 400) for _ in range(rng.randrange(1, 30))))
+            line, grain, width = 64, rng.choice((1, 2, 4, 8, 16, 32, 64)), rng.randrange(1, 90)
+            explicit = max(len({line_number for offset in offsets
+                               for line_number in range((offset + phase) // line,
+                                                        (offset + phase + width - 1) // line + 1)})
+                           for phase in range(0, line, grain))
+            self.assertEqual(_relative_line_bound(grain, offsets, width, line), explicit)

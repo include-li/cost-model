@@ -41,7 +41,7 @@ from .source_reduce_frontier import expose_register_reductions
 from .source_prefetch import layout_prefetch_body, retime_loop_entries
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
-from .control import condition, flow, loop_bindings, incoming_values
+from .control import condition, flow, loop_bindings, incoming_values, prepare_loop_bindings
 from .source_grid import AccessWindow, resident_capacity
 
 
@@ -196,6 +196,13 @@ class Inference(HardwareInference):
         a recursive lowering query (e.g. FMA pricing a product) must not
         mark any read complete or publish a store a second time.
         """
+        self.memory_frame = {'operation': op, 'evaluator': self.eval} if op.opcode in MEMORY_OPS else None
+        try:
+            return self._bind_plan(op)
+        finally:
+            self.memory_frame = None
+
+    def _bind_plan(self, op):
         plan = self.plan(op)
         window, causal = self.local_read_window, self.causal_read_window
         local = window is not None and not window.disabled
@@ -209,6 +216,7 @@ class Inference(HardwareInference):
         if device_effect and base and op.opcode in MEMORY_OPS:
             typ, _, _, _, _ = self._memory_spec(op)
             region = from_geometry(base, plan.geometry, self.instance, element_bytes=typ.bytes)
+            plan = replace(plan, bound_region=(typ.bytes, region))
             witness, paired = bound_packets(self, op, plan, local_return=local, paired_reads=self.paired_reads,
                                             prime_stores=self.prime_stores, storage=region.storage)
             if witness is not None:
@@ -342,8 +350,10 @@ def replay_work(hw, op, plan, inputs, outputs):
     region = ''
     if plan.memory_base:
         argument = hw.arguments.get(plan.memory_base)
-        region = from_geometry(plan.memory_base, plan.geometry, hw.instance,
-                               element_bytes=argument.typ.loaded().bytes if argument is not None else 1)
+        width = argument.typ.loaded().bytes if argument is not None else 1
+        bound = getattr(plan, 'bound_region', None)
+        region = (bound[1] if bound is not None and bound[0] == width else
+                  from_geometry(plan.memory_base, plan.geometry, hw.instance, element_bytes=width))
     # LDS and SMEM share the gfx936 LGKM counter. An aggregate plan is
     # represented by its latest completion; this is sufficient for cnt(0),
     # but not for claiming a candidate's exact partial wait instruction.
@@ -517,6 +527,8 @@ def materialization_pressure(hw, nodes, evidence):
 
 
 def extract(hw, region, evidence, multiplier=1):
+    from ..execution import selection_only
+    summarize = not selection_only()
     nodes = []
     if len(region.blocks) > 1:
         labels, successors, parents, _, ordered, remaining = flow(region, hw.eval)
@@ -589,7 +601,10 @@ def extract(hw, region, evidence, multiplier=1):
                 continue
             iteration_body, latch_conversions = (layout_prefetch_body(hw, op, body, terminal)
                                                   if count > 1 else (body, ()))
-            bindings,symbol_bounds,steps=loop_bindings(hw.p,op,hw.eval,int(count),proof)
+            binding_recipe = prepare_loop_bindings(hw.p, op, hw.eval, int(count), proof)
+            steps = binding_recipe.steps
+            if any(step is None for step in steps.values()) and count != 1:
+                binding_recipe.bind()  # Preserve the original symbolic probe for unknown carries.
             groups=None
             if op.opcode=='scf.for' and all(step is not None for uid,step in steps.items()
                                           if any(v.uid==uid and (v.typ.pointer or v.typ.element.startswith('i')) for v in op.loop_arguments)):
@@ -610,7 +625,7 @@ def extract(hw, region, evidence, multiplier=1):
                 token = repeat_token(op, indices[0])
                 parent_frame = getattr(hw, 'private_read_frame', None)
                 for position,index in enumerate(indices):
-                    current,bounds,_=loop_bindings(hw.p,op,hw.eval,int(count),proof,index)
+                    current,bounds,_=binding_recipe.bind(index)
                     child=hw.runtime_context(current,hw.eval.evaluation_epoch+((op.uid,index),))
                     child.eval.symbol_bounds=bounds
                     child.private_read_frame = (parent_frame.loop(op, proof.get('bounds'), index,
@@ -627,7 +642,7 @@ def extract(hw, region, evidence, multiplier=1):
                 nodes.append(Loop(cycle, repetitions, bindings_ready, op.source_line,
                                   token if parent_frame is not None else None));previous=True
             if op.opcode=='scf.while':
-                final,bounds,_=loop_bindings(hw.p,op,hw.eval,int(count),proof,int(count))
+                final,bounds,_=binding_recipe.bind(int(count))
                 child=hw.runtime_context(final,hw.eval.evaluation_epoch+((op.uid,int(count)),))
                 child.eval.symbol_bounds=bounds
                 child.private_read_frame = None
@@ -702,26 +717,27 @@ def extract(hw, region, evidence, multiplier=1):
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
                 work.source_lowering = (op, part)
             nodes.append(work)
-        services = local_services(hw, plan, hw.service_waves, False)
-        for row in plan.lookups:
-            evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
-            evidence['primitives'].add(row['primitive'])
-        for row in plan.geometry:
-            if 'read_line_burst' in row:
-                evidence.setdefault('read_line_bursts', []).append(dict(row['read_line_burst'], line=op.source_line))
-            if 'local_read_return' in row:
-                evidence.setdefault('local_read_returns', []).append(dict(row['local_read_return'], line=op.source_line))
-            if 'width' in row:evidence['widths'].add((row.get('kind',''),row['width']))
-            bank=row.get('bank_conflict', row.get('lds_phase', {}))
-            if 'factor' in bank:evidence['banks'].add(bank['factor'])
+        if summarize:
+            for row in plan.lookups:
+                evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
+                evidence['primitives'].add(row['primitive'])
+            for row in plan.geometry:
+                if 'read_line_burst' in row:
+                    evidence.setdefault('read_line_bursts', []).append(dict(row['read_line_burst'], line=op.source_line))
+                if 'local_read_return' in row:
+                    evidence.setdefault('local_read_returns', []).append(dict(row['local_read_return'], line=op.source_line))
+                if 'width' in row:evidence['widths'].add((row.get('kind',''),row['width']))
+                bank=row.get('bank_conflict', row.get('lds_phase', {}))
+                if 'factor' in bank:evidence['banks'].add(bank['factor'])
         if evidence['details']:
+            services = local_services(hw, plan, hw.service_waves, False)
             evidence['operations'].append({'line': op.source_line, 'opcode': op.opcode,
                 'latency': plan.latency, 'services': services, 'lookups': plan.lookups, 'geometry': plan.geometry})
     return nodes
 
 
 def score_stage(model, record, instance, grid):
-    from ..execution import evidence_enabled
+    from ..execution import evidence_enabled, selection_only
     if grid is None:
         raise Unscorable('Graph replay needs a bound launch grid', 'unbound_grid')
     program = model.program(record)
@@ -801,13 +817,20 @@ def score_stage(model, record, instance, grid):
                 evidence['wave_local_packets'] = len(wave_packets)
                 evidence['wave_local_edges'] = sum(chained for _, _, chained in wave_packets)
         domains.append((nodes, weight))
-        evidence['cache_bytes'] = work_totals(nodes, measure=backing_bytes)
-        reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
-                            domain_point=point, cardinality=round(weight * math.prod(grid))))
+        if not selection_only():
+            evidence['cache_bytes'] = work_totals(nodes, measure=backing_bytes)
+            reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
+                                domain_point=point, cardinality=round(weight * math.prod(grid))))
+        else:
+            reports.append(evidence)
     pressure = any(row.get('projected_pressure') for row in reports)
     domains, cost, replay_proof, memory_proof = price_launch(
         model.cal, domains, grid, units, resident, None if pressure else windows,
         allow_feed=strided_feed is not None and not pressure, placement=placement)
+    if selection_only():
+        return {'score': cost, 'artifact_hashes': program.hashes,
+                'control_cost_contract': ('feasible-path upper envelope' if any(row['conditional_controls'] for row in reports)
+                                          else 'statically bound control')}
     replay_proof['wave_placement'] = 'balanced resident SIMD slots; refills inherit freed slots'
     for nodes, weight in domains:
         for index, row in enumerate(phases(nodes)):
