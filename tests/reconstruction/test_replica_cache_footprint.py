@@ -28,7 +28,10 @@ class ReplicaCacheTests(unittest.TestCase):
 
     def test_no_credit_before_fill_or_when_distinct_line_budget_is_exhausted(self):
         self.assertEqual(self.replay(tail=35.)[1]['stationary_read_l2_bytes'], 0)
-        self.assertEqual(self.replay(capacity=255)[1]['stationary_read_l2_bytes'], 0)
+        self.assertEqual(self.replay(capacity=127)[1]['stationary_read_l2_bytes'], 0)
+        # One certified common footprint is 128B. Two transfers of it do
+        # not require two disjoint allocations in the fixed set certificate.
+        self.assertEqual(self.replay(capacity=255)[1]['distinct_residency_l2_bytes'], 192)
         self.assertEqual(self.replay(capacity=256)[1]['stationary_read_l2_bytes'], 192)
 
     def test_byte_ceiling_covers_unknown_base_phase_and_misalignment(self):

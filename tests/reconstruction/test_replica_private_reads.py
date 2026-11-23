@@ -66,6 +66,21 @@ class TranslationProofTests(unittest.TestCase):
         (b, right), _ = self.projections(stride=256)
         self.assertNotEqual(left.bind({a: 0}), right.bind({b: 0}))
 
+    def test_nonzero_store_region_does_not_select_a_different_ssa_operand(self):
+        text = INVARIANTS.replace('$stride', '128').replace('$limit', '128')
+        body = LOOP.replace('    scf.yield',
+            '    hcug.buffer_store %data, %src[%offset], %on : tensor<64xi32, #b>\n    scf.yield')
+        program = Reader(text + body + '\n tt.return\n }\n}').read()
+        loop = next(op for op in program.operations if op.opcode == 'scf.for')
+        store = next(op for op in program.operations if op.opcode == 'hcug.buffer_store')
+        token = repeat_token(loop, 0)
+        f = PrivateReadFrame(AccessWindow(program, {}, (16,))).loop(loop, (0, 128, 64), 0, 1, 2, token)
+        region = Region('global:source', (((), 3584, 3840),), True)
+        self.assertIsNone(f.project(store, region, (7, 0, 0), 64))
+        projection = f.project(store, region, (7, 0, 0), 64, capacity_only=True)
+        self.assertEqual(projection.bind({token:1}), ('global:source', (((('program_id:0',512),),256,512),)))
+        self.assertEqual(projection.line_bound(), 320)
+
     def test_partial_mask_overflow_or_nonmatching_loop_bound_declines(self):
         self.assertIsNone(self.projections(limit=127)[0][1])
         self.assertIsNone(self.projections(stride=1 << 30)[0][1])

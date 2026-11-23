@@ -155,24 +155,24 @@ class PrivateReadFrame:
 
     def project(self, op, region, pid, alignment, *, capacity_only=False):
         store = capacity_only and op.opcode == 'hcug.buffer_store'
-        start = int(store)
+        first_operand = int(store)
         if ((not store and op.opcode != 'hcug.buffer_load') or not default_cache(op)
                 or not isinstance(region, Region) or not region.complete
                 or not region.spans or not region.storage.startswith('global:') or region.storage.endswith(':?')
-                or len(op.operands) < start + 2 or (not store and len(op.results) != 1)
-                or not op.operands[start].argument
+                or len(op.operands) < first_operand + 2 or (not store and len(op.results) != 1)
+                or not op.operands[first_operand].argument
                 or any(type(n) is not int for n in pid)):
             return None
-        for terms, start, end in region.spans:
-            if terms or type(start) is not int or type(end) is not int or not 0 <= start < end:
+        for terms, lo, hi in region.spans:
+            if terms or type(lo) is not int or type(hi) is not int or not 0 <= lo < hi:
                 return None  # cannot deproject an already-symbolic or incomplete representative
-        offset = op.operands[start + 1]
+        offset = op.operands[first_operand + 1]
         bound, shift = self.interval(offset), self.shift(offset)
         width = (op.operands[0] if store else op.results[0]).typ.bytes
         if (bound is None or shift is None or bound[0] < 0 or width not in (1, 2, 4, 8)
                 or width * (bound[1] + 1) > (1 << 31) - 2):
             return None  # no descriptor overflow or masked-offset sentinel alias
-        if len(op.operands) > start + 2 and not self.mask_all(op.operands[start + 2]):
+        if len(op.operands) > first_operand + 2 and not self.mask_all(op.operands[first_operand + 2]):
             return None  # must prove every lane predicate across the translated domain
         pid_terms, repeats, origin = [], [], 0
         for name, step in shift.terms:

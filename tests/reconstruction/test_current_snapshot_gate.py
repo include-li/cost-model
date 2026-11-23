@@ -59,6 +59,8 @@ class CurrentSnapshotGateTests(unittest.TestCase):
     def test_rejections_do_not_claim_to_have_launched(self):
         with self.assertRaisesRegex(RuntimeError, 'still running'):
             checked_pid(CompletedProcess([], 73, b'', b'A cost-model validation is still running'))
+        with self.assertRaisesRegex(RuntimeError, r'126.*OCI failure'):
+            checked_pid(CompletedProcess([], 126, b'OCI failure', b''))
         with self.assertRaisesRegex(RuntimeError, 'did not acknowledge'):
             checked_pid(CompletedProcess([], 0, b'no PID', b''))
         self.assertEqual(checked_pid(CompletedProcess([], 0, b'{"verified_files":2}\nvalidation_pid=42\n', b'')), 42)

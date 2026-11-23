@@ -1,4 +1,4 @@
-# 当前结构：graph-replay-cost.v58
+# 当前结构：graph-replay-cost.v59
 
 更新于 2026-11-23。[当前验收进度](../HANDOFF/README.md) · [v34 独立校准与历史六池](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
 

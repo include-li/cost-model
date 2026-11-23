@@ -35,7 +35,10 @@ def background(command, log):
 
 def checked_pid(result):
     if result.returncode:
-        raise RuntimeError(result.stderr.decode(errors='replace')[:1000])
+        stderr = result.stderr.decode(errors='replace').strip()[:700]
+        stdout = result.stdout.decode(errors='replace').strip()[-400:]
+        detail = ' | '.join(x for x in (stderr, stdout) if x) or 'no container diagnostic'
+        raise RuntimeError(f'Validation start exited {result.returncode}: {detail}')
     markers = [line.split(b'=', 1)[1] for line in result.stdout.splitlines()
                if line.startswith(b'validation_pid=')]
     if len(markers) != 1 or not markers[0].isdigit() or int(markers[0]) <= 0:
