@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from itertools import count
 
 from .algebra import (COUNTER_MAX, Flow, Loop, Schedule, Work, counter_limits,
-                      memory_backend, queued_lds_wave, work_totals)
+                      memory_backend, queued_lds_wave, walk, work_totals)
 from .clock_compaction import defer_zero_joins
 from .clock_rows import (BLOCK_BITS, BLOCK_SIZE, ClockInputs, ClockRow, ClockRows, active_indices,
                          block_origins, contract_dense_row, contraction_cost, successor_links)
@@ -107,9 +107,16 @@ class Timeline(Schedule):
         self.events = [({}, ())]  # Event zero is CTA admission.
         self.wire_events = {}
         self.active_wire = None
+        # An opaque/native-unmatched event can impede a later report, but
+        # need not spoil every subsequently provable RAW for this CTA.
         self.vmem_order_known = bool(device_queue and placement and placement.waves >= 1)
+        self.track_unmatched_vmem = self.vmem_order_known and any(
+            w.wire is not None and w.wire.read_key is not None and w.wire.l2_reply_ticks is not None
+            for w in walk(nodes))
         self.vmem_reply_clock = {}
+        self.vmem_unmatched_clock = {}
         self.active_report = False
+        self.active_unmatched = False
         self.placement = placement
         self.device_queue = device_queue
         self.active_lanes = {}
@@ -171,21 +178,25 @@ class Timeline(Schedule):
 
     def issue(self, work):
         self.active_wire=work.wire
-        if self.vmem_order_known and (work.counter == 'vmem' or work.request == 'vmem' or work.services.get('VMEM', 0.)
+        if (self.vmem_order_known or self.track_unmatched_vmem) and (
+                work.counter == 'vmem' or work.request == 'vmem' or work.services.get('VMEM', 0.)
                 or any(isinstance(p, str) and p.startswith('MEMORY_') for p in work.services)):
             # LLVM SIInsertWaitcnts classifies ordinary buffer loads as one
             # ordered no-sampler reply class. Do not assume that across a
             # different native event kind or an unbound aggregate.
             occupancy = work.services if work.issue is None else work.issue
             exact_waves = tuple(sorted(w for p, w, amount in work.wave_services if p == 'VMEM' and amount > 0.))
-            self.active_report = (work.reads and not work.writes and work.logical_wave is None
-                                  and self.active_wire is not None
-                                  and self.active_wire.report_kind == PLAIN_BUFFER
-                                  and not self.active_wire.port_bytes and set(work.services) == {'VMEM', 'MEMORY_HBM'}
-                                  and occupancy.get('MEMORY_HBM', 0.) > 0.
-                                  and (self.placement.waves == 1 or exact_waves == tuple(range(self.placement.waves)))
-                                  and self.active_wire.tail == max(work.latency, (work.completion or {}).get('MEMORY_HBM',0.)))
-            if not self.active_report:
+            qualified = (work.reads and not work.writes and work.logical_wave is None
+                         and self.active_wire is not None
+                         and self.active_wire.report_kind == PLAIN_BUFFER
+                         and not self.active_wire.port_bytes and set(work.services) == {'VMEM', 'MEMORY_HBM'}
+                         and occupancy.get('MEMORY_HBM', 0.) > 0.
+                         and (self.placement.waves == 1 or exact_waves == tuple(range(self.placement.waves)))
+                         and self.active_wire.tail == max(work.latency, (work.completion or {}).get('MEMORY_HBM',0.)))
+            self.active_report = qualified and (self.vmem_order_known or (
+                self.active_wire.read_key is not None and self.active_wire.l2_reply_ticks is not None))
+            self.active_unmatched = self.track_unmatched_vmem and not self.active_report
+            if not qualified:
                 self.vmem_order_known = False
         if self.active_wire is not None and not self.active_report and self.active_wire.l2_reply_ticks is not None:
             self.active_wire = replace(self.active_wire, l2_reply_ticks=None)
@@ -201,6 +212,7 @@ class Timeline(Schedule):
         finally:
             self.active_wire=None
             self.active_report=False
+            self.active_unmatched=False
             self.active_lanes = {}
 
     def issue_completion_latency(self, work):
@@ -219,8 +231,15 @@ class Timeline(Schedule):
             # that property when two waves time-share a SIMD; the admission
             # clock already pays all their issue work. This is a return edge,
             # not an enqueue dependency.
-            finish = self.checkpoint(self.join_clocks(self.vmem_reply_clock, finish))
+            # For unmatched earlier memory, retain a conservative whole
+            # completion floor. We do not establish that native class's
+            # order or move its admission. Once it has finished, it cannot
+            # suppress a separately proved warm result for the rest of the
+            # CTA (e.g. residual store before a normalization weight read).
+            finish = self.checkpoint(self.join_clocks(self.vmem_reply_clock, self.vmem_unmatched_clock, finish))
             self.vmem_reply_clock = finish
+        elif self.active_unmatched:
+            self.vmem_unmatched_clock = self.checkpoint(self.join_clocks(self.vmem_unmatched_clock, finish))
         return finish
 
     def issue_floor(self, issue):
