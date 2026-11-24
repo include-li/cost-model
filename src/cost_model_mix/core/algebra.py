@@ -232,6 +232,9 @@ def shared_region(region):
 
 
 class Schedule:
+    join_clocks = staticmethod(latest)
+    shift_clock = staticmethod(delay)
+
     def __init__(self, limits=None, *, trace_events=False, alias_facts=None, loop_facts=None):
         self.values = {}
         self.ports = {}
@@ -287,7 +290,7 @@ class Schedule:
         self.ports[port] = finish
 
     def service_arrival(self, start, port, work):
-        return latest(self.ticket_store_service_floor(start, port, work), self.ports.get(port, {}))
+        return self.join_clocks(self.ticket_store_service_floor(start, port, work), self.ports.get(port, {}))
 
     def ticket_store_service_floor(self, start, port, work):
         if port == 'LDS_MEMORY' and work.ticket_store_bank_guard:
@@ -296,7 +299,7 @@ class Schedule:
             # a conservative bank-service floor, not an independent-port
             # speedup. This does not wait for RMW result writeback or add a
             # compiler barrier/issue instruction.
-            return latest(start, self.ports.get('LDS_ATOMIC_SHARED', {}))
+            return self.join_clocks(start, self.ports.get('LDS_ATOMIC_SHARED', {}))
         return start
 
     def issue_completion_latency(self, work):
@@ -306,20 +309,21 @@ class Schedule:
         return finish
 
     def issue(self, work):
-        arrival = latest(self.control, *(self.values.get(v, self.control) for v in work.inputs))
-        if work.in_order:arrival=latest(arrival,self.pc)
+        join, shift = self.join_clocks, self.shift_clock
+        arrival = join(self.control, *(self.values.get(v, self.control) for v in work.inputs))
+        if work.in_order:arrival=join(arrival,self.pc)
         if work.memory:
-            arrival = latest(arrival, *alias_clocks(self.stores, work.memory, self.alias_facts))
+            arrival = join(arrival, *alias_clocks(self.stores, work.memory, self.alias_facts))
             if work.writes:
-                arrival = latest(arrival, *alias_clocks(self.reads, work.memory, self.alias_facts))
+                arrival = join(arrival, *alias_clocks(self.reads, work.memory, self.alias_facts))
             if not work.relaxed_lds_atomic:
-                arrival = latest(arrival, *alias_clocks(self.atomic_completions, work.memory, self.alias_facts))
+                arrival = join(arrival, *alias_clocks(self.atomic_completions, work.memory, self.alias_facts))
         for family,keep in work.waits:
             keep=max(0,min(int(keep),COUNTER_MAX.get(family,int(keep))))
             limit=self.limits.get(family,0)
             if keep>limit:raise ValueError('Counter queue was not prepared for its wait threshold')
             queue=[self.pending.get((family,index),{}) for index in range(limit)]
-            arrival=latest(arrival,self.older.get(family,{}),*queue[:limit-keep])
+            arrival=join(arrival,self.older.get(family,{}),*queue[:limit-keep])
             self.older[family]={}
             queue=[{}]*(limit-keep)+(queue[limit-keep:] if keep else [])
             for index,clock in enumerate(queue):self.pending[family,index]=clock
@@ -331,24 +335,24 @@ class Schedule:
             # explicit lgkm(0) above waits for LDS results. Unrelated VALU
             # writeback and outstanding VMEM responses are not implicitly
             # awaited by an LDS barrier.
-            arrival = latest(arrival, self.pc, *(t for k,t in self.ports.items() if not memory_backend(k)))
+            arrival = join(arrival, self.pc, *(t for k,t in self.ports.items() if not memory_backend(k)))
             if publication:
                 # The explicit LDS publication fence dominates prior shared
                 # effect clocks. Retain the dependency here, then drop the
                 # covered records. VMEM aliases and their counters survive.
                 for effects in (self.reads, self.stores, self.atomic_completions):
                     covered = [region for region in effects if shared_region(region)]
-                    arrival = latest(arrival, *(effects.pop(region) for region in covered))
+                    arrival = join(arrival, *(effects.pop(region) for region in covered))
         elif work.barrier:
-            arrival = latest(arrival, self.barrier_finish)
+            arrival = join(arrival, self.barrier_finish)
         occupancy = work.services if work.issue is None else work.issue
         issue = self.issue_floor({key: value for key, value in occupancy.items() if value and not memory_backend(key)})
-        start = latest(arrival, *self.issue_clocks(work, issue))
+        start = join(arrival, *self.issue_clocks(work, issue))
         compute = {key: value for key, value in work.services.items() if not memory_backend(key)}
         start = self.reserve(start, compute)
-        finish = delay(start, max(self.issue_completion_latency(work), max(issue.values(), default=0.)))
+        finish = shift(start, max(self.issue_completion_latency(work), max(issue.values(), default=0.)))
         for key, amount in issue.items():
-            self.record_issue(work, key, delay(start, amount))
+            self.record_issue(work, key, shift(start, amount))
         lds_start = None
         for key, amount in occupancy.items():
             if amount and memory_backend(key):
@@ -358,11 +362,11 @@ class Schedule:
                 # request's service, so do not add both to that request.
                 service = self.service_arrival(start, key, work)
                 service = self.reserve(service, {key: work.services.get(key, 0.)})
-                service_end = delay(service, amount)
+                service_end = shift(service, amount)
                 if queued_lds_wave(work, key):
                     # A late sibling wave need not admit first. Keep the
                     # join for any later operation that uses a coarse clock.
-                    service_end = self.checkpoint(latest(self.ports.get(key, {}), service_end))
+                    service_end = self.checkpoint(join(self.ports.get(key, {}), service_end))
                 self.ports[key] = service_end
                 completion = ((work.completion or {}).get(key, work.services.get(key, 0.)))
                 if key == 'LDS_MEMORY' and work.lds_completion_tail is not None:
@@ -370,9 +374,9 @@ class Schedule:
                     # The bank port serves the whole batch once. Its return
                     # tail follows bank service, not the backed-up duration
                     # of the entire op (which also includes issue/RAW).
-                    finish = latest(finish, delay(service, amount + work.lds_completion_tail))
+                    finish = join(finish, shift(service, amount + work.lds_completion_tail))
                 else:
-                    finish = latest(finish, delay(service, max(completion, work.latency)))
+                    finish = join(finish, shift(service, max(completion, work.latency)))
                 if self.execution_events is not None:
                     service_time = max(service.values(), default=0.)
                     finish_time = max(finish.values(), default=0.)
@@ -393,23 +397,23 @@ class Schedule:
         for value, issue_raw, service_raw in work.lds_results:
             # An extra result can be consumed early, but neither the whole
             # allocation effect nor the LGKM fence is shortened.
-            self.values[value] = (latest(delay(start, issue_raw), delay(lds_start, service_raw))
+            self.values[value] = (join(shift(start, issue_raw), shift(lds_start, service_raw))
                                   if lds_start is not None else finish)
         if work.relaxed_lds_atomic:
             # Relaxed same-CTA RMWs can enqueue before the previous return.
             # Their issue order, shared atomic service and SSA RAW edges
             # still serialize where required. Loads/stores join these effects.
             pending = self.atomic_completions.get(work.memory, {})
-            self.atomic_completions[work.memory] = self.checkpoint(latest(pending, finish))
+            self.atomic_completions[work.memory] = self.checkpoint(join(pending, finish))
         else:
             if work.reads:
-                self.reads[work.memory] = self.checkpoint(latest(self.reads.get(work.memory, {}), finish))
+                self.reads[work.memory] = self.checkpoint(join(self.reads.get(work.memory, {}), finish))
             if work.writes:
                 self.stores[work.memory] = finish
         if work.barrier:
             self.control = finish
         if work.barrier or any(not key.startswith('MEMORY_') for key in occupancy):
-            self.barrier_finish = self.checkpoint(latest(self.barrier_finish, finish))
+            self.barrier_finish = self.checkpoint(join(self.barrier_finish, finish))
         if work.gate:self.control=finish
         # A control transfer cannot pass an instruction that has not issued.
         # An SSA alias or a synthetic queue-completion join issues nothing;
@@ -420,16 +424,16 @@ class Schedule:
         elif work.in_order:
             self.pc = start
         elif work.barrier or work.waits or work.latency or any(occupancy.values()) or any(work.services.values()):
-            self.pc = self.checkpoint(latest(self.pc, start))
+            self.pc = self.checkpoint(join(self.pc, start))
         if work.request:
             family=work.request;limit=self.limits.get(family,0)
             queue=[self.pending.get((family,index),{}) for index in range(limit)]
             old=queue.pop(0) if queue else finish
-            self.older[family]=self.checkpoint(latest(self.older.get(family,{}),old))
+            self.older[family]=self.checkpoint(join(self.older.get(family,{}),old))
             if limit:
                 queue.append(finish)
                 for index,clock in enumerate(queue):self.pending[family,index]=clock
-        self.finish = self.checkpoint(latest(self.finish, finish))
+        self.finish = self.checkpoint(join(self.finish, finish))
 
     def run(self, nodes):
         for family,count in counter_limits(nodes).items():

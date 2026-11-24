@@ -7,16 +7,24 @@ as one conservative interval, without expanding unknown paths or iterations.
 """
 import heapq
 import math
+from collections import Counter
 from dataclasses import dataclass, replace
 from itertools import count
 
-from .algebra import (COUNTER_MAX, Flow, Loop, Schedule, Work, counter_limits, delay, latest,
+from .algebra import (COUNTER_MAX, Flow, Loop, Schedule, Work, counter_limits,
                       memory_backend, queued_lds_wave, work_totals)
+from .clock_rows import (BLOCK_BITS, BLOCK_SIZE, ClockInputs, ClockRow, ClockRows, active_indices,
+                         block_origins, contract_dense_row, successor_links)
 from .source_read_reuse import ReadScope, immutable_footprint_bound
 from .source_relative_reads import private_read_covers
 from .source_vmem_response import PLAIN_BUFFER
 from .dispatch_program import ClockProgram, device_port, exclusive_ports, ordered_port_projection
 from ..execution import replay_result
+
+
+# At this scale successive join substitutions can produce millions of
+# one-use weighted blocks. Accumulate each row once before interning it.
+_DENSE_CONTRACTION_EDGES = 8_000_000
 
 
 def expose_mandatory_blocks(flow):
@@ -93,6 +101,7 @@ class Timeline(Schedule):
         super().__init__({family: min(threshold, COUNTER_MAX.get(family, threshold))
                           for family, threshold in counter_limits(nodes).items()}, alias_facts=alias_facts,
                          loop_facts=loop_facts)
+        self.clock_rows = ClockRows()
         self.events = [({}, ())]  # Event zero is CTA admission.
         self.wire_events = {}
         self.active_wire = None
@@ -116,6 +125,12 @@ class Timeline(Schedule):
             self.run_node(node)
         self.events.append((self.finish, ()))  # Free the CTA slot at completion.
 
+    def join_clocks(self, *clocks):
+        return self.clock_rows.join(*clocks)
+
+    def shift_clock(self, clock, amount):
+        return self.clock_rows.shift(clock, amount)
+
     def reserve(self, arrival, services):
         groups = admission_groups(services, self.placement, self.active_lanes)
         if not groups:
@@ -124,7 +139,7 @@ class Timeline(Schedule):
             # The same instruction family on independent SIMD lanes need
             # not acquire every lane at once. Keep the whole-SSA join and
             # its return tail after the last admission.
-            return self.checkpoint(latest(*(self.event(arrival, group) for group in groups)))
+            return self.checkpoint(self.join_clocks(*(self.event(arrival, group) for group in groups)))
         used, = groups
         if (self.active_wire is not None and len(used) == 1 and isinstance(used[0][0], str)
                 and used[0][0].startswith('MEMORY_')):
@@ -202,7 +217,7 @@ class Timeline(Schedule):
             # that property when two waves time-share a SIMD; the admission
             # clock already pays all their issue work. This is a return edge,
             # not an enqueue dependency.
-            finish = self.checkpoint(latest(self.vmem_reply_clock, finish))
+            finish = self.checkpoint(self.join_clocks(self.vmem_reply_clock, finish))
             self.vmem_reply_clock = finish
         return finish
 
@@ -216,7 +231,7 @@ class Timeline(Schedule):
         # them share a physical SIMD the outer ready queue still serializes
         # its issue port. A grouped instruction is an issue join.
         wave = work.logical_wave
-        return (latest(self.whole_issue.get(p, {}), self.wave_issue.get((p, wave), {})) for p in families)
+        return (self.join_clocks(self.whole_issue.get(p, {}), self.wave_issue.get((p, wave), {})) for p in families)
 
     def record_issue(self, work, port, finish):
         if self.placement is None or work.logical_wave is None:
@@ -225,7 +240,7 @@ class Timeline(Schedule):
         self.wave_issue[port, work.logical_wave] = finish
         # Retain the complete issue history for barriers, grouped work and
         # transfers to the compact max-plus representation.
-        self.ports[port] = self.checkpoint(latest(self.ports.get(port, {}), finish))
+        self.ports[port] = self.checkpoint(self.join_clocks(self.ports.get(port, {}), finish))
 
     def event(self, clock, services=()):
         index = len(self.events)
@@ -269,12 +284,13 @@ class Timeline(Schedule):
         scope = self.copy()
         services = work_totals([node])
         incoming, _ = live_in([node])
-        ready = latest(self.pc, self.control, *(self.values[v] for v in incoming if v in self.values))
+        ready = self.join_clocks(self.pc, self.control, *(self.values[v] for v in incoming if v in self.values))
         admitted = self.reserve(ready, services)
         scope.control = admitted
         scope.run_node(node)
         # Do not free a CTA while the opaque scope still owes reserved work.
-        scope.finish = self.checkpoint(latest(scope.finish, delay(admitted, max(services.values(), default=0.))))
+        scope.finish = self.checkpoint(self.join_clocks(
+            scope.finish, self.shift_clock(admitted, max(services.values(), default=0.))))
         self.__dict__.update(scope.__dict__)
         self.whole_issue = dict(self.ports)
         self.wave_issue.clear()
@@ -308,15 +324,13 @@ class Timeline(Schedule):
         self.expanded_iterations += node.count
 
     def graph(self, *, compact=False):
-        events = compact_clock_events(self.events) if compact else self.events
-        uses = [[] for _ in events]
-        indegrees = []
-        for target, (clock, _) in enumerate(events):
-            if target and not clock:
-                clock = {0: 0.}
-            indegrees.append(len(clock))
-            for origin, delta in clock.items():
-                uses[origin].append((target, delta))
+        events, ids = (compact_clock_events(self.events) if compact
+                       else (self.events, tuple(range(len(self.events)))))
+        indices = active_indices(ids, len(self.events))
+        rows = tuple(clock or ({0: 0.} if target else {}) for target, (clock, _) in enumerate(events))
+        indegrees = list(map(len, rows))
+        uses = (ClockInputs(rows, ids, indices) if any(isinstance(row, ClockRow) for row in rows)
+                else successor_links(rows, indices))
         return uses, indegrees, [services for _, services in events]
 
 
@@ -329,42 +343,52 @@ def compact_clock_events(events):
     order is still the original order. Never grow a dense fan-in × fan-out
     graph just to remove a vertex. CTA admission and retirement are sticky.
     """
-    incoming = [dict(c or ({0:0.} if i else {})) for i,(c,_) in enumerate(events)]
-    outgoing = [set() for _ in incoming]
-    for i,c in enumerate(incoming):
-        for prev in c:
-            outgoing[prev].add(i)
-    eliminated = set()
+    incoming = [clock or ({0: 0.} if i else {}) for i, (clock, _) in enumerate(events)]
+    removable = [i not in (0, len(events) - 1) and not services for i, (_, services) in enumerate(events)]
+    fanout = [0] * len(events)
+    repeated = Counter()
+    for row in incoming:
+        if isinstance(row, ClockRow):
+            for block in row.blocks:
+                repeated[block.index, block.origins] += 1
+        else:
+            for parent in row:
+                if removable[parent]:
+                    fanout[parent] += 1
+    # Substituting i only adds readers to its predecessors, which have
+    # already been visited. Future clocks still have the original fanout,
+    # and their edges to removed clocks still have their original weights.
+    for (index, mask), multiplicity in repeated.items():
+        for parent in block_origins(index, mask):
+            if removable[parent]:
+                fanout[parent] += multiplicity
     # Even a sequence of one-reader joins can be quadratic: eliminating
     # each prefix copies the entire growing dependency set to the next
     # join. Charge substitutions to the original sparse edge count. A
     # retained join is exact and forwards in place during replay.
-    work_left = 4 * sum(len(row) for row in incoming)
-    for i, (_, ports) in enumerate(events[1:-1], 1):
-        if ports:
-            continue
-        preds, readers = incoming[i], outgoing[i]
-        operations = len(preds) * len(readers)
-        degree = len(preds) + len(readers)
-        if operations > degree or operations + degree > work_left:
-            continue
-        work_left -= operations + degree
-        for child in readers:
-            target = incoming[child]
-            elapsed = target.pop(i)
-            for prev, shift in preds.items():
-                distance = shift + elapsed
-                if distance > target.get(prev, -math.inf):
-                    target[prev] = distance
-                outgoing[prev].add(child)
-        for prev in preds:
-            outgoing[prev].discard(i)
-        eliminated.add(i)
-    if not eliminated:
-        return events
-    keep = [i for i in range(len(events)) if i not in eliminated]
-    ids = {i:k for k,i in enumerate(keep)}
-    return [({ids[prev]:shift for prev,shift in incoming[i].items()}, events[i][1]) for i in keep]
+    original_edges = sum(map(len, incoming))
+    work_left = 4 * original_edges
+    clocks = ClockRows()
+    use_scratch = original_edges >= _DENSE_CONTRACTION_EDGES
+    contract = contract_dense_row if use_scratch else clocks.contract
+    removed = [None] * len(events)
+    masks = [0] * ((len(events) + BLOCK_SIZE - 1) // BLOCK_SIZE)
+    kept, ids = [], []
+    for i, (incoming_row, (_, ports)) in enumerate(zip(incoming, events)):
+        row = contract(incoming_row, removed, masks)
+        if removable[i]:
+            operations = len(row) * fanout[i]
+            degree = len(row) + fanout[i]
+            if operations <= degree and operations + degree <= work_left:
+                work_left -= operations + degree
+                removed[i] = dict(row.items()) if use_scratch and fanout[i] and isinstance(row, ClockRow) else row
+                masks[i >> BLOCK_BITS] |= 1 << (i % BLOCK_SIZE)
+                continue
+        if use_scratch and not isinstance(row, ClockRow):
+            row = clocks.widen(row)
+        kept.append((row, ports))
+        ids.append(i)
+    return kept, tuple(ids)
 
 
 @dataclass
@@ -381,7 +405,10 @@ def clock_state(graph, program, time, slot):
     # Most events have one predecessor. Only a genuine join needs a counter
     # and an accumulated timestamp per resident CTA.
     if program is None:
-        return ActiveCTA(graph, graph[1].copy(), [time] * len(graph[1]), slot)
+        if isinstance(graph[0], ClockInputs):
+            program = ClockProgram.compile(graph)
+        else:
+            return ActiveCTA(graph, graph[1].copy(), [time] * len(graph[1]), slot)
     return ActiveCTA(graph, list(program.joins), [time] * len(program.joins), slot, program, time)
 
 
@@ -736,21 +763,31 @@ def serial_graph_bound(graph):
     vertex, even when they could overlap. A negative/unbounded weight opts out.
     """
     uses, _, services = graph
-    lags = [0] * len(uses)
-    for parent, edges in enumerate(uses):
-        for child, delta in edges:
-            if child <= parent or not math.isfinite(delta) or delta < 0:
-                return None
-            lags[child] = max(lags[child], math.ceil(delta))
+    if isinstance(uses, ClockInputs):
+        delay_bound = uses.serial_lag_bound()
+        if delay_bound is None:
+            return None
+    else:
+        lags = [0] * len(uses)
+        for parent, edges in enumerate(uses):
+            for child, delta in edges:
+                if child <= parent or not math.isfinite(delta) or delta < 0:
+                    return None
+                lags[child] = max(lags[child], math.ceil(delta))
+        delay_bound = sum(lags)
     for ports in services:
         if any(not math.isfinite(amount) or amount < 0 for _, amount in ports):
             return None
-    return sum(lags) + sum(math.ceil(max((amount for _, amount in ports), default=0)) for ports in services)
+    return delay_bound + sum(math.ceil(max((amount for _, amount in ports), default=0)) for ports in services)
 
 
 def independent_single_cta(graph):
     """Exact direct propagation when earliest clocks cannot contend for a port."""
     uses, pending, services = graph
+    if isinstance(uses, ClockInputs):
+        # The regular calendar can evaluate this wide graph without
+        # unfolding all its predecessor blocks for a separate proof.
+        return None
     arrivals = [0.] * len(uses)
     ends = {}
     for index, (edges, ports) in enumerate(zip(uses, services)):
@@ -774,9 +811,10 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
     launched = end = 0
     used_classes = [0] * len(graphs)
     variants = [placement.rotations(graph) for graph in graphs] if placement else [(g,) for g in graphs]
-    counts = apportion_classes(weights, blocks) if blocks > 1 else ()
-    instructions = [ClockProgram.compile(graph, share_clocks=n >= 4) if n > 1 else None
-                    for graph, n in zip(graphs, counts)] if counts else [None] * len(graphs)
+    counts = apportion_classes(weights, blocks)
+    instructions = [ClockProgram.compile(graph, share_clocks=n >= 4)
+                    if n > 1 or (n and isinstance(graph[0], ClockInputs)) else None
+                    for graph, n in zip(graphs, counts)]
 
     def launch(time, slot):
         nonlocal launched
@@ -873,16 +911,21 @@ def bind_wire_graphs(timelines, graphs):
     wire_graphs = []
     for timeline, graph in zip(timelines, graphs):
         events = {}
+        uses = graph[0]
+        timed = []
         for index, ports in enumerate(graph[2]):
             if len(ports) != 1 or not isinstance(ports[0][0], str) or not ports[0][0].startswith('MEMORY_'):
                 continue
             wire = timeline.wire_events.get(id(ports))
             if wire is None:
                 return None, 0
-            if wire.l2_reply_ticks is not None and any(lag < wire.tail for _, lag in graph[0][index]):
-                # Moving a dependency clock earlier is only safe if every
-                # use is a response-or-later edge, never port admission.
-                wire = replace(wire, l2_reply_ticks=None)
+            if wire.l2_reply_ticks is not None:
+                if isinstance(uses, ClockInputs):
+                    timed.append(index)
+                elif any(lag < wire.tail for _, lag in uses[index]):
+                    # Moving a dependency clock earlier is only safe if
+                    # every use is a response edge or later.
+                    wire = replace(wire, l2_reply_ticks=None)
             if wire.read_key is not None:
                 token = identities.setdefault(wire.read_key, len(identities))
                 group = wire.private_group_key
@@ -896,6 +939,12 @@ def bind_wire_graphs(timelines, graphs):
                     projected[group] = group_token
                     wire = replace(wire, read_key=token, private_group_key=group_token, immutable_l2_bytes=footprint)
             events[index] = wire
+        if timed:
+            minima = uses.lag_minima(timed)
+            for index, lag in minima.items():
+                wire = events[index]
+                if lag < wire.tail:
+                    events[index] = replace(wire, l2_reply_ticks=None)
         wire_graphs.append(events)
     covers = private_read_covers(projected)
     if covers:
@@ -1003,7 +1052,6 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         if replicas > 1:
             details['mode'] = 'replicated_device_ports'
         return finish, dict(static_cost, **details)
-    from collections import Counter
     finish = 0.
     totals = Counter()
     ports = Counter()

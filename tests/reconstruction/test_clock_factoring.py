@@ -5,9 +5,11 @@ import random
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.core.calendar import clock_state, ready_successors, _replay_device_graphs
-from cost_model_mix.core.clock_factoring import factor_clock_links
-from cost_model_mix.core.dispatch_program import ClockProgram, ordered_port_projection
+from cost_model_mix.core.algebra import delay, latest
+from cost_model_mix.core.calendar import Timeline, clock_state, ready_successors, serial_graph_bound, _replay_device_graphs
+from cost_model_mix.core.clock_factoring import MonotoneClocks, factor_clock_links
+from cost_model_mix.core.clock_rows import ClockInputs, ClockRows, successor_links
+from cost_model_mix.core.dispatch_program import ClockProgram, device_port, ordered_port_projection
 from cost_model_mix.core.source_cache_replay import Wire
 from cost_model_mix.core.source_read_reuse import ReadScope
 
@@ -31,6 +33,68 @@ def dense_rows(inputs, outputs):
 
 
 class WeightedClockFactoring(unittest.TestCase):
+    def test_wide_clock_joins_hold_the_same_rounded_weights(self):
+        clocks = ClockRows()
+        left = {i: math.nextafter(1. + i / 57, math.inf) for i in range(512)}
+        right = {i: 2. ** -53 for i in range(0, 512, 44)}
+        right[513] = 1. / 7
+        base = clocks.widen(left)
+        overlaid = clocks.join(base, right)
+        shifted = clocks.shift(clocks.shift(overlaid, 2. ** -53), .0275)
+        expected = delay(delay(latest(left, right), 2. ** -53), .0275)
+        self.assertEqual(dict(shifted.items()), expected)
+        self.assertIs(base.blocks[1], overlaid.blocks[1])
+        self.assertIs(clocks.shift(overlaid, .0275).blocks[1], clocks.shift(base, .0275).blocks[1])
+
+    def test_wide_compaction_projection_and_replay_match_flat_edges(self):
+        clocks = ClockRows()
+        source = dense_rows(225, 120)
+        rows = [dict(entries) for entries in source]
+        ports = [()] + [(('VMEM', .125),)] * 225
+        for i in range(226, len(rows) - 1):
+            # Local issue is chained through a pure clock. Original IDs and
+            # weighted maxima must survive clock contraction and projection.
+            if i > 226:
+                rows[i][i - 1] = .01325
+            ports.append(() if i % 3 == 1 else (('VALU', .201),))
+        rows[-1][len(rows) - 2] = .05
+        ports.append(())
+        flat = Timeline([])
+        flat.events = list(zip(rows, ports))
+        compressed = Timeline([])
+        compressed.events = [(clocks.widen(row), port) for row, port in flat.events]
+        with patch('cost_model_mix.core.clock_rows._WIDE_ROW', math.inf):
+            expected = flat.graph(compact=True)
+        actual = compressed.graph(compact=True)
+        self.assertIsInstance(actual[0], ClockInputs)
+        self.assertEqual(successor_links(actual[0].rows, actual[0].indices), expected[0])
+        self.assertEqual(actual[1:], expected[1:])
+        self.assertEqual(serial_graph_bound(actual), serial_graph_bound(expected))
+        with patch('cost_model_mix.core.calendar._DENSE_CONTRACTION_EDGES', 1):
+            scratch = compressed.graph(compact=True)
+        self.assertEqual(successor_links(scratch[0].rows, scratch[0].indices), expected[0])
+        self.assertEqual(scratch[1:], expected[1:])
+
+        expected = ordered_port_projection(expected, {'VALU'})
+        actual = ordered_port_projection(actual, {'VALU'})
+        self.assertEqual(successor_links(actual[0].rows, actual[0].indices), expected[0])
+        self.assertEqual(actual[1:], expected[1:])
+        reference = _replay_device_graphs([(expected,)], [12], 6, 2, 0, [])
+        with patch('cost_model_mix.core.clock_factoring._DOMINANCE_MIN_EDGES', 1):
+            result = _replay_device_graphs([(actual,)], [12], 6, 2, 0, [])
+        self.assertEqual(result[0].hex(), reference[0].hex())
+        self.assertEqual(result[1], reference[1])
+
+    def test_clock_dominance_stops_at_a_potentially_retimed_response(self):
+        entries = ((0, 1.), (1, 9.), (2, 3.), (3, 4.), (4, 5.))
+        clocks = ClockRows()
+        final = clocks.pack(dict(entries))
+        ids = tuple(range(6))
+        inputs = ClockInputs(({}, {0: 1.}, {1: 0.}, {2: 7.}, {3: 0.}, final), ids, ids)
+        ports = [(), (), (), (('MEMORY_HBM', 1.),), (('VMEM', 2.),), ()]
+        proof = MonotoneClocks(inputs, ports, device_port)
+        self.assertEqual(proof.prune(final.blocks[0]), ((1, 9.), (2, 3.), (4, 5.)))
+
     def test_factored_clock_publishes_on_the_same_original_input(self):
         rng = random.Random(403821)
         count = 210

@@ -2,11 +2,24 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 from collections import OrderedDict
+from io import BytesIO
 import pickle
 
 _mode = ContextVar('cost_model_output_mode', default='evidence')
 _selection_only = ContextVar('cost_model_selection_only', default=False)
 _session = ContextVar('cost_model_analysis_session', default=None)
+_REPLAY_KEY_LIMIT = 2 << 20
+
+
+class _ReplayKeyTooLarge(Exception):
+    pass
+
+
+class _ReplayKeyBuffer(BytesIO):
+    def write(self, data):
+        if self.tell() + len(data) > _REPLAY_KEY_LIMIT:
+            raise _ReplayKeyTooLarge
+        return super().write(data)
 
 
 class RequestAnalysisSession:
@@ -63,9 +76,14 @@ def replay_result(kind, bindings, compute):
     session = _session.get()
     if session is None:
         return compute()
-    key = pickle.dumps((kind, bindings), protocol=5)
-    if len(key) > 2 << 20:
+    # Stop at the cache's admission limit. A large miss does not need
+    # a complete structural key or a second copy of its clock graph.
+    stream = _ReplayKeyBuffer()
+    try:
+        pickle.dump((kind, bindings), stream, protocol=5)
+    except _ReplayKeyTooLarge:
         return compute()
+    key = stream.getvalue()
     cache = session.replays
     if key in cache:
         cache.move_to_end(key)
