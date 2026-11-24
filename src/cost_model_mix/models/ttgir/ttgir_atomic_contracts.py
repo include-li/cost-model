@@ -94,6 +94,14 @@ class AtomicContracts:
         self.curves={(row['returning'],row['issued_waves'],row['unique_addresses_per_wave'],row['address_scene']):row for row in data['curves']}
         self.services={(row['returning'],row['unique_addresses_per_wave'],row['address_scene']):row for row in data['shared_services']}
         if len(self.curves)!=112:raise InputError('Missing/duplicate independently measured atomic conditions')
+        # The one-wave no-return probe observes enqueue separately from
+        # drain. Admit it as issue work only when the short N=1,2,4 sequence
+        # has the same slope across every measured address condition.
+        isolated=[row['issue_medians'] for (returning,waves,_,_),row in self.curves.items()
+                  if not returning and waves==1]
+        rates={row.get(str(n),0.)/n for row in isolated for n in (1,2,4)}
+        rate=next(iter(rates)) if len(rates)==1 else 0.
+        self.nonreturn_enqueue_ticks=rate if len(isolated)==14 and math.isfinite(rate) and rate>0 else 0.
 
     def cohort(self,opcode,count,waves,unique,active_lanes=64,scene='shared_wave_addresses'):
         if opcode not in ('ds_add_u32','ds_add_rtn_u32') or count<=0 or active_lanes!=64:return None
@@ -163,6 +171,9 @@ class TTGIRCalibrationView:
     def atomic_burst_contract(self,*args,**kwargs):return self.atomic_contracts.cohort(*args,**kwargs)
 
     def atomic_routing_anchor(self,*args,**kwargs):return self.atomic_contracts.routing_anchor(*args,**kwargs)
+
+    @property
+    def nonreturn_atomic_enqueue_ticks(self):return self.atomic_contracts.nonreturn_enqueue_ticks
 
     def manifest(self):
         result={**self.base.manifest(),'tables':dict(self.hashes)}

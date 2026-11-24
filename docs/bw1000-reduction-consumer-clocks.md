@@ -1,0 +1,21 @@
+# BW1000 TTGIR：归约结果就绪与 CTA 发射
+
+这次改的是可由 TTGIR、调用绑定和目标定价表共同证明的依赖，不以算子名、候选 ID、候选 ISA 或 GPU 标签决定分数。对照组是[全量 55 池的 C 类](full55-returned-layout-misses-v60-ttgir.md)：首轮 5 个池都没选进 3%，其中一个是同分误选，不是全部近优都被排到后面。
+
+## 证据和边界
+
+- [海光光合开发者社区](https://developer.sourcefind.cn/)的 BW1000 产品资料与 [FlagGems 海光优化说明](https://flagos-ai.github.io/FlagGems/zh-cn/optimization/hygon/)用于核对目标和 wavefront 编程模型。实际模型的 `gfx936`、wave64、80 CU、64 KiB LDS 来自智源设备枚举。资料未提供足以替代本地测量的发射或返回 tick，不能把相似 AMD 架构的性能数字搬来使用。
+- [AMD GCN cross-lane 指令说明](https://gpuopen.com/learn/amd-gcn-assembly-cross-lane-operations/)区分了走 LDS 硬件的 `ds_bpermute_b32`、DPP 和实际读写 LDS 地址。以本仓固定 HCU 的 `Utility.cpp::shuffleCommonImpl`、`TargetInfo.cpp::warpReduce` 和 `ReduceOpToLLVM.cpp::loadReductionAndPackResult` 确定实际 lowering；前两种交换和最后的 scratch 读取不是一个事件。最后的标量 scratch 读取是在发布屏障之后，每个 wave 有自己的读取完成。不能从 GPUOpen 的架构示例推导 gfx936 的时延。
+- [GPU3 校准接入](bw1000-gpu3-integration-20261122.md)包含匹配的 wait/Barrier 对照。原子从独立的 `ttgir_atomic_burst_887246_v2.json` 获得 `last issue` 和 `done` 两条曲线。无返回路径的一波短序列在测得的 14 组地址条件中的 N=1/2/4 具有相同斜率；大批的 `last issue` 已含背压，不能再把它当作每条指令占用的时间。直方图的实际数据分布仍未知，不以其实测 layout 快慢反推冲突概率。
+- [AMD 占用说明](https://gpuopen.com/learn/occupancy-explained/)只用来厘清概念：能同时驻留的 wave 多，并不保证在等依赖时总有可发射的 wave。保留当前 BW1000 的均衡 SIMD 放置和 CTA 回填场景，不用常量「高占用奖励」替代发射与完成时钟。
+
+## 修改的时钟
+
+1. **固定任务维，保留不固定的 token 维。** 如果统一仿射分析失败，只尝试最多八个由短 launch 维控制的精确切片。SSA `select`/`scf.if` 分支由固定坐标证明；整数截断需证明所有剩余坐标都不回绕。区域和 mask 都按分支重证。没有这个证明仍用原符号包络，不能抽一个 CTA 当全网格。某切片内固定指向只读权重的地址可以共享已完成缓存填充；同切片内随 token 变动的输入不能冒充固定地址。
+2. **允许本 wave 消费已经发布的标量。** 仅在可证的一条 `ds_read_b32`、同一标量地址、每个 wave 都发射、无校准的整组折扣、无部分 LGKM 等待时拆分隐式 scratch 的最终读。每 wave 保留自己的端口工作和完成时钟；所有 wave 仍汇合为整个 SSA 的完成及 LGKM 队列事件。无充分的 scratch 生命周期证明、layout 变换无法匹配 ownership、或者超事件预算，继续使用原聚合图。
+3. **每包完成后做局部计算。** 可验证的 VMEM/LDS 读包可经过 `bf16 → f32`、相同寄存器的平方，再沿真实按线程归约次序消费。整值、跨 wave 交换和屏障的边不删；循环仅在各自的源作用域内配对，不跨 latch 搬运包 token。上限是 64 条局部折叠边；无法证明价格守恒或包所有权时不拆。
+4. **无返回 LDS 原子分别计 LGKM 发射和 bank 工作。** 发射端只保留实际可能发射的 wave/寄存器包；物理共享 bank 仍只有原本一笔服务。计数器的完成边和屏障不变，不对无返回指令造 SSA 值，也不在端口上重复收取大批 `last issue`。
+
+## 验证口径
+
+固定五个完整池、1,349 个 layout。只跑 `ttgir-only --compact-ttgir`；评分结束后再由独立评估器打开原计时结果。真实选中的布局均值必须不大于同池最快均值的 1.03 倍，不能以同分集合含有近优代替。对照 2026-11-24 的相同八 worker 冻结活动，逐池及整体检查分析耗时；事件预算保持原值，不把程序上限提高来换精度。

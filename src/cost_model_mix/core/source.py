@@ -12,7 +12,7 @@ from ..models.ttgir.geometry import Expr
 from ..models.ttgir.memory_access import MEMORY_OPS, default_cache
 from ..models.ttgir.runtime_estimates import prepare_dependencies, runtime_dependent
 from ..models.ttgir.ttgir_pressure import width_adjusted_trace
-from ..models.grid_domain import domain_points, coordinates, iteration_classes, DomainError
+from ..models.grid_domain import domain_scenes, coordinates, iteration_classes, DomainError
 from ..plan_inputs import Unscorable
 from ..models.static_memory import bind as bind_static_memory,uniform_trip_count
 from . import VERSION
@@ -697,6 +697,8 @@ def extract(hw, region, evidence, multiplier=1):
             hw.scalar_pressure_loads.add(op.results[0].uid)
         keep_wave_proof = bool(plan.wave_steps) or (hw.p.warps > hw.cal.contract.simd_per_cu and
                           op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout'))
+        square = (op.opcode == 'arith.mulf' and len(inputs) == 2 and inputs[0] == inputs[1]
+                  and op.operands[0].typ.element == 'f32')
         # A collective's internal publication phase must not retroactively
         # block its stores or implicitly drain unrelated global memory.
         parts = plan.ordered_phases or [plan]
@@ -710,11 +712,13 @@ def extract(hw, region, evidence, multiplier=1):
                 work.scratch_end = index == scratch
             if index == 0 and (plan.lds_packet_stream is not None or
                                getattr(hw, 'source_operand_frontiers', False) and
-                               (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or
+                               (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or square or
                                 keep_wave_proof or
                                 plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
+                work.source_lowering = (op, part)
+            if part.scalar_reduction_broadcast and work.scratch_end:
                 work.source_lowering = (op, part)
             nodes.append(work)
         if summarize:
@@ -769,18 +773,26 @@ def score_stage(model, record, instance, grid):
     window = AccessWindow(program, instance, grid)
     windows = window.prove()
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
-    read_scopes = immutable_load_scopes(program, instance)
-    private_frame = (PrivateReadFrame(window) if program.target == 'hip:gfx936'
-                     and any(scope & ReadScope.CTA for scope in read_scopes.values()) else None)
+    scene_scopes = {}
+    private_frame = None
     reused_scratch_base = program.warps > 1 and only_transient_lds(program)
     tle_membar = program.target == 'hip:gfx936' and any(op.opcode.startswith('tle.') for op in program.operations)
     combined = []
     reports, domains = [], []
-    for point, weight in domain_points(tuple(grid), program, instance):
+    for scene in domain_scenes(tuple(grid), program, instance):
+        point, weight, fixed = ((scene.point, scene.cardinality / launch_blocks, scene.fixed_control)
+                                if scene is not None else (None, 1., ()))
+        if fixed not in scene_scopes:
+            scene_scopes[fixed] = immutable_load_scopes(program, instance, control_pids=fixed, grid=grid)
+        read_scopes = scene_scopes[fixed]
+        needs_private = (program.target == 'hip:gfx936' and
+                         any(scope & ReadScope.CTA for scope in read_scopes.values()))
+        if needs_private and private_frame is None:
+            private_frame = PrivateReadFrame(window)
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         hw.service_waves=effective_waves
         hw.immutable_read_scopes = read_scopes
-        hw.private_read_frame = private_frame
+        hw.private_read_frame = private_frame if needs_private else None
         hw.reused_scratch_base = reused_scratch_base and program.target == 'hip:gfx936'
         hw.tle_membar = tle_membar
         hw.streaming_packet_view = launch_blocks > resident * units

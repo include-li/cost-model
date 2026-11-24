@@ -12,9 +12,23 @@ from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
 from cost_model_mix.models.ttgir.ttgir_atomic_contracts import (
     ATOMIC_RESOURCE, AtomicCohort, AtomicWaveRelease, same_word_release,
 )
+from cost_model_mix.models.ttgir.runtime_atomics import bind_nonreturn_enqueue
+from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 
 
 class AtomicWaveReleaseTests(unittest.TestCase):
+    def test_no_return_histogram_reserves_one_enqueue_per_proved_issuing_wave(self):
+        hw = SimpleNamespace(p=SimpleNamespace(target='hip:gfx936', wave_size=64, warps=2),
+                             cal=SimpleNamespace(nonreturn_atomic_enqueue_ticks=8.))
+        plan = Plan(latency=180., demand={ATOMIC_RESOURCE:128.})
+        bind_nonreturn_enqueue(hw, plan, 'ds_add_u32', [(1,(64.,0.)), (2,(32.,1.))])
+        self.assertEqual(plan.latency,180.)
+        self.assertEqual(plan.demand,{ATOMIC_RESOURCE:128., 'LGKM':24.})
+        self.assertEqual(plan.wave_demand,{('LGKM',0):16., ('LGKM',1):8.})
+        unproved=Plan()
+        bind_nonreturn_enqueue(hw, unproved, 'ds_add_u32', [(2,(64.,0.))])
+        self.assertFalse(unproved.demand)
+
     def test_match_existing_bill_and_reject_partial_owner_shapes(self):
         one = AtomicCohort(SimpleNamespace(resource=ATOMIC_RESOURCE), 15., 12.,
                           {'measured_last_issue_delta_ticks': 2.})

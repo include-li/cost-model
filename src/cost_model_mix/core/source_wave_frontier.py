@@ -70,6 +70,20 @@ def _scalar_lds_read(hw, op, work):
             and work.issue is not None and 'LDS_MEMORY' in work.issue)
 
 
+def _published_scalar_reduce(op, work):
+    """Only the final, fenced read of implicit reduction scratch is eligible."""
+    return (op.opcode == 'tt.reduce' and work.source_lowering is not None
+            and getattr(work.source_lowering[1], 'scalar_reduction_broadcast', False) and work.scratch_end
+            and work.outputs == tuple(v.uid for v in op.results)
+            and len(work.inputs) == 1 and isinstance(work.inputs[0], tuple)
+            and work.inputs[0][:2] == ('source-phase', op.uid)
+            and not (work.memory or work.shared_allocations or work.writes or work.reads)
+            and work.request == 'lgkm' and work.lds_completion_tail is not None
+            and set(work.services) == {'LGKM', 'LDS_MEMORY'}
+            and work.completion is not None and 'LDS_MEMORY' in work.completion
+            and work.issue is not None and 'LDS_MEMORY' in work.issue)
+
+
 def _wave_local(hw, op, work):
     if not op.results or work.outputs != tuple(v.uid for v in op.results):
         return False
@@ -160,6 +174,7 @@ class WaveExpansion:
     stages: tuple | None
     read: bool
     shuffle: int
+    transient_read: bool = False
 
     kind = 'wave_local'
     lds_results = ()
@@ -196,7 +211,8 @@ class WaveExpansion:
         else:
             yield replace(work, services=self.services, inputs=args, issue=self.wave_issue, outputs=outputs,
                           request='', completion=self.completion, source_lowering=None, logical_wave=wave,
-                          queued_lds_read=bool(self.read and getattr(work.memory, 'complete', False)),
+                          queued_lds_read=self.transient_read or bool(self.read and getattr(work.memory, 'complete', False)),
+                          scratch_end=False if self.transient_read else work.scratch_end,
                           wave_services=tuple((family, wave, amount) for family, amount in self.issue.items()))
 
     @cached_property
@@ -211,7 +227,7 @@ class WaveExpansion:
         if self.work.request and shuffles:
             parts.append(Work(0., inputs=tuple(shuffles), source=self.work.source, request=self.work.request))
         parts.append(Work(0., inputs=tuple(ready), outputs=self.work.outputs, source=self.work.source,
-                          request='' if shuffles else self.work.request))
+                          request='' if shuffles else self.work.request, scratch_end=self.transient_read))
         return tuple(parts)
 
     def admissions(self, placement, count):
@@ -245,10 +261,10 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
 
     A CTA with more waves than SIMD slots time-shares those slots. Keeping
     each wave's production/consumption chain lets a ready wave issue while
-    its sibling waits. Literal scalar LDS reads can also supply each wave
-    separately, as can a proved same-word atomic return. Their bank work and
-    complete LGKM join remain visible to publication, memory hazards and
-    control. Collective issue phases are useful even for one wave: another
+    its sibling waits. Literal scalar LDS reads, the published scalar result
+    of a reduction, and a proved same-word atomic can supply waves separately.
+    Their bank work and complete LGKM join remain visible to publication,
+    memory hazards and control. Collective issue phases are useful even for one wave: another
     resident CTA may use the other port.
     """
     waves = hw.p.warps
@@ -262,28 +278,33 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
     partial_lgkm = bool(counter_limits(nodes).get('lgkm', 0))
 
     def scope(body):
-        bound, atomic_results = set(), set()
+        bound, atomic_results, reduction_results = set(), set(), set()
         out = []
         for work in body:
             if isinstance(work, Loop):
                 out.append(replace(work, body=scope(work.body)))
                 bound.clear()
                 atomic_results.clear()
+                reduction_results.clear()
                 continue
             if isinstance(work, Flow):
                 out.append(replace(work, blocks=tuple((name, scope(block), parents) for name, block, parents in work.blocks)))
                 bound.clear()
                 atomic_results.clear()
+                reduction_results.clear()
                 continue
             out.append(work)
             if work.barrier or work.gate or work.in_order or work.waits:
                 bound.clear()
                 atomic_results.clear()
+                reduction_results.clear()
                 continue
             previous = set(work.inputs) & bound
             follows_atomic = not atomic_results.isdisjoint(work.inputs)
+            follows_reduction = not reduction_results.isdisjoint(work.inputs)
             bound.difference_update(work.outputs)
             atomic_results.difference_update(work.outputs)
+            reduction_results.difference_update(work.outputs)
             op = operations.get(work.source_operation)
             if (op is None or work.device_expansion is not None or work.lds_results
                     or work.request not in ('', 'lgkm') or (work.request == 'lgkm' and partial_lgkm)):
@@ -303,9 +324,10 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     evidence.append((work.source, waves, True))
                 continue
             recipe = getattr(work.source_lowering[1], 'wave_steps', ()) if work.source_lowering else ()
-            if not time_shared and not recipe and not follows_atomic:
+            published = _published_scalar_reduce(op, work)
+            if not (time_shared or recipe or follows_atomic or published or follows_reduction):
                 continue
-            read = _scalar_lds_read(hw, op, work)
+            read = published or _scalar_lds_read(hw, op, work)
             if not read and (work.memory or work.reads or work.writes or work.shared_allocations
                              or not _wave_local(hw, op, work)):
                 continue
@@ -317,11 +339,11 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             wave_issue = issue if not read else dict(issue, LDS_MEMORY=work.issue['LDS_MEMORY'] / waves)
             completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if read else None
             stages = collective_steps(work, waves, issue, recipe) if recipe else None
-            if not time_shared and not stages and not follows_atomic:
+            if not (time_shared or stages or follows_atomic or published or follows_reduction):
                 continue
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
             recipe = WaveExpansion(work, waves, frozenset(previous), per_wave, issue, wave_issue,
-                                   completion, stages, read, last_shuffle)
+                                   completion, stages, read, last_shuffle, transient_read=published)
             if recipe.certified():
                 expansion = recipe
             else:
@@ -332,6 +354,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 bound.update(work.outputs)
                 if follows_atomic:
                     atomic_results.update(work.outputs)
+                if published or follows_reduction:
+                    reduction_results.update(work.outputs)
                 evidence.append((work.source, waves, bool(previous)))
         return out
 

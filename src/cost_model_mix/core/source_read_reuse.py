@@ -8,6 +8,7 @@ from enum import Flag, auto
 
 from ..models.static_memory import written_bases
 from ..models.ttgir.memory_access import default_cache
+from ..models.ttgir.ttgir_ir import selected_value
 from .memory import CACHE_LINE_BYTES, Region, cache_line_coverage
 
 
@@ -22,7 +23,7 @@ class ReadScope(Flag):
     ITERATION = auto()
 
 
-def immutable_load_scopes(program, instance):
+def immutable_load_scopes(program, instance, *, control_pids=(), grid=(1, 1, 1)):
     """Label addresses AND predicates by where the same footprint can recur.
 
     The same SSA load can execute again within a CTA even when PID changes
@@ -41,6 +42,19 @@ def immutable_load_scopes(program, instance):
                   if op.opcode == 'scf.for' and op.induction is not None}
     args = {arg.uid for arg in program.arguments}
     memo = {}
+    evaluator = None
+    fixed = dict(control_pids)
+    dimensions = tuple(grid) + (1,) * (3 - len(grid))
+    if fixed:
+        from ..models.grid_domain import coordinates
+        from ..models.ttgir.ttgir_ir import Evaluator
+        pid = tuple(fixed.get(axis, 0 if dimensions[axis] == 1 else symbol)
+                    for axis, symbol in enumerate(coordinates(None, grid)))
+        evaluator = Evaluator(program, instance.get('sizes', {}), pid, dimensions)
+
+    def selected(value):
+        # Never use the numeric representative PID or read a tensor payload.
+        return selected_value(value, evaluator) if evaluator is not None else None
 
     def combined(values):
         scope = ReadScope.LAUNCH
@@ -65,7 +79,10 @@ def immutable_load_scopes(program, instance):
                 scope = bounds | ReadScope.ITERATION
         elif producer is not None:
             if producer.opcode == 'tt.get_program_id':
-                scope = ReadScope.CTA
+                axis = producer.attrs.get('dimension', 0)
+                scope = ReadScope.LAUNCH if axis in fixed or fixed and dimensions[axis] == 1 else ReadScope.CTA
+            elif (source := selected(value)) is not None:
+                scope = variation(source)
             elif producer.opcode in _PURE or producer.opcode.startswith('arith.'):
                 scope = combined(producer.operands)
         memo[value.uid] = scope
@@ -82,6 +99,10 @@ def immutable_load_scopes(program, instance):
             producer = value.producer
             if producer is None:
                 break
+            choice = selected(value)
+            if choice is not None:
+                value = choice
+                continue
             if producer.opcode == 'tt.addptr' and len(producer.operands) == 2:
                 offset = variation(producer.operands[1])
                 if offset is None:
@@ -98,9 +119,14 @@ def immutable_load_scopes(program, instance):
             continue
         operands = op.operands
         if op.opcode == 'hcug.buffer_load':
-            if len(operands) < 2 or operands[0].uid not in args or operands[0].typ.address_space != 1:
+            if len(operands) < 2:
                 continue
-            base, offsets, inherited = operands[0], operands[1:2], ReadScope.LAUNCH
+            proof = pointer_scope(operands[0]) if fixed else (
+                (operands[0], ReadScope.LAUNCH) if operands[0].uid in args and operands[0].typ.address_space == 1 else None)
+            if proof is None:
+                continue
+            base, inherited = proof
+            offsets = operands[1:2]
             mask_args = operands[2:3]
         else:
             proof = pointer_scope(operands[0])
