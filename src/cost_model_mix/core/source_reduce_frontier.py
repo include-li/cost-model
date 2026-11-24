@@ -1,4 +1,4 @@
-"""Streaming VMEM/LDS packet → BF16 widen → row-local reduction dependency.
+"""Streaming VMEM/LDS packet → BF16 widen → optional square → reduction.
 
 Each scalar conversion waits for its source register's load packet, and each
 locally folded output waits for just its own inputs. The original wave shuffle,
@@ -8,7 +8,7 @@ the complete local partial set. Everything remains grouped on fallback.
 from collections import defaultdict
 from dataclasses import replace
 
-from .algebra import Work, proved_expansion
+from .algebra import Flow, Loop, Work, proved_expansion
 from .source_frontiers import register_packet_frontier
 
 
@@ -55,6 +55,34 @@ def _extend(hw, cast, reader, replay_work, normalized):
     return (*steps, modified, tuple(raw for _, raw in groups)) if steps is not None else None
 
 
+def _square(hw, work, widened, replay_work):
+    """A single, exactly priced v_mul_f32 per live local register."""
+    op, plan = work.source_lowering
+    if (op.opcode != 'arith.mulf' or len(op.operands) != 2 or len(op.results) != 1
+            or op.operands[0].uid != op.operands[1].uid
+            or op.results[0].typ != op.operands[0].typ or op.results[0].typ.element != 'f32'
+            or len(plan.lookups) != 1):
+        return None
+    row, = plan.lookups
+    if (row['primitive'] != 'v_mul_f32' or row['issued_waves'] != hw.p.warps
+            or row['inferred_instructions_per_wave'] != len(widened)):
+        return None
+    groups = defaultdict(list)
+    for reg, token in sorted(widened.items()):
+        groups[token].append(reg)
+    steps, squared = [], {}
+    for source, registers in groups.items():
+        target = ('squared-registers', op.uid, registers[0])
+        sub = hw.primitive('v_mul_f32', 'valu', len(registers))
+        if sub.unknown:
+            return None
+        steps.append(replay_work(hw, op, sub, (source,), (target,)))
+        squared.update(dict.fromkeys(registers, target))
+    steps.append(Work(0., inputs=tuple(step.outputs[0] for step in steps), outputs=work.outputs, source=work.source))
+    expansion = proved_expansion(work, steps, 'register_square', frontier_inputs=groups)
+    return (expansion, squared) if expansion is not None else None
+
+
 def _locally_reduced(hw, reduction, packets, replay_work):
     op, plan = reduction.source_lowering
     if plan.register_reduce_suffix is None or len(op.operands) != 1 or len(op.results) != 1:
@@ -64,7 +92,7 @@ def _locally_reduced(hw, reduction, packets, replay_work):
     # Bound expanded ALU events by the exact number of fold edges,
     # not by the length of a loop-carried sum. A 64-point single-lane
     # chain needs only 63 additions, comparable to 8 independent chains.
-    if (len(layout.shape) != 2 or any(n < 1 or n & (n - 1) for n in layout.shape) or
+    if (len(layout.shape) not in (1, 2) or any(n < 1 or n & (n - 1) for n in layout.shape) or
             size <= 1 or outputs * (size - 1) > 64):
         return None
     # A basis may not permute both dimensions. The per-thread output then
@@ -75,7 +103,7 @@ def _locally_reduced(hw, reduction, packets, replay_work):
     groups = defaultdict(list)
     for r in sorted(packets):
         coord = layout.apply(r, 0, 0)
-        groups[coord[1 - axis]].append(r)
+        groups[coord[:axis] + coord[axis + 1:]].append(r)
     if len(groups) != outputs or any(len(r) != size for r in groups.values()):
         return None
     if any(len({layout.apply(r, 0, 0)[axis] for r in regs}) != size for regs in groups.values()):
@@ -96,21 +124,37 @@ def _locally_reduced(hw, reduction, packets, replay_work):
 
 
 def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
-    """Do not use these acyclic packet replacements in opaque control scopes."""
-    if any(not isinstance(node, Work) for node in nodes):
-        return nodes
+    """Rewrite within one acyclic scope at a time; never cross a loop latch."""
     definitions = {}
     aliases = {}
     for n in nodes:
+        if isinstance(n, Loop):
+            aliases[id(n)] = replace(n, body=expose_register_reductions(hw, n.body, evidence, replay_work, normalized))
+            definitions.clear()
+            continue
+        if isinstance(n, Flow):
+            aliases[id(n)] = replace(n, blocks=tuple((name, expose_register_reductions(hw, body, evidence, replay_work, normalized), parents)
+                                                    for name, body, parents in n.blocks))
+            definitions.clear()
+            continue
+        if n.barrier or n.gate or n.in_order or n.waits:
+            definitions.clear()
+            continue
         if n.source_lowering:
             op, plan = n.source_lowering
-            if (len(n.outputs) == 1 and (op.opcode == 'arith.extf' or
+            if (len(n.outputs) == 1 and (op.opcode in ('arith.extf', 'arith.mulf') or
                     op.opcode in ('hcug.buffer_load', 'tt.load') and n.device_expansion is not None or
                     op.opcode == 'ttg.convert_layout' and plan.lds_packet_stream is not None)):
                 definitions[n.outputs[0]] = n
             if op.opcode != 'tt.reduce' or len(n.inputs) != 1 or plan.register_reduce_suffix is None:
                 continue
             convert = definitions.get(n.inputs[0])
+            square = None
+            if convert is not None and convert.source_lowering[0].opcode == 'arith.mulf':
+                square = convert
+                if len(square.inputs) != 2 or square.inputs[0] != square.inputs[1]:
+                    continue
+                convert = definitions.get(square.inputs[0])
             if convert is None or convert.source_lowering[0].opcode != 'arith.extf' or len(convert.inputs) != 1:
                 continue
             load = definitions.get(convert.inputs[0])
@@ -120,6 +164,12 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
             if result is None:
                 continue
             stages, packets, qualified, raw = result
+            square_expansion = None
+            if square is not None:
+                squared = _square(hw, square, packets, replay_work)
+                if squared is None:
+                    continue
+                square_expansion, packets = squared
             reduction = _locally_reduced(hw, n, packets, replay_work)
             if not reduction:
                 continue
@@ -131,8 +181,11 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
             if read_expansion is not None:
                 aliases[id(load)] = replace(load, device_expansion=read_expansion)
             aliases[id(convert)] = replace(convert, device_expansion=cast_expansion)
+            if square_expansion is not None:
+                aliases[id(square)] = replace(square, device_expansion=square_expansion)
             aliases[id(n)] = replace(n, device_expansion=fold_expansion)
             evidence.append({'load_line': load.source, 'load_kind': 'LDS' if qualified is not None else 'VMEM',
                              'widen_line': convert.source, 'reduction_line': n.source,
-                             'widen_packets': len(stages) - 1, 'register_fold_steps': len(reduction) - 1})
+                             'widen_packets': len(stages) - 1, 'register_fold_steps': len(reduction) - 1,
+                             'square_line': square.source if square is not None else None})
     return [aliases.get(id(n), n) for n in nodes]

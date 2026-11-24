@@ -159,10 +159,38 @@ def summarized_atomic(hw,op,typ,pointers,mask,sample,registers,coordinate,in_bou
         'shape':typ.shape,'possible_active_lanes_by_request':[list(counts) for _,counts in requests]},
         'analysis_approximation':cohort.proof})
     out.reason=cohort.proof['contract']
+    bind_nonreturn_enqueue(hw, out, primitive, requests)
     same_word = (direct_local_index(pointers, sample) is not None and
                  cohort.proof['routing_domain_evidence']['source'] == 'SSA coordinate-uniform atomic address')
     out.atomic_wave_release = returning_wave_proof(hw, op, primitive, cohort, requests, same_word)
     return out
+
+
+def bind_nonreturn_enqueue(hw, plan, primitive, requests):
+    """Attach the SIMD-side issue work to an already priced CU-bank cohort.
+
+    Partial runtime masks still reserve one full enqueue per possible
+    issuing wave. No return token or partial LGKM wait is invented. The
+    cohort's measured last-issue span (which may include bank backpressure)
+    remains a clock endpoint, not another reservation on the issue port.
+    """
+    if primitive!='ds_add_u32' or hw.p.target!='hip:gfx936' or hw.p.wave_size!=64:
+        return
+    ticks=getattr(hw.cal,'nonreturn_atomic_enqueue_ticks',0.)
+    if not ticks or not requests:return
+    waves=hw.p.warps
+    claims=Counter()
+    for issued,counts in requests:
+        if (len(counts)!=waves or any(not 0<=lanes<=64 for lanes in counts)
+                or issued!=sum(lanes>0 for lanes in counts)):
+            return
+        claims.update(wave for wave,lanes in enumerate(counts) if lanes>0)
+    if not claims:return
+    plan.demand['LGKM']=sum(claims.values())*ticks
+    plan.wave_coverage.add('LGKM')
+    plan.wave_demand.update({('LGKM',wave):count*ticks for wave,count in claims.items()})
+    plan.geometry.append({'atomic_enqueue':{'isolated_ticks_per_wave_request':ticks,
+                                             'wave_request_counts':tuple(sorted(claims.items()))}})
 
 
 def returning_wave_proof(hw, op, primitive, cohort, requests, same_word):

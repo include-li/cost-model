@@ -12,6 +12,7 @@ import math
 
 
 MAX_DOMAIN_CLASSES = 4096  # Analysis budget; exhaustion is an explicit gap.
+MAX_CONTROL_SLICES = 8     # Bound repeated static analysis, not CTA work.
 
 
 class DomainError(ValueError):
@@ -49,6 +50,7 @@ class LaunchClass:
     cardinality: int
     coordinates: tuple
     axes: tuple
+    fixed_control: tuple = ()
 
     def as_dict(self,total):
         return dict(point=self.point,coordinates=list(self.coordinates),
@@ -58,13 +60,20 @@ class LaunchClass:
 
 
 class DomainFacts:
-    def __init__(self,program,instance,domain):
+    def __init__(self,program,instance,domain,*,fixed=()):
         from .ttgir.ttgir_ir import Evaluator
         self.program=program;self.domain=tuple(domain)+(1,)*(3-len(domain))
+        self.fixed=dict(fixed)
         from .static_memory import bind
         memory=bind(instance)
         self.evaluator=Evaluator(program,instance.get('sizes',{}),(0,0,0),self.domain,static_memory=memory)
-        self.static_evaluator=Evaluator(program,instance.get('sizes',{}),coordinates(None,self.domain),self.domain,static_memory=memory) if memory else None
+        symbols=coordinates(None,self.domain)
+        pid=tuple(self.fixed.get(axis, 0 if self.domain[axis]==1 else symbol)
+                  for axis,symbol in enumerate(symbols)) if self.fixed else symbols
+        self.static_evaluator=Evaluator(program,instance.get('sizes',{}),pid,self.domain,static_memory=memory) if memory else None
+        # A point evaluator cannot prove branch invariance. Leave every
+        # remaining nontrivial PID symbolic, even when only one lane is used.
+        self.control_evaluator=(self.static_evaluator or Evaluator(program,instance.get('sizes',{}),pid,self.domain)) if self.fixed else None
         self.memo={};self.active=set();self.periods=[1,1,1]
         self.unresolved_axes=set();self.dependencies={}
         self.cuts=[{0,n} for n in self.domain]
@@ -81,7 +90,7 @@ class DomainFacts:
         finally:self.active.remove(value.uid)
 
     def _form(self,value):
-        from .ttgir.ttgir_ir import known
+        from .ttgir.ttgir_ir import known, selected_value
         op=value.producer
         if op is None:
             if value.uid in self.inductions:
@@ -111,6 +120,9 @@ class DomainFacts:
             return AffineRange(0,0,unknown=(0,1) if bits==1 else (-(1<<(bits-1)),(1<<(bits-1))-1))
         if code=='tt.get_program_id':
             axis=op.attrs.get('dimension',0)
+            if axis in self.fixed or self.fixed and self.domain[axis]==1:
+                point=self.fixed.get(axis,0)
+                return AffineRange(point,point)
             return AffineRange(0,0,tuple(int(i==axis) for i in range(3)))
         if code=='tt.get_num_programs':
             n=self.domain[op.attrs.get('dimension',0)];return AffineRange(n,n)
@@ -123,6 +135,18 @@ class DomainFacts:
         if code in ('tt.splat','tt.broadcast','tt.expand_dims','tt.reshape','tt.trans','tt.split',
                     'ttg.convert_layout','tt.bitcast','arith.extsi','arith.extui','arith.index_cast'):
             return self.form(args[0]) if args else None
+        if code=='arith.trunci' and self.fixed:
+            source=self.form(args[0])
+            if source is None or value.typ.bits < 2:return None
+            low,high=source.lower+source.unknown[0],source.upper+source.unknown[1]
+            for axis,coefficient in enumerate(source.coefficients):
+                end=coefficient*(self.domain[axis]-1)
+                low+=min(0,end);high+=max(0,end)
+            limit=1<<(value.typ.bits-1)
+            return source if -limit<=low<=high<limit else None
+        if code in ('arith.select','scf.if') and self.control_evaluator is not None:
+            source=selected_value(value,self.control_evaluator)
+            return self.form(source) if source is not None else None
         if code=='tt.addptr' and len(args)==2:
             a,b=[self.form(v) for v in args]
             return a.plus(b) if a is not None and b is not None else None
@@ -251,6 +275,54 @@ class DomainFacts:
                         self.periods[axis]=math.lcm(self.periods[axis],span//math.gcd(abs(fraction.numerator),span))
         return self
 
+    def control_slices(self):
+        """Enumerate a short task axis, not an arbitrary nonlinear launch.
+
+        Resolve recipes such as `stride = if pid_y == 0 ...` before checking
+        address congruences on the potentially very large token axis. A
+        branch involving payload data is still opaque in the new evaluator.
+        """
+        axes=set()
+        for op in self.program.operations:
+            if op.opcode not in ('scf.if','arith.select') or not op.operands or op.operands[0].typ.shape:
+                continue
+            used={axis for axis in self.axes(op.operands[0]) if self.domain[axis]>1}
+            if used and math.prod(self.domain[axis] for axis in used)<=MAX_CONTROL_SLICES:
+                axes.update(used)
+        axes=sorted(axes)
+        if not axes or math.prod(self.domain[axis] for axis in axes)>MAX_CONTROL_SLICES:
+            return ()
+        return (tuple(zip(axes,points)) for points in product(*(range(self.domain[a]) for a in axes)))
+
+
+def _partition(facts):
+    axes=[]
+    for axis,(n,cuts,period) in enumerate(zip(facts.domain,facts.cuts,facts.periods)):
+        if axis in facts.fixed:
+            point=facts.fixed[axis]
+            axes.append([(point,1,(point,point+1,1,0))])
+            continue
+        classes=[]
+        boundaries=sorted(cuts)
+        for lo,hi in zip(boundaries,boundaries[1:]):
+            if len(classes)+min(period,hi-lo)>MAX_DOMAIN_CLASSES:
+                raise DomainError('Launch axis classes exceed the analysis budget')
+            for residue in range(min(period,hi-lo)):
+                first=lo+residue
+                cardinality=1+(hi-1-first)//period
+                classes.append((first,cardinality,(lo,hi,period,first%period)))
+        axes.append(classes)
+    if math.prod(map(len,axes))>MAX_DOMAIN_CLASSES:
+        raise DomainError('Launch congruence classes exceed the analysis budget')
+    result=[]
+    fixed=tuple(facts.fixed.items())
+    for entries in product(*axes):
+        x,y,z=(row[0] for row in entries)
+        point=x+facts.domain[0]*(y+facts.domain[1]*z)
+        result.append(LaunchClass(point,math.prod(row[1] for row in entries),(x,y,z),
+                                  tuple(row[2] for row in entries),fixed))
+    return tuple(result)
+
 
 def launch_classes(domain,program=None,instance=None):
     domain=tuple(int(n) for n in domain) or (1,)
@@ -264,41 +336,41 @@ def launch_classes(domain,program=None,instance=None):
     if cache is None:cache={};program.launch_domain_facts=cache
     key=(domain,repr(sorted((instance or {}).get('sizes',{}).items())))
     if key in cache:return cache[key]
-    facts=DomainFacts(program,instance or {},domain).collect()
-    if facts.unresolved_axes:
-        raise DomainError('Unproved nonlinear/runtime loop dependence on launch axes '+str(sorted(facts.unresolved_axes)))
-    axes=[]
-    for n,cuts,period in zip(facts.domain,facts.cuts,facts.periods):
-        classes=[]
-        for lo,hi in zip(sorted(cuts),sorted(cuts)[1:]):
-            if len(classes)+min(period,hi-lo)>MAX_DOMAIN_CLASSES:
-                raise DomainError('Launch axis classes exceed the analysis budget')
-            for residue in range(min(period,hi-lo)):
-                first=lo+residue
-                cardinality=1+(hi-1-first)//period
-                classes.append((first,cardinality,(lo,hi,period,first%period)))
-        axes.append(classes)
-    count=math.prod(map(len,axes))
-    if count>MAX_DOMAIN_CLASSES:raise DomainError('Launch congruence classes exceed the analysis budget')
-    result=[]
-    for entries in product(*axes):
-        xyz=tuple(row[0] for row in entries)
-        point=xyz[0]+facts.domain[0]*(xyz[1]+facts.domain[1]*xyz[2])
-        result.append(LaunchClass(point,math.prod(row[1] for row in entries),xyz,tuple(row[2] for row in entries)))
+    instance=instance or {}
+    facts=DomainFacts(program,instance,domain).collect()
+    if not facts.unresolved_axes:
+        result=_partition(facts)
+    else:
+        result=[]
+        error=DomainError('Unproved nonlinear/runtime loop dependence on launch axes '+str(sorted(facts.unresolved_axes)))
+        for fixed in facts.control_slices():
+            branch=DomainFacts(program,instance,domain,fixed=fixed).collect()
+            if branch.unresolved_axes:raise error
+            rows=_partition(branch)
+            if len(result)+len(rows)>MAX_DOMAIN_CLASSES:
+                raise DomainError('Launch control slices exceed the analysis budget')
+            result.extend(rows)
+        if not result:raise error
     assert sum(row.cardinality for row in result)==total
     result=tuple(result);cache[key]=result
     return result
 
 
-def domain_points(domain,program=None,instance=None):
-    total=math.prod(domain) if domain else 1
-    try:return [(row.point,row.cardinality/total) for row in launch_classes(domain,program,instance)]
+def domain_scenes(domain,program=None,instance=None):
+    """Return proved classes, or a single symbolic upper-bound scene."""
+    try:return launch_classes(domain,program,instance)
     except DomainError as error:
         if program is None:raise
         bounds=getattr(program,'launch_domain_bounds',None)
         if bounds is None:bounds={};program.launch_domain_bounds=bounds
         bounds[tuple(domain)]=str(error)
-        return [(None,1.)]  # One symbolic upper-bound scene, never a sampled CTA.
+        return (None,)  # Never use a sampled CTA as the fallback.
+
+
+def domain_points(domain,program=None,instance=None):
+    total=math.prod(domain) if domain else 1
+    return [(row.point,row.cardinality/total) if row is not None else (None,1.)
+            for row in domain_scenes(domain,program,instance)]
 
 
 def coordinates(point,domain):

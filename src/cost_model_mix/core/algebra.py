@@ -105,7 +105,7 @@ class Work:
     atomic_wave_release: object = None  # bound same-word packet contract, not a scalar wait hint
     lds_ticket_packets: tuple = ()  # source store proof and physically priced register/wave requests
     queued_lds_store: bool = False  # alias admission/retirement are explicit in the enclosing expansion
-    queued_lds_read: bool = False  # proved wave-local, read-only scalar/packed LDS request
+    queued_lds_read: bool = False  # proved read-only wave packet (explicit memory or fenced transient scratch)
     ticket_store_bank_guard: bool = False  # no independent LDS service credit against earlier atomic work
 
 
@@ -119,7 +119,7 @@ def queued_lds_wave(work, port):
     return work.logical_wave is not None and (
         (port == 'LDS_ATOMIC_SHARED' and work.relaxed_lds_atomic)
         or (port == 'LDS_MEMORY' and (work.queued_lds_store or
-                                     (work.queued_lds_read and work.reads and not work.writes))))
+                                     (work.queued_lds_read and (work.reads or not work.memory) and not work.writes))))
 
 
 def proved_expansion(work, parts, kind, *, frontier_inputs=()):
