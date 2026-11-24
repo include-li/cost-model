@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from cost_model_mix.core.algebra import delay, latest
 from cost_model_mix.core.calendar import (Timeline, clock_state, device_programs, prebind_request, ready_successors,
-                                          serial_graph_bound, _replay_device_graphs)
+                                          replay_cohort, serial_graph_bound, _replay_device_graphs)
 from cost_model_mix.core.clock_factoring import MonotoneClocks, factor_clock_links
 from cost_model_mix.core.clock_rows import ClockInputs, ClockRows, contract_dense_row, successor_links
 from cost_model_mix.core.dispatch_program import ClockProgram, device_port, ordered_port_projection
@@ -134,6 +134,42 @@ class WeightedClockFactoring(unittest.TestCase):
         with patch.object(ClockProgram, 'compile') as compile_program:
             device_programs([(graph,)], None, None, (4,), requests=[(None, replicas, earlier, None)])
         compile_program.assert_called_once_with(graph, share_clocks=True, cut_events=frozenset({2}))
+
+    def test_shared_notifications_pull_weights_after_pure_clocks_and_port_waits(self):
+        timeline = Timeline([])
+        clocks = ClockRows()
+        events = [({}, ())]
+        for i in range(1, 158):
+            ports = (('VALU', .131), ('LDS_MEMORY', .071)) if i % 3 == 0 else (('VALU', .19),)
+            events.append(({i - 1: .032}, ports))
+        pure = len(events)
+        events.append((clocks.widen({i: .309 + i % 9 * .101 for i in range(1, pure)}), ()))
+        for j in range(77):
+            weights = {i: (i % 29 + (i + j) % 3) * .013 for i in range(1, pure)}
+            weights[pure] = .733 + (j % 5) * .023
+            events.append((clocks.widen(weights), (('VALU', .097),)))
+        events.append(({i: .024 for i in range(pure + 1, len(events))}, ()))
+        timeline.events = events
+        graph = timeline.graph(compact=True)
+        self.assertIsInstance(graph[0], ClockInputs)
+        self.assertIsNotNone(graph[0].indices[pure])
+        for count in (1, 2):
+            expected, classes = replay_cohort([graph], [1.], count, count)
+            states = []
+
+            def remember(*args, **kwargs):
+                state = clock_state(*args, **kwargs)
+                states.append(state)
+                return state
+
+            with patch('cost_model_mix.core.clock_factoring._PULL_MIN_EDGES', 1), patch(
+                    'cost_model_mix.core.calendar.clock_state', side_effect=remember):
+                actual, observed = replay_cohort([graph], [1.], count, count)
+            self.assertEqual(actual.hex(), expected.hex())
+            self.assertEqual(observed, classes)
+            self.assertEqual(len(states), count)
+            self.assertTrue(all(state.program.pull for state in states))
+            self.assertTrue(all(None in state.block_values for state in states))
 
     def test_one_reader_zero_joins_keep_rounded_values_and_publication(self):
         rows = [(), ((0, 0.),), ((0, 0.),)]

@@ -12,6 +12,7 @@ This is an execution representation, not a Timeline graph rewrite. In
 particular the device's request/return proof and the model's replay budgets
 continue to use the original graph.
 """
+from dataclasses import dataclass
 from functools import lru_cache
 from itertools import chain, groupby
 import math
@@ -25,6 +26,8 @@ _MIN_EDGES = 4096
 _RADIX_BITS = 3
 _DOMINANCE_MIN_EDGES = 4_000_000
 _FRONTIER_CACHE_SIZE = 1 << 15
+_PULL_MIN_EDGES = 4_000_000
+_PULL_MAX_BLOCKS = 1 << 20
 
 
 class MonotoneClocks:
@@ -188,6 +191,102 @@ def factor_clock_links(uses, indegrees):
     shared = SharedMaxima(len(uses))
     rows = [shared.row(edges) for edges in incoming]
     return shared.emit(rows, edge_count)
+
+
+@dataclass(frozen=True)
+class PullClockBlock:
+    entries: tuple
+    latest_parents: int | None
+    maximum_lag: float
+
+
+@dataclass(frozen=True)
+class PullClockWeights:
+    rows: tuple
+    blocks: tuple
+    shapes: tuple
+
+
+def factor_clock_readiness(inputs, indegrees, services, device_port):
+    """Compile notifications and bind each weighted subexpression once."""
+    rows, indices = inputs.rows, inputs.indices
+    edge_count = sum(indegrees)
+    if edge_count < _PULL_MIN_EDGES:
+        return None
+    sampled = [row for row in rows[::max(1, len(rows) // 64)] if isinstance(row, ClockRow)]
+    shapes = {(block.index, block.origins) for row in sampled for block in row.blocks}
+    if not shapes or sum(len(row.blocks) for row in sampled) < 2 * len(shapes):
+        return None
+    shared = SharedMaxima(len(rows))
+    order = MonotoneClocks(inputs, services, device_port, cut_events=())
+    shapes = {}
+    bound_blocks = {}
+    weight_ids = {}
+    weighted_rows = []
+    weights = []
+    shape_parents = []
+    notifications = []
+
+    def weight_slot(entries, shape=None):
+        slot = weight_ids.get(entries)
+        if slot is None:
+            slot = weight_ids[entries] = len(weights)
+            maximum = max(lag for _, lag in entries) if shape is not None else 0.
+            weights.append(PullClockBlock(entries, shape, maximum))
+        return slot
+
+    for target, row in enumerate(rows):
+        if isinstance(row, ClockRow):
+            chunks = []
+            operands = []
+            for block in row.blocks:
+                binding = bound_blocks.get(block)
+                if binding is None:
+                    if block.origins.bit_count() != len(block.entries) or any(
+                            not math.isfinite(lag) for _, lag in block.entries):
+                        return None
+                    shape = block.index, block.origins
+                    bound_shape = shapes.get(shape)
+                    if bound_shape is None:
+                        if any(indices[parent] is None or indices[parent] >= target
+                               for parent in block_origins(*shape)):
+                            return None
+                        # Only causally maximal parents need to notify
+                        # the row. Every dropped ancestor has published
+                        # by the time its descendant notifies it.
+                        left = block.origins
+                        base = block.index << BLOCK_BITS
+                        frontier = []
+                        latest_parents = []
+                        while left:
+                            newest = left.bit_length() - 1
+                            parent = base + newest
+                            frontier.append((indices[parent], 0.))
+                            latest_parents.append(parent)
+                            left &= ~((1 << newest) | order.ancestors[parent])
+                        bound_shape = shapes[shape] = shared.intern(reversed(frontier)), len(shape_parents)
+                        shape_parents.append(tuple(latest_parents))
+                    signal, shape_id = bound_shape
+                    binding = bound_blocks[block] = signal, weight_slot(block.entries, shape_id)
+                    if len(weights) > _PULL_MAX_BLOCKS:
+                        return None
+                signal, slot = binding
+                chunks.append((block.index, signal))
+                operands.append(slot)
+            notifications.append(shared.group(chunks) if chunks else ())
+            weighted_rows.append(tuple(operands))
+        else:
+            if any(indices[parent] is None or indices[parent] >= target or not math.isfinite(lag)
+                   for parent, lag in row.items()):
+                return None
+            notifications.append(shared.row(tuple((indices[parent], 0.) for parent in sorted(row))))
+            weighted_rows.append((weight_slot(tuple(row.items())),) if row else ())
+            if len(weights) > _PULL_MAX_BLOCKS:
+                return None
+    execution = shared.emit(notifications, edge_count, allow_direct=True)
+    if execution is None:
+        return None
+    return execution, PullClockWeights(tuple(weighted_rows), tuple(weights), tuple(shape_parents))
 
 
 def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=True, cut_events=None):
