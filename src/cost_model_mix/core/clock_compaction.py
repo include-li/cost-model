@@ -1,6 +1,7 @@
 """Keep zero-delay joins in the executable graph without expanding them."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 import math
 
 from .clock_rows import BLOCK_BITS, BLOCK_SIZE, ClockRow, block_origins, contraction_cost
@@ -36,24 +37,33 @@ class DeferredJoins:
             for source, lag in terms:
                 row[source] = max(row.get(source, -math.inf), lag)
 
+        # Each member precedes its reader, so the inherited values are
+        # complete at the first use and stay fixed across all later uses.
+        @lru_cache(maxsize=1 << 15)
+        def project(region):
+            weights = {}
+            for block in region.blocks:
+                band = block.index
+                if block.origins & wanted[band]:
+                    if block not in direct_blocks:
+                        direct_blocks[block] = tuple((p, w) for p, w in block.entries if p in least)
+                    merge(weights, direct_blocks[block])
+                inherited = block.origins & available[band]
+                if inherited:
+                    shape = band, inherited
+                    if shape not in inherited_blocks:
+                        projected = {}
+                        for parent in block_origins(*shape):
+                            merge(projected, prior[parent].items())
+                        inherited_blocks[shape] = tuple(projected.items())
+                    merge(weights, inherited_blocks[shape])
+            return tuple(weights.items())
+
         for origin, row in zip(inputs.ids, inputs.rows):
             weights = {}
             if isinstance(row, ClockRow):
-                for block in row.blocks:
-                    band = block.index
-                    if block.origins & wanted[band]:
-                        if block not in direct_blocks:
-                            direct_blocks[block] = tuple((p, w) for p, w in block.entries if p in least)
-                        merge(weights, direct_blocks[block])
-                    inherited = block.origins & available[band]
-                    if inherited:
-                        shape = band, inherited
-                        if shape not in inherited_blocks:
-                            projected = {}
-                            for parent in block_origins(*shape):
-                                merge(projected, prior[parent].items())
-                            inherited_blocks[shape] = tuple(projected.items())
-                        merge(weights, inherited_blocks[shape])
+                for region in row.ranges:
+                    merge(weights, project(region))
             else:
                 for parent, lag in row.items():
                     if parent in least:
@@ -89,21 +99,26 @@ def defer_zero_joins(incoming, removable, fanout, work_left):
 
     nonzero = [0] * len(pure)
     checked = set()
+    checked_ranges = set()
     for target, row in enumerate(incoming):
         if isinstance(row, ClockRow):
-            for block in row.blocks:
-                if block in checked:
+            for region in row.ranges:
+                if region in checked_ranges:
                     continue
-                mask = 0
-                if block.origins.bit_count() != len(block.entries):
-                    return None
-                for parent, lag in block.entries:
-                    if not 0 <= parent < target or not 0 <= lag <= _MAX_EXACT_LAG:
+                for block in region.blocks:
+                    if block in checked:
+                        continue
+                    mask = 0
+                    if block.origins.bit_count() != len(block.entries):
                         return None
-                    if lag != 0. or math.copysign(1., lag) < 0.:
-                        mask |= 1 << (parent % BLOCK_SIZE)
-                nonzero[block.index] |= mask & pure[block.index]
-                checked.add(block)
+                    for parent, lag in block.entries:
+                        if not 0 <= parent < target or not 0 <= lag <= _MAX_EXACT_LAG:
+                            return None
+                        if lag != 0. or math.copysign(1., lag) < 0.:
+                            mask |= 1 << (parent % BLOCK_SIZE)
+                    nonzero[block.index] |= mask & pure[block.index]
+                    checked.add(block)
+                checked_ranges.add(region)
         else:
             for parent, lag in row.items():
                 if not 0 <= parent < target or not 0 <= lag <= _MAX_EXACT_LAG:
@@ -127,7 +142,7 @@ def defer_zero_joins(incoming, removable, fanout, work_left):
             continue
         if isinstance(row, ClockRow):
             support = 0
-            for block in row.blocks:
+            for block in row.iter_blocks():
                 shape = block.index, block.origins
                 if shape not in shapes:
                     shapes[shape] = union(block_origins(*shape))

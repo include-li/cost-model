@@ -2,10 +2,10 @@
 
 An LDS publication can leave thousands of weighted predecessors in the
 control clock. Until the next gate, many instructions merge that same
-clock with a few SSA or issue edges. Store an unchanged range once, even
-when the rest of a row changes. The entries still denote the original
-origin and offset. In particular shift applies floating-point addition
-to each stored offset, before the offset is used by the ready calendar.
+clock with a few SSA or issue edges. Store unchanged ranges of blocks
+once, even when the rest of a row changes. The entries still denote the
+original origin and offset. Shift applies floating-point addition to
+each stored offset before it is used by the ready calendar.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
 BLOCK_BITS = 5
 BLOCK_SIZE = 1 << BLOCK_BITS
+RANGE_BLOCK_BITS = 3
+RANGE_BITS = BLOCK_BITS + RANGE_BLOCK_BITS
 _WIDE_ROW = 96
 _CACHE_LIMIT = 1 << 17
 
@@ -40,9 +42,19 @@ def block_origins(index, mask):
 
 
 @dataclass(frozen=True, eq=False, slots=True)
-class ClockRow(Mapping):
+class ClockRange:
+    index: int
     blocks: tuple
     size: int
+
+
+@dataclass(frozen=True, eq=False, slots=True)
+class ClockRow(Mapping):
+    ranges: tuple
+    size: int
+
+    def iter_blocks(self):
+        return (block for region in self.ranges for block in region.blocks)
 
     def __len__(self):
         return self.size
@@ -51,22 +63,48 @@ class ClockRow(Mapping):
         return (origin for origin, _ in self.items())
 
     def items(self):
-        return (item for block in self.blocks for item in block.entries)
+        return (item for block in self.iter_blocks() for item in block.entries)
 
     def values(self):
         return (lag for _, lag in self.items())
 
     def __getitem__(self, origin):
         index = origin >> BLOCK_BITS
-        for block in self.blocks:
-            if block.index == index:
-                for key, lag in block.entries:
-                    if key == origin:
-                        return lag
+        band = origin >> RANGE_BITS
+        for region in self.ranges:
+            if region.index > band:
                 break
-            if block.index > index:
+            if region.index == band:
+                for block in region.blocks:
+                    if block.index == index:
+                        for key, lag in block.entries:
+                            if key == origin:
+                                return lag
+                        break
+                    if block.index > index:
+                        break
                 break
         raise KeyError(origin)
+
+
+def _merge_by_index(left, right, merge_equal):
+    merged = []
+    i = j = 0
+    while i < len(left) and j < len(right):
+        a, b = left[i], right[j]
+        if a.index < b.index:
+            merged.append(a)
+            i += 1
+        elif b.index < a.index:
+            merged.append(b)
+            j += 1
+        else:
+            merged.append(a if a is b else merge_equal(a, b))
+            i += 1
+            j += 1
+    merged.extend(left[i:])
+    merged.extend(right[j:])
+    return tuple(merged)
 
 
 class ClockRows:
@@ -74,6 +112,8 @@ class ClockRows:
     def __init__(self):
         self.blocks = {}
         self.shifts = {}
+        self.ranges = {}
+        self.range_shifts = {}
 
     def block(self, index, entries, origins=None):
         block = self.blocks.get(entries)
@@ -85,10 +125,22 @@ class ClockRows:
                 self.blocks[entries] = block
         return block
 
+    def _range(self, index, blocks):
+        region = self.ranges.get(blocks)
+        if region is None:
+            region = ClockRange(index, blocks, sum(len(block.entries) for block in blocks))
+            if len(self.ranges) < _CACHE_LIMIT:
+                self.ranges[blocks] = region
+        return region
+
+    def _row(self, blocks):
+        regions = tuple(self._range(index, tuple(group)) for index, group in
+                        groupby(blocks, key=lambda block: block.index >> RANGE_BLOCK_BITS))
+        return ClockRow(regions, sum(region.size for region in regions))
+
     def pack(self, clock):
-        blocks = tuple(self.block(index, tuple(entries)) for index, entries in
-                       groupby(sorted(clock.items()), key=lambda item: item[0] >> BLOCK_BITS))
-        return ClockRow(blocks, len(clock))
+        return self._row(self.block(index, tuple(entries)) for index, entries in
+                         groupby(sorted(clock.items()), key=lambda item: item[0] >> BLOCK_BITS))
 
     def widen(self, clock):
         return self.pack(clock) if len(clock) >= _WIDE_ROW else clock
@@ -114,24 +166,16 @@ class ClockRows:
             return left
         if not left:
             return right
-        a, b = left.blocks, right.blocks
-        result = []
-        i = j = 0
-        while i < len(a) and j < len(b):
-            first, second = a[i], b[j]
-            if first.index < second.index:
-                result.append(first)
-                i += 1
-            elif second.index < first.index:
-                result.append(second)
-                j += 1
-            else:
-                result.append(self.merge_blocks(first, second))
-                i += 1
-                j += 1
-        result.extend(a[i:])
-        result.extend(b[j:])
-        return ClockRow(tuple(result), sum(len(block.entries) for block in result))
+        regions = _merge_by_index(left.ranges, right.ranges, self._merge_ranges)
+        return ClockRow(regions, sum(region.size for region in regions))
+
+    def _merge_ranges(self, first, second):
+        blocks = _merge_by_index(first.blocks, second.blocks, self.merge_blocks)
+        if blocks == first.blocks:
+            return first
+        if blocks == second.blocks:
+            return second
+        return self._range(first.index, blocks)
 
     def merge_blocks(self, first, second):
         if first is None or first is second:
@@ -142,29 +186,38 @@ class ClockRows:
                 entries[origin] = lag
         return self.block(first.index, tuple(sorted(entries.items())), first.origins | second.origins)
 
+    def _shift_block(self, block, amount):
+        key = block, amount
+        shifted = self.shifts.get(key)
+        if shifted is None:
+            shifted = self.block(block.index, tuple((origin, lag + amount) for origin, lag in block.entries),
+                                 block.origins)
+            if len(self.shifts) < _CACHE_LIMIT:
+                self.shifts[key] = shifted
+        return shifted
+
     def shift(self, clock, amount):
         if not isinstance(clock, ClockRow):
             return {origin: lag + amount for origin, lag in clock.items()}
-        shifted = []
-        for block in clock.blocks:
-            key = block, amount
-            new = self.shifts.get(key)
-            if new is None:
-                new = self.block(block.index, tuple((origin, lag + amount) for origin, lag in block.entries),
-                                 block.origins)
-                if len(self.shifts) < _CACHE_LIMIT:
-                    self.shifts[key] = new
-            shifted.append(new)
-        return ClockRow(tuple(shifted), len(clock))
+        regions = []
+        for region in clock.ranges:
+            key = region, amount
+            shifted = self.range_shifts.get(key)
+            if shifted is None:
+                shifted = self._range(region.index, tuple(self._shift_block(block, amount) for block in region.blocks))
+                if len(self.range_shifts) < _CACHE_LIMIT:
+                    self.range_shifts[key] = shifted
+            regions.append(shifted)
+        return ClockRow(tuple(regions), len(clock))
 
     def contract(self, row, removed, masks):
         """Bind earlier eliminated clocks once, at the row's only visit."""
         substitutions = []
         if isinstance(row, ClockRow):
-            if not any(block.origins & masks[block.index] for block in row.blocks):
+            if not any(block.origins & masks[block.index] for block in row.iter_blocks()):
                 return row
             blocks = {}
-            for block in row.blocks:
+            for block in row.iter_blocks():
                 omitted = block.origins & masks[block.index]
                 if not omitted:
                     blocks[block.index] = block
@@ -189,15 +242,14 @@ class ClockRows:
                         if distance > narrow.get(origin, -math.inf):
                             narrow[origin] = distance
                 return self.widen(narrow)
-            blocks = {block.index: block for block in self.pack(narrow).blocks}
+            blocks = {block.index: block for block in self.pack(narrow).iter_blocks()}
         for parents, elapsed in substitutions:
             shifted = self.shift(parents, elapsed)
             if not isinstance(shifted, ClockRow):
                 shifted = self.pack(shifted)
-            for block in shifted.blocks:
+            for block in shifted.iter_blocks():
                 blocks[block.index] = self.merge_blocks(blocks.get(block.index), block)
-        result = tuple(blocks[index] for index in sorted(blocks))
-        return ClockRow(result, sum(len(block.entries) for block in result))
+        return self._row(blocks[index] for index in sorted(blocks))
 
 
 def successor_links(rows, indices=None):
@@ -223,7 +275,7 @@ def contraction_cost(predecessors, readers):
 
 def contract_dense_row(row, removed, masks, remaining_readers):
     """Accumulate a very wide row in one scratch map before sharing blocks."""
-    if isinstance(row, ClockRow) and not any(block.origins & masks[block.index] for block in row.blocks):
+    if isinstance(row, ClockRow) and not any(block.origins & masks[block.index] for block in row.iter_blocks()):
         return row
     entries = {}
     substitutions = []
@@ -276,7 +328,7 @@ class ClockInputs:
 
         for row in self.rows:
             if isinstance(row, ClockRow):
-                for block in row.blocks:
+                for block in row.iter_blocks():
                     if block.origins & needed.get(block.index, 0) and block not in seen:
                         seen.add(block)
                         record(block.entries)
@@ -299,7 +351,7 @@ class ClockInputs:
         for row in self.rows:
             if isinstance(row, ClockRow):
                 maximum = 0
-                for block in row.blocks:
+                for block in row.iter_blocks():
                     if block not in bounds:
                         bounds[block] = bound(block.entries)
                     value = bounds[block]

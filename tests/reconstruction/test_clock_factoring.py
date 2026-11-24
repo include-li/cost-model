@@ -38,14 +38,18 @@ class WeightedClockFactoring(unittest.TestCase):
         clocks = ClockRows()
         left = {i: math.nextafter(1. + i / 57, math.inf) for i in range(512)}
         right = {i: 2. ** -53 for i in range(0, 512, 44)}
+        right[12] = 4.
         right[513] = 1. / 7
         base = clocks.widen(left)
         overlaid = clocks.join(base, right)
         shifted = clocks.shift(clocks.shift(overlaid, 2. ** -53), .0275)
         expected = delay(delay(latest(left, right), 2. ** -53), .0275)
         self.assertEqual(dict(shifted.items()), expected)
-        self.assertIs(base.blocks[1], overlaid.blocks[1])
-        self.assertIs(clocks.shift(overlaid, .0275).blocks[1], clocks.shift(base, .0275).blocks[1])
+        self.assertEqual(shifted[513].hex(), expected[513].hex())
+        self.assertIsNot(base.ranges[0], overlaid.ranges[0])
+        self.assertIs(base.ranges[0].blocks[1], overlaid.ranges[0].blocks[1])
+        self.assertIs(base.ranges[1], overlaid.ranges[1])
+        self.assertIs(clocks.shift(overlaid, .0275).ranges[1], clocks.shift(base, .0275).ranges[1])
 
     def test_dense_contraction_releases_a_predecessor_after_its_last_reader(self):
         predecessor = ClockRows().pack({0: .13, 3: .71})
@@ -107,7 +111,7 @@ class WeightedClockFactoring(unittest.TestCase):
         inputs = ClockInputs(({}, {0: 1.}, {1: 0.}, {2: 7.}, {3: 0.}, final), ids, ids)
         ports = [(), (), (), (('MEMORY_HBM', 1.),), (('VMEM', 2.),), ()]
         proof = MonotoneClocks(inputs, ports, device_port)
-        self.assertEqual(proof.prune(final.blocks[0]), ((1, 9.), (2, 3.), (4, 5.)))
+        self.assertEqual(proof.prune(next(final.iter_blocks())), ((1, 9.), (2, 3.), (4, 5.)))
 
     def test_wider_dominance_reuses_cross_block_order_with_a_memory_cut(self):
         clocks = ClockRows()
