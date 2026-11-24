@@ -704,6 +704,8 @@ def extract(hw, region, evidence, multiplier=1):
                           op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout'))
         square = (op.opcode == 'arith.mulf' and len(inputs) == 2 and inputs[0] == inputs[1]
                   and op.operands[0].typ.element == 'f32')
+        repack = (hw.p.warps == 1 and op.opcode == 'tt.reshape' and len(inputs) == 1
+                  and op.operands[0].typ.element == 'f32')
         # A collective's internal publication phase must not retroactively
         # block its stores or implicitly drain unrelated global memory.
         parts = plan.ordered_phases or [plan]
@@ -717,7 +719,7 @@ def extract(hw, region, evidence, multiplier=1):
                 work.scratch_end = index == scratch
             if index == 0 and (plan.lds_packet_stream is not None or
                                getattr(hw, 'source_operand_frontiers', False) and
-                               (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or square or
+                               (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or square or repack or
                                 keep_wave_proof or
                                 plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
