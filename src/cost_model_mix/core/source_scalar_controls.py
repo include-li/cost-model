@@ -87,11 +87,11 @@ def boolean_masks(hw):
 class ScalarControls:
     masks: dict
     selects: dict
-    tensor_masks: dict = field(default_factory=dict)
+    tensor_plans: dict = field(default_factory=dict)
 
     def plan(self, hw, op, original):
-        if op.uid in self.tensor_masks:
-            return self.tensor_masks[op.uid]
+        if op.uid in self.tensor_plans:
+            return self.tensor_plans[op.uid]
         if op.uid in self.masks:
             key = self.masks[op.uid]
             return (hw.primitive(key, 'salu', notes='LLVM Boolean carrier retained as a Wave64 mask.') if key
