@@ -11,6 +11,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from itertools import groupby
 import math
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .clock_compaction import DeferredJoins
 
 
 BLOCK_BITS = 5
@@ -211,6 +215,12 @@ def active_indices(ids, original_count):
     return tuple(indices)
 
 
+def contraction_cost(predecessors, readers):
+    operations = predecessors * readers
+    degree = predecessors + readers
+    return operations + degree if operations <= degree else None
+
+
 def contract_dense_row(row, removed, masks, remaining_readers):
     """Accumulate a very wide row in one scratch map before sharing blocks."""
     if isinstance(row, ClockRow) and not any(block.origins & masks[block.index] for block in row.blocks):
@@ -244,11 +254,14 @@ class ClockInputs:
     rows: tuple
     ids: tuple
     indices: tuple
+    deferred: 'DeferredJoins | None' = None
 
     def __len__(self):
         return len(self.rows)
 
     def lag_minima(self, sources):
+        if self.deferred is not None:
+            return self.deferred.lag_minima(self, sources)
         least = {self.ids[active]: math.inf for active in sources}
         seen = set()
         needed = {}
