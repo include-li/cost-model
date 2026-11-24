@@ -22,24 +22,88 @@ class ClockProgram:
         if isinstance(uses, ClockInputs):
             # Wide rows already share their predecessor blocks. Preserve
             # that structure even for a launch with few CTA copies.
-            factored = factor_clock_rows(uses, pending, services, device_port)
+            factored = factor_clock_rows(uses, pending, services, device_port, share_clocks=share_clocks)
             if factored is None:
                 uses = successor_links(uses.rows, uses.indices)
         else:
             factored = factor_clock_links(uses, pending) if share_clocks else None
         if factored is not None:
             uses, pending = factored
+        external = [bool(ports) or event == terminal for event, ports in enumerate(services)]
+        external.extend(False for _ in range(len(pending) - len(external)))
+        if share_clocks or factored is not None:
+            uses, pending = forward_zero_joins(uses, pending, external)
         slots = [-1] * len(pending)
         counts = []
         for event, n in enumerate(pending):
             if n > 1:
                 slots[event] = len(counts)
                 counts.append(n)
-        external = [bool(ports) or event == terminal for event, ports in enumerate(services)]
-        external.extend(False for _ in range(len(pending) - len(external)))
         links = tuple(tuple((target, delta, slots[target], external[target]) for target, delta in children)
                       for children in uses)
         return cls(links, tuple(counts))
+
+
+def forward_zero_joins(uses, indegrees, external):
+    """Flatten zero-lag, single-reader clocks in the execution program.
+
+    All clocks have the same CTA admission floor, so a zero edge lets
+    the reader take the maximum directly. Redirect the entire chain in
+    one pass over the edges. In particular, don't repeatedly copy the
+    growing predecessor set of a long chain of joins.
+    """
+    next_clock = {}
+    for clock, children in enumerate(uses):
+        if clock and not external[clock] and indegrees[clock] and len(children) == 1:
+            target, lag = children[0]
+            if lag == 0 and 0 <= target < len(uses):
+                next_clock[clock] = target
+    if not next_clock:
+        return uses, indegrees
+
+    routes = {}
+    for clock in next_clock:
+        trail = []
+        while clock in next_clock and clock not in routes:
+            routes[clock] = None
+            trail.append(clock)
+            clock = next_clock[clock]
+        target = routes.get(clock, clock)
+        if target is None:
+            return uses, indegrees
+        for alias in trail:
+            routes[alias] = target
+
+    redirected = list(uses)
+    pending = list(indegrees)
+    for alias, child in next_clock.items():
+        redirected[alias] = ()
+        pending[child] -= 1
+    for source, children in enumerate(redirected):
+        moved = [(child, lag) for child, lag in children if child in routes]
+        if not moved:
+            continue
+        kept = {child: lag for child, lag in children if child not in routes}
+        if len(kept) + len(moved) != len(children):
+            return uses, indegrees
+        for alias, lag in moved:
+            target = routes[alias]
+            if target == source or not math.isfinite(lag):
+                return uses, indegrees
+            pending[alias] -= 1
+            if target not in kept:
+                pending[target] += 1
+                kept[target] = lag
+            elif math.isfinite(kept[target]):
+                # Both terms add to the same source stamp. Keep the
+                # larger weight instead of counting that source twice.
+                kept[target] = max(kept[target], lag)
+            else:
+                return uses, indegrees
+        redirected[source] = tuple(kept.items())
+    if any(pending[alias] != 0 for alias in routes):
+        return uses, indegrees
+    return redirected, pending
 
 
 def device_port(port):
