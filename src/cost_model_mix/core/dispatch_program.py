@@ -170,6 +170,14 @@ def ordered_port_projection(graph, exclusive):
             return graph
         ids = indices = range(len(services))
 
+    # A field stores one plus the latest ancestor's index for a port.
+    # Reserve a high bit in every field to compare all fields without
+    # a borrow passing from one port into the next.
+    bits = len(rows).bit_length()
+    stride = bits + 1
+    field = (1 << bits) - 1
+    offsets = {port: i * stride for i, port in enumerate(exclusive)}
+    guard = sum(1 << (shift + bits) for shift in offsets.values())
     last = {}
     ancestry = []
     block_ancestors = {}
@@ -178,20 +186,21 @@ def ordered_port_projection(graph, exclusive):
     following = {}
     coadmitted = {}
 
-    def merge(into, facts):
-        for port, prior in facts.items():
-            if prior > into.get(port, -1):
-                into[port] = prior
+    def merge(a, b):
+        greater_equal = ((a | guard) - b) & guard
+        select = greater_equal - (greater_equal >> bits)
+        return b ^ ((a ^ b) & select)
 
-    def inherited(into, edges):
+    def inherited(edges):
+        facts = 0
         for parent, lag in edges:
             if lag < 0 or not math.isfinite(lag):
-                return False
-            merge(into, ancestry[indices[parent]])
-        return True
+                return None
+            facts = merge(facts, ancestry[indices[parent]])
+        return facts
 
     for index, (row, ports) in enumerate(zip(rows, services)):
-        ancestors = {}
+        ancestors = 0
         if isinstance(row, ClockRow):
             for block in row.blocks:
                 if block not in checked:
@@ -200,13 +209,15 @@ def ordered_port_projection(graph, exclusive):
                     checked.add(block)
                 shape = block.index, block.origins
                 if shape not in block_ancestors:
-                    facts = {}
+                    facts = 0
                     for parent in block_origins(*shape):
-                        merge(facts, ancestry[indices[parent]])
+                        facts = merge(facts, ancestry[indices[parent]])
                     block_ancestors[shape] = facts
-                merge(ancestors, block_ancestors[shape])
-        elif not inherited(ancestors, row.items()):
-            return graph
+                ancestors = merge(ancestors, block_ancestors[shape])
+        else:
+            ancestors = inherited(row.items())
+            if ancestors is None:
+                return graph
         if ports:
             names = {port for port, _ in ports}
             if len(names) != len(ports) or any(amount < 0 or not math.isfinite(amount) for _, amount in ports):
@@ -218,12 +229,14 @@ def ordered_port_projection(graph, exclusive):
                 if port not in candidates:
                     continue
                 predecessor = last.get(port)
-                if predecessor is not None and ancestors.get(port) != predecessor:
+                shift = offsets[port]
+                if predecessor is not None and ((ancestors >> shift) & field) != predecessor + 1:
                     candidates.discard(port)
                     continue
                 if predecessor is not None:
                     following[predecessor, port] = index
-                ancestors[port] = last[port] = index
+                ancestors = (ancestors & ~(field << shift)) | ((index + 1) << shift)
+                last[port] = index
         if not candidates:
             return graph
         ancestry.append(ancestors)

@@ -41,6 +41,20 @@ class ReplayProgram(unittest.TestCase):
         graph = uses, [0, 1, 1, 2], [(), (('A', 1.), ('B', 1.)), (('B', 1.),), ()]
         self.assertIs(ordered_port_projection(graph, {'A', 'B'}), graph)
 
+    def test_latest_port_ancestors_can_come_from_different_branches(self):
+        a, b = 'A', ('VALU', 2)
+        uses = [[(1, 0.), (2, 0.)], [(3, 0.), (6, 0.)], [(4, 0.), (5, 0.)],
+                [(5, 0.)], [(6, 0.)], [(7, 0.)], [(7, 0.)], [(8, 0.)], []]
+        ports = [(), ((a, 1.),), ((b, 2.),), ((a, 3.),), ((b, 4.),),
+                 (), (), ((a, 5.), (b, 6.)), ()]
+        graph = uses, [0, 1, 1, 1, 1, 2, 2, 2, 1], ports
+        projected = ordered_port_projection(graph, {a, b})
+        # The first branch proves A at 3 and the second proves B at 4.
+        self.assertEqual(projected[2], [()] * len(ports))
+        self.assertIn((7, 3.), projected[0][3])
+        self.assertIn((7, 4.), projected[0][4])
+        self.assertIn((8, 6.), projected[0][7])
+
     def test_tied_immutable_responses_keep_old_bytes_and_tail(self):
         n1 = Work(7., {'MEMORY_HBM': 1.2, 'VMEM': .4}, outputs=(1,), reads=True,
                   wire=Wire(64, 7., read_key='line', read_scope=ReadScope.LAUNCH))
