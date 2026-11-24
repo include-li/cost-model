@@ -6,6 +6,7 @@ from functools import cached_property
 import math
 
 from ..models.ttgir.scalar_memory import plain_load
+from ..models.ttgir.memory_access import default_cache
 from .algebra import Flow, Loop, Work, counter_limits, proved_expansion
 from .source_atomic_packets import returning_atomic_waves
 from .source_ticket_packets import expand_ticket_scatter
@@ -147,6 +148,42 @@ def _partition(work, waves, shared):
             for amount in row.values()) for row in ports.values()):
         return None
     return {family: rows[0] for family, rows in ports.items()}
+
+
+def owner_store(hw, op, work, previous):
+    """A replicated raw-buffer output reads only the physical storing wave.
+
+    HCU predicates stores with the redundant-thread mask. This lowers neither
+    the work of the other waves nor the lifetime of the CTA. It only takes an
+    input edge from the same physical wave when that producer already has a
+    wave-local SSA frontier. Keep the original bytes, alias effects, issue
+    reservations, and completion latency.
+    """
+    if (op.opcode != 'hcug.buffer_store' or not previous or len(op.operands) < 3
+            or work.inputs != tuple(v.uid for v in op.operands)
+            or not default_cache(op) or work.reads or not work.writes or work.outputs
+            or not work.wire or not getattr(work.memory, 'complete', False)
+            or not work.memory.storage.startswith('global:') or work.shared_allocations):
+        return None
+    ty = op.operands[0].typ
+    if not ty.shape or any(v.typ.shape and (v.typ.shape, v.typ.layout) != (ty.shape, ty.layout)
+                           for v in op.operands):
+        return None
+    layout = hw.layout(ty)
+    # Multiple distinct warp coordinates need a vector of store clocks,
+    # not a single-wave replacement. Zero warp bases give a canonical owner
+    # even when the runtime predicate does not enable all output elements.
+    if any(any(basis) for basis in layout.bases[2]):
+        return None
+    declared = {family for family, _, amount in work.wave_services if amount > 0.}
+    native = {family for family, amount in work.services.items() if amount > 0. and not family.startswith('MEMORY_')}
+    if ('VMEM' not in declared or native != declared
+            or any(wave != 0 for _, wave, amount in work.wave_services if amount > 0.)):
+        return None
+    inputs = tuple(('wave-value', uid, 0) if uid in previous else uid for uid in work.inputs)
+    frontier = tuple(value for value in inputs if value not in work.inputs)
+    store = replace(work, inputs=inputs, logical_wave=0)
+    return proved_expansion(work, (store,), 'wave_local', frontier_inputs=frontier)
 
 
 def collective_steps(work, waves, issue, steps):
@@ -322,6 +359,12 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 if scatter is not None:
                     out[-1] = replace(work, device_expansion=scatter)
                     evidence.append((work.source, waves, True))
+                continue
+            if work.writes and previous and op.opcode == 'hcug.buffer_store':
+                store = owner_store(hw, op, work, previous)
+                if store is not None:
+                    out[-1] = replace(work, device_expansion=store)
+                    evidence.append((work.source, 1, True))
                 continue
             recipe = getattr(work.source_lowering[1], 'wave_steps', ()) if work.source_lowering else ()
             published = _published_scalar_reduce(op, work)
