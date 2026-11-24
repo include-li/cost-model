@@ -80,9 +80,12 @@ class WavePlacement:
         def rotate(ports, offset):
             if not any(isinstance(port, tuple) for port, _ in ports):
                 return ports
-            return tuple(((port[0], (port[1] + offset) % self.simds) if isinstance(port, tuple) else port, amount)
+            return tuple((self.rotate_port(port, offset), amount)
                          for port, amount in ports)
 
         offsets = {self.slot_offset(slot) for slot in range(self.simds)}
         return tuple((uses, indegrees, [rotate(ports, offset) for ports in services])
                      if offset and offset in offsets else graph for offset in range(self.simds))
+
+    def rotate_port(self, port, offset):
+        return (port[0], (port[1] + offset) % self.simds) if offset and isinstance(port, tuple) else port

@@ -15,6 +15,7 @@ from .algebra import (COUNTER_MAX, Flow, Loop, Schedule, Work, counter_limits,
                       memory_backend, queued_lds_wave, work_totals)
 from .clock_rows import (BLOCK_BITS, BLOCK_SIZE, ClockInputs, ClockRow, ClockRows, active_indices,
                          block_origins, contract_dense_row, successor_links)
+from .resident_bound import cu_resident_is_bounded
 from .source_read_reuse import ReadScope, immutable_footprint_bound
 from .source_relative_reads import private_read_covers
 from .source_vmem_response import PLAIN_BUFFER
@@ -634,7 +635,7 @@ class ReplayGraph:
     def __init__(self, prep, domains, refinement, device_queue, compact):
         self.prep, self.domains = prep, domains
         self.refinement, self.device_queue, self.compact = refinement, device_queue, compact
-        self._shapes = self._compiled = None
+        self._shapes = self._timelines = self._compiled = None
 
     @property
     def shapes(self):
@@ -642,12 +643,18 @@ class ReplayGraph:
             self._shapes = tuple(self.prep.describe(nodes, self.refinement) for nodes, _ in self.domains)
         return self._shapes
 
+    @property
+    def timelines(self):
+        if self._timelines is None:
+            self._timelines = [Timeline(self.prep.bind(nodes), expose_loops=self.prep.expose_loops,
+                                        placement=self.prep.placement, device_queue=self.device_queue,
+                                        refinement=self.refinement, alias_facts=self.prep.alias_facts,
+                                        loop_facts=self.prep.loop_facts) for nodes, _ in self.domains]
+        return self._timelines
+
     def compile(self):
         if self._compiled is None:
-            timelines = [Timeline(self.prep.bind(nodes), expose_loops=self.prep.expose_loops,
-                                  placement=self.prep.placement, device_queue=self.device_queue,
-                                  refinement=self.refinement, alias_facts=self.prep.alias_facts,
-                                  loop_facts=self.prep.loop_facts) for nodes, _ in self.domains]
+            timelines = self.timelines
             self._compiled = timelines, [t.graph(compact=self.compact) for t in timelines]
         return self._compiled
 
@@ -702,6 +709,10 @@ def prepare_cu_replay(domains, blocks, resident, *, expose_loops=False, placemen
     if blocks == 1:
         # The sole CTA could be any launch class, including a rare one.
         def run(ceiling=None):
+            if ceiling is not None and not proof['opaque_control_scopes'] and all(
+                    cu_resident_is_bounded((timeline,), (0,), placement, ceiling)
+                    for timeline in selected.timelines):
+                return None
             scores = []
             for graph in selected.compile()[1]:
                 cost = independent_single_cta(graph)
@@ -719,6 +730,10 @@ def prepare_cu_replay(domains, blocks, resident, *, expose_loops=False, placemen
     proof['representative_cu_ctas_by_launch_class'] = classes
 
     def run(ceiling=None):
+        if ceiling is not None and blocks == resident and not proof['opaque_control_scopes']:
+            slots = tuple(launch_classes(weights, blocks))
+            if cu_resident_is_bounded(selected.timelines, slots, placement, ceiling):
+                return None
         _, graphs = selected.compile()
         if ceiling is not None:
             bounds = [serial_graph_bound(graph) for graph in graphs]
