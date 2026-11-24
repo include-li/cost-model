@@ -8,7 +8,7 @@ original origin and offset. Shift applies floating-point addition to
 each stored offset before it is used by the ready calendar.
 """
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import groupby
 import math
 from typing import TYPE_CHECKING
@@ -30,6 +30,11 @@ class ClockBlock:
     index: int
     entries: tuple
     origins: int
+    shift_source: 'ClockBlock | None' = field(default=None, repr=False)
+
+    def __reduce__(self):
+        # Only the realized weights belong in the replay cache key.
+        return ClockBlock, (self.index, self.entries, self.origins)
 
 
 def block_origins(index, mask):
@@ -46,6 +51,10 @@ class ClockRange:
     index: int
     blocks: tuple
     size: int
+    shift_source: 'ClockRange | None' = field(default=None, repr=False)
+
+    def __reduce__(self):
+        return ClockRange, (self.index, self.blocks, self.size)
 
 
 @dataclass(frozen=True, eq=False, slots=True)
@@ -115,20 +124,20 @@ class ClockRows:
         self.ranges = {}
         self.range_shifts = {}
 
-    def block(self, index, entries, origins=None):
+    def block(self, index, entries, origins=None, *, shift_source=None):
         block = self.blocks.get(entries)
         if block is None:
             if origins is None:
                 origins = sum(1 << (origin % BLOCK_SIZE) for origin, _ in entries)
-            block = ClockBlock(index, entries, origins)
+            block = ClockBlock(index, entries, origins, shift_source)
             if len(self.blocks) < _CACHE_LIMIT:
                 self.blocks[entries] = block
         return block
 
-    def _range(self, index, blocks):
+    def _range(self, index, blocks, *, shift_source=None):
         region = self.ranges.get(blocks)
         if region is None:
-            region = ClockRange(index, blocks, sum(len(block.entries) for block in blocks))
+            region = ClockRange(index, blocks, sum(len(block.entries) for block in blocks), shift_source)
             if len(self.ranges) < _CACHE_LIMIT:
                 self.ranges[blocks] = region
         return region
@@ -191,7 +200,7 @@ class ClockRows:
         shifted = self.shifts.get(key)
         if shifted is None:
             shifted = self.block(block.index, tuple((origin, lag + amount) for origin, lag in block.entries),
-                                 block.origins)
+                                 block.origins, shift_source=block.shift_source or block)
             if len(self.shifts) < _CACHE_LIMIT:
                 self.shifts[key] = shifted
         return shifted
@@ -204,7 +213,8 @@ class ClockRows:
             key = region, amount
             shifted = self.range_shifts.get(key)
             if shifted is None:
-                shifted = self._range(region.index, tuple(self._shift_block(block, amount) for block in region.blocks))
+                blocks = tuple(self._shift_block(block, amount) for block in region.blocks)
+                shifted = self._range(region.index, blocks, shift_source=region.shift_source or region)
                 if len(self.range_shifts) < _CACHE_LIMIT:
                     self.range_shifts[key] = shifted
             regions.append(shifted)

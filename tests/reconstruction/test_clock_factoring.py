@@ -1,6 +1,7 @@
 """Weighted max sharing must preserve publication, not just final makespan."""
 from collections import Counter
 import math
+import pickle
 import random
 import unittest
 from unittest.mock import patch
@@ -50,6 +51,10 @@ class WeightedClockFactoring(unittest.TestCase):
         self.assertIs(base.ranges[0].blocks[1], overlaid.ranges[0].blocks[1])
         self.assertIs(base.ranges[1], overlaid.ranges[1])
         self.assertIs(clocks.shift(overlaid, .0275).ranges[1], clocks.shift(base, .0275).ranges[1])
+        restored = pickle.loads(pickle.dumps(shifted))
+        self.assertEqual(dict(restored.items()), expected)
+        self.assertTrue(all(region.shift_source is None for region in restored.ranges))
+        self.assertTrue(all(block.shift_source is None for block in restored.iter_blocks()))
 
     def test_dense_contraction_releases_a_predecessor_after_its_last_reader(self):
         predecessor = ClockRows().pack({0: .13, 3: .71})
@@ -125,6 +130,29 @@ class WeightedClockFactoring(unittest.TestCase):
         self.assertEqual(proof.prune_range(entries), ((33, 1.1), (78, 2.7)))
         proof = MonotoneClocks(inputs, ports, device_port, range_bits=8, cut_events=())
         self.assertEqual(proof.prune_range(entries), ((78, 2.7),))
+
+    def test_shifted_range_frontier_preserves_replay_when_weights_round_to_ties(self):
+        clocks = ClockRows()
+        parent_count = 290
+        source = clocks.pack({i: (i % 3) / 64. for i in range(parent_count)})
+        outputs = [clocks.shift(source, amount) for amount in (.13, 2. ** 48, .19, 2. ** 48, .17)]
+        self.assertEqual(len(set(outputs[1].values())), 1)
+        self.assertIs(outputs[1].ranges[0].shift_source, source.ranges[0])
+        rows = ({}, *({i - 1: .125} for i in range(1, parent_count)), *outputs,
+                {i: .07 for i in range(parent_count, parent_count + len(outputs))})
+        ids = tuple(range(len(rows)))
+        ports = [()] + [(('VALU', .131),)] * (len(rows) - 2) + [()]
+        pending = list(map(len, rows))
+        compact = ClockInputs(rows, ids, ids), pending, ports
+        flat = successor_links(rows), pending, ports
+        with patch('cost_model_mix.core.clock_factoring._MIN_EDGES', 1), patch(
+                'cost_model_mix.core.clock_factoring._DOMINANCE_MIN_EDGES', 1):
+            program = ClockProgram.compile(compact, cut_events=())
+        self.assertLess(sum(map(len, program.links)), sum(pending))
+        reference = _replay_device_graphs([(flat,)], [4], 2, 2, 0, [], programs=([(flat,)], [None]))
+        observed = _replay_device_graphs([(compact,)], [4], 2, 2, 0, [], programs=([(compact,)], [program]))
+        self.assertEqual(observed[0].hex(), reference[0].hex())
+        self.assertEqual(observed[1], reference[1])
 
     def test_device_program_cuts_only_where_the_bound_reply_can_move_backwards(self):
         wire = Wire(64, 4., read_key='same line', l2_reply_ticks=1.)
