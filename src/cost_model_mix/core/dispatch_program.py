@@ -6,7 +6,8 @@ cache fills still belong to a replay, never to a template.
 """
 from dataclasses import dataclass
 import math
-from .clock_factoring import PullClockWeights, factor_clock_links, factor_clock_readiness, factor_clock_rows
+from .clock_factoring import (PullClockWeights, ShiftedClockWeights, factor_clock_links, factor_clock_readiness,
+                              factor_clock_rows)
 from .clock_rows import ClockInputs, ClockRow, ClockRows, block_origins, successor_links
 
 
@@ -15,27 +16,32 @@ class ClockProgram:
     links: tuple
     joins: tuple
     weights: PullClockWeights | None = None
+    shifted: ShiftedClockWeights | None = None
 
     @property
     def pull(self):
         return self.weights is not None
 
     @classmethod
-    def compile(cls, graph, *, share_clocks=True, cut_events=None, pull=False):
+    def compile(cls, graph, *, share_clocks=True, cut_events=None, pull=False, reuse_shifted_values=False):
         uses, pending, services = graph
         terminal = len(services) - 1
         readiness = (factor_clock_readiness(uses, pending, services, device_port)
                      if pull and isinstance(uses, ClockInputs) else None)
         weights = None
+        shifted = None
         if readiness is not None:
             factored, weights = readiness
         elif isinstance(uses, ClockInputs):
             # Wide rows already share their predecessor blocks. Preserve
             # that structure even for a launch with few CTA copies.
-            factored = factor_clock_rows(uses, pending, services, device_port, share_clocks=share_clocks,
-                                         cut_events=cut_events)
-            if factored is None:
+            bound = factor_clock_rows(uses, pending, services, device_port, share_clocks=share_clocks,
+                                      cut_events=cut_events, reuse_shifted_values=reuse_shifted_values)
+            factored = None
+            if bound is None:
                 uses = successor_links(uses.rows, uses.indices)
+            else:
+                factored, shifted = bound
         else:
             factored = factor_clock_links(uses, pending) if share_clocks else None
         if factored is not None:
@@ -43,7 +49,11 @@ class ClockProgram:
         external = [bool(ports) or event == terminal for event, ports in enumerate(services)]
         external.extend(False for _ in range(len(pending) - len(external)))
         if readiness is None and (share_clocks or factored is not None):
-            uses, pending = forward_zero_joins(uses, pending, external)
+            protected = external
+            if shifted is not None:
+                protected = [outside or action is not None or i in shifted.stamp_sources
+                             for i, (outside, action) in enumerate(zip(external, shifted.actions))]
+            uses, pending = forward_zero_joins(uses, pending, protected)
         slots = [-1] * len(pending)
         counts = []
         for event, n in enumerate(pending):
@@ -52,7 +62,7 @@ class ClockProgram:
                 counts.append(n)
         links = tuple(tuple((target, delta, slots[target], external[target]) for target, delta in children)
                       for children in uses)
-        return cls(links, tuple(counts), weights)
+        return cls(links, tuple(counts), weights, shifted)
 
 
 def forward_zero_joins(uses, indegrees, external):

@@ -12,6 +12,7 @@ This is an execution representation, not a Timeline graph rewrite. In
 particular the device's request/return proof and the model's replay budgets
 continue to use the original graph.
 """
+from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
 from itertools import chain, groupby
@@ -120,6 +121,9 @@ class SharedMaxima:
         self.visible_count = visible_count  # Includes original pure clocks.
         self.table = {}
         self.parents = []
+        self.shifted = {}
+        self.variants = {}
+        self.emitted_actions = {}
 
     def intern(self, edges):
         edges = tuple(edges)
@@ -129,6 +133,15 @@ class SharedMaxima:
         if ordinal is None:
             ordinal = self.table[edges] = len(self.parents)
             self.parents.append(edges)
+        return self.visible_count + ordinal, 0.
+
+    def shifted_variant(self, notification, basis, lags, spread):
+        key = basis, lags
+        ordinal = self.variants.get(key)
+        if ordinal is None:
+            ordinal = self.variants[key] = len(self.parents)
+            self.parents.append((notification,))
+            self.shifted[ordinal] = ShiftedVariant(basis, lags, spread)
         return self.visible_count + ordinal, 0.
 
     def row(self, edges):
@@ -162,13 +175,13 @@ class SharedMaxima:
                         refs[parent - base] += 1
         dense_ids = {}
         for index, count in enumerate(refs):
-            if count > 1:
+            if count > 1 or index in self.shifted:
                 dense_ids[index] = base + len(dense_ids)
         if not dense_ids and not allow_direct:
             return None
         # Every constructed group reaches a row. Inlining a group keeps
         # its already-counted predecessors and removes its one reference.
-        total -= sum(n == 1 for n in refs)
+        total -= sum(n == 1 and i not in self.shifted for i, n in enumerate(refs))
         if 8 * total >= 7 * original_edges:
             return None
         uses = [[] for _ in range(base + len(dense_ids))]
@@ -191,6 +204,7 @@ class SharedMaxima:
             attach(edges, target)
         for index, target in dense_ids.items():
             attach(self.parents[index], target)
+        self.emitted_actions = {dense_ids[index]: variant for index, variant in self.shifted.items()}
         return uses, indegrees
 
 
@@ -224,6 +238,48 @@ class PullClockWeights:
     rows: tuple
     blocks: tuple
     shapes: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class ShiftedVariant:
+    basis: int
+    lags: tuple
+    spread: float
+
+
+@dataclass(frozen=True)
+class ShiftedClockWeights:
+    bases: tuple
+    actions: tuple
+    stamp_sources: frozenset
+
+    def value(self, action, stamps, cached, floor):
+        basis = action.basis
+        terms = self.bases[basis]
+        best = cached[basis]
+        if best is None:
+            leading = next_best = -math.inf
+            winner = 0
+            for i, (parent, lag) in enumerate(terms):
+                tick = stamps[parent] + lag
+                if tick > leading:
+                    next_best, leading, winner = leading, tick, i
+                elif tick > next_best:
+                    next_best = tick
+            # Bound the difference of the exact sums from the two
+            # rounded sums. A tie or an infinite stamp falls back.
+            gap = -math.inf
+            if math.isfinite(leading) and math.isfinite(next_best):
+                gap = math.nextafter(math.nextafter(leading, -math.inf)
+                                     - math.nextafter(next_best, math.inf), -math.inf)
+            best = cached[basis] = winner, gap
+        winner, gap = best
+        if gap >= action.spread:
+            return max(floor, stamps[terms[winner][0]] + action.lags[winner])
+        latest = floor
+        for (parent, _), lag in zip(terms, action.lags):
+            latest = max(latest, stamps[parent] + lag)
+        return latest
 
 
 def factor_clock_readiness(inputs, indegrees, services, device_port):
@@ -328,7 +384,8 @@ def factor_clock_readiness(inputs, indegrees, services, device_port):
     return execution, PullClockWeights(tuple(weighted_rows), tuple(weights), tuple(shape_parents))
 
 
-def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=True, cut_events=None):
+def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=True, cut_events=None,
+                      reuse_shifted_values=False):
     """Compile directly from the logical clock rows, without an edge expansion."""
     rows, indices = inputs.rows, inputs.indices
     edge_count = sum(indegrees)
@@ -343,6 +400,14 @@ def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=
     wide_frontiers = dense and share_clocks
     bits = RANGE_BITS if wide_frontiers else BLOCK_BITS
     dominance = MonotoneClocks(inputs, services, device_port, range_bits=bits, cut_events=cut_events) if dense else None
+    families = set()
+    if wide_frontiers and reuse_shifted_values:
+        regions = {region for row in rows if isinstance(row, ClockRow) for region in row.ranges}
+        counts = Counter(region.shift_source for region in regions if region.shift_source is not None)
+        families = {source for source, count in counts.items() if count >= 4}
+        del regions, counts
+    bases = []
+    bound_bases = {}
 
     @lru_cache(maxsize=_FRONTIER_CACHE_SIZE)
     def bind_block(entries):
@@ -365,6 +430,31 @@ def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=
                 plan.append((index, positions))
         return tuple(plan)
 
+    def select_range(region, frontier):
+        return tuple(_select_positions(region.blocks[index].entries, positions) for index, positions in frontier)
+
+    def shifted_variant(source, frontier, selected):
+        binding = bound_bases.get(source)
+        if binding is None:
+            terms = tuple((indices[parent], lag) for block in select_range(source, frontier) for parent, lag in block)
+        else:
+            basis, notification = binding
+            terms = bases[basis]
+        lags = tuple(lag for block in selected for _, lag in block)
+        differences = tuple(lag - original for lag, (_, original) in zip(lags, terms))
+        # Bound the spread of the realized changes in weights. Keep
+        # the original roundings, including changes in the last bit.
+        spread = math.nextafter(math.nextafter(max(differences), math.inf)
+                                - math.nextafter(min(differences), -math.inf), math.inf)
+        if not math.isfinite(spread):
+            return None
+        if binding is None:
+            basis = len(bases)
+            bases.append(terms)
+            notification = shared.intern((parent, 0.) for parent, _ in terms)
+            bound_bases[source] = basis, notification
+        return shared.shifted_variant(notification, basis, lags, spread)
+
     @lru_cache(maxsize=_FRONTIER_CACHE_SIZE)
     def bind_range(region):
         source = region.shift_source
@@ -376,8 +466,13 @@ def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=
             # A common floating-point addition preserves the weight
             # inequalities used in the proof. Evaluate the surviving
             # terms with their realized lags, including each rounding.
-            return shared.intern(bind_block(_select_positions(region.blocks[index].entries, positions))
-                                 for index, positions in range_frontiers[source])
+            frontier = range_frontiers[source]
+            selected = select_range(region, frontier)
+            if source in families and sum(map(len, selected)) >= 5:
+                derived = shifted_variant(source, frontier, selected)
+                if derived is not None:
+                    return derived
+            return shared.intern(bind_block(block) for block in selected)
         blocks = []
         for block in region.blocks:
             binding = by_block.get(block)
@@ -413,4 +508,12 @@ def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=
             if any(not math.isfinite(lag) for lag in row.values()):
                 return None
             grouped.append(shared.row(tuple((indices[parent], lag) for parent, lag in sorted(row.items()))))
-    return shared.emit(grouped, edge_count, allow_direct=dominance is not None)
+    execution = shared.emit(grouped, edge_count, allow_direct=dominance is not None)
+    if execution is None:
+        return None
+    shifted = None
+    if bases:
+        actions = tuple(shared.emitted_actions.get(index) for index in range(len(execution[0])))
+        stamp_sources = frozenset(parent for terms in bases for parent, _ in terms)
+        shifted = ShiftedClockWeights(tuple(bases), actions, stamp_sources)
+    return execution, shifted

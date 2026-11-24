@@ -437,6 +437,9 @@ def clock_state(graph, program, time, slot):
                          stamps=[time] * len(graph[0].indices),
                          block_values=[None] * len(program.weights.blocks),
                          shape_values=[None] * len(program.weights.shapes))
+    if program.shifted is not None:
+        return ActiveCTA(graph, list(program.joins), [time] * len(program.joins), slot, program, time,
+                         stamps=[None] * len(graph[2]), shape_values=[None] * len(program.shifted.bases))
     return ActiveCTA(graph, list(program.joins), [time] * len(program.joins), slot, program, time)
 
 
@@ -498,8 +501,14 @@ def ready_successors(state, index, tick):
             yield from pull_ready_successors(state, index, tick)
             return
         links, origin = state.program.links, state.origin
+        shifted = state.program.shifted
         joins = []
         while True:
+            if shifted is not None:
+                if index < len(state.stamps):
+                    state.stamps[index] = tick
+                elif (action := shifted.actions[index]) is not None:
+                    tick = shifted.value(action, state.stamps, state.shape_values, origin)
             for child, delta, slot, deliver in links[index]:
                 if slot < 0:
                     ready = max(origin, tick + delta)
@@ -1261,8 +1270,8 @@ def device_programs(variants, slots, placement, counts, *, requests=None):
     cuts = ((None,) * len(graphs) if requests is None else
             (frozenset(i for i, request in enumerate(rows) if request and request.can_retime_earlier)
              for rows in requests))
-    return variants, [ClockProgram.compile(graph, share_clocks=count >= 4, cut_events=retimed) if count else None
-                      for graph, count, retimed in zip(graphs, counts, cuts)]
+    return variants, [ClockProgram.compile(graph, share_clocks=count >= 4, cut_events=retimed, reuse_shifted_values=count >= 16)
+                      if count else None for graph, count, retimed in zip(graphs, counts, cuts)]
 
 
 def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capacity, wire_graphs, *,

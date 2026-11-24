@@ -165,7 +165,33 @@ class WeightedClockFactoring(unittest.TestCase):
         graph = from_rows([(), ((0, 0.),), ((1, 4.),), ((2, 4.),)], ports)
         with patch.object(ClockProgram, 'compile') as compile_program:
             device_programs([(graph,)], None, None, (4,), requests=[(None, replicas, earlier, None)])
-        compile_program.assert_called_once_with(graph, share_clocks=True, cut_events=frozenset({2}))
+        compile_program.assert_called_once_with(graph, share_clocks=True, cut_events=frozenset({2}),
+                                               reuse_shifted_values=False)
+
+    def test_shifted_replay_can_prove_a_cached_winner_or_read_all_terms(self):
+        clocks = ClockRows()
+        n = 18
+        for coefficient in (-1, 1):
+            with self.subTest(coefficient=coefficient):
+                source = clocks.pack({i: 1. + coefficient * i / 128. for i in range(1, n + 1)})
+                outputs = [clocks.shift(source, amount) for amount in (.13, 2. ** 49, .19, .07, .17)]
+                rows = ({}, *({0: i / 128.} for i in range(1, n + 1)), *outputs,
+                        {i: .013 for i in range(n + 1, n + 1 + len(outputs))})
+                ids = tuple(range(len(rows)))
+                ports = [()] + [((('VALU', i), .131),) for i in range(1, n + 1)]
+                ports.extend([(('VALU', .113),)] * len(outputs) + [()])
+                pending = list(map(len, rows))
+                compact = ClockInputs(rows, ids, ids), pending, ports
+                flat = successor_links(rows), pending, ports
+                with patch('cost_model_mix.core.clock_factoring._MIN_EDGES', 1), patch(
+                        'cost_model_mix.core.clock_factoring._DOMINANCE_MIN_EDGES', 1):
+                    program = ClockProgram.compile(compact, cut_events=(), reuse_shifted_values=True)
+                self.assertIsNotNone(program.shifted)
+                self.assertLess(sum(map(len, program.links)), sum(pending))
+                reference = _replay_device_graphs([(flat,)], [4], 2, 2, 0, [], programs=([(flat,)], [None]))
+                observed = _replay_device_graphs([(compact,)], [4], 2, 2, 0, [], programs=([(compact,)], [program]))
+                self.assertEqual(observed[0].hex(), reference[0].hex())
+                self.assertEqual(observed[1], reference[1])
 
     def test_shared_notifications_pull_weights_after_pure_clocks_and_port_waits(self):
         timeline = Timeline([])
