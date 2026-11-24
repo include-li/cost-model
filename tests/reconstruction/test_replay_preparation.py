@@ -1,4 +1,5 @@
 """Differential contracts for removing work, not for changing TTGIR prices."""
+import math
 import random
 import unittest
 from types import SimpleNamespace
@@ -6,9 +7,10 @@ from unittest.mock import Mock, patch
 
 from cost_model_mix.core.algebra import Flow, Loop, Work
 from cost_model_mix.core.calendar import (ReplayPreparation, Timeline, dispatch_units,
-    independent_single_cta, packet_graphs, prepare_cu_replay, replay_cohort, serial_graph_bound)
+    independent_single_cta, launch_classes, packet_graphs, prepare_cu_replay, replay_cohort, serial_graph_bound)
 from cost_model_mix.core.dispatch import WavePlacement
 from cost_model_mix.core.memory import EffectClocks, Region, alias_clocks
+from cost_model_mix.core.resident_bound import cu_resident_is_bounded
 from cost_model_mix.core.source_launch import price_launch
 from cost_model_mix.core.source_wave_frontier import WaveExpansion
 from cost_model_mix.execution import RequestAnalysisSession, execution_scope, replay_result
@@ -69,6 +71,63 @@ class ShapeParity(unittest.TestCase):
         full = score()
         self.assertEqual(float(full).hex(), float(score(-1.)).hex())
         self.assertIsNone(score(1.e6))
+
+    def test_ordered_resident_bound_skips_the_cold_graph(self):
+        place = WavePlacement(4, 2, 1.)
+        nodes = [Work(20., {'VALU': 8.}, (i,) if i else (), (i + 1,),
+                      wave_services=(('VALU', 0, 4.), ('VALU', 1, 4.))) for i in range(24)]
+        domains = [(nodes, 1.)]
+        reference, _ = prepare_cu_replay(domains, 2, 2, placement=place)
+        ceiling = math.ceil(reference()) + 1
+        with patch.object(Timeline, 'graph', side_effect=AssertionError('unnecessary cold graph')):
+            bounded, _ = prepare_cu_replay(domains, 2, 2, placement=place)
+            self.assertIsNone(bounded(ceiling))
+        with patch('cost_model_mix.core.calendar.cu_resident_is_bounded') as bound:
+            refill, _ = prepare_cu_replay(domains, 3, 2, placement=place)
+            refill(1.e6)
+            bound.assert_not_called()
+
+    def test_resident_bound_counts_only_overlapping_rotated_ports(self):
+        timeline = Timeline([])
+        timeline.events = [({}, ()), ({0: 0.}, ((('VALU', 0), 8.), ('LDS_MEMORY', 2.))),
+                           ({1: .25}, ())]
+        place = WavePlacement(4, 2, 1.)
+        graph = timeline.graph(compact=True)
+        reference, _ = replay_cohort([graph], [1.], 2, 2, placement=place)
+        self.assertEqual(reference, 10.)
+        self.assertTrue(cu_resident_is_bounded([timeline], (0, 0), place, 10.))
+        self.assertFalse(cu_resident_is_bounded([timeline], (0, 0), place, math.nextafter(10., 0.)))
+        timeline.events = [({}, ()), ({0: 0.}, (('LDS_MEMORY', 9.),)),
+                           ({0: 1.}, (('LDS_MEMORY', 7.),)), ({1: .3, 2: .2}, ())]
+        self.assertFalse(cu_resident_is_bounded([timeline], (0, 0), place, 100.))
+
+    def test_resident_bound_covers_rounded_contraction_and_coadmission(self):
+        rng = random.Random(18617)
+        for trial in range(48):
+            timelines = []
+            for _ in range(2):
+                timeline = Timeline([])
+                events = [({}, ())]
+                last = {}
+                for _ in range(rng.randint(5, 14)):
+                    ports = rng.sample((('VALU', 0), ('VALU', 1), 'LDS_MEMORY'), rng.randint(1, 2))
+                    index = len(events)
+                    heads = {last.get(p, 0): rng.choice((0., .117, .3, 2.1)) for p in ports}
+                    events.append((heads, ()))
+                    events.append(({index: rng.choice((0., .133, 1.375))},
+                                   tuple((p, rng.choice((.01, .7, 1., 4.25))) for p in ports)))
+                    last.update((p, index + 1) for p in ports)
+                events.append(({i: .2 for i in range(1, len(events))}, ()))
+                timeline.events = events
+                timelines.append(timeline)
+            place = WavePlacement(4, rng.randint(1, 4), 1.)
+            weights = tuple(rng.randint(1, 4) for _ in timelines)
+            blocks = rng.randint(2, 4)
+            graphs = [timeline.graph(compact=True) for timeline in timelines]
+            reference, _ = replay_cohort(graphs, weights, blocks, blocks, placement=place)
+            classes = tuple(launch_classes(weights, blocks))
+            self.assertTrue(cu_resident_is_bounded(timelines, classes, place, 1.e5), trial)
+            self.assertFalse(cu_resident_is_bounded(timelines, classes, place, math.nextafter(reference, 0.)), trial)
 
     def test_single_cta_fast_solver_refuses_a_real_collision(self):
         for overlap in (False, True):

@@ -1,0 +1,168 @@
+"""Bound a cold CU calendar whose CTAs all start in resident slots."""
+
+from collections import Counter
+import math
+
+from .clock_rows import ClockRow, block_origins
+
+
+# Use rounded-up fixed-point values only for the bound. The score still
+# uses the original float clocks. Two terms up to this limit add exactly
+# in binary64, in units of 1 / _SCALE ticks.
+_SCALE = 1024
+_CLOCK_LIMIT = (1 << 51) - 1
+_MAX_CLOCK = _CLOCK_LIMIT / _SCALE
+_ORDER_BITS = (64 << 20) * 8
+
+
+def _ticks(value):
+    return math.ceil(value * _SCALE) if 0 <= value <= _MAX_CLOCK else None
+
+
+def _reservation_rows(events):
+    rows = []
+    for _, ports in events:
+        amounts = tuple((port, _ticks(amount)) for port, amount in ports)
+        if any(amount is None for _, amount in amounts) or len(dict(amounts)) != len(amounts):
+            return None
+        rows.append(amounts)
+    return rows
+
+
+def _span_with_own_port_order(events, reservations, limit):
+    ready = []
+    previous_end = {}
+    block_spans = {}
+
+    def inherited(entries):
+        latest = 0
+        for origin, lag in entries:
+            amount = _ticks(lag)
+            if not 0 <= origin < len(ready) or amount is None:
+                return None
+            latest = max(latest, ready[origin] + amount)
+        return latest
+
+    for (row, _), ports in zip(events, reservations):
+        if isinstance(row, ClockRow):
+            start = 0
+            for block in row.blocks:
+                if block not in block_spans:
+                    span = inherited(block.entries)
+                    if span is None:
+                        return False
+                    block_spans[block] = span
+                start = max(start, block_spans[block])
+        else:
+            start = inherited(row.items())
+            if start is None:
+                return False
+        for port, _ in ports:
+            start = max(start, previous_end.get(port, 0))
+        if start > limit:
+            return False
+        for port, amount in ports:
+            end = start + amount
+            if end > limit:
+                return False
+            previous_end[port] = end
+        ready.append(start)
+    return True
+
+
+def _certify_port_order(events, reservations):
+    # Only service events are queried. Pure clock joins inherit the bits
+    # without introducing another one. A shared weighted row can also
+    # reuse ancestry of its unweighted predecessor set.
+    physical = sum(bool(row) for row in reservations)
+    if len(events) * physical > _ORDER_BITS:
+        return False
+    ancestors = []
+    last = {}
+    block_ancestors = {}
+    stamp = 1
+    for (row, _), ports in zip(events, reservations):
+        inherited = 0
+        if isinstance(row, ClockRow):
+            for block in row.blocks:
+                shape = block.index, block.origins
+                if shape not in block_ancestors:
+                    bits = 0
+                    for parent in block_origins(*shape):
+                        bits |= ancestors[parent]
+                    block_ancestors[shape] = bits
+                inherited |= block_ancestors[shape]
+        else:
+            for parent in row:
+                inherited |= ancestors[parent]
+        if ports:
+            for port, _ in ports:
+                before = last.get(port)
+                if before is not None and not inherited & before:
+                    return False
+                last[port] = stamp
+            inherited |= stamp
+            stamp <<= 1
+        ancestors.append(inherited)
+    return True
+
+
+def cu_resident_is_bounded(timelines, launch_classes, placement, ceiling):
+    """Prove the original cold replay fits the ceiling without building it.
+
+    This requires the initial slot assignment to be the entire launch.
+    An event can account for its own preceding port reservation as
+    another dependency when that reservation is a certified ancestor.
+    A critical chain then stays in one CTA apart from delays covered by
+    other CTAs' busy intervals on intersecting ports. Those intervals
+    charge once along the chain. Coadmitted ports have the same start,
+    so the longest intersecting reservation covers them.
+
+    The raw lag path bounds the compacted path even across rounded
+    substitutions. Rounding up the reservation endpoints also bounds
+    the length of each busy interval. At a first clock beyond the
+    ceiling, the prior stamp and the new weight are still within the
+    representable range used by the proof.
+    """
+    if not launch_classes or not ceiling >= 0:
+        return False
+    limit = math.floor(min(ceiling, _MAX_CLOCK) * _SCALE)
+    counts = Counter((kind, placement.slot_offset(slot) if placement else 0)
+                     for slot, kind in enumerate(launch_classes))
+    reservations = {}
+    rotations = {}
+    for kind, offset in counts:
+        if kind not in reservations:
+            rows = _reservation_rows(timelines[kind].events)
+            if rows is None:
+                return False
+            reservations[kind] = rows
+        ports = {port for row in reservations[kind] for port, _ in row}
+        rotation = {p: placement.rotate_port(p, offset) if placement else p for p in ports}
+        if len(set(rotation.values())) != len(ports):
+            return False
+        rotations[kind, offset] = rotation
+
+    available = {}
+    for scope, rotation in rotations.items():
+        ports = set(rotation.values())
+        headroom = limit
+        for other, n in counts.items():
+            interfering = n - int(other == scope)
+            if not interfering:
+                continue
+            overlap = {port for port, physical in rotations[other].items() if physical in ports}
+            if overlap:
+                busy = sum(max((amount for port, amount in row if port in overlap), default=0)
+                           for row in reservations[other[0]])
+                headroom -= interfering * busy
+                if headroom < 0:
+                    return False
+        kind = scope[0]
+        available[kind] = min(available.get(kind, limit), headroom)
+
+    # Assume port order for the cheap numeric rejection, then verify
+    # causality only in launches whose bound can affect the decision.
+    return all(_span_with_own_port_order(timelines[kind].events, reservations[kind], headroom)
+               for kind, headroom in available.items()) and all(
+        _certify_port_order(timelines[kind].events, reservations[kind]) for kind in available)
