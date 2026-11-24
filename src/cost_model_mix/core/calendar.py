@@ -371,18 +371,22 @@ def compact_clock_events(events):
     work_left = 4 * original_edges
     clocks = ClockRows()
     use_scratch = original_edges >= _DENSE_CONTRACTION_EDGES
-    contract = contract_dense_row if use_scratch else clocks.contract
     removed = [None] * len(events)
     masks = [0] * ((len(events) + BLOCK_SIZE - 1) // BLOCK_SIZE)
     kept, ids = [], []
     for i, (incoming_row, (_, ports)) in enumerate(zip(incoming, events)):
-        row = contract(incoming_row, removed, masks)
+        # Dense contraction consumes only readers of earlier vertices, so
+        # the current fanout remains the original count for its degree test.
+        row = (contract_dense_row(incoming_row, removed, masks, fanout) if use_scratch
+               else clocks.contract(incoming_row, removed, masks))
         if removable[i]:
             operations = len(row) * fanout[i]
             degree = len(row) + fanout[i]
             if operations <= degree and operations + degree <= work_left:
                 work_left -= operations + degree
-                removed[i] = dict(row.items()) if use_scratch and fanout[i] and isinstance(row, ClockRow) else row
+                # Wide eliminated rows have at most one reader, so there
+                # is no need to flatten their weighted blocks eagerly.
+                removed[i] = row if fanout[i] else None
                 masks[i >> BLOCK_BITS] |= 1 << (i % BLOCK_SIZE)
                 continue
         if use_scratch and not isinstance(row, ClockRow):
@@ -827,7 +831,7 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
     used_classes = [0] * len(graphs)
     variants = [placement.rotations(graph) for graph in graphs] if placement else [(g,) for g in graphs]
     counts = apportion_classes(weights, blocks)
-    instructions = [ClockProgram.compile(graph, share_clocks=n >= 4)
+    instructions = [ClockProgram.compile(graph, share_clocks=n >= 4, cut_events=())
                     if n > 1 or (n and isinstance(graph[0], ClockInputs)) else None
                     for graph, n in zip(graphs, counts)]
 
@@ -1053,7 +1057,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         def compute():
             slots = no_refill_slots(sum(sizes), compute_units, resident)
             if slots not in compiled:
-                compiled[slots] = device_programs(variants, slots, placement, counts)
+                compiled[slots] = device_programs(variants, slots, placement, counts, requests=facts[3])
             return _replay_device_graphs(variants, sizes, compute_units, resident, reuse_capacity, wire_graphs,
                                          placement=placement, read_capacity=read_capacity, l2_rate=l2_rate,
                                          replicas=replicas, facts=facts, programs=compiled[slots])
@@ -1112,6 +1116,11 @@ class DeviceRequest:
     cold: tuple
     hot: tuple | None
 
+    @property
+    def can_retime_earlier(self):
+        return any(not math.isfinite(rate[1]) or rate[1] < 0
+                   for rate in (self.cold, self.hot) if rate is not None)
+
 
 def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2_rate, common):
     from .source_cache_replay import common_line_key
@@ -1166,7 +1175,7 @@ def no_refill_slots(blocks, units, resident):
     return None
 
 
-def device_programs(variants, slots, placement, counts):
+def device_programs(variants, slots, placement, counts, *, requests=None):
     graphs = [family[0] for family in variants]
     if slots is not None:
         private = exclusive_ports(graphs, slots, placement)
@@ -1174,8 +1183,11 @@ def device_programs(variants, slots, placement, counts):
             graphs[i] = ordered_port_projection(graph, private)
         variants = [family if graph is family[0] else placement.rotations(graph) if placement else (graph,)
                     for family, graph in zip(variants, graphs)]
-    return variants, [ClockProgram.compile(graph, share_clocks=count >= 4) if count else None
-                      for graph, count in zip(graphs, counts)]
+    cuts = ((None,) * len(graphs) if requests is None else
+            (frozenset(i for i, request in enumerate(rows) if request and request.can_retime_earlier)
+             for rows in requests))
+    return variants, [ClockProgram.compile(graph, share_clocks=count >= 4, cut_events=retimed) if count else None
+                      for graph, count, retimed in zip(graphs, counts, cuts)]
 
 
 def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capacity, wire_graphs, *,
@@ -1185,7 +1197,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     blocks = sum(counts)
     tail, common, other_capacity, requests = facts or device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas)
     variants, instructions = programs or device_programs(variants, no_refill_slots(blocks, compute_units, resident),
-                                                         placement, counts)
+                                                         placement, counts, requests=requests)
     ledger = ReuseClock(tail) if tail is not None else None
     readonly = ReadResidency(read_capacity) if read_capacity and l2_rate else None
     other_ledger = ReuseClock(ledger.tail) if common else None

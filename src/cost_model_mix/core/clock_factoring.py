@@ -34,7 +34,7 @@ class MonotoneClocks:
     Its incoming links cannot establish timestamp order. After that cut,
     an ordinary descendant can still inherit order from the request itself.
     """
-    def __init__(self, inputs, services, device_port, *, range_bits=BLOCK_BITS):
+    def __init__(self, inputs, services, device_port, *, range_bits=BLOCK_BITS, cut_events=None):
         range_mask = (1 << range_bits) - 1
         bands = range_bits - BLOCK_BITS
         ancestors = [0] * len(inputs.indices)
@@ -45,8 +45,12 @@ class MonotoneClocks:
                     break
                 yield from block.entries
 
-        for origin, row, ports in zip(inputs.ids, inputs.rows, services):
-            if any(device_port(port) for port, _ in ports):
+        if cut_events is None:
+            # Callers that lack the bound request routes must allow for a
+            # backwards stamp at every device resource.
+            cut_events = {i for i, ports in enumerate(services) if any(device_port(port) for port, _ in ports)}
+        for active, (origin, row) in enumerate(zip(inputs.ids, inputs.rows)):
+            if active in cut_events:
                 continue
             band = origin >> range_bits
             # Increasing IDs make every range convex. A path between
@@ -186,7 +190,7 @@ def factor_clock_links(uses, indegrees):
     return shared.emit(rows, edge_count)
 
 
-def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=True):
+def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=True, cut_events=None):
     """Compile directly from the logical clock rows, without an edge expansion."""
     rows, indices = inputs.rows, inputs.indices
     edge_count = sum(indegrees)
@@ -198,7 +202,7 @@ def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=
     dense = edge_count >= _DOMINANCE_MIN_EDGES
     wide_frontiers = dense and share_clocks
     bits = BLOCK_BITS + _RADIX_BITS if wide_frontiers else BLOCK_BITS
-    dominance = MonotoneClocks(inputs, services, device_port, range_bits=bits) if dense else None
+    dominance = MonotoneClocks(inputs, services, device_port, range_bits=bits, cut_events=cut_events) if dense else None
 
     @lru_cache(maxsize=_FRONTIER_CACHE_SIZE)
     def bind_block(entries):
