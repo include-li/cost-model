@@ -74,14 +74,13 @@ class ReductionScratch:
         plan.geometry.append(geometry);return plan
 
     def initial_store(self):
-        from .ttgir_lds_requests import independent_phase
         requests=[];groups={}
         for register in range(self.layout.extent('register')):
             coordinate=list(self.layout.apply(register));coordinate[self.axis]=0
             groups.setdefault(tuple(coordinate),register)
         for register in groups.values():
             for plane in self.op.operands:requests.append(self.phase(plane.typ,'lds_store','warp_partials',register))
-        return independent_phase(self.hw,requests)
+        return self._one_scalar_request(requests, 'ds_write_b32', 'partial_store')
 
     def partial(self,kind,round_index):
         from .ttgir_lds_requests import independent_phase
@@ -89,7 +88,6 @@ class ReductionScratch:
         return independent_phase(self.hw,[self.phase(plane.typ,kind,phase,round_index=round_index) for plane in self.op.operands])
 
     def broadcast_load(self):
-        from .ttgir_lds_requests import independent_phase
         requests=[]
         for index,operand in enumerate(self.op.operands):
             typ=self.op.results[index].typ
@@ -98,16 +96,20 @@ class ReductionScratch:
             for register in range(count):
                 # Attach the plane index without altering the immutable IRType.
                 requests.append(self.phase(_Plane(operand.typ,index),'lds_load','broadcast_result',register))
-        plan=independent_phase(self.hw,requests)
         # ReduceOpToLLVM::loadReductionAndPackResult loads smemBases[0]
         # unconditionally for a 0-D result. Do not extrapolate that
         # ownership or equal bank work to sliced/distributed result tensors.
-        plan.scalar_reduction_broadcast=(len(requests)==1 and not typ.shape and operand.typ.bytes==4
-            and not plan.unknown and len(plan.lookups)==1
-            and plan.lookups[0]['primitive']=='ds_read_b32'
-            and plan.lookups[0]['issued_waves']==self.hw.p.warps
-            and plan.lookups[0]['inferred_instructions_per_wave']==1
-            and 'lds_wave_cohort' not in plan.lookups[0])
+        return self._one_scalar_request(requests, 'ds_read_b32', 'broadcast_read')
+
+    def _one_scalar_request(self, requests, opcode, name):
+        from .ttgir_lds_requests import independent_phase
+        plan=independent_phase(self.hw,requests)
+        if (len(requests)==len(self.op.results)==1 and not self.op.results[0].typ.shape
+                and not plan.unknown and len(plan.lookups)==1
+                and plan.lookups[0]['primitive']==opcode
+                and plan.lookups[0]['issued_waves']==self.hw.p.warps
+                and plan.lookups[0]['inferred_instructions_per_wave']==1):
+            plan.scalar_reduction_phase=name
         return plan
 
 

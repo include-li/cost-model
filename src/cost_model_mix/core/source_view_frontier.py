@@ -12,6 +12,26 @@ _REGISTER_BUDGET = 64
 _VIEWS = frozenset(('tt.reshape', 'tt.split'))
 
 
+@lru_cache(maxsize=512)
+def reshape_slots(source, dest):
+    """Physical tuple positions of a cheap, finalized HCU reshape.
+
+    ReshapeOpConversion rejects isExpensiveView, then unpacks and repacks
+    exactly the same LLVM values in order. Its test is identical free-variable
+    masks and equal per-thread extent, not numerical coordinate identity.
+    In particular, allow_reorder can change logical lane labels without
+    moving a physical value. This proof is *not* an address/layout equality.
+    """
+    if (not source.shape or not dest.shape or math.prod(source.shape) != math.prod(dest.shape)
+            or source.extent('block') != 1 or dest.extent('block') != 1
+            or source.extent('register') != dest.extent('register')
+            or source.extent('register') > _REGISTER_BUDGET
+            or any(source.extent(axis) != dest.extent(axis) or source.free_bits(axis) != dest.free_bits(axis)
+                   for axis in ('register', 'lane', 'warp', 'block'))):
+        return None
+    return tuple(range(source.extent('register')))
+
+
 def _row_bits(shape, coord):
     pos = 0
     for dim, value in zip(shape, coord):
@@ -109,8 +129,11 @@ def expose_register_views(hw, nodes, evidence, normalized):
                     continue
                 projections = []
                 for i, dst in enumerate(op.results):
-                    regs = view_registers(hw.layout(op.operands[0].typ), hw.layout(dst.typ),
-                                          None if op.opcode == 'tt.reshape' else i)
+                    src, dest = hw.layout(op.operands[0].typ), hw.layout(dst.typ)
+                    regs = view_registers(src, dest, None if op.opcode == 'tt.reshape' else i)
+                    if (regs is None and op.opcode == 'tt.reshape' and getattr(hw.p, 'target', '') == 'hip:gfx936'
+                            and op.operands[0].typ.element == dst.typ.element == 'f32'):
+                        regs = reshape_slots(src, dest)
                     if regs is None:
                         break
                     projections.append(tuple(got.registers[r] for r in regs))

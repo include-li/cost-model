@@ -159,14 +159,14 @@ def summarized_atomic(hw,op,typ,pointers,mask,sample,registers,coordinate,in_bou
         'shape':typ.shape,'possible_active_lanes_by_request':[list(counts) for _,counts in requests]},
         'analysis_approximation':cohort.proof})
     out.reason=cohort.proof['contract']
-    bind_nonreturn_enqueue(hw, out, primitive, requests)
+    bind_nonreturn_enqueue(hw, out, primitive, requests, mask=mask)
     same_word = (direct_local_index(pointers, sample) is not None and
                  cohort.proof['routing_domain_evidence']['source'] == 'SSA coordinate-uniform atomic address')
     out.atomic_wave_release = returning_wave_proof(hw, op, primitive, cohort, requests, same_word)
     return out
 
 
-def bind_nonreturn_enqueue(hw, plan, primitive, requests):
+def bind_nonreturn_enqueue(hw, plan, primitive, requests, *, mask=None):
     """Attach the SIMD-side issue work to an already priced CU-bank cohort.
 
     Partial runtime masks still reserve one full enqueue per possible
@@ -191,6 +191,27 @@ def bind_nonreturn_enqueue(hw, plan, primitive, requests):
     plan.wave_demand.update({('LGKM',wave):count*ticks for wave,count in claims.items()})
     plan.geometry.append({'atomic_enqueue':{'isolated_ticks_per_wave_request':ticks,
                                              'wave_request_counts':tuple(sorted(claims.items()))}})
+    if mask is None or not mask.typ.shape:
+        return
+    from .predicate_estimates import uniform_compile_literal
+    constant, enabled=uniform_compile_literal(hw.symbolic,mask)
+    if constant and enabled:
+        return
+    # AtomicRMWOpsEmitter splits a block around EACH scalarized masked RMW.
+    # Account for EXEC save/mask, skip-empty, and restore in SIMD SALU work.
+    # Do not add a measured branch penalty or turn the branch into a CTA
+    # fence. (The isolated unmasked bank/RAW contract stays unchanged.)
+    from .ttgir_issue_scope import assign_work
+    guard=hw.primitive('s_and_saveexec_b64','salu',sum(claims.values()),waves=1)
+    guard.add(hw.primitive('s_cbranch_execz','salu',sum(claims.values()),waves=1))
+    guard.add(hw.primitive('s_or_b64','salu',sum(claims.values()),waves=1))
+    if guard.unknown or set(guard.demand)!={'SALU'}:
+        return
+    assign_work(guard,claims)
+    guard.geometry.append({'atomic_exec_guard':{'work':'save/skip/restore per possible wave packet',
+        'source':'HCU AtomicRMWOpsEmitter::emitAtomicRMW, scalar issue only',
+        'extra_completion_ticks':0.}})
+    plan.add(guard,serial=False)
 
 
 def returning_wave_proof(hw, op, primitive, cohort, requests, same_word):

@@ -117,7 +117,7 @@ class VMEMReplyTests(unittest.TestCase):
         self.assertEqual(hw.cal.check,('buffer_load_dword',4,'L2',False,'default','offen'))
         row['primitive']='buffer_load_dwordx2'
         self.assertEqual(buffer_reply(hw,op,packet,100.,proved_offsets=True),(PLAIN_BUFFER,None))
-        self.assertEqual(buffer_reply(hw,op,packet,100.,proved_offsets=False),('',None))
+        self.assertEqual(buffer_reply(hw,op,packet,100.,proved_offsets=False),(PLAIN_BUFFER,None))
 
     def test_cached_packet_does_not_reuse_a_live_offset_or_mask_witness(self):
         state = SimpleNamespace(active_lanes=64, stride=1)
@@ -140,6 +140,14 @@ class VMEMReplyTests(unittest.TestCase):
                         side_effect=lambda _,v,c:c[0]*state.stride):
             self.assertEqual(buffer_replies(hw,op,plan),((PLAIN_BUFFER,22.),))
             state.active_lanes=1
-            self.assertEqual(buffer_replies(hw,op,plan),(('',None),))
+            self.assertEqual(buffer_replies(hw,op,plan),((PLAIN_BUFFER,None),))
             state.active_lanes,state.stride=64,1<<30  # raw byte offsets wrap to the same 32-bit value
-            self.assertEqual(buffer_replies(hw,op,plan),(('',None),))
+            self.assertEqual(buffer_replies(hw,op,plan),((PLAIN_BUFFER,None),))
+
+    def test_an_unmeasured_width_needs_no_offset_walk_for_response_order(self):
+        hw=SimpleNamespace(p=SimpleNamespace(warps=1,wave_size=64,target='hip:gfx936'),cal=SimpleNamespace(contract=True))
+        op=SimpleNamespace(opcode='hcug.buffer_load',attrs={})
+        row=dict(primitive='buffer_load_dwordx4',kind='vmem_load',issued_waves=1,inferred_instructions_per_wave=1,
+                 price=dict(evidence='measured', source="('buffer', [16], 'HBM', 'default', 'offen')",latency=100.))
+        plan=SimpleNamespace(issue_packets=[{'plan':SimpleNamespace(lookups=[row],latency=100.)}])
+        self.assertEqual(buffer_replies(hw,op,plan),((PLAIN_BUFFER,None),))  # no evaluator on hw
