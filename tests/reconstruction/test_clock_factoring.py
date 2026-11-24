@@ -95,6 +95,43 @@ class WeightedClockFactoring(unittest.TestCase):
         proof = MonotoneClocks(inputs, ports, device_port)
         self.assertEqual(proof.prune(final.blocks[0]), ((1, 9.), (2, 3.), (4, 5.)))
 
+    def test_wider_dominance_reuses_cross_block_order_with_a_memory_cut(self):
+        clocks = ClockRows()
+        entries = ((12, .8), (33, 1.1), (58, 1.2), (78, 2.7))
+        chain = tuple({i - 1: .125} for i in range(1, 80))
+        ids = tuple(range(81))
+        inputs = ClockInputs(({}, *chain, clocks.pack(dict(entries))), ids, ids)
+        ports = [()] + [(('VALU', .2),)] * 79 + [()]
+        ports[37] = (('MEMORY_HBM', 1.),)
+        proof = MonotoneClocks(inputs, ports, device_port, range_bits=8)
+        self.assertEqual(proof.prune_range(entries), ((33, 1.1), (78, 2.7)))
+        ports[37] = (('VALU', .2),)
+        proof = MonotoneClocks(inputs, ports, device_port, range_bits=8)
+        self.assertEqual(proof.prune_range(entries), ((78, 2.7),))
+
+    def test_one_reader_zero_joins_keep_rounded_values_and_publication(self):
+        rows = [(), ((0, 0.),), ((0, 0.),)]
+        rows.append(((1, .17), (2, .1)))
+        for j in range(4, 324):
+            rows.append(((1, (j % 7) * .15), (j - 1, 0.)))
+        rows.append(((1, .4), (323, 0.)))
+        rows.append(((324, .1),))
+        ports = [(), (('MEMORY_HBM', .12),), (('VALU', .13),)]
+        ports += [()] * 321 + [(('LGKM', .21),), ()]
+        graph = from_rows(rows, ports)
+        reference = ClockProgram.compile(graph, share_clocks=False)
+        folded = ClockProgram.compile(graph)
+        self.assertEqual(len(folded.links), len(reference.links))
+        self.assertLess(sum(map(len, folded.links)), 10)
+        for origin in (0., .728, float(1 << 30)):
+            for order in ((1, 2), (2, 1)):
+                slow, fast = [clock_state(graph, program, origin, 0) for program in (reference, folded)]
+                stamps = {0: origin, 1: origin - .55, 2: origin + .03125}
+                for event in (0, *order):
+                    expected = [(t.hex(), child) for t, child in ready_successors(slow, event, stamps[event])]
+                    actual = [(t.hex(), child) for t, child in ready_successors(fast, event, stamps[event])]
+                    self.assertEqual(actual, expected, (origin, order, event))
+
     def test_factored_clock_publishes_on_the_same_original_input(self):
         rng = random.Random(403821)
         count = 210

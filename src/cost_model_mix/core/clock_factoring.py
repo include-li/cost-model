@@ -12,7 +12,8 @@ This is an execution representation, not a Timeline graph rewrite. In
 particular the device's request/return proof and the model's replay budgets
 continue to use the original graph.
 """
-from itertools import groupby
+from functools import lru_cache
+from itertools import chain, groupby
 import math
 from operator import itemgetter
 from .clock_rows import BLOCK_BITS, BLOCK_SIZE, ClockRow, block_origins
@@ -23,51 +24,66 @@ from .clock_rows import BLOCK_BITS, BLOCK_SIZE, ClockRow, block_origins
 _MIN_EDGES = 4096
 _RADIX_BITS = 3
 _DOMINANCE_MIN_EDGES = 4_000_000
+_FRONTIER_CACHE_SIZE = 1 << 15
 
 
 class MonotoneClocks:
-    """Prove timestamp order along nonnegative links within an origin block.
+    """Prove timestamp order along nonnegative links in an origin range.
 
     A device request can report a clock earlier than its actual admission.
     Its incoming links cannot establish timestamp order. After that cut,
     an ordinary descendant can still inherit order from the request itself.
     """
-    def __init__(self, inputs, services, device_port):
-        within_block = [0] * len(inputs.indices)
+    def __init__(self, inputs, services, device_port, *, range_bits=BLOCK_BITS):
+        range_mask = (1 << range_bits) - 1
+        bands = range_bits - BLOCK_BITS
+        ancestors = [0] * len(inputs.indices)
+
+        def nearby_blocks(row, band):
+            for block in reversed(row.blocks):
+                if block.index >> bands < band:
+                    break
+                yield from block.entries
+
         for origin, row, ports in zip(inputs.ids, inputs.rows, services):
             if any(device_port(port) for port, _ in ports):
                 continue
-            band = origin >> BLOCK_BITS
-            if isinstance(row, ClockRow):
-                # Increasing event IDs make the range convex. A path
-                # between two IDs in the range cannot visit another range.
-                entries = row.blocks[-1].entries if row.blocks and row.blocks[-1].index == band else ()
-            else:
-                entries = row.items()
+            band = origin >> range_bits
+            # Increasing IDs make every range convex. A path between
+            # two IDs in the range cannot visit a different range.
+            entries = nearby_blocks(row, band) if isinstance(row, ClockRow) else row.items()
             history = 0
             for parent, lag in entries:
-                if parent >> BLOCK_BITS == band and lag >= 0 and math.isfinite(lag):
-                    history |= within_block[parent] | (1 << (parent % BLOCK_SIZE))
-            within_block[origin] = history
-        self.within_block = within_block
+                if parent >> range_bits == band and lag >= 0 and math.isfinite(lag):
+                    history |= ancestors[parent] | (1 << (parent & range_mask))
+            ancestors[origin] = history
+        self.ancestors = ancestors
+        self.range_mask = range_mask
         self.orders = {}
 
     def prune(self, block):
         shape = block.index, block.origins
+        mask = block.origins << ((block.index * BLOCK_SIZE) & self.range_mask)
         if shape not in self.orders:
-            self.orders[shape] = any(self.within_block[parent] & block.origins for parent in block_origins(*shape))
-        if not self.orders[shape]:
-            return block.entries
+            self.orders[shape] = any(self.ancestors[parent] & mask for parent in block_origins(*shape))
+        return self._prune(block.entries, mask) if self.orders[shape] else block.entries
+
+    def prune_range(self, entries):
+        mask = sum(1 << (origin & self.range_mask) for origin, _ in entries)
+        if not any(self.ancestors[origin] & mask for origin, _ in entries):
+            return entries
+        return self._prune(entries, mask)
+
+    def _prune(self, entries, left):
         # A causal descendant with no smaller lag dominates both the
         # readiness value and publication of an earlier predecessor.
         # No path lengths are added or regrouped in this proof.
-        left = block.origins
         retained = []
-        for origin, lag in sorted(reversed(block.entries), key=itemgetter(1), reverse=True):
-            bit = 1 << (origin % BLOCK_SIZE)
+        for origin, lag in sorted(reversed(entries), key=itemgetter(1), reverse=True):
+            bit = 1 << (origin & self.range_mask)
             if left & bit:
                 retained.append((origin, lag))
-                left &= ~(bit | self.within_block[origin])
+                left &= ~(bit | self.ancestors[origin])
                 if not left:
                     break
         return tuple(sorted(retained))
@@ -111,8 +127,10 @@ class SharedMaxima:
         """Inline single-reader maxima; only repeated work gets a latch."""
         base = self.visible_count
         refs = [0] * len(self.parents)
+        total = 0
         for relation in (rows, self.parents):
             for edges in relation:
+                total += len(edges)
                 for parent, _ in edges:
                     if parent >= base:
                         refs[parent - base] += 1
@@ -122,15 +140,9 @@ class SharedMaxima:
                 dense_ids[index] = base + len(dense_ids)
         if not dense_ids and not allow_direct:
             return None
-        inline_sizes = []
-
-        def size(edges):
-            return sum(1 if parent < base or parent - base in dense_ids else inline_sizes[parent - base]
-                       for parent, _ in edges)
-
-        for edges in self.parents:
-            inline_sizes.append(size(edges))
-        total = sum(map(size, rows)) + sum(inline_sizes[i] for i in dense_ids)
+        # Every constructed group reaches a row. Inlining a group keeps
+        # its already-counted predecessors and removes its one reference.
+        total -= sum(n == 1 for n in refs)
         if 8 * total >= 7 * original_edges:
             return None
         uses = [[] for _ in range(base + len(dense_ids))]
@@ -174,7 +186,7 @@ def factor_clock_links(uses, indegrees):
     return shared.emit(rows, edge_count)
 
 
-def factor_clock_rows(inputs, indegrees, services, device_port):
+def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=True):
     """Compile directly from the logical clock rows, without an edge expansion."""
     rows, indices = inputs.rows, inputs.indices
     edge_count = sum(indegrees)
@@ -183,7 +195,28 @@ def factor_clock_rows(inputs, indegrees, services, device_port):
     shared = SharedMaxima(len(rows))
     by_block = {}
     grouped = []
-    dominance = MonotoneClocks(inputs, services, device_port) if edge_count >= _DOMINANCE_MIN_EDGES else None
+    dense = edge_count >= _DOMINANCE_MIN_EDGES
+    wide_frontiers = dense and share_clocks
+    bits = BLOCK_BITS + _RADIX_BITS if wide_frontiers else BLOCK_BITS
+    dominance = MonotoneClocks(inputs, services, device_port, range_bits=bits) if dense else None
+
+    @lru_cache(maxsize=_FRONTIER_CACHE_SIZE)
+    def bind_block(entries):
+        return shared.intern((indices[parent], lag) for parent, lag in entries)
+
+    @lru_cache(maxsize=_FRONTIER_CACHE_SIZE)
+    def bind_range(blocks):
+        if len(blocks) == 1:
+            return bind_block(blocks[0])
+        entries = tuple(chain.from_iterable(blocks))
+        kept = dominance.prune_range(entries)
+        if len(kept) == len(entries):
+            return shared.intern(bind_block(block) for block in blocks)
+        # Keep the same lower-level grouping so unaffected chunks remain
+        # shareable with other readers of this range.
+        return shared.intern(bind_block(tuple(block)) for _, block in
+                             groupby(kept, key=lambda edge: edge[0] >> BLOCK_BITS))
+
     for row in rows:
         if isinstance(row, ClockRow):
             chunks = []
@@ -192,8 +225,12 @@ def factor_clock_rows(inputs, indegrees, services, device_port):
                     if any(not math.isfinite(lag) for _, lag in block.entries):
                         return None
                     entries = dominance.prune(block) if dominance is not None else block.entries
-                    by_block[block] = shared.intern((indices[parent], lag) for parent, lag in entries)
+                    by_block[block] = (entries if wide_frontiers else
+                                       shared.intern((indices[parent], lag) for parent, lag in entries))
                 chunks.append((block.index, by_block[block]))
+            if wide_frontiers:
+                chunks = [(band, bind_range(tuple(entries for _, entries in region))) for band, region in
+                          groupby(chunks, key=lambda item: item[0] >> _RADIX_BITS)]
             grouped.append(shared.group(chunks) if chunks else ())
         else:
             if any(not math.isfinite(lag) for lag in row.values()):
