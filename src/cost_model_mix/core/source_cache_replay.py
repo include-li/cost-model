@@ -179,46 +179,6 @@ class ReuseClock:
         self.inflight += amount
 
 
-class DistinctReadPressure:
-    """An upper bound on distinct admitted bytes, deduplicated within blocks.
-
-    Only exact immutable *physical line identities* can repeat. Never
-    subtract across blocks, because the queried interval may start part-way
-    through a block. The first incomplete block and the current block keep
-    their full byte bill. Different identities may alias; counting them twice
-    only makes this capacity proof more conservative. No read transaction,
-    inflight request, or physical backing-port service is removed.
-    """
-
-    BLOCK_EVENTS = 64
-
-    def __init__(self):
-        self.seen = {}
-        self.prefix = [0]
-        self.step = self.saved = 0
-
-    def mark(self):
-        """First complete block eligible for the next fill's query."""
-        return len(self.prefix)-1+bool(self.step)
-
-    def admit(self, identity, footprint):
-        if identity is not None:
-            previous = self.seen.get(identity, 0)
-            # Same physical set, with two possibly different upper bounds:
-            # retain the larger bound once, never assume a precise size.
-            self.saved += min(previous, footprint)
-            if footprint > previous:
-                self.seen[identity] = footprint
-        self.step += 1
-        if self.step == self.BLOCK_EVENTS:
-            self.prefix.append(self.prefix[-1]+self.saved)
-            self.seen.clear()
-            self.step = self.saved = 0
-
-    def duplicates_since(self, mark):
-        return self.prefix[-1]-self.prefix[mark] if mark < len(self.prefix) else 0
-
-
 class ReadResidency:
     """A repeated load can use L2 only after a completed cold fill.
 
@@ -226,33 +186,19 @@ class ReadResidency:
     is the measured L2 plateau; this is a retention scenario, not a measured
     hit rate or a claim that a pending miss merges with another wave's miss.
     """
-    def __init__(self, capacity, pressure=None):
+    def __init__(self, capacity):
         self.capacity = capacity
         self.fills = {}
-        self.pressure = pressure
-        self.pressure_marks = {} if pressure is not None else None
-        self.deduplicated_checks = 0
 
     def covers(self, key, ready, admitted_bytes, request_bytes):
         if key is None or key not in self.fills:
             return False
         complete, position = self.fills[key]
-        if complete > ready:
-            return False
-        interference = admitted_bytes - position + request_bytes
-        if interference <= self.capacity:
-            return True
-        if self.pressure is not None:
-            if interference-self.pressure.duplicates_since(self.pressure_marks[key]) <= self.capacity:
-                self.deduplicated_checks += 1
-                return True
-        return False
+        return complete <= ready and admitted_bytes - position + request_bytes <= self.capacity
 
     def forget(self, keys):
         for key in keys:
             self.fills.pop(key, None)
-            if self.pressure_marks is not None:
-                self.pressure_marks.pop(key, None)
 
     def admit(self, key, ready, position, raw, hot):
         if key is None:
@@ -260,8 +206,6 @@ class ReadResidency:
         previous = self.fills.get(key)
         if hot or previous is None or previous[0] <= ready:
             self.fills[key] = (ready if hot else ready + raw), position
-            if self.pressure is not None:
-                self.pressure_marks[key] = self.pressure.mark()
 
 
 def common_line_key(wire):

@@ -1186,8 +1186,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
                      'l2_response_retimed_reads', 'replica_read_fill_events', 'replica_read_footprint_bytes_saved',
                      'replica_private_read_l2_bytes', 'replica_private_cover_l2_bytes',
                      'distinct_residency_l2_bytes', 'projected_private_read_l2_bytes',
-                     'buffer_l2_feed_ticks', 'buffer_l2_feed_groups',
-                     'read_pressure_duplicate_bytes', 'read_pressure_deduplicated_checks'):
+                     'buffer_l2_feed_ticks', 'buffer_l2_feed_groups'):
             totals[key] += proof.get(key, 0) * repeats
         ports.update({name: ticks * repeats for name, ticks in proof.get('device_port_work', {}).items()})
         lo = proof.get('reload_min_intervening_bytes')
@@ -1300,18 +1299,13 @@ def device_programs(variants, slots, placement, counts, *, requests=None):
 def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capacity, wire_graphs, *,
                           placement=None, read_capacity=0, l2_rate=0., replicas=1, facts=None, programs=None):
     from collections import defaultdict, deque
-    from .source_cache_replay import DistinctReadPressure, ReadResidency, ReuseClock
+    from .source_cache_replay import ReadResidency, ReuseClock
     blocks = sum(counts)
     tail, common, other_capacity, requests = facts or device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas)
     variants, instructions = programs or device_programs(variants, no_refill_slots(blocks, compute_units, resident),
                                                          placement, counts, requests=requests)
     ledger = ReuseClock(tail) if tail is not None else None
-    # Only the replica-backed, individually projected CTA streams need the
-    # distinct footprint refinement. A no-reply or opaque burst carries no
-    # identity and still contributes its entire interference bound.
-    pressure = (DistinctReadPressure() if read_capacity and l2_rate and replicas > 1
-                and any(r is not None and r.projected for rows in requests for r in rows) else None)
-    readonly = ReadResidency(read_capacity, pressure) if read_capacity and l2_rate else None
+    readonly = ReadResidency(read_capacity) if read_capacity and l2_rate else None
     other_ledger = ReuseClock(ledger.tail) if common else None
     other_residency = ReadResidency(other_capacity) if common else None
     stationary_bytes = private_bytes = replica_private_bytes = private_cover_bytes = 0
@@ -1499,12 +1493,6 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                             serialized_hbm_order += wire.hot_ticks if physical else 0.
                             forwarded += wire.hot_bytes
                 ledger.admit(ready, footprint)
-                if pressure is not None:
-                    # Both members of a duplicate must carry complete-line
-                    # capacity evidence, not a synthetic first-touch quota.
-                    bound_identity = (read_id if read_id is not None and 0 < wire.immutable_l2_bytes <= footprint
-                                      else None)
-                    pressure.admit(bound_identity, footprint)
                 if other_ledger is not None and other_footprint:
                     other_ledger.admit(ready, other_footprint)
             port_work[port] += physical
@@ -1554,9 +1542,6 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     proof['device_port_work'] = dict(port_work)
     if buffer_feed_groups:
         proof.update(buffer_l2_feed_ticks=buffer_feed_work, buffer_l2_feed_groups=buffer_feed_groups)
-    if pressure is not None:
-        proof.update(read_pressure_duplicate_bytes=pressure.prefix[-1],
-                     read_pressure_deduplicated_checks=readonly.deduplicated_checks)
     if reuse_capacity:
         proof.update(reload_considered=attempts,reload_within_window=qualified,forwarded_load_bytes=forwarded,
                      qualified_store_reload_window_bytes=reuse_capacity,
