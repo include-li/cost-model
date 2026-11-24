@@ -1,3 +1,3 @@
 """Graph replay cost model: facts, hardware prices, algebra, and selection."""
 
-VERSION = 'graph-replay-cost.v60'
+VERSION = 'graph-replay-cost.v62'

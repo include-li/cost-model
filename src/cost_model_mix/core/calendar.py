@@ -1166,7 +1166,8 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
                      'reload_within_window', 'mixed_request_hbm_order_ticks', 'stationary_read_l2_bytes', 'private_read_l2_bytes',
                      'l2_response_retimed_reads', 'replica_read_fill_events', 'replica_read_footprint_bytes_saved',
                      'replica_private_read_l2_bytes', 'replica_private_cover_l2_bytes',
-                     'distinct_residency_l2_bytes', 'projected_private_read_l2_bytes'):
+                     'distinct_residency_l2_bytes', 'projected_private_read_l2_bytes',
+                     'buffer_l2_feed_ticks', 'buffer_l2_feed_groups'):
             totals[key] += proof.get(key, 0) * repeats
         ports.update({name: ticks * repeats for name, ticks in proof.get('device_port_work', {}).items()})
         lo = proof.get('reload_min_intervening_bytes')
@@ -1199,6 +1200,7 @@ class DeviceRequest:
     other_footprint: int
     cold: tuple
     hot: tuple | None
+    hot_feed: float = 0.
 
     @property
     def can_retime_earlier(self):
@@ -1231,7 +1233,8 @@ def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2
         response = max(single, tail)
         # Match the original arithmetic grouping exactly.
         hot = amount, (amount - single) + (response - wire.tail), response < wire.tail
-    return DeviceRequest(port, wire, count, token, private, projected, shared_fill, footprint, other, cold, hot)
+    return DeviceRequest(port, wire, count, token, private, projected, shared_fill, footprint, other, cold, hot,
+                         wire.l2_feed_ticks * replicas if hot is not None else 0.)
 
 
 def device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas):
@@ -1289,6 +1292,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     stationary_bytes = private_bytes = replica_private_bytes = private_cover_bytes = 0
     distinct_residency_bytes = projected_private_bytes = 0
     retimed_reads = 0
+    buffer_feed_free = buffer_feed_work = 0.
+    buffer_feed_groups = 0
     replica_fill_events = replica_footprint_saved = 0
     port_work = defaultdict(float)
     serialized_hbm_order = 0.
@@ -1399,9 +1404,21 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             hot = read_id is not None and port == 'MEMORY_L2'
             amount, join_delay, warmed_response = request.hot if hot else request.cold
             busy = device.get(port, 0.)
+            feed = request.hot_feed if hot else 0.
+            if feed:
+                # A calibrated raw-buffer L2 request takes an intake slot
+                # and its actual line traffic. Start both services at the
+                # same admission, not one added behind the other. The feed
+                # cursor paces subsequent groups; it isn't an extra RAW
+                # latency and does not replace the byte/response clocks.
+                busy = max(busy, buffer_feed_free)
             key = -1, port
             if queue_for(ready, cta, index, key, busy, wake):
                 continue
+            if feed:
+                buffer_feed_free = ready + feed
+                buffer_feed_work += feed
+                buffer_feed_groups += replicas
             if warmed_response:
                 retimed_reads += replicas
             physical = amount
@@ -1498,12 +1515,14 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                 heapq.heappush(calendar, (arrival, cta, child, ''))
     if active or launched != blocks:
         raise ValueError('Device replay did not retire every scheduled CTA')
-    finish = max(end, max(device.values(), default=0.),
+    finish = max(end, buffer_feed_free, max(device.values(), default=0.),
                  max((max(cu.values(), default=0.) for cu in per_cu), default=0.))
     proof={'mode': 'streaming_device_ports', 'scheduled_ctas': launched * replicas,
                     'active_cus': compute_units * replicas, 'scheduled_events': scheduled_events * replicas,
                     'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}
     proof['device_port_work'] = dict(port_work)
+    if buffer_feed_groups:
+        proof.update(buffer_l2_feed_ticks=buffer_feed_work, buffer_l2_feed_groups=buffer_feed_groups)
     if reuse_capacity:
         proof.update(reload_considered=attempts,reload_within_window=qualified,forwarded_load_bytes=forwarded,
                      qualified_store_reload_window_bytes=reuse_capacity,

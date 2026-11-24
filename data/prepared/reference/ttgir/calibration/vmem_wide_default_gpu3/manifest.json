@@ -1,0 +1,35 @@
+{
+  "schema": "gfx936-buffer-wide-default-reply-v1",
+  "device_pci": "0000:77:00.0",
+  "physical_gpu": 3,
+  "wave_size": 64,
+  "opcode_target": "gfx936",
+  "operator_timing_inputs": [],
+  "policy": "default",
+  "emission_verified": true,
+  "payload_verified": true,
+  "method": "dependent pointer chase; paired control arithmetic subtracted; byte size distinguishes residency",
+  "source_sha256": "c33d153a8bee1a0e2b8a099be9bc22ea3e84aafe32c0852d00a7cea05ede6589",
+  "elf_sha256": "04bf3cba07476912b44672a2730c5ba4eb8e2f33efc720abe532ca1b5df0858b",
+  "disassembly_sha256": "6a568f0de23a1ffab59a754dcc1fe71fe5e7e310a2fa8eeefcfe2feddfdba2b4",
+  "files_sha256": {
+    "samples.csv": "91592439169726d33bd7b7b8701e1a4be85c75be8cee6bcebe0ab8ddef178760"
+  },
+  "windows": {
+    "8": {
+      "opcode": "buffer_load_dwordx2",
+      "address_mode": "offen",
+      "policy": "default",
+      "timed_load_instructions": 1,
+      "timed_wait": "vmcnt(0)"
+    },
+    "16": {
+      "opcode": "buffer_load_dwordx4",
+      "address_mode": "offen",
+      "policy": "default",
+      "timed_load_instructions": 1,
+      "timed_wait": "vmcnt(0)"
+    }
+  },
+  "samples_per_condition": 15
+}

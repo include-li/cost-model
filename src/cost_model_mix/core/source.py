@@ -30,6 +30,7 @@ from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies
 from .source_relative_reads import PrivateReadFrame, repeat_token
 from .source_cache_replay import Wire
+from .source_l2_feed import buffer_l2_feed_ticks
 from .source_circuits import expose_component_circuit
 from .source_access import bound_packets, price_paired_lines
 from .source_local_reads import CausalReadWindow, LocalReadWindow, read_words
@@ -363,7 +364,7 @@ def replay_work(hw, op, plan, inputs, outputs):
     storage = getattr(region, 'storage', '')
     explicit_shared = isinstance(storage, str) and storage.startswith('shared:') and not storage.endswith(':?')
     wire = None
-    replies = ()
+    replies = feed_ticks = ()
     if plan.backing_charges and not explicit_shared:
         by_port = backing_bytes(plan)
         count = sum(by_port.values())
@@ -394,6 +395,10 @@ def replay_work(hw, op, plan, inputs, outputs):
                                immutable_l2_bytes=0 if scope & ReadScope.CTA else immutable_footprint_bound(key),
                                private_projection=footprint if scope & ReadScope.CTA else None,
                                l2_line_bound=footprint.line_bound() if footprint is not None else 0)
+                if plan.reads and not plan.writes and 'MEMORY_HBM' in by_port and len(by_port) == 1:
+                    feed_ticks = buffer_l2_feed_ticks(hw, op, plan)
+                    if feed_ticks and all(feed_ticks):
+                        wire = replace(wire, l2_feed_ticks=math.fsum(feed_ticks))
             if plan.cold_raw is None:
                 replies = buffer_replies(hw, op, plan)
             if len(replies) == 1 and set(services) == {'VMEM', 'MEMORY_HBM'}:
@@ -436,7 +441,7 @@ def replay_work(hw, op, plan, inputs, outputs):
         expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
                                   read_keys=tuple(k for k, _, _ in read_rows) if work.wire and work.wire.read_key is not None else (),
                                   replies=replies, private_projections=tuple(p for _, p, _ in read_rows),
-                                  l2_line_bounds=tuple(b for _, _, b in read_rows))
+                                  l2_line_bounds=tuple(b for _, _, b in read_rows), l2_feed_ticks=feed_ticks)
         work = attach_memory_packets(work, expansion)
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:
