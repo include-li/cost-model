@@ -404,6 +404,9 @@ class ActiveCTA:
     slot: int = 0
     program: ClockProgram | None = None
     origin: float = 0.
+    stamps: list | None = None
+    block_values: list | None = None
+    shape_values: list | None = None
 
 
 def clock_state(graph, program, time, slot):
@@ -414,7 +417,56 @@ def clock_state(graph, program, time, slot):
             program = ClockProgram.compile(graph)
         else:
             return ActiveCTA(graph, graph[1].copy(), [time] * len(graph[1]), slot)
+    if program.pull:
+        return ActiveCTA(graph, list(program.joins), [], slot, program, time,
+                         stamps=[time] * len(graph[0].indices),
+                         block_values=[None] * len(program.weights.blocks),
+                         shape_values=[None] * len(program.weights.shapes))
     return ActiveCTA(graph, list(program.joins), [time] * len(program.joins), slot, program, time)
+
+
+def pull_clock_value(state, row):
+    latest = state.origin
+    weights = state.program.weights
+    for block in reversed(weights.rows[row]):
+        value = state.block_values[block]
+        if value is None:
+            terms = weights.blocks[block]
+            shape = terms.latest_parents
+            if shape is not None:
+                stamp = state.shape_values[shape]
+                if stamp is None:
+                    stamp = max(state.stamps[parent] for parent in weights.shapes[shape])
+                    state.shape_values[shape] = stamp
+                # Both operands separately upper-bound every pair in
+                # this block. The original floating addition is monotone.
+                if stamp + terms.maximum_lag <= latest:
+                    continue
+            value = state.origin
+            for parent, lag in terms.entries:
+                value = max(value, state.stamps[parent] + lag)
+            state.block_values[block] = value
+        latest = max(latest, value)
+    return latest
+
+
+def pull_ready_successors(state, index, tick):
+    inputs = state.graph[0]
+    state.stamps[inputs.ids[index]] = tick
+    notifications = [index]
+    while notifications:
+        for child, _, slot, deliver in state.program.links[notifications.pop()]:
+            if slot >= 0:
+                state.pending[slot] -= 1
+                if state.pending[slot]:
+                    continue
+            if child < len(inputs.rows):
+                ready = pull_clock_value(state, child)
+                if deliver:
+                    yield ready, child
+                    continue
+                state.stamps[inputs.ids[child]] = ready
+            notifications.append(child)
 
 
 def ready_successors(state, index, tick):
@@ -427,6 +479,9 @@ def ready_successors(state, index, tick):
     """
     arrivals, pending = state.arrivals, state.pending
     if state.program is not None:
+        if state.program.pull:
+            yield from pull_ready_successors(state, index, tick)
+            return
         links, origin = state.program.links, state.origin
         joins = []
         while True:
@@ -831,7 +886,7 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
     used_classes = [0] * len(graphs)
     variants = [placement.rotations(graph) for graph in graphs] if placement else [(g,) for g in graphs]
     counts = apportion_classes(weights, blocks)
-    instructions = [ClockProgram.compile(graph, share_clocks=n >= 4, cut_events=())
+    instructions = [ClockProgram.compile(graph, share_clocks=n >= 4, cut_events=(), pull=n <= 2)
                     if n > 1 or (n and isinstance(graph[0], ClockInputs)) else None
                     for graph, n in zip(graphs, counts)]
 

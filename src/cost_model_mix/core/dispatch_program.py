@@ -6,7 +6,7 @@ cache fills still belong to a replay, never to a template.
 """
 from dataclasses import dataclass
 import math
-from .clock_factoring import factor_clock_links, factor_clock_rows
+from .clock_factoring import PullClockWeights, factor_clock_links, factor_clock_readiness, factor_clock_rows
 from .clock_rows import ClockInputs, ClockRow, ClockRows, block_origins, successor_links
 
 
@@ -14,12 +14,22 @@ from .clock_rows import ClockInputs, ClockRow, ClockRows, block_origins, success
 class ClockProgram:
     links: tuple
     joins: tuple
+    weights: PullClockWeights | None = None
+
+    @property
+    def pull(self):
+        return self.weights is not None
 
     @classmethod
-    def compile(cls, graph, *, share_clocks=True, cut_events=None):
+    def compile(cls, graph, *, share_clocks=True, cut_events=None, pull=False):
         uses, pending, services = graph
         terminal = len(services) - 1
-        if isinstance(uses, ClockInputs):
+        readiness = (factor_clock_readiness(uses, pending, services, device_port)
+                     if pull and isinstance(uses, ClockInputs) else None)
+        weights = None
+        if readiness is not None:
+            factored, weights = readiness
+        elif isinstance(uses, ClockInputs):
             # Wide rows already share their predecessor blocks. Preserve
             # that structure even for a launch with few CTA copies.
             factored = factor_clock_rows(uses, pending, services, device_port, share_clocks=share_clocks,
@@ -32,7 +42,7 @@ class ClockProgram:
             uses, pending = factored
         external = [bool(ports) or event == terminal for event, ports in enumerate(services)]
         external.extend(False for _ in range(len(pending) - len(external)))
-        if share_clocks or factored is not None:
+        if readiness is None and (share_clocks or factored is not None):
             uses, pending = forward_zero_joins(uses, pending, external)
         slots = [-1] * len(pending)
         counts = []
@@ -42,7 +52,7 @@ class ClockProgram:
                 counts.append(n)
         links = tuple(tuple((target, delta, slots[target], external[target]) for target, delta in children)
                       for children in uses)
-        return cls(links, tuple(counts))
+        return cls(links, tuple(counts), weights)
 
 
 def forward_zero_joins(uses, indegrees, external):
