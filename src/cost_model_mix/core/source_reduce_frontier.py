@@ -10,6 +10,7 @@ from dataclasses import replace
 
 from .algebra import Flow, Loop, Work, proved_expansion
 from .source_frontiers import register_packet_frontier
+from .source_view_frontier import reshape_slots
 
 
 def _widen(hw, cast, groups, replay_work):
@@ -123,6 +124,15 @@ def _locally_reduced(hw, reduction, packets, replay_work):
     return tuple(parts)
 
 
+def _repack(hw, work):
+    op, _ = work.source_lowering
+    if (hw.p.target != 'hip:gfx936' or work.latency or work.services or work.memory or work.device_expansion
+            or len(work.inputs) != 1 or len(op.operands) != 1 or len(op.results) != 1
+            or op.operands[0].typ.element != 'f32' or op.results[0].typ.element != 'f32'):
+        return None
+    return reshape_slots(hw.layout(op.operands[0].typ), hw.layout(op.results[0].typ))
+
+
 def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
     """Rewrite within one acyclic scope at a time; never cross a loop latch."""
     definitions = {}
@@ -142,13 +152,21 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
             continue
         if n.source_lowering:
             op, plan = n.source_lowering
-            if (len(n.outputs) == 1 and (op.opcode in ('arith.extf', 'arith.mulf') or
+            if (len(n.outputs) == 1 and (op.opcode in ('arith.extf', 'arith.mulf', 'tt.reshape') or
                     op.opcode in ('hcug.buffer_load', 'tt.load') and n.device_expansion is not None or
                     op.opcode == 'ttg.convert_layout' and plan.lds_packet_stream is not None)):
                 definitions[n.outputs[0]] = n
             if op.opcode != 'tt.reduce' or len(n.inputs) != 1 or plan.register_reduce_suffix is None:
                 continue
             convert = definitions.get(n.inputs[0])
+            repacks = []
+            while convert is not None and convert.source_lowering[0].opcode == 'tt.reshape':
+                slots = _repack(hw, convert)
+                if slots is None:
+                    convert = None
+                    break
+                repacks.append((convert.source, slots))
+                convert = definitions.get(convert.inputs[0])
             square = None
             if convert is not None and convert.source_lowering[0].opcode == 'arith.mulf':
                 square = convert
@@ -170,6 +188,13 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
                 if squared is None:
                     continue
                 square_expansion, packets = squared
+            for _, slots in reversed(repacks):
+                if any(slot not in packets for slot in slots):
+                    packets = None
+                    break
+                packets = {slot: packets[origin] for slot, origin in enumerate(slots)}
+            if packets is None:
+                continue
             reduction = _locally_reduced(hw, n, packets, replay_work)
             if not reduction:
                 continue
@@ -187,5 +212,6 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
             evidence.append({'load_line': load.source, 'load_kind': 'LDS' if qualified is not None else 'VMEM',
                              'widen_line': convert.source, 'reduction_line': n.source,
                              'widen_packets': len(stages) - 1, 'register_fold_steps': len(reduction) - 1,
-                             'square_line': square.source if square is not None else None})
+                             'square_line': square.source if square is not None else None,
+                             'physical_reshape_lines': [line for line, _ in repacks]})
     return [aliases.get(id(n), n) for n in nodes]

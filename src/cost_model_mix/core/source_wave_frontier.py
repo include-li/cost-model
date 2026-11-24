@@ -70,18 +70,29 @@ def _scalar_lds_read(hw, op, work):
             and work.issue is not None and 'LDS_MEMORY' in work.issue)
 
 
-def _published_scalar_reduce(op, work):
-    """Only the final, fenced read of implicit reduction scratch is eligible."""
-    return (op.opcode == 'tt.reduce' and work.source_lowering is not None
-            and getattr(work.source_lowering[1], 'scalar_reduction_broadcast', False) and work.scratch_end
-            and work.outputs == tuple(v.uid for v in op.results)
-            and len(work.inputs) == 1 and isinstance(work.inputs[0], tuple)
-            and work.inputs[0][:2] == ('source-phase', op.uid)
-            and not (work.memory or work.shared_allocations or work.writes or work.reads)
-            and work.request == 'lgkm' and work.lds_completion_tail is not None
-            and set(work.services) == {'LGKM', 'LDS_MEMORY'}
-            and work.completion is not None and 'LDS_MEMORY' in work.completion
-            and work.issue is not None and 'LDS_MEMORY' in work.issue)
+def _scalar_reduce_phase(op, work):
+    """Use only owned packet stages of an otherwise whole-CTA reduction."""
+    if (op.opcode != 'tt.reduce' or work.source_lowering is None
+            or work.memory or work.shared_allocations or work.writes or work.reads):
+        return ''
+    plan = work.source_lowering[1]
+    phase = ('source-phase', op.uid)
+    if work.outputs == (phase + (0,),) and work.scratch_begin:
+        parts = getattr(plan, 'ordered_phases', ())
+        if (len(parts) > 2 and parts[0].scalar_reduction_phase == 'wave_prefix'
+                and parts[1].scalar_reduction_phase == 'partial_store' and not work.request):
+            return 'wave_prefix'
+    if (work.request != 'lgkm' or work.lds_completion_tail is None or set(work.services) != {'LGKM', 'LDS_MEMORY'}
+            or work.completion is None or 'LDS_MEMORY' not in work.completion
+            or work.issue is None or 'LDS_MEMORY' not in work.issue):
+        return ''
+    kind = getattr(plan, 'scalar_reduction_phase', '')
+    if kind == 'partial_store' and work.inputs == (phase + (0,),) and work.outputs == (phase + (1,),):
+        return kind
+    if (kind == 'broadcast_read' and work.scratch_end and work.outputs == tuple(v.uid for v in op.results)
+            and len(work.inputs) == 1 and isinstance(work.inputs[0], tuple) and work.inputs[0][:2] == phase):
+        return kind
+    return ''
 
 
 def _wave_local(hw, op, work):
@@ -174,7 +185,7 @@ class WaveExpansion:
     stages: tuple | None
     read: bool
     shuffle: int
-    transient_read: bool = False
+    scratch: str = ''
 
     kind = 'wave_local'
     lds_results = ()
@@ -211,8 +222,9 @@ class WaveExpansion:
         else:
             yield replace(work, services=self.services, inputs=args, issue=self.wave_issue, outputs=outputs,
                           request='', completion=self.completion, source_lowering=None, logical_wave=wave,
-                          queued_lds_read=self.transient_read or bool(self.read and getattr(work.memory, 'complete', False)),
-                          scratch_end=False if self.transient_read else work.scratch_end,
+                          queued_lds_read=self.scratch == 'broadcast_read' or bool(self.read and getattr(work.memory, 'complete', False)),
+                          queued_lds_store=work.queued_lds_store or self.scratch == 'partial_store',
+                          scratch_begin=False, scratch_end=False if self.scratch else work.scratch_end,
                           wave_services=tuple((family, wave, amount) for family, amount in self.issue.items()))
 
     @cached_property
@@ -227,7 +239,8 @@ class WaveExpansion:
         if self.work.request and shuffles:
             parts.append(Work(0., inputs=tuple(shuffles), source=self.work.source, request=self.work.request))
         parts.append(Work(0., inputs=tuple(ready), outputs=self.work.outputs, source=self.work.source,
-                          request='' if shuffles else self.work.request, scratch_end=self.transient_read))
+                          request='' if shuffles else self.work.request,
+                          scratch_begin=self.work.scratch_begin, scratch_end=self.work.scratch_end))
         return tuple(parts)
 
     def admissions(self, placement, count):
@@ -324,26 +337,34 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     evidence.append((work.source, waves, True))
                 continue
             recipe = getattr(work.source_lowering[1], 'wave_steps', ()) if work.source_lowering else ()
-            published = _published_scalar_reduce(op, work)
-            if not (time_shared or recipe or follows_atomic or published or follows_reduction):
+            reduction = _scalar_reduce_phase(op, work)
+            if reduction == 'partial_store' and not previous:
+                # Without the owning wave's arithmetic there is only the
+                # old whole-result dependency, not a new scheduling proof.
+                reduction = ''
+            if not (time_shared or recipe or follows_atomic or reduction or follows_reduction):
                 continue
-            read = published or _scalar_lds_read(hw, op, work)
-            if not read and (work.memory or work.reads or work.writes or work.shared_allocations
-                             or not _wave_local(hw, op, work)):
+            read = reduction == 'broadcast_read' or _scalar_lds_read(hw, op, work)
+            lds = read or reduction == 'partial_store'
+            if not lds and not reduction and (work.memory or work.reads or work.writes or work.shared_allocations
+                                              or not _wave_local(hw, op, work)):
                 continue
-            shared = {'LDS_MEMORY'} if read else set()
+            shared = {'LDS_MEMORY'} if lds else set()
             issue = _partition(work, waves, shared)
             if issue is None or not (issue or previous):
                 continue
             per_wave = {key: val / waves for key, val in work.services.items()}
-            wave_issue = issue if not read else dict(issue, LDS_MEMORY=work.issue['LDS_MEMORY'] / waves)
-            completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if read else None
+            # Keep the same aggregate homogeneous-cohort bank bill. Every
+            # packet independently retains the isolated RAW floor in
+            # work.latency: a throughput credit is not a shorter LOAD-to-use.
+            wave_issue = issue if not lds else dict(issue, LDS_MEMORY=work.issue['LDS_MEMORY'] / waves)
+            completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if lds else None
             stages = collective_steps(work, waves, issue, recipe) if recipe else None
-            if not (time_shared or stages or follows_atomic or published or follows_reduction):
+            if not (time_shared or stages or follows_atomic or reduction or follows_reduction):
                 continue
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
             recipe = WaveExpansion(work, waves, frozenset(previous), per_wave, issue, wave_issue,
-                                   completion, stages, read, last_shuffle, transient_read=published)
+                                   completion, stages, read, last_shuffle, scratch=reduction)
             if recipe.certified():
                 expansion = recipe
             else:
@@ -354,7 +375,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 bound.update(work.outputs)
                 if follows_atomic:
                     atomic_results.update(work.outputs)
-                if published or follows_reduction:
+                if reduction == 'broadcast_read' or follows_reduction:
                     reduction_results.update(work.outputs)
                 evidence.append((work.source, waves, bool(previous)))
         return out

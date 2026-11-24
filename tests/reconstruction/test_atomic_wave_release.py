@@ -2,6 +2,7 @@
 from dataclasses import replace
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from cost_model_mix.core.algebra import Work, work_totals
 from cost_model_mix.core.calendar import replay
@@ -17,6 +18,21 @@ from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 
 
 class AtomicWaveReleaseTests(unittest.TestCase):
+    def test_nonreturn_exec_guard_has_its_own_issue_work_and_no_bank_cost(self):
+        hw = SimpleNamespace(p=SimpleNamespace(target='hip:gfx936',wave_size=64,warps=2),symbolic=object(),
+            cal=SimpleNamespace(nonreturn_atomic_enqueue_ticks=8.),
+            primitive=lambda key,kind,n,waves: Plan(latency=.25,demand={'SALU':.25*n}))
+        mask = SimpleNamespace(typ=SimpleNamespace(shape=(128,)))
+        requests=[(2,(64.,64.)),(1,(0.,16.))]
+        for literal, guard in (((False,None),2.25),((True,True),0.)):
+            plan=Plan(latency=200.,demand={ATOMIC_RESOURCE:384.})
+            with patch('cost_model_mix.models.ttgir.predicate_estimates.uniform_compile_literal',return_value=literal):
+                bind_nonreturn_enqueue(hw,plan,'ds_add_u32',requests,mask=mask)
+            self.assertEqual(plan.latency,200.)
+            self.assertEqual(plan.demand[ATOMIC_RESOURCE],384.)
+            self.assertEqual(plan.demand.get('SALU',0.),guard)
+            self.assertEqual(plan.wave_demand.get(('SALU',1),0.),guard*2/3)
+
     def test_no_return_histogram_reserves_one_enqueue_per_proved_issuing_wave(self):
         hw = SimpleNamespace(p=SimpleNamespace(target='hip:gfx936', wave_size=64, warps=2),
                              cal=SimpleNamespace(nonreturn_atomic_enqueue_ticks=8.))
