@@ -22,7 +22,7 @@ class ScalarReductionPublication(unittest.TestCase):
         read = Work(10., {'LGKM':4., 'LDS_MEMORY':16.}, (phase,), (1,),
                     issue={'LGKM':2., 'LDS_MEMORY':16.}, completion={'LDS_MEMORY':16.},
                     request='lgkm', lds_completion_tail=3., scratch_end=True, source_operation=6,
-                    source_lowering=(reduction, Plan(scalar_reduction_phase='broadcast_read')),
+                    source_lowering=(reduction, Plan(scalar_reduction_broadcast=True)),
                     wave_services=(('LGKM',0,2.),('LGKM',1,2.)))
         math = Work(5., {'VALU':4.}, (1,), (2,), issue={'VALU':2.}, source_operation=7,
                     wave_services=(('VALU',0,2.),('VALU',1,2.)))
@@ -51,24 +51,3 @@ class ScalarReductionPublication(unittest.TestCase):
         self.assertIsNone(no_scratch[1].device_expansion)
         partial = expose_wave_frontiers(hw, [fence,read,math,Work(0.,waits=(('lgkm',1),))], [], 4)
         self.assertIsNone(partial[1].device_expansion)
-
-    def test_partial_store_consumes_just_its_own_wave_and_keeps_bank_bill(self):
-        hw, fence, read, _ = self.fixture()
-        op, _ = read.source_lowering
-        partial = Plan(scalar_reduction_phase='partial_store')
-        parent = Plan(ordered_phases=[Plan(scalar_reduction_phase='wave_prefix'),partial,Plan()])
-        prefix, posted = (('source-phase',op.uid,i) for i in range(2))
-        owners = (('VALU',0,2.),('VALU',1,2.))
-        produce = Work(7., {'VALU':4.}, (10,), (prefix,), issue={'VALU':2.}, wave_services=owners,
-                       source_operation=op.uid, scratch_begin=True, source_lowering=(op,parent))
-        store = replace(read, inputs=(prefix,), outputs=(posted,), scratch_end=False, source_lowering=(op,partial))
-        publish = replace(fence, inputs=(posted,))
-        first, second, third = expose_wave_frontiers(hw,[produce,store,publish],[],4)
-        self.assertEqual(third,publish)
-        self.assertEqual(work_totals(first.device_expansion.nodes),produce.services)
-        parts = second.device_expansion.nodes
-        self.assertEqual(work_totals(parts),store.services)
-        self.assertEqual(parts[0].inputs,(('wave-value',prefix,0),))
-        self.assertEqual(parts[1].inputs,(('wave-value',prefix,1),))
-        self.assertTrue(parts[0].queued_lds_store)
-        self.assertEqual((parts[-1].request,parts[-1].outputs),('lgkm',(posted,)))

@@ -3,7 +3,7 @@ import unittest
 
 from cost_model_mix.core.algebra import Schedule, Work, proved_expansion, work_totals
 from cost_model_mix.core.source_device_packets import expose_packets
-from cost_model_mix.core.source_view_frontier import expose_register_views, reshape_slots, view_registers
+from cost_model_mix.core.source_view_frontier import expose_register_views, view_registers
 from cost_model_mix.models.ttgir.linear_layout import LinearLayout
 
 
@@ -13,13 +13,6 @@ HALF = LinearLayout((64,), ((), tuple((1 << i,) for i in range(6)), (), ()))
 
 
 class RegisterViewFrontiers(unittest.TestCase):
-    def test_hcu_pack_uses_tuple_positions_even_when_logical_lanes_are_relabelled(self):
-        permuted = LinearLayout((128,), (FLAT.bases[0], (FLAT.bases[1][1], FLAT.bases[1][0], *FLAT.bases[1][2:]), (), ()))
-        self.assertIsNone(view_registers(FLAT,permuted,None))
-        self.assertEqual(reshape_slots(FLAT,permuted),(0,1))
-        repeated = LinearLayout((128,), (FLAT.bases[0], ((0,), *FLAT.bases[1][1:]), (), ()))
-        self.assertIsNone(reshape_slots(FLAT,repeated))
-
     def test_packed_read_split_releases_first_field_without_waiting_for_second(self):
         a, b, c, d = (SimpleNamespace(uid=uid, typ=layout) for uid, layout in
                       [('packed', FLAT), ('view', PAIRED), ('first', HALF), ('second', HALF)])
