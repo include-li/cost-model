@@ -211,6 +211,18 @@ class DomainFacts:
                 from .static_memory import pointer_roots
                 if set(self.static_evaluator.static_memory.records).intersection(pointer_roots(self.program,op.operands[0])):
                     result=set().union(*(self.axes(v,active) for v in op.operands))
+        elif op is not None and op.opcode=='scf.if':
+            from .ttgir.ttgir_ir import selected_value
+            chosen=selected_value(value,self.control_evaluator) if self.control_evaluator is not None else None
+            if chosen is not None:
+                result=self.axes(chosen,active)
+            else:
+                # An unproved yielded expression can depend on an axis
+                # which never appears in the condition (e.g. token stride).
+                sources=[term.operands[value.result_index] for region in op.regions
+                         for term in region.operations if term.opcode=='scf.yield'
+                         and value.result_index<len(term.operands)]
+                result=set().union(*(self.axes(v,active) for v in (*op.operands,*sources)))
         elif op is not None and op.opcode=='tt.get_program_id':result={op.attrs.get('dimension',0)}
         elif op is not None:result=set().union(*(self.axes(v,active) for v in op.operands))
         elif value.initial is not None:result=self.axes(value.initial,active)
