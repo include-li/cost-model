@@ -46,6 +46,7 @@ class PrivateReadFrame:
         self._slope = {}
         self._loops = {}
         self._masked = {}
+        self._constant_in_actors = {}
 
     def loop(self, operation, bounds, representative, period, repeats, token):
         # A finite count at one PID is insufficient. Require equal literal
@@ -126,6 +127,40 @@ class PrivateReadFrame:
             self._masked[value.uid] = self._mask_all(value)
         return self._masked[value.uid]
 
+    def constant_in_actors(self, value):
+        """Dependence on lane coordinates is allowed, on PID/repeat is not.
+
+        In a counted-loop tail frame the induction variable can be bound to
+        one literal value. A comparison against a bound limit can then retain
+        the *same partial footprint* for all logical CTAs, even though it is
+        false in some lanes. This is not folding the mask to its lane-zero
+        value. The bound packet region still supplies the enabled lanes.
+        """
+        if value.uid not in self._constant_in_actors:
+            self._constant_in_actors[value.uid] = False
+            self._constant_in_actors[value.uid] = self._actor_constant(value)
+        return self._constant_in_actors[value.uid]
+
+    def _actor_constant(self, value):
+        if not value.typ.element.startswith('i') or value.typ.pointer:
+            return False
+        if value.uid in self.eval.bindings:
+            bound = self.eval.bindings[value.uid]
+            return type(bound) is int or isinstance(bound, Expr) and not bound.terms
+        op = value.producer
+        if op is None:
+            # Only ABI-bound scalar integers, never loop arguments or tensor
+            # data. A value in a symbolic frame is not by itself a literal.
+            if not value.argument or value.typ.shape:
+                return False
+            got = self.eval.evaluate(value)
+            return type(got) is int or isinstance(got, Expr) and not got.terms
+        if op.opcode in ('arith.constant', 'tt.make_range', 'tt.get_num_programs'):
+            return True
+        if op.opcode in self.window.forwards or op.opcode.startswith('arith.'):
+            return bool(op.operands) and all(self.constant_in_actors(child) for child in op.operands)
+        return False
+
     def _mask_all(self, value):
         op = value.producer
         if value.typ.element != 'i1' or op is None or value.uid in self.eval.bindings:
@@ -172,8 +207,10 @@ class PrivateReadFrame:
         if (bound is None or shift is None or bound[0] < 0 or width not in (1, 2, 4, 8)
                 or width * (bound[1] + 1) > (1 << 31) - 2):
             return None  # no descriptor overflow or masked-offset sentinel alias
-        if len(op.operands) > first_operand + 2 and not self.mask_all(op.operands[first_operand + 2]):
-            return None  # must prove every lane predicate across the translated domain
+        if len(op.operands) > first_operand + 2:
+            mask = op.operands[first_operand + 2]
+            if not (self.mask_all(mask) or self.constant_in_actors(mask)):
+                return None  # no change of the enabled set across projected actors
         pid_terms, repeats, origin = [], [], 0
         for name, step in shift.terms:
             if type(step) is not int:
