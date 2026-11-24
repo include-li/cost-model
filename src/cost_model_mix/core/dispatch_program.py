@@ -254,5 +254,5 @@ def ordered_port_projection(graph, exclusive):
     clocks = ClockRows()
     result = tuple(clocks.join(row, additions[index]) if index in additions else row
                    for index, row in enumerate(rows))
-    edges = ClockInputs(result, ids, indices) if compressed else successor_links(result)
+    edges = ClockInputs(result, ids, indices, uses.deferred) if compressed else successor_links(result)
     return edges, list(map(len, result)), reservations

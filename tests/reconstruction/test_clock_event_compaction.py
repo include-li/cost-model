@@ -3,8 +3,12 @@ import unittest
 from unittest.mock import patch
 
 from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.calendar import compact_clock_events, replay_streaming_device
+from cost_model_mix.core.calendar import (Timeline, _replay_device_graphs, bind_wire_graphs,
+                                          clock_event_count, compact_clock_events,
+                                          replay_cohort, replay_streaming_device)
+from cost_model_mix.core.clock_rows import ClockRows
 from cost_model_mix.core.source_cache_replay import Wire
+from cost_model_mix.core.source_read_reuse import ReadScope
 
 
 def materialized_events(events):
@@ -13,7 +17,7 @@ def materialized_events(events):
     return [({indices[parent]: lag for parent, lag in row.items()}, ports) for row, ports in kept]
 
 
-def unchanged(events):
+def unchanged(events, **_):
     return events, tuple(range(len(events)))
 
 
@@ -51,6 +55,70 @@ class CompactClockReplay(unittest.TestCase):
             return ticks[-1]
 
         self.assertEqual(finish(reduced), finish(events))
+
+    def test_deferred_count_preserves_the_original_contraction_budget(self):
+        clocks = ClockRows()
+        timeline = Timeline([])
+        events = [({}, ())]
+        previous = 0
+        for i in range(400):
+            events.append(({0: float(i % 23)}, (('VALU', .1),)))
+            events.append((clocks.pack({previous: 0., len(events) - 1: float(i % 13)}), ()))
+            previous = len(events) - 1
+        events.append(({previous: 0.}, ()))
+        timeline.events = events
+        with patch('cost_model_mix.core.calendar._DENSE_CONTRACTION_EDGES', 1):
+            original = timeline.graph(compact=True)
+            deferred = timeline.graph(compact=True, defer_zero=True)
+        self.assertIsNotNone(deferred[0].deferred)
+        self.assertGreater(len(deferred[1]), len(original[1]))
+        self.assertGreater(clock_event_count(original), 450)
+        self.assertEqual(clock_event_count(deferred), clock_event_count(original))
+        a, _ = replay_cohort([original], [1.], 2, 2)
+        b, _ = replay_cohort([deferred], [1.], 2, 2)
+        self.assertEqual(a.hex(), b.hex())
+
+    def test_deferred_joins_preserve_contracted_wire_minima_and_replay(self):
+        clocks = ClockRows()
+        timeline = Timeline([], device_queue=True)
+        first, second = (('MEMORY_HBM', .121),), (('MEMORY_HBM', .133),)
+        local = (('VALU', .25),)
+        events = [({}, ()), ({0: 0.}, first)]
+        events.extend(({i - 1 if i > 2 else 0: .036}, local) for i in range(2, 135))
+        join = len(events)
+        events.append((clocks.pack({1: .125, **{i: .084 for i in range(2, join)}}), ()))
+        events.append(({join: 0., 1: 8.}, second))
+        events.append(({join + 1: 8.}, ()))
+        timeline.events = events
+        wire = Wire(64, 8., read_key='same line', read_scope=ReadScope.LAUNCH, l2_reply_ticks=.51)
+        timeline.wire_events = {id(first): wire, id(second): wire}
+
+        with patch('cost_model_mix.core.calendar._DENSE_CONTRACTION_EDGES', 1):
+            original = timeline.graph(compact=True)
+            deferred = timeline.graph(compact=True, defer_zero=True)
+
+        self.assertIsNotNone(deferred[0].deferred)
+        self.assertEqual(clock_event_count(original), clock_event_count(deferred))
+        self.assertEqual(deferred[0].lag_minima([1]), {1: 8.})
+        # The early use at the join is absorbed by the direct lag of 8 at
+        # the same reader. Either inspecting raw arcs or taking their min
+        # before contraction would disable the qualified L2 responses.
+        for blocks, units, resident in ((2, 2, 1), (8, 3, 2)):
+            results = []
+            for graph in (original, deferred):
+                wires, identities = bind_wire_graphs([timeline], [graph])
+                self.assertEqual(identities, 1)
+                self.assertTrue(all(w.l2_reply_ticks == .51 for w in wires[0].values()))
+                results.append(_replay_device_graphs([(graph,)], [blocks], units, resident, 0, wires,
+                                                      read_capacity=512, l2_rate=.003))
+            self.assertEqual(results[0][0].hex(), results[1][0].hex())
+            self.assertEqual(results[0][1], results[1][1])
+            self.assertGreater(results[1][1]['l2_response_retimed_reads'], 0)
+
+        events[join + 1] = ({join: .027, 1: 8.}, second)
+        with patch('cost_model_mix.core.calendar._DENSE_CONTRACTION_EDGES', 1):
+            unsupported = timeline.graph(compact=True, defer_zero=True)
+        self.assertIsNone(unsupported[0].deferred)
 
     def test_merged_cta_frontier_matches_the_full_fifo_replay(self):
         first=Work(40.,{'VMEM':4.,'MEMORY_HBM':12.},outputs=('a',))

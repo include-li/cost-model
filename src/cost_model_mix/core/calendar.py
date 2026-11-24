@@ -13,8 +13,9 @@ from itertools import count
 
 from .algebra import (COUNTER_MAX, Flow, Loop, Schedule, Work, counter_limits,
                       memory_backend, queued_lds_wave, work_totals)
+from .clock_compaction import defer_zero_joins
 from .clock_rows import (BLOCK_BITS, BLOCK_SIZE, ClockInputs, ClockRow, ClockRows, active_indices,
-                         block_origins, contract_dense_row, successor_links)
+                         block_origins, contract_dense_row, contraction_cost, successor_links)
 from .resident_bound import cu_resident_is_bounded
 from .source_read_reuse import ReadScope, immutable_footprint_bound
 from .source_relative_reads import private_read_covers
@@ -324,9 +325,15 @@ class Timeline(Schedule):
         self.values.update((result, value) for (_, _, _, result), value in zip(node.carried, previous))
         self.expanded_iterations += node.count
 
-    def graph(self, *, compact=False):
-        events, ids = (compact_clock_events(self.events) if compact
-                       else (self.events, tuple(range(len(self.events)))))
+    def graph(self, *, compact=False, defer_zero=False):
+        if compact:
+            result = (compact_clock_events(self.events, defer_zero=True) if defer_zero
+                      else compact_clock_events(self.events))
+            if isinstance(result, ClockInputs):
+                return result, list(map(len, result.rows)), [ports for _, ports in self.events]
+            events, ids = result
+        else:
+            events, ids = self.events, tuple(range(len(self.events)))
         indices = active_indices(ids, len(self.events))
         rows = tuple(clock or ({0: 0.} if target else {}) for target, (clock, _) in enumerate(events))
         indegrees = list(map(len, rows))
@@ -335,7 +342,7 @@ class Timeline(Schedule):
         return uses, indegrees, [services for _, services in events]
 
 
-def compact_clock_events(events):
+def compact_clock_events(events, *, defer_zero=False):
     """Contract clocks that reserve no ports: max-plus edge substitution.
 
     A checkpoint with neither dispatch nor retirement only broadcasts its
@@ -369,8 +376,13 @@ def compact_clock_events(events):
     # retained join is exact and forwards in place during replay.
     original_edges = sum(map(len, incoming))
     work_left = 4 * original_edges
-    clocks = ClockRows()
     use_scratch = original_edges >= _DENSE_CONTRACTION_EDGES
+    if defer_zero and use_scratch and any(isinstance(row, ClockRow) for row in incoming):
+        deferred = defer_zero_joins(incoming, removable, fanout, work_left)
+        if deferred is not None:
+            ids = tuple(range(len(events)))
+            return ClockInputs(tuple(incoming), ids, ids, deferred)
+    clocks = ClockRows()
     removed = [None] * len(events)
     masks = [0] * ((len(events) + BLOCK_SIZE - 1) // BLOCK_SIZE)
     kept, ids = [], []
@@ -380,10 +392,9 @@ def compact_clock_events(events):
         row = (contract_dense_row(incoming_row, removed, masks, fanout) if use_scratch
                else clocks.contract(incoming_row, removed, masks))
         if removable[i]:
-            operations = len(row) * fanout[i]
-            degree = len(row) + fanout[i]
-            if operations <= degree and operations + degree <= work_left:
-                work_left -= operations + degree
+            cost = contraction_cost(len(row), fanout[i])
+            if cost is not None and cost <= work_left:
+                work_left -= cost
                 # Wide eliminated rows have at most one reader, so there
                 # is no need to flatten their weighted blocks eagerly.
                 removed[i] = row if fanout[i] else None
@@ -714,7 +725,7 @@ class ReplayGraph:
     def compile(self):
         if self._compiled is None:
             timelines = self.timelines
-            self._compiled = timelines, [t.graph(compact=self.compact) for t in timelines]
+            self._compiled = timelines, [t.graph(compact=self.compact, defer_zero=self.compact) for t in timelines]
         return self._compiled
 
     def units(self):
@@ -973,6 +984,11 @@ def dispatch_units(graph):
     return 2 + sum(bool(ports) for ports in graph[2])
 
 
+def clock_event_count(graph):
+    uses = graph[0]
+    return uses.deferred.event_count if isinstance(uses, ClockInputs) and uses.deferred else len(graph[1])
+
+
 def dispatch_event_count(graphs, counts):
     return sum(n * dispatch_units(g) for g, n in zip(graphs, counts))
 
@@ -1086,7 +1102,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         if rejected:
             static_cost['device_packet_fallback'] = rejected
     timelines, graphs = selected.compile()
-    static_cost.update(estimated_dispatch_events=sum(n * len(g[1]) for n, g in zip(launch_counts, graphs)),
+    static_cost.update(estimated_dispatch_events=sum(n * clock_event_count(g) for n, g in zip(launch_counts, graphs)),
                        physical_dispatch_events=dispatch_event_count(graphs, launch_counts),
                        uncompressed_events=sum(n * len(t.events) for n, t in zip(launch_counts, timelines)),
                        replayed_dispatch_events=sum(dispatch_event_count(graphs, sizes) for sizes, _ in batches),
@@ -1308,7 +1324,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
         kind = next(classes)
         graph = variants[kind][placement.slot_offset(slot) if placement else 0]
         active[launched] = (cu, clock_state(graph, instructions[kind], time, slot), requests[kind])
-        scheduled_events += len(graph[1])
+        scheduled_events += clock_event_count(graph)
         if ledger is not None:
             stores[launched]={}
         heapq.heappush(calendar, (time, launched, 0, ''))
