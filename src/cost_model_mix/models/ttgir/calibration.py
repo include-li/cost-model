@@ -15,6 +15,7 @@ from .store_reload_calibration import read_store_window
 from .vmem_line_burst import load_burst
 from .vmem_strided_feed import load_strided_feed
 from .wide_reply_calibration import NAME as wide_reply_asset, load as load_wide_reply
+from .lds_broadcast_calibration import NAME as lds_broadcast_asset, load as load_lds_broadcast
 from pathlib import Path
 from dataclasses import dataclass,asdict
 from statistics import median
@@ -84,6 +85,8 @@ class Calibration:
         self.gpu3_narrow, self.gpu3_smem, self.gpu3_smem_cohorts = gpu3.load(self.root, self.hashes, self.device, InputError)
         self.lds_b64_dual = load_b64_dual(reference_root('ttgir')/'calibration/lds_dual_b64',
                                           self.device,self.hashes,sha256,InputError)
+        self.lds_uniform_b128 = load_lds_broadcast(reference_root('ttgir')/'calibration'/lds_broadcast_asset,
+                                                   self.device,self.hashes,sha256,InputError)
         self.vmem_store_reload_window = read_store_window(reference_root('ttgir')/'calibration/vmem_store_reload',
                                                            self.device,self.hashes,sha256,InputError)
         self.vmem_line_burst = load_burst(reference_root('ttgir')/'calibration/vmem_line_burst',

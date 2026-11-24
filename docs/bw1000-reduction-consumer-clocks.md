@@ -26,6 +26,10 @@
 - 对两个同 wave lane 的 XOR 归约，若完整用途链只有 expand/broadcast 后再与原输入 XOR，则这是 `x ^ (x ^ peer) = peer`。保留 `ReduceOpToLLVM::warpReduce` 原定价中的那条 DPP/DS shuffle，以及需要的 LGKM 就绪；移除两个代数上抵消的 combine。不改普通真正被消费的归约；有外部消费、跨 wave、LDS scratch 或 lane 复合基的情况退回原实现。
 - 对单 wave 的零指令 FP32 reshape，若 HCU `isExpensiveView` 的每线程寄存器槽数及 free-variable mask 条件成立，`unpackLLElements → packLLElements` 按同一物理槽传递 load packet 到局部和。它不证明地址相等，不增加实际编译指令，也不支持放开多 wave LDS 的完成约束。
 
+### 同址 b128 的校准组时钟
+
+标量 LDS 打包器已经证明同一对齐 16 B 对象由每个 wave 发出。原冻结反汇编的两组 `topk` 对照都确实有 16 条 `ds_read_b128`；这仅用来定位需要验证的 lowering，不参与评分。物理 GPU3 对 `ds_read_b128` 的 1/4/8 wave × 同址/每 lane 相邻 × 0/1/4 条独立读，共 450 个有效 timed sample。每次检查 slowest-wave 的 `s_memtime` 区间、对应 `lgkmcnt(0)`、真实汇编读宽/偏移和所有返回数据。两种地址形态在这批条件下的中位结果相同；**不设广播加速因子**。相对空控制，1/4/8-wave 同址单条完成为 60/80/104 ticks，四条为 108/176/296，组服务取两点斜率，LGKM 建议发射间隔仍用旧表。一 wave 的 60 是可分组回放的 RAW 下界，组端点不等于每个 wave 的可见时间。[独立证据](../validation/acc-lds-uniform-b128-gpu3-20261125/) · [入模资产](../data/prepared/reference/ttgir/calibration/lds_uniform_b128_gpu3/)。未匹配读宽、scope 和 wave 数沿用原模型。
+
 ## 验证口径
 
 固定五个完整池、1,349 个 layout。只跑 `ttgir-only --compact-ttgir`；评分结束后再由独立评估器打开原计时结果。真实选中的布局均值必须不大于同池最快均值的 1.03 倍，不能以同分集合含有近优代替。对照 2026-11-24 的相同八 worker 冻结活动，逐池及整体检查分析耗时；事件预算保持原值，不把程序上限提高来换精度。
