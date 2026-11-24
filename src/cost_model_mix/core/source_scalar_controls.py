@@ -1,11 +1,13 @@
 """Scalar mask and select lowering proved from integer TTGIR use chains."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 from ..models.ttgir.predicate_estimates import compile_literal
 from ..models.ttgir.scalar_memory import plain_load
 from ..models.ttgir.ttgir_hardware import Plan
 from .source_lds_address import literal_lds_read_address
+from .source_mask_controls import prove_tensor_mask_folds
+from .source_peer_exchange import prove_peer_exchanges
 
 
 _BOOL_USERS = frozenset(('eq', 'ne'))
@@ -85,8 +87,11 @@ def boolean_masks(hw):
 class ScalarControls:
     masks: dict
     selects: dict
+    tensor_masks: dict = field(default_factory=dict)
 
     def plan(self, hw, op, original):
+        if op.uid in self.tensor_masks:
+            return self.tensor_masks[op.uid]
         if op.uid in self.masks:
             key = self.masks[op.uid]
             return (hw.primitive(key, 'salu', notes='LLVM Boolean carrier retained as a Wave64 mask.') if key
@@ -142,4 +147,4 @@ def prove_scalar_controls(hw):
             sgpr.add(uid)
     selects = {op: any(use.uid not in selected for use, _ in hw.demand.users.get(uid, ()))
                for op, uid in selected.items()}
-    return ScalarControls(masks, selects)
+    return ScalarControls(masks, selects, {**prove_tensor_mask_folds(hw), **prove_peer_exchanges(hw)})

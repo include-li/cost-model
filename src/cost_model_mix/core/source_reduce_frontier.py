@@ -7,6 +7,7 @@ the complete local partial set. Everything remains grouped on fallback.
 """
 from collections import defaultdict
 from dataclasses import replace
+import math
 
 from .algebra import Flow, Loop, Work, proved_expansion
 from .source_frontiers import register_packet_frontier
@@ -123,6 +124,33 @@ def _locally_reduced(hw, reduction, packets, replay_work):
     return tuple(parts)
 
 
+def one_wave_repack(hw, work):
+    """A zero-work f32 reshape keeps the physical unpacked tuple in order.
+
+    HCU ViewOpToLLVM checks isExpensiveView (same free-variable masks
+    and equal slot count) before repacking the original LLVM values.
+    Coordinate equality is not required for this hardware readiness
+    proof. Restrict it to a one-wave feed to a local FP32 fold; it is
+    not an address proof, a rule for multi-wave scratch, or an ALU cost.
+    """
+    if hw.p.warps != 1 or work.services or work.latency or work.memory or work.device_expansion:
+        return None
+    op, _ = work.source_lowering
+    if (op.opcode != 'tt.reshape' or len(op.operands)!=1 or len(op.results)!=1
+            or work.inputs!=(op.operands[0].uid,) or work.outputs!=(op.results[0].uid,)):
+        return None
+    a,b = op.operands[0].typ,op.results[0].typ
+    if a.element!='f32' or b.element!='f32' or not a.shape or not b.shape or math.prod(a.shape)!=math.prod(b.shape):
+        return None
+    src,dst=hw.layout(a),hw.layout(b)
+    if (src.extent('register')>64 or src.extent('block')!=1 or dst.extent('block')!=1
+            or src.extent('warp')!=1 or dst.extent('warp')!=1
+            or any(src.extent(k)!=dst.extent(k) or src.free_bits(k)!=dst.free_bits(k)
+                   for k in ('register','lane','warp','block'))):
+        return None
+    return tuple(range(src.extent('register')))
+
+
 def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
     """Rewrite within one acyclic scope at a time; never cross a loop latch."""
     definitions = {}
@@ -142,13 +170,20 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
             continue
         if n.source_lowering:
             op, plan = n.source_lowering
-            if (len(n.outputs) == 1 and (op.opcode in ('arith.extf', 'arith.mulf') or
+            if (len(n.outputs) == 1 and (op.opcode in ('arith.extf', 'arith.mulf', 'tt.reshape') or
                     op.opcode in ('hcug.buffer_load', 'tt.load') and n.device_expansion is not None or
                     op.opcode == 'ttg.convert_layout' and plan.lds_packet_stream is not None)):
                 definitions[n.outputs[0]] = n
             if op.opcode != 'tt.reduce' or len(n.inputs) != 1 or plan.register_reduce_suffix is None:
                 continue
             convert = definitions.get(n.inputs[0])
+            repack=None
+            if convert is not None and convert.source_lowering[0].opcode=='tt.reshape':
+                slots=one_wave_repack(hw,convert)
+                if slots is None:
+                    continue
+                repack=convert
+                convert=definitions.get(repack.inputs[0])
             square = None
             if convert is not None and convert.source_lowering[0].opcode == 'arith.mulf':
                 square = convert
@@ -170,6 +205,10 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
                 if squared is None:
                     continue
                 square_expansion, packets = squared
+            if repack is not None:
+                if len(packets)!=len(slots) or any(slot not in packets for slot in slots):
+                    continue
+                packets={r:packets[slot] for r,slot in enumerate(slots)}
             reduction = _locally_reduced(hw, n, packets, replay_work)
             if not reduction:
                 continue
@@ -186,6 +225,7 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
             aliases[id(n)] = replace(n, device_expansion=fold_expansion)
             evidence.append({'load_line': load.source, 'load_kind': 'LDS' if qualified is not None else 'VMEM',
                              'widen_line': convert.source, 'reduction_line': n.source,
+                             'repack_line': repack.source if repack is not None else None,
                              'widen_packets': len(stages) - 1, 'register_fold_steps': len(reduction) - 1,
                              'square_line': square.source if square is not None else None})
     return [aliases.get(id(n), n) for n in nodes]

@@ -20,6 +20,12 @@
 
 固定 HCU `LoadStoreOpToLLVM.cpp::emitRedundantThreadPredicate` 在 raw-buffer store 上排除冗余 wave。零 warp 基的输出在物理上由 wave 0 发出；其它 wave 仍可能做自己的计算。因此只在完整区域、发出侧端口完全有归属且布局所有者一致时，让 store 使用 wave 0 **已有**的就绪 token，而不是等整个 SSA 的其它副本。不删其它 wave 的计算，不改变原 store 字节、别名、发射和完成。没有原有 wave 证明或遇到跨 wave 输入，仍用全值就绪。可在原 8-wave `topk` 定点复核到两个真实输出 store 绑定该证明；这只是小的时钟修正，不是该池已经通过。
 
+### TTGIR 到整数谓词和局部交换
+
+- 小张量上的 `zext(i1)` 若只有一个同 layout 的 equality 消费，并且另一数值的源码能证明只取 0/1，则不先把第一个谓词扩成整数。有现成谓词时直接合并 wave mask；另一臂还是数值时保留它的整数计算，先比较非零再合并。沿 `make_range(0,2)`、位运算和确定视图证明值域；不从数据取样。如果被其他整数运算使用，保持原物化。
+- 对两个同 wave lane 的 XOR 归约，若完整用途链只有 expand/broadcast 后再与原输入 XOR，则这是 `x ^ (x ^ peer) = peer`。保留 `ReduceOpToLLVM::warpReduce` 原定价中的那条 DPP/DS shuffle，以及需要的 LGKM 就绪；移除两个代数上抵消的 combine。不改普通真正被消费的归约；有外部消费、跨 wave、LDS scratch 或 lane 复合基的情况退回原实现。
+- 对单 wave 的零指令 FP32 reshape，若 HCU `isExpensiveView` 的每线程寄存器槽数及 free-variable mask 条件成立，`unpackLLElements → packLLElements` 按同一物理槽传递 load packet 到局部和。它不证明地址相等，不增加实际编译指令，也不支持放开多 wave LDS 的完成约束。
+
 ## 验证口径
 
 固定五个完整池、1,349 个 layout。只跑 `ttgir-only --compact-ttgir`；评分结束后再由独立评估器打开原计时结果。真实选中的布局均值必须不大于同池最快均值的 1.03 倍，不能以同分集合含有近优代替。对照 2026-11-24 的相同八 worker 冻结活动，逐池及整体检查分析耗时；事件预算保持原值，不把程序上限提高来换精度。
