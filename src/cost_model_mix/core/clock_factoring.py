@@ -29,6 +29,14 @@ _PULL_MIN_EDGES = 4_000_000
 _PULL_MAX_BLOCKS = 1 << 20
 
 
+def _kept_positions(entries, origins):
+    return tuple(index for index, (origin, _) in enumerate(entries) if origin in origins)
+
+
+def _select_positions(entries, positions):
+    return entries if len(positions) == len(entries) else tuple(entries[index] for index in positions)
+
+
 class MonotoneClocks:
     """Prove timestamp order along nonnegative links in an origin range.
 
@@ -67,13 +75,24 @@ class MonotoneClocks:
         self.ancestors = ancestors
         self.range_mask = range_mask
         self.orders = {}
+        self.shift_frontiers = {}
 
     def prune(self, block):
         shape = block.index, block.origins
         mask = block.origins << ((block.index * BLOCK_SIZE) & self.range_mask)
         if shape not in self.orders:
             self.orders[shape] = any(self.ancestors[parent] & mask for parent in block_origins(*shape))
-        return self._prune(block.entries, mask) if self.orders[shape] else block.entries
+        if not self.orders[shape]:
+            return block.entries
+        source = block.shift_source
+        if source is None:
+            return self._prune(block.entries, mask)
+        # A shift can turn a strict inequality into a tie. The old
+        # frontier still contains every term needed by the new clock.
+        if source not in self.shift_frontiers:
+            kept = {origin for origin, _ in self._prune(source.entries, mask)}
+            self.shift_frontiers[source] = _kept_positions(source.entries, kept)
+        return _select_positions(block.entries, self.shift_frontiers[source])
 
     def prune_range(self, entries):
         mask = sum(1 << (origin & self.range_mask) for origin, _ in entries)
@@ -317,6 +336,8 @@ def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=
         return None
     shared = SharedMaxima(len(rows))
     by_block = {}
+    verified = set()
+    range_frontiers = {}
     grouped = []
     dense = edge_count >= _DOMINANCE_MIN_EDGES
     wide_frontiers = dense and share_clocks
@@ -327,13 +348,41 @@ def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=
     def bind_block(entries):
         return shared.intern((indices[parent], lag) for parent, lag in entries)
 
+    def finite(block):
+        if block not in verified:
+            if any(not math.isfinite(lag) for _, lag in block.entries):
+                return False
+            verified.add(block)
+        return True
+
+    def range_frontier(source):
+        entries = tuple(chain.from_iterable(block.entries for block in source.blocks))
+        kept = {origin for origin, _ in dominance.prune_range(entries)}
+        plan = []
+        for index, block in enumerate(source.blocks):
+            positions = _kept_positions(block.entries, kept)
+            if positions:
+                plan.append((index, positions))
+        return tuple(plan)
+
     @lru_cache(maxsize=_FRONTIER_CACHE_SIZE)
     def bind_range(region):
+        source = region.shift_source
+        if wide_frontiers and source is not None:
+            if not all(finite(block) for block in region.blocks):
+                return None
+            if source not in range_frontiers:
+                range_frontiers[source] = range_frontier(source)
+            # A common floating-point addition preserves the weight
+            # inequalities used in the proof. Evaluate the surviving
+            # terms with their realized lags, including each rounding.
+            return shared.intern(bind_block(_select_positions(region.blocks[index].entries, positions))
+                                 for index, positions in range_frontiers[source])
         blocks = []
         for block in region.blocks:
             binding = by_block.get(block)
             if binding is None:
-                if any(not math.isfinite(lag) for _, lag in block.entries):
+                if not finite(block):
                     return None
                 entries = dominance.prune(block) if dominance is not None else block.entries
                 binding = by_block[block] = entries if wide_frontiers else bind_block(entries)
