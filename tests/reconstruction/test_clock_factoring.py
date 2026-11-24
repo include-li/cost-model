@@ -6,9 +6,10 @@ import unittest
 from unittest.mock import patch
 
 from cost_model_mix.core.algebra import delay, latest
-from cost_model_mix.core.calendar import Timeline, clock_state, ready_successors, serial_graph_bound, _replay_device_graphs
+from cost_model_mix.core.calendar import (Timeline, clock_state, device_programs, prebind_request, ready_successors,
+                                          serial_graph_bound, _replay_device_graphs)
 from cost_model_mix.core.clock_factoring import MonotoneClocks, factor_clock_links
-from cost_model_mix.core.clock_rows import ClockInputs, ClockRows, successor_links
+from cost_model_mix.core.clock_rows import ClockInputs, ClockRows, contract_dense_row, successor_links
 from cost_model_mix.core.dispatch_program import ClockProgram, device_port, ordered_port_projection
 from cost_model_mix.core.source_cache_replay import Wire
 from cost_model_mix.core.source_read_reuse import ReadScope
@@ -45,6 +46,19 @@ class WeightedClockFactoring(unittest.TestCase):
         self.assertEqual(dict(shifted.items()), expected)
         self.assertIs(base.blocks[1], overlaid.blocks[1])
         self.assertIs(clocks.shift(overlaid, .0275).blocks[1], clocks.shift(base, .0275).blocks[1])
+
+    def test_dense_contraction_releases_a_predecessor_after_its_last_reader(self):
+        predecessor = ClockRows().pack({0: .13, 3: .71})
+        removed = [None] * 10
+        removed[5] = predecessor
+        readers = [0] * len(removed)
+        readers[5] = 2
+        masks = [1 << 5]
+        for lag, after in ((.29, predecessor), (.77, None)):
+            answer = contract_dense_row({1: .1, 5: lag}, removed, masks, readers)
+            self.assertEqual(answer, {1: .1, 0: .13 + lag, 3: .71 + lag})
+            self.assertIs(removed[5], after)
+        self.assertEqual(readers[5], 0)
 
     def test_wide_compaction_projection_and_replay_match_flat_edges(self):
         clocks = ClockRows()
@@ -105,9 +119,21 @@ class WeightedClockFactoring(unittest.TestCase):
         ports[37] = (('MEMORY_HBM', 1.),)
         proof = MonotoneClocks(inputs, ports, device_port, range_bits=8)
         self.assertEqual(proof.prune_range(entries), ((33, 1.1), (78, 2.7)))
-        ports[37] = (('VALU', .2),)
-        proof = MonotoneClocks(inputs, ports, device_port, range_bits=8)
+        proof = MonotoneClocks(inputs, ports, device_port, range_bits=8, cut_events=())
         self.assertEqual(proof.prune_range(entries), ((78, 2.7),))
+
+    def test_device_program_cuts_only_where_the_bound_reply_can_move_backwards(self):
+        wire = Wire(64, 4., read_key='same line', l2_reply_ticks=1.)
+        earlier = prebind_request('MEMORY_HBM', 1., wire, 1, 0, True, 2. / 64, ())
+        replicas = prebind_request('MEMORY_HBM', 1., wire, 3, 0, True, 2. / 64, ())
+        self.assertTrue(earlier.can_retime_earlier)
+        self.assertTrue(replicas.hot[2])
+        self.assertFalse(replicas.can_retime_earlier)
+        ports = [(), (('MEMORY_HBM', 1.),), (('MEMORY_HBM', 1.),), ()]
+        graph = from_rows([(), ((0, 0.),), ((1, 4.),), ((2, 4.),)], ports)
+        with patch.object(ClockProgram, 'compile') as compile_program:
+            device_programs([(graph,)], None, None, (4,), requests=[(None, replicas, earlier, None)])
+        compile_program.assert_called_once_with(graph, share_clocks=True, cut_events=frozenset({2}))
 
     def test_one_reader_zero_joins_keep_rounded_values_and_publication(self):
         rows = [(), ((0, 0.),), ((0, 0.),)]

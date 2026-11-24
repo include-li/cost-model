@@ -211,7 +211,7 @@ def active_indices(ids, original_count):
     return tuple(indices)
 
 
-def contract_dense_row(row, removed, masks):
+def contract_dense_row(row, removed, masks, remaining_readers):
     """Accumulate a very wide row in one scratch map before sharing blocks."""
     if isinstance(row, ClockRow) and not any(block.origins & masks[block.index] for block in row.blocks):
         return row
@@ -223,6 +223,11 @@ def contract_dense_row(row, removed, masks):
             entries[origin] = lag
         else:
             substitutions.append((parents, lag))
+            # Every raw reader is visited once. Expanded parent maps need
+            # only live until their final substitution in this pass.
+            remaining_readers[origin] -= 1
+            if not remaining_readers[origin]:
+                removed[origin] = None
     if not substitutions:
         return row
     for parents, elapsed in substitutions:

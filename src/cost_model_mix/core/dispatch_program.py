@@ -16,13 +16,14 @@ class ClockProgram:
     joins: tuple
 
     @classmethod
-    def compile(cls, graph, *, share_clocks=True):
+    def compile(cls, graph, *, share_clocks=True, cut_events=None):
         uses, pending, services = graph
         terminal = len(services) - 1
         if isinstance(uses, ClockInputs):
             # Wide rows already share their predecessor blocks. Preserve
             # that structure even for a launch with few CTA copies.
-            factored = factor_clock_rows(uses, pending, services, device_port, share_clocks=share_clocks)
+            factored = factor_clock_rows(uses, pending, services, device_port, share_clocks=share_clocks,
+                                         cut_events=cut_events)
             if factored is None:
                 uses = successor_links(uses.rows, uses.indices)
         else:
