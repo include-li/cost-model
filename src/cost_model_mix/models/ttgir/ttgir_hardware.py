@@ -80,7 +80,7 @@ class Plan:
     register_reduce_suffix: object = None
     component_circuit: object = None
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
-    scalar_reduction_phase: str = ''  # Private wave prefix, partial store, or published result read
+    scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
     atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
     ticket_store: object = None  # bound counter lifetime and unique 32-bit LDS word indices
 
@@ -755,7 +755,7 @@ class HardwareInference:
                 'notes':'One homogeneous register request cohort; shared-address physical service is CU-scoped.',
                 'atomic_burst_contract':{**cohort.proof,'address_support':support}})
             out.reason=cohort.proof['contract']
-            bind_nonreturn_enqueue(self, out, primitive, atomic_requests, mask=mask)
+            bind_nonreturn_enqueue(self, out, primitive, atomic_requests)
             out.atomic_wave_release = returning_wave_proof(self, op, primitive, cohort, atomic_requests, same_word)
             return out
         out.latency = maximum_latency
@@ -936,8 +936,6 @@ class HardwareInference:
             scratch = ReductionScratch(self, op, axis, warp_reduce)
             prefix = out
             out = Plan(scratch_bytes=scratch.elements * sum(v.typ.bytes for v in op.operands))
-            if single and not op.results[0].typ.shape and typ.bits == 32:
-                prefix.scalar_reduction_phase = 'wave_prefix'
 
             def phase(plan):
                 out.add(plan)

@@ -712,13 +712,13 @@ def extract(hw, region, evidence, multiplier=1):
                 work.scratch_end = index == scratch
             if index == 0 and (plan.lds_packet_stream is not None or
                                getattr(hw, 'source_operand_frontiers', False) and
-                               (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf', 'tt.reshape') or square or
+                               (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or square or
                                 keep_wave_proof or
                                 plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
                 work.source_lowering = (op, part)
-            if part.scalar_reduction_phase in ('partial_store', 'broadcast_read') and scratch is not None:
+            if part.scalar_reduction_broadcast and work.scratch_end:
                 work.source_lowering = (op, part)
             nodes.append(work)
         if summarize:

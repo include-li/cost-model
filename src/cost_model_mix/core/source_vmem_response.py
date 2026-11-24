@@ -52,7 +52,7 @@ def buffer_reply(hw, op, packet, raw, *, proved_offsets):
     """One same-family instruction per logical wave and optional L2 tail."""
     if (op.opcode != 'hcug.buffer_load' or getattr(hw.p, 'wave_size', 0) != 64
             or getattr(hw.p, 'target', '') != 'hip:gfx936'
-            or not default_cache(op)):
+            or not default_cache(op) or not proved_offsets):
         return '', None
     priced = [r for r in packet['plan'].lookups if r.get('kind') == 'vmem_load']
     if (len(priced) != 1 or not priced[0]['primitive'].startswith('buffer_load_')
@@ -61,12 +61,7 @@ def buffer_reply(hw, op, packet, raw, *, proved_offsets):
     row = priced[0]
     price, opcode = row['price'], row['primitive']
     source = price.get('source', '')
-    # No-sampler reply ordering is decoded from the raw buffer opcode.
-    # Whether its mask and address mode qualify for the independently
-    # timed offen response is a separate question. Losing that price proof
-    # does not turn a complete raw wave group into a different event class.
-    if (not proved_offsets or price.get('evidence') != 'measured' or price.get('latency') != raw
-            or "'HBM'" not in source):
+    if price.get('evidence') != 'measured' or price.get('latency') != raw or "'HBM'" not in source:
         return PLAIN_BUFFER, None
     try:
         if opcode == 'buffer_load_dword' and "'offen'" in source and "'default'" in source:
@@ -93,14 +88,6 @@ def buffer_replies(hw, op, plan):
             or getattr(hw.p, 'wave_size', 0) != 64 or not default_cache(op)
             or not plan.issue_packets or hw.p.warps <= 0 or getattr(hw.cal, 'contract', None) is None):
         return ()
-    # Test priced, shape-matched options before visiting lane coordinates.
-    # E.g. there is no L2 return pair for x4, and an incomplete wave
-    # group will not carry a response-order claim even with distinct offsets.
-    packets = plan.issue_packets
-    eligible = [buffer_reply(hw, op, packet, packet.get('transfer_latency', packet['plan'].latency),
-                             proved_offsets=True) for packet in packets]
-    if not any(hot is not None for _, hot in eligible):
-        return tuple(eligible)
     typ, (_, offset), mask, _, _ = hw._memory_spec(op)
     if offset is None or not typ.shape:
         return ()
@@ -136,6 +123,6 @@ def buffer_replies(hw, op, plan):
                     return True
         return False
 
-    return tuple((kind, hot if hot is not None and all(differs(packet['register_group'], w)
-                                                       for w in range(hw.p.warps)) else None)
-                 for packet, (kind, hot) in zip(packets, eligible))
+    return tuple(buffer_reply(hw, op, packet, packet.get('transfer_latency', packet['plan'].latency),
+                              proved_offsets=all(differs(packet['register_group'], w) for w in range(hw.p.warps)))
+                 for packet in plan.issue_packets)
