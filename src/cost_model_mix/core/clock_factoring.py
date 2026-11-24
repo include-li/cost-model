@@ -14,13 +14,63 @@ continue to use the original graph.
 """
 from itertools import groupby
 import math
+from operator import itemgetter
+from .clock_rows import BLOCK_BITS, BLOCK_SIZE, ClockRow, block_origins
 
 
 # Reused dense rows amortize compilation; sparse graphs should not pay for
 # another representation. These limits affect work, not scheduling or score.
 _MIN_EDGES = 4096
-_LEAF_BITS = 5
 _RADIX_BITS = 3
+_DOMINANCE_MIN_EDGES = 4_000_000
+
+
+class MonotoneClocks:
+    """Prove timestamp order along nonnegative links within an origin block.
+
+    A device request can report a clock earlier than its actual admission.
+    Its incoming links cannot establish timestamp order. After that cut,
+    an ordinary descendant can still inherit order from the request itself.
+    """
+    def __init__(self, inputs, services, device_port):
+        within_block = [0] * len(inputs.indices)
+        for origin, row, ports in zip(inputs.ids, inputs.rows, services):
+            if any(device_port(port) for port, _ in ports):
+                continue
+            band = origin >> BLOCK_BITS
+            if isinstance(row, ClockRow):
+                # Increasing event IDs make the range convex. A path
+                # between two IDs in the range cannot visit another range.
+                entries = row.blocks[-1].entries if row.blocks and row.blocks[-1].index == band else ()
+            else:
+                entries = row.items()
+            history = 0
+            for parent, lag in entries:
+                if parent >> BLOCK_BITS == band and lag >= 0 and math.isfinite(lag):
+                    history |= within_block[parent] | (1 << (parent % BLOCK_SIZE))
+            within_block[origin] = history
+        self.within_block = within_block
+        self.orders = {}
+
+    def prune(self, block):
+        shape = block.index, block.origins
+        if shape not in self.orders:
+            self.orders[shape] = any(self.within_block[parent] & block.origins for parent in block_origins(*shape))
+        if not self.orders[shape]:
+            return block.entries
+        # A causal descendant with no smaller lag dominates both the
+        # readiness value and publication of an earlier predecessor.
+        # No path lengths are added or regrouped in this proof.
+        left = block.origins
+        retained = []
+        for origin, lag in sorted(reversed(block.entries), key=itemgetter(1), reverse=True):
+            bit = 1 << (origin % BLOCK_SIZE)
+            if left & bit:
+                retained.append((origin, lag))
+                left &= ~(bit | self.within_block[origin])
+                if not left:
+                    break
+        return tuple(sorted(retained))
 
 
 class SharedMaxima:
@@ -48,13 +98,16 @@ class SharedMaxima:
         if len(edges) < 2:
             return edges
         chunks = [(block, self.intern(group)) for block, group in
-                  groupby(edges, key=lambda pair: pair[0] >> _LEAF_BITS)]
+                  groupby(edges, key=lambda pair: pair[0] >> BLOCK_BITS)]
+        return self.group(chunks)
+
+    def group(self, chunks):
         while len(chunks) > 1:
             chunks = [(block, self.intern(edge for _, edge in group)) for block, group in
                       groupby(chunks, key=lambda pair: pair[0] >> _RADIX_BITS)]
         return (chunks[0][1],)
 
-    def emit(self, rows, original_edges):
+    def emit(self, rows, original_edges, *, allow_direct=False):
         """Inline single-reader maxima; only repeated work gets a latch."""
         base = self.visible_count
         refs = [0] * len(self.parents)
@@ -67,7 +120,18 @@ class SharedMaxima:
         for index, count in enumerate(refs):
             if count > 1:
                 dense_ids[index] = base + len(dense_ids)
-        if not dense_ids:
+        if not dense_ids and not allow_direct:
+            return None
+        inline_sizes = []
+
+        def size(edges):
+            return sum(1 if parent < base or parent - base in dense_ids else inline_sizes[parent - base]
+                       for parent, _ in edges)
+
+        for edges in self.parents:
+            inline_sizes.append(size(edges))
+        total = sum(map(size, rows)) + sum(inline_sizes[i] for i in dense_ids)
+        if 8 * total >= 7 * original_edges:
             return None
         uses = [[] for _ in range(base + len(dense_ids))]
         indegrees = [0] * len(uses)
@@ -89,9 +153,6 @@ class SharedMaxima:
             attach(edges, target)
         for index, target in dense_ids.items():
             attach(self.parents[index], target)
-        # A very small drop isn't worth a separate join/state footprint.
-        if 8 * sum(indegrees) >= 7 * original_edges:
-            return None
         return uses, indegrees
 
 
@@ -111,3 +172,31 @@ def factor_clock_links(uses, indegrees):
     shared = SharedMaxima(len(uses))
     rows = [shared.row(edges) for edges in incoming]
     return shared.emit(rows, edge_count)
+
+
+def factor_clock_rows(inputs, indegrees, services, device_port):
+    """Compile directly from the logical clock rows, without an edge expansion."""
+    rows, indices = inputs.rows, inputs.indices
+    edge_count = sum(indegrees)
+    if edge_count < _MIN_EDGES or edge_count <= 2 * len(rows):
+        return None
+    shared = SharedMaxima(len(rows))
+    by_block = {}
+    grouped = []
+    dominance = MonotoneClocks(inputs, services, device_port) if edge_count >= _DOMINANCE_MIN_EDGES else None
+    for row in rows:
+        if isinstance(row, ClockRow):
+            chunks = []
+            for block in row.blocks:
+                if block not in by_block:
+                    if any(not math.isfinite(lag) for _, lag in block.entries):
+                        return None
+                    entries = dominance.prune(block) if dominance is not None else block.entries
+                    by_block[block] = shared.intern((indices[parent], lag) for parent, lag in entries)
+                chunks.append((block.index, by_block[block]))
+            grouped.append(shared.group(chunks) if chunks else ())
+        else:
+            if any(not math.isfinite(lag) for lag in row.values()):
+                return None
+            grouped.append(shared.row(tuple((indices[parent], lag) for parent, lag in sorted(row.items()))))
+    return shared.emit(grouped, edge_count, allow_direct=dominance is not None)

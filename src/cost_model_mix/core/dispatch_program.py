@@ -6,7 +6,8 @@ cache fills still belong to a replay, never to a template.
 """
 from dataclasses import dataclass
 import math
-from .clock_factoring import factor_clock_links
+from .clock_factoring import factor_clock_links, factor_clock_rows
+from .clock_rows import ClockInputs, ClockRow, ClockRows, block_origins, successor_links
 
 
 @dataclass(frozen=True)
@@ -18,7 +19,14 @@ class ClockProgram:
     def compile(cls, graph, *, share_clocks=True):
         uses, pending, services = graph
         terminal = len(services) - 1
-        factored = factor_clock_links(uses, pending) if share_clocks else None
+        if isinstance(uses, ClockInputs):
+            # Wide rows already share their predecessor blocks. Preserve
+            # that structure even for a launch with few CTA copies.
+            factored = factor_clock_rows(uses, pending, services, device_port)
+            if factored is None:
+                uses = successor_links(uses.rows, uses.indices)
+        else:
+            factored = factor_clock_links(uses, pending) if share_clocks else None
         if factored is not None:
             uses, pending = factored
         slots = [-1] * len(pending)
@@ -72,16 +80,58 @@ def ordered_port_projection(graph, exclusive):
     if not exclusive:
         return graph
     uses, indegrees, services = graph
+    compressed = isinstance(uses, ClockInputs)
+    if compressed:
+        rows = uses.rows
+        ids, indices = uses.ids, uses.indices
+    else:
+        rows = [{} for _ in services]
+        for parent, children in enumerate(uses):
+            for child, lag in children:
+                if child <= parent or parent in rows[child]:
+                    return graph
+                rows[child][parent] = lag
+        if list(map(len, rows)) != indegrees:
+            return graph
+        ids = indices = range(len(services))
+
     last = {}
-    waiting = [None] * len(services)
+    ancestry = []
+    block_ancestors = {}
+    checked = set()
     candidates = set(exclusive)
     following = {}
     coadmitted = {}
-    for index, (children, ports) in enumerate(zip(uses, services)):
-        if any(child <= index or delta < 0 or not math.isfinite(delta) for child, delta in children):
+
+    def merge(into, facts):
+        for port, prior in facts.items():
+            if prior > into.get(port, -1):
+                into[port] = prior
+
+    def inherited(into, edges):
+        for parent, lag in edges:
+            if lag < 0 or not math.isfinite(lag):
+                return False
+            merge(into, ancestry[indices[parent]])
+        return True
+
+    for index, (row, ports) in enumerate(zip(rows, services)):
+        ancestors = {}
+        if isinstance(row, ClockRow):
+            for block in row.blocks:
+                if block not in checked:
+                    if any(lag < 0 or not math.isfinite(lag) for _, lag in block.entries):
+                        return graph
+                    checked.add(block)
+                shape = block.index, block.origins
+                if shape not in block_ancestors:
+                    facts = {}
+                    for parent in block_origins(*shape):
+                        merge(facts, ancestry[indices[parent]])
+                    block_ancestors[shape] = facts
+                merge(ancestors, block_ancestors[shape])
+        elif not inherited(ancestors, row.items()):
             return graph
-        ancestors = waiting[index] or {}
-        waiting[index] = None
         if ports:
             names = {port for port, _ in ports}
             if len(names) != len(ports) or any(amount < 0 or not math.isfinite(amount) for _, amount in ports):
@@ -101,16 +151,7 @@ def ordered_port_projection(graph, exclusive):
                 ancestors[port] = last[port] = index
         if not candidates:
             return graph
-        if not ancestors:
-            continue
-        for child, _ in children:
-            facts = waiting[child]
-            if facts is None:
-                waiting[child] = dict(ancestors)
-            else:
-                for port, prior in ancestors.items():
-                    if prior > facts.get(port, -1):
-                        facts[port] = prior
+        ancestry.append(ancestors)
     # A coadmitted port can change the old multi-port retry/tie rule. Keep
     # its entire connected admission family if any member needs arbitration.
     rejected = list(coadmitted.keys() - candidates)
@@ -121,22 +162,22 @@ def ordered_port_projection(graph, exclusive):
     if not candidates:
         return graph
     terminal = len(services) - 1
-    result, pending, reservations = list(uses), list(indegrees), list(services)
+    additions = {}
+    reservations = list(services)
     for index, ports in enumerate(services):
         if not ports or not all(port in candidates for port, _ in ports):
             continue
-        edges = dict(uses[index])
         for port, amount in ports:
             successor = following.get((index, port), terminal)
             if successor <= index:
                 # Keep the original graph for non-Timeline terminal shapes.
                 return graph
-            if successor not in edges:
-                pending[successor] += 1
-                edges[successor] = amount
-            else:
-                # max(t + a, t + b) == t + max(a,b); never sum clock lags.
-                edges[successor] = max(edges[successor], amount)
-        result[index] = list(edges.items())
+            edges = additions.setdefault(successor, {})
+            origin = ids[index]
+            edges[origin] = max(edges.get(origin, 0.), amount)
         reservations[index] = ()
-    return result, pending, reservations
+    clocks = ClockRows()
+    result = tuple(clocks.join(row, additions[index]) if index in additions else row
+                   for index, row in enumerate(rows))
+    edges = ClockInputs(result, ids, indices) if compressed else successor_links(result)
+    return edges, list(map(len, result)), reservations
