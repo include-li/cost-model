@@ -17,13 +17,12 @@ from functools import lru_cache
 from itertools import chain, groupby
 import math
 from operator import itemgetter
-from .clock_rows import BLOCK_BITS, BLOCK_SIZE, ClockRow, block_origins
+from .clock_rows import BLOCK_BITS, BLOCK_SIZE, RANGE_BITS, RANGE_BLOCK_BITS, ClockRow, block_origins
 
 
 # Reused dense rows amortize compilation; sparse graphs should not pay for
 # another representation. These limits affect work, not scheduling or score.
 _MIN_EDGES = 4096
-_RADIX_BITS = 3
 _DOMINANCE_MIN_EDGES = 4_000_000
 _FRONTIER_CACHE_SIZE = 1 << 15
 _PULL_MIN_EDGES = 4_000_000
@@ -43,10 +42,11 @@ class MonotoneClocks:
         ancestors = [0] * len(inputs.indices)
 
         def nearby_blocks(row, band):
-            for block in reversed(row.blocks):
-                if block.index >> bands < band:
-                    break
-                yield from block.entries
+            for region in reversed(row.ranges):
+                for block in reversed(region.blocks):
+                    if block.index >> bands < band:
+                        return
+                    yield from block.entries
 
         if cut_events is None:
             # Callers that lack the bound request routes must allow for a
@@ -127,7 +127,7 @@ class SharedMaxima:
     def group(self, chunks):
         while len(chunks) > 1:
             chunks = [(block, self.intern(edge for _, edge in group)) for block, group in
-                      groupby(chunks, key=lambda pair: pair[0] >> _RADIX_BITS)]
+                      groupby(chunks, key=lambda pair: pair[0] >> RANGE_BLOCK_BITS)]
         return (chunks[0][1],)
 
     def emit(self, rows, original_edges, *, allow_direct=False):
@@ -214,13 +214,15 @@ def factor_clock_readiness(inputs, indegrees, services, device_port):
     if edge_count < _PULL_MIN_EDGES:
         return None
     sampled = [row for row in rows[::max(1, len(rows) // 64)] if isinstance(row, ClockRow)]
-    shapes = {(block.index, block.origins) for row in sampled for block in row.blocks}
-    if not shapes or sum(len(row.blocks) for row in sampled) < 2 * len(shapes):
+    sample_blocks = [block for row in sampled for block in row.iter_blocks()]
+    shapes = {(block.index, block.origins) for block in sample_blocks}
+    if not shapes or len(sample_blocks) < 2 * len(shapes):
         return None
     shared = SharedMaxima(len(rows))
     order = MonotoneClocks(inputs, services, device_port, cut_events=())
     shapes = {}
     bound_blocks = {}
+    bound_ranges = {}
     weight_ids = {}
     weighted_rows = []
     weights = []
@@ -235,44 +237,62 @@ def factor_clock_readiness(inputs, indegrees, services, device_port):
             weights.append(PullClockBlock(entries, shape, maximum))
         return slot
 
+    def bind_block(block, target):
+        binding = bound_blocks.get(block)
+        if binding is not None:
+            return binding
+        if block.origins.bit_count() != len(block.entries) or any(
+                not math.isfinite(lag) for _, lag in block.entries):
+            return None
+        shape = block.index, block.origins
+        bound_shape = shapes.get(shape)
+        if bound_shape is None:
+            if any(indices[parent] is None or indices[parent] >= target
+                   for parent in block_origins(*shape)):
+                return None
+            # Only causally maximal parents need to notify the row.
+            # Each ancestor has published before its descendant.
+            left = block.origins
+            base = block.index << BLOCK_BITS
+            frontier = []
+            latest_parents = []
+            while left:
+                newest = left.bit_length() - 1
+                parent = base + newest
+                frontier.append((indices[parent], 0.))
+                latest_parents.append(parent)
+                left &= ~((1 << newest) | order.ancestors[parent])
+            bound_shape = shapes[shape] = shared.intern(reversed(frontier)), len(shape_parents)
+            shape_parents.append(tuple(latest_parents))
+        signal, shape_id = bound_shape
+        binding = bound_blocks[block] = signal, weight_slot(block.entries, shape_id)
+        return binding if len(weights) <= _PULL_MAX_BLOCKS else None
+
+    def bind_range(region, target):
+        signals, slots = [], []
+        for block in region.blocks:
+            binding = bind_block(block, target)
+            if binding is None:
+                return None
+            signal, slot = binding
+            signals.append(signal)
+            slots.append(slot)
+        return shared.intern(signals), tuple(slots)
+
     for target, row in enumerate(rows):
         if isinstance(row, ClockRow):
             chunks = []
             operands = []
-            for block in row.blocks:
-                binding = bound_blocks.get(block)
+            for region in row.ranges:
+                binding = bound_ranges.get(region)
                 if binding is None:
-                    if block.origins.bit_count() != len(block.entries) or any(
-                            not math.isfinite(lag) for _, lag in block.entries):
+                    binding = bind_range(region, target)
+                    if binding is None:
                         return None
-                    shape = block.index, block.origins
-                    bound_shape = shapes.get(shape)
-                    if bound_shape is None:
-                        if any(indices[parent] is None or indices[parent] >= target
-                               for parent in block_origins(*shape)):
-                            return None
-                        # Only causally maximal parents need to notify
-                        # the row. Every dropped ancestor has published
-                        # by the time its descendant notifies it.
-                        left = block.origins
-                        base = block.index << BLOCK_BITS
-                        frontier = []
-                        latest_parents = []
-                        while left:
-                            newest = left.bit_length() - 1
-                            parent = base + newest
-                            frontier.append((indices[parent], 0.))
-                            latest_parents.append(parent)
-                            left &= ~((1 << newest) | order.ancestors[parent])
-                        bound_shape = shapes[shape] = shared.intern(reversed(frontier)), len(shape_parents)
-                        shape_parents.append(tuple(latest_parents))
-                    signal, shape_id = bound_shape
-                    binding = bound_blocks[block] = signal, weight_slot(block.entries, shape_id)
-                    if len(weights) > _PULL_MAX_BLOCKS:
-                        return None
-                signal, slot = binding
-                chunks.append((block.index, signal))
-                operands.append(slot)
+                    bound_ranges[region] = binding
+                signal, slots = binding
+                chunks.append((region.index, signal))
+                operands.extend(slots)
             notifications.append(shared.group(chunks) if chunks else ())
             weighted_rows.append(tuple(operands))
         else:
@@ -300,7 +320,7 @@ def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=
     grouped = []
     dense = edge_count >= _DOMINANCE_MIN_EDGES
     wide_frontiers = dense and share_clocks
-    bits = BLOCK_BITS + _RADIX_BITS if wide_frontiers else BLOCK_BITS
+    bits = RANGE_BITS if wide_frontiers else BLOCK_BITS
     dominance = MonotoneClocks(inputs, services, device_port, range_bits=bits, cut_events=cut_events) if dense else None
 
     @lru_cache(maxsize=_FRONTIER_CACHE_SIZE)
@@ -308,7 +328,18 @@ def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=
         return shared.intern((indices[parent], lag) for parent, lag in entries)
 
     @lru_cache(maxsize=_FRONTIER_CACHE_SIZE)
-    def bind_range(blocks):
+    def bind_range(region):
+        blocks = []
+        for block in region.blocks:
+            binding = by_block.get(block)
+            if binding is None:
+                if any(not math.isfinite(lag) for _, lag in block.entries):
+                    return None
+                entries = dominance.prune(block) if dominance is not None else block.entries
+                binding = by_block[block] = entries if wide_frontiers else bind_block(entries)
+            blocks.append(binding)
+        if not wide_frontiers:
+            return shared.intern(blocks)
         if len(blocks) == 1:
             return bind_block(blocks[0])
         entries = tuple(chain.from_iterable(blocks))
@@ -323,17 +354,11 @@ def factor_clock_rows(inputs, indegrees, services, device_port, *, share_clocks=
     for row in rows:
         if isinstance(row, ClockRow):
             chunks = []
-            for block in row.blocks:
-                if block not in by_block:
-                    if any(not math.isfinite(lag) for _, lag in block.entries):
-                        return None
-                    entries = dominance.prune(block) if dominance is not None else block.entries
-                    by_block[block] = (entries if wide_frontiers else
-                                       shared.intern((indices[parent], lag) for parent, lag in entries))
-                chunks.append((block.index, by_block[block]))
-            if wide_frontiers:
-                chunks = [(band, bind_range(tuple(entries for _, entries in region))) for band, region in
-                          groupby(chunks, key=lambda item: item[0] >> _RADIX_BITS)]
+            for region in row.ranges:
+                binding = bind_range(region)
+                if binding is None:
+                    return None
+                chunks.append((region.index, binding))
             grouped.append(shared.group(chunks) if chunks else ())
         else:
             if any(not math.isfinite(lag) for lag in row.values()):

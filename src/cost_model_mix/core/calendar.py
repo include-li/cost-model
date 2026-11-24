@@ -354,15 +354,19 @@ def compact_clock_events(events, *, defer_zero=False):
     incoming = [clock or ({0: 0.} if i else {}) for i, (clock, _) in enumerate(events)]
     removable = [i not in (0, len(events) - 1) and not services for i, (_, services) in enumerate(events)]
     fanout = [0] * len(events)
+    ranges = Counter()
     repeated = Counter()
     for row in incoming:
         if isinstance(row, ClockRow):
-            for block in row.blocks:
-                repeated[block.index, block.origins] += 1
+            ranges.update(row.ranges)
         else:
             for parent in row:
                 if removable[parent]:
                     fanout[parent] += 1
+    for region, multiplicity in ranges.items():
+        for block in region.blocks:
+            repeated[block.index, block.origins] += multiplicity
+    del ranges
     # Substituting i only adds readers to its predecessors, which have
     # already been visited. Future clocks still have the original fanout,
     # and their edges to removed clocks still have their original weights.

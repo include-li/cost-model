@@ -181,6 +181,7 @@ def ordered_port_projection(graph, exclusive):
     last = {}
     ancestry = []
     block_ancestors = {}
+    range_ancestors = {}
     checked = set()
     candidates = set(exclusive)
     following = {}
@@ -199,21 +200,32 @@ def ordered_port_projection(graph, exclusive):
             facts = merge(facts, ancestry[indices[parent]])
         return facts
 
+    def bind_range(region):
+        ancestors = 0
+        for block in region.blocks:
+            if block not in checked:
+                if any(lag < 0 or not math.isfinite(lag) for _, lag in block.entries):
+                    return None
+                checked.add(block)
+            shape = block.index, block.origins
+            if shape not in block_ancestors:
+                facts = 0
+                for parent in block_origins(*shape):
+                    facts = merge(facts, ancestry[indices[parent]])
+                block_ancestors[shape] = facts
+            ancestors = merge(ancestors, block_ancestors[shape])
+        return ancestors
+
     for index, (row, ports) in enumerate(zip(rows, services)):
         ancestors = 0
         if isinstance(row, ClockRow):
-            for block in row.blocks:
-                if block not in checked:
-                    if any(lag < 0 or not math.isfinite(lag) for _, lag in block.entries):
+            for region in row.ranges:
+                if region not in range_ancestors:
+                    facts = bind_range(region)
+                    if facts is None:
                         return graph
-                    checked.add(block)
-                shape = block.index, block.origins
-                if shape not in block_ancestors:
-                    facts = 0
-                    for parent in block_origins(*shape):
-                        facts = merge(facts, ancestry[indices[parent]])
-                    block_ancestors[shape] = facts
-                ancestors = merge(ancestors, block_ancestors[shape])
+                    range_ancestors[region] = facts
+                ancestors = merge(ancestors, range_ancestors[region])
         else:
             ancestors = inherited(row.items())
             if ancestors is None:

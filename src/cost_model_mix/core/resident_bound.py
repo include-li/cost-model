@@ -1,6 +1,7 @@
 """Bound a cold CU calendar whose CTAs all start in resident slots."""
 
 from collections import Counter
+from functools import lru_cache
 import math
 
 from .clock_rows import ClockRow, block_origins
@@ -33,6 +34,7 @@ def _span_with_own_port_order(events, reservations, limit):
     ready = []
     previous_end = {}
     block_spans = {}
+    range_spans = {}
 
     def inherited(entries):
         latest = 0
@@ -43,16 +45,27 @@ def _span_with_own_port_order(events, reservations, limit):
             latest = max(latest, ready[origin] + amount)
         return latest
 
+    def bind_range(region):
+        latest = 0
+        for block in region.blocks:
+            if block not in block_spans:
+                span = inherited(block.entries)
+                if span is None:
+                    return None
+                block_spans[block] = span
+            latest = max(latest, block_spans[block])
+        return latest
+
     for (row, _), ports in zip(events, reservations):
         if isinstance(row, ClockRow):
             start = 0
-            for block in row.blocks:
-                if block not in block_spans:
-                    span = inherited(block.entries)
+            for region in row.ranges:
+                if region not in range_spans:
+                    span = bind_range(region)
                     if span is None:
                         return False
-                    block_spans[block] = span
-                start = max(start, block_spans[block])
+                    range_spans[region] = span
+                start = max(start, range_spans[region])
         else:
             start = inherited(row.items())
             if start is None:
@@ -81,17 +94,26 @@ def _certify_port_order(events, reservations):
     last = {}
     block_ancestors = {}
     stamp = 1
+
+    # Range entries can be as wide as the port-order proof itself.
+    @lru_cache(maxsize=min(1 << 15, _ORDER_BITS // max(1, 8 * physical)))
+    def bind_range(region):
+        inherited = 0
+        for block in region.blocks:
+            shape = block.index, block.origins
+            if shape not in block_ancestors:
+                bits = 0
+                for parent in block_origins(*shape):
+                    bits |= ancestors[parent]
+                block_ancestors[shape] = bits
+            inherited |= block_ancestors[shape]
+        return inherited
+
     for (row, _), ports in zip(events, reservations):
         inherited = 0
         if isinstance(row, ClockRow):
-            for block in row.blocks:
-                shape = block.index, block.origins
-                if shape not in block_ancestors:
-                    bits = 0
-                    for parent in block_origins(*shape):
-                        bits |= ancestors[parent]
-                    block_ancestors[shape] = bits
-                inherited |= block_ancestors[shape]
+            for region in row.ranges:
+                inherited |= bind_range(region)
         else:
             for parent in row:
                 inherited |= ancestors[parent]
