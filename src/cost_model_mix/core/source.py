@@ -9,6 +9,7 @@ from ..models.ttgir.program import TTGIRProgramModel
 from ..models.ttgir.ttgir_hardware import HardwareInference
 from ..models.ttgir.ttgir_ir import Evaluator, known, SSAValueBinding, Pointer
 from ..models.ttgir.geometry import Expr
+from ..models.ttgir.ttgir_division import order_integer_quotients
 from ..models.ttgir.memory_access import MEMORY_OPS, default_cache
 from ..models.ttgir.runtime_estimates import prepare_dependencies, runtime_dependent
 from ..models.ttgir.ttgir_pressure import width_adjusted_trace
@@ -674,6 +675,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
     else:
         operations = region.operations
     if getattr(hw, 'source_operand_frontiers', False):
+        operations = order_integer_quotients(hw, operations)
         operations, entries = retime_loop_entries(hw, operations)
         if entries:
             evidence.setdefault('loop_entry_layouts', []).extend(entries)
@@ -827,6 +829,10 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
             raise Unscorable('Unpriced lowered work', 'missing_primitive', {'line': op.source_line, 'unknown_work': missing})
         inputs = tuple(value.uid for value in op.operands)
         outputs = tuple(value.uid for value in op.results)
+        if plan.integer_alias is not None:
+            inputs = (plan.integer_alias,)
+        if plan.integer_quotient is not None:
+            inputs = (*inputs, plan.integer_quotient)
         if getattr(hw.p,'pressure_recipe',None) is not None and scalar_narrow_load(op,plan):
             hw.scalar_pressure_loads.add(op.results[0].uid)
         keep_wave_proof = bool(plan.wave_steps) or (hw.p.warps > hw.cal.contract.simd_per_cu and

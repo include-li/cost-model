@@ -17,6 +17,7 @@ from .linear_layout import AXES, LinearLayout, _span_solver, _solve, ceil_power2
 from .ttgir_ir import IRType, Pointer, MemDesc, Evaluator, known
 from .safety import InputError
 from .ttgir_demand import ElementDemand
+from .ttgir_division import power_of_two_divisor, quotient_groups
 from .ttgir_exchange import wave_decomposition
 from .ttgir_swizzle import shared_exchange_map,remove_register_broadcasts
 from ...core.hardware_contract import HardwareContract
@@ -81,6 +82,8 @@ class Plan:
     register_reduce_suffix: object = None
     component_circuit: object = None
     fixed_wave_math: bool = False  # bundle owns wave-local VCC/MODE; not split across its components
+    integer_quotient: int | None = None
+    integer_alias: int | None = None
     independent_shuffle_index: tuple = ()  # index Plan, data-transfer Plan
     mixed_shuffle_pipeline: tuple = ()  # before shuffle, DS, wait issue, dependent selection
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
@@ -221,7 +224,7 @@ class HardwareInference:
         self.compile_load_value_paths = facts.load_paths
         self.warnings = []; self.issue_arithmetic_groups = {}
         self.compile_proof_stats=owner.proof_stats
-        self.integer_division_quotients=self._integer_division_quotients()
+        self.integer_division_quotients = quotient_groups(program.root)
         from .ttgir_masks import MaskConstancy
         self.mask_constancy=MaskConstancy(self)
         self.mask_constancy.cache = facts.masks
@@ -1249,23 +1252,6 @@ class HardwareInference:
                 first=literal
         return first is not None
 
-    def _integer_division_quotients(self):
-        """Group integer div/rem sites by identical (signedness, dividend, divisor).
-
-        The backend expands one quotient chain per unique operand pair and
-        derives every remainder as dividend - quotient*divisor (one multiply
-        plus one subtract). This is expansion sharing read from the immutable
-        program SSA, not a runtime- or label-dependent discount.
-        """
-        groups={}
-        for operation in self.p.operations:
-            code=operation.opcode
-            if code in ('arith.divsi','arith.divui','arith.remsi','arith.remui') and len(operation.operands)==2:
-                signedness='si' if code.endswith('si') else 'ui'
-                key=(signedness,operation.operands[0].uid,operation.operands[1].uid)
-                groups.setdefault(key,{'div':[],'rem':[]})['div' if code.startswith('arith.div') else 'rem'].append(operation.uid)
-        return groups
-
     def arithmetic(self,op):
         if not op.results: return Plan()
         typ = op.results[0].typ; count = self.layout(typ).unique_extent('register') if typ.shape else 1
@@ -1344,34 +1330,23 @@ class HardwareInference:
                 out.add(self.primitive(key,'sfu',count,waves=waves)); return out
             return self.primitive('v_and_b32' if code == 'math.absf' else 'v_ceil_f32','valu',count,waves=waves)
         if code in ('arith.divsi','arith.divui','arith.remsi','arith.remui'):
-            from .predicate_estimates import compile_literal
-            divisor = compile_literal(self.symbolic,op.operands[1]) if len(op.operands)>1 else None
-            power_of_two = isinstance(divisor,int) and divisor > 0 and divisor & (divisor-1) == 0
-            sharing = 'single site'
-            if len(op.operands)==2:
-                signedness='si' if code.endswith('si') else 'ui'
-                group=self.integer_division_quotients.get((signedness,op.operands[0].uid,op.operands[1].uid))
-            else:
-                group=None
-            if group is not None:
-                own='div' if code.startswith('arith.div') else 'rem'
-                sites=group[own];chain_sites=group['div'] or group['rem']
-                if sites and op.uid!=min(sites):
-                    return Plan(reason='Identical integer division/remainder SSA expands once; this duplicate site adds no instruction.')
-                if group['div']:
-                    sharing='quotient chain priced at the division site' if own=='div' else \
-                           'remainder reuses the division quotient chain; correction multiply+subtract only'
-                elif own=='rem' and len(group['rem'])>1:
-                    sharing='quotient chain priced at the first remainder site'
-            if power_of_two:
+            group = self.integer_division_quotients.get(op.uid)
+            own = 'div' if code.startswith('arith.div') else 'rem'
+            if group and group[own][0].uid != op.uid:
+                return Plan(reason='Identical typed div/rem in one arithmetic block uses the earlier result.',
+                            integer_alias=group[own][0].results[0].uid, fixed_wave_math=self.p.target == 'hip:gfx936')
+            divisor = power_of_two_divisor(self.symbolic, op)
+            if divisor is not None:
                 return self.primitive('s_lshr_b32' if scalar_integer else 'v_lshrrev_b32','salu' if scalar_integer else 'valu',0 if divisor == 1 and 'div' in code else count,waves=waves,notes='Power-of-two integer division/remainder is strength-reduced; uniform integer arguments use scalar ALU.')
-            if code in ('arith.remsi','arith.remui') and group is not None and group['div']:
-                # rem = dividend - quotient*divisor once the shared quotient
-                # exists; two dependent VALU ops, never a second reciprocal.
+            out.fixed_wave_math = self.p.target == 'hip:gfx936'
+            if own == 'rem' and group and group['div']:
+                out.integer_quotient = group['div'][0].results[0].uid
+                # A remainder reads the computed quotient, not just the
+                # original address inputs. Keep the old physical count.
                 out.add(self.primitive('v_mul_lo_u32','valu',count,waves=waves,serial_depth=2,
-                    notes=sharing))
+                                       notes='Multiply the shared same-block integer quotient.'))
                 out.add(self.primitive('v_sub_u32','valu',count,waves=waves)); return out
-            out.add(self.primitive('v_rcp_iflag_f32','sfu',count,waves=waves,notes=sharing))
+            out.add(self.primitive('v_rcp_iflag_f32','sfu',count,waves=waves,notes='Opaque wave-local quotient chain.'))
             out.add(self.primitive('v_mul_lo_u32','valu',count*4,waves=waves,serial_depth=4)); return out
         if code == 'arith.divf':
             from .predicate_estimates import uniform_compile_literal
