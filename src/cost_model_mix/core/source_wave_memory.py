@@ -8,7 +8,7 @@ from .algebra import Work, proved_expansion
 from .memory import Region
 from .source_cache_replay import Wire
 from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
-from .source_vmem_response import PLAIN_BUFFER, local_packet_reply_envelope, measured_wave_l2_reply, wave_cold_delivery
+from .source_vmem_response import PLAIN_BUFFER, local_packet_reply_envelope, measured_wave_l2_reply
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,12 +146,14 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
                    if wire.read_key is not None and not depends[w] else None)
             projected = (frame.project(op, region, hw.eval.pid, alignment, capacity_only=True)
                          if frame is not None and wire.l2_line_bound else None)
-            delivery = None
-            if 'width' in packet:
-                if key is None:
-                    delivery = wave_cold_delivery(hw, op, packet, proof.spans[w], len(issuing), completion['MEMORY_HBM'])
-                else:
-                    warm = measured_wave_l2_reply(hw, op, packet, proof.spans[w], len(issuing))
+            reply = (measured_wave_l2_reply(hw, op, packet, proof.spans[w], len(issuing))
+                     if 'width' in packet else None)
+            # Use the entire matched warm RAW as a conservative delivery
+            # envelope, not a fitted portion of the cold measurement. A
+            # cache identity does not by itself make the cold leg serial.
+            delivery = (reply if reply is not None and reply + completion['MEMORY_HBM'] <= latency
+                        else None)
+            warm = reply if key is not None else None
             fill_wire = Wire(charged, max(latency, completion['MEMORY_HBM']), read_key=key,
                              cold_delivery_ticks=delivery, l2_reply_ticks=warm,
                              report_kind=PLAIN_BUFFER if warm is not None else '',
