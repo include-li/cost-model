@@ -293,6 +293,9 @@ class Schedule:
     def record_issue(self, work, port, finish):
         self.ports[port] = finish
 
+    def memory_completion_lag(self, work, port, completion, reuse_delivery):
+        return completion if reuse_delivery else max(completion, work.latency)
+
     def service_arrival(self, start, port, work):
         return self.join_clocks(self.ticket_store_service_floor(start, port, work), self.ports.get(port, {}))
 
@@ -391,7 +394,7 @@ class Schedule:
                     # Same proved packet cohort: the first cold fill pays
                     # the RAW once. Repeated L2 delivery starts when those
                     # lines are available and then pays just its own port.
-                    tail = completion if reuse_delivery else max(completion, work.latency)
+                    tail = self.memory_completion_lag(work, key, completion, reuse_delivery)
                     arrived = shift(service, tail)
                     if work.cache_fill_then_reuse and key == 'MEMORY_HBM':
                         filled = arrived

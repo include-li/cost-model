@@ -23,6 +23,19 @@ def replay(nodes, waves=1):
 
 
 class VMEMReplyTests(unittest.TestCase):
+    def test_cold_delivery_separates_idle_raw_from_queued_line_return(self):
+        producer = Work(0., {'MEMORY_HBM': 90.}, wire=Wire(1440, 90.))
+        consumer = replace(read('v', None, hot=None),
+                           wire=Wire(64, 100., cold_delivery_ticks=30.), logical_wave=0)
+        self.assertEqual(replay([consumer])[0], 100.)
+        actual, proof = replay([producer, consumer])
+        self.assertEqual(actual, 124.)  # max(100 idle RAW, 90 admitted + 4 bytes + 30 delivery)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 94.})
+        aggregate = replace(consumer, wire=replace(consumer.wire, cold_delivery_ticks=None))
+        self.assertEqual(replay([producer, aggregate])[0], 190.)
+        keyed = replace(consumer, wire=replace(consumer.wire, read_key='immutable'))
+        self.assertEqual(replay([producer, keyed])[0], 190.)
+
     def test_only_completed_fill_retimes_the_return_not_device_port_work(self):
         p=read('ready','a')
         h=read('hit','a',('ready',))
