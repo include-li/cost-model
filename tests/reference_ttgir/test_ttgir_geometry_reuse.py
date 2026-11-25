@@ -1,8 +1,9 @@
 import unittest
 from dataclasses import asdict
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.geometry_reuse import translation_key,interval
+from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference, Plan
+from cost_model_mix.models.ttgir.geometry_reuse import clone_summary,translation_key,interval
+from cost_model_mix.models.ttgir.ttgir_wave_lines import WaveLines, wave_admissions
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 
 BODY='''    %pid = tt.get_program_id x : i32
@@ -30,6 +31,25 @@ class GeometryReuseTests(unittest.TestCase):
             self.assertIsNotNone(translation_key(h,load))
             self.assertEqual(asdict(h.plan(load)),asdict(fresh.plan(load)))
         self.assertEqual(len(cache),1)
+
+    def test_reused_packet_moves_absolute_wave_addresses_but_not_service(self):
+        source = WaveLines((('row', 512),), (((0, 64),), ((64, 128),), ()), (1, 1, 0), 16)
+        row = {'waves': [{'offset_min': 0}, {'offset_min': 64}, {}],
+               'address_ranges': [{'terms': source.terms, 'lower': 0, 'upper': 128}]}
+        packet = {'plan': Plan(demand={'VMEM': 2}, geometry=[row]), 'wave_line_spans': source}
+        original = Plan(geometry=[row], issue_packets=[packet])
+        translated = clone_summary(original, 5120)
+        moved, = translated.issue_packets
+        self.assertEqual(moved['wave_line_spans'].spans, (((5120, 5184),), ((5184, 5248),), ()))
+        self.assertEqual(moved['wave_line_spans'].terms, source.terms)
+        self.assertEqual(moved['plan'].geometry[0]['address_ranges'], [
+            {'terms': source.terms, 'lower': 5120, 'upper': 5248}])
+        self.assertEqual(moved['plan'].demand, packet['plan'].demand)
+        self.assertEqual(wave_admissions(moved['wave_line_spans'], 192), wave_admissions(source, 192))
+        self.assertEqual(clone_summary(translated, -5120).issue_packets[0]['wave_line_spans'], source)
+        self.assertIs(original.issue_packets[0]['wave_line_spans'], source)
+        self.assertIsNone(clone_summary(original, 16).issue_packets[0]['wave_line_spans'])
+        self.assertIsNone(clone_summary(original, -64).issue_packets[0]['wave_line_spans'])
 
     def test_partial_tail_cannot_reuse_full_domain_mask(self):
         p=Reader(ir(BODY,blocked())).read();load=next(op for op in p.operations if op.opcode=='tt.load')

@@ -92,7 +92,8 @@ def clone_summary(plan, delta=0, geometry_memo=None, memory_base=None):
     from copy import copy
     out=copy(plan);geometry_memo={} if geometry_memo is None else geometry_memo
     # Address/predicate witnesses belong to a live evaluator frame. Only the
-    # relative geometry below is translatable; never clone an access proof.
+    # relative layout together with its absolute geometry is translatable;
+    # never clone an occurrence-specific access/alias proof.
     out.access_packets = None
     out.bound_region = None
     out.cold_raw = None
@@ -118,5 +119,10 @@ def clone_summary(plan, delta=0, geometry_memo=None, memory_base=None):
         bound = dict(packet, plan=clone_summary(packet['plan'], delta, geometry_memo, memory_base))
         if 'address_setup' in bound:
             bound['address_setup'] = clone_summary(bound['address_setup'], delta, geometry_memo, memory_base)
+        wave_lines = bound.get('wave_line_spans')
+        if delta and wave_lines is not None:
+            # A cached packet's service can survive translation; its
+            # absolute cache identity must move with the whole-op region.
+            bound['wave_line_spans'] = wave_lines.translated(delta)
         out.issue_packets.append(bound)
     return out

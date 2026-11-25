@@ -14,6 +14,16 @@ class WaveLines:
     request_lines: tuple  # original relative-geometry request counts
     alignment: int  # alignment of the raw descriptor (not its ABI storage)
 
+    def translated(self, delta):
+        """Rebind addresses, retaining line topology only at the same phase."""
+        if not delta:
+            return self
+        if delta % _LINE or any(row and row[0][0] + delta < 0 for row in self.spans):
+            return None
+        return WaveLines(self.terms,
+                         tuple(tuple((lo + delta, hi + delta) for lo, hi in row) for row in self.spans),
+                         self.request_lines, self.alignment)
+
 
 def bind_wave_lines(offsets, active, width, waves, alignment):
     """Compress exact enabled addresses without guessing an EXEC bit or phase."""
