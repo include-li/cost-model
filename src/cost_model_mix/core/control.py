@@ -28,6 +28,10 @@ def interval(evaluator, value):
 
 
 def condition(value,evaluator):
+    if evaluator.static_memory is not None:
+        from ..models.ttgir.abstract_addresses import evaluate
+        literal=known(evaluate(evaluator,value))
+        if literal is not None:return bool(literal)
     literal=known(evaluator.evaluate(value))
     if literal is not None:return bool(literal)
     op=value.producer
@@ -139,7 +143,9 @@ class LoopBindingRecipe:
             bindings[uid] = binding
         if self.op.induction is not None:
             start, _, step = self.literal_bounds
-            bindings[self.op.induction.uid] = iteration.times(step).plus(start) if isinstance(iteration, Expr) else start + index * step
+            bindings[self.op.induction.uid] = (iteration.times(step).plus(start) if isinstance(iteration, Expr)
+                                               else start.plus(index * step) if isinstance(start, Expr)
+                                               else start + index * step)
         elif self.op.opcode == 'scf.while':
             for child in self.op.regions:
                 for argument, carry in zip(child.arguments, self.op.loop_arguments):

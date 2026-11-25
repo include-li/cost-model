@@ -7,6 +7,7 @@ import copy
 import hashlib
 import inspect
 import math
+import operator
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -107,6 +108,27 @@ class InitializerTrace(TorchDispatchMode):
             elif name in ('aten::clone','aten::_to_copy') and source and source['shape']==list(result.shape):
                 try:self.put(result,source['initializer'],self.transformed(source['source_proof'],name))
                 except ValueError:pass  # Unsupported integer conversion is not a constant fact.
+            elif name in ('aten::add', 'aten::sub', 'aten::rsub', 'aten::mul', 'aten::remainder', 'aten::maximum') and len(args)==2:
+                # Replay only exact, size-bounded integer constructors on source facts.
+                # Real payloads, broadcasting, and integer overflow do not produce proofs.
+                if result.dtype in (torch.int32, torch.int64) and result.numel() <= 4096 and kwargs.get('alpha',1) == 1:
+                    rows=[]; proofs=[]
+                    for arg in args:
+                        if type(arg) is int:
+                            rows.append([arg] * result.numel())
+                        elif isinstance(arg,torch.Tensor) and arg.shape==result.shape:
+                            record=self.get(arg); values=self.values(record)
+                            if values is None:break
+                            rows.append(values);proofs.append(record['source_proof'])
+                        else:break
+                    if len(rows)==2 and proofs:
+                        combine={'aten::add':operator.add, 'aten::sub':operator.sub, 'aten::rsub':lambda a,b:b-a, 'aten::mul':operator.mul,
+                                 'aten::remainder':operator.mod, 'aten::maximum':max}[name]
+                        try:
+                            proof=self.transformed(proofs[0],name)
+                            if len(proofs)==2:proof['second_source']=proofs[1]
+                            self.put(result,{'kind':'literal','values':[combine(a,b) for a,b in zip(*rows)]},proof)
+                        except (ValueError,ZeroDivisionError):pass
             elif name=='aten::cumsum' and source and len(source['shape'])==1:
                 values=self.values(source)
                 if values is not None:

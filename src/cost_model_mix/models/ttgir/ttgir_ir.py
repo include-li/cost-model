@@ -372,6 +372,10 @@ class Reader:
             if rounding: attrs['rounding'] = rounding.group(1)
             fastmath = re.search(r'fastmath<([^>]*)>',syntax)
             if fastmath: attrs['fastmath'] = tuple(v.strip() for v in fastmath.group(1).split(','))
+            if opcode == 'tt.extern_elementwise':
+                symbol = re.search(r'\bsymbol\s*=\s*"([^"\\]*)"', syntax)
+                if symbol:
+                    attrs['symbol'] = symbol.group(1)
             if opcode == 'arith.constant': attrs['literal'] = syntax[len('arith.constant'):].split(' : ',1)[0].strip()
             if opcode.startswith(('arith.cmp','tt.atomic_rmw','hcug.buffer_atomic_rmw')):
                 tail = syntax[len(opcode):].strip(); attrs['predicate'] = tail.split(',',1)[0]
@@ -412,6 +416,17 @@ class Reader:
                 region.terminators.append(op)
             index += 1
         return region,index,''
+
+
+def singleton_reduction_axis(op):
+    """Reduction across one element forwards the corresponding operand."""
+    axis = op.attrs.get('axis')
+    if (type(axis) is int and len(op.operands) == len(op.results) and
+            all(0 <= axis < len(src.typ.shape) and src.typ.shape[axis] == 1 and
+                src.typ.shape[:axis] + src.typ.shape[axis+1:] == dst.typ.shape
+                for src, dst in zip(op.operands, op.results))):
+        return axis
+    return None
 
 
 def read_program(record):
@@ -638,7 +653,7 @@ class Evaluator:
             return 0 if code=='arith.xori' else self.evaluate(a[0],c)
         nonlinear={'arith.andi','arith.ori','arith.xori','arith.shli','arith.shrui','arith.shrsi',
                    'arith.divsi','arith.divui','arith.remsi','arith.remui'}
-        if (not self.symbolic_runtime and v.typ.element!='i1' and code in nonlinear and
+        if (self.static_memory is None and not self.symbolic_runtime and v.typ.element!='i1' and code in nonlinear and
                 self.analysis_policy.get('runtime_data_estimates') and self.analysis_policy.get('nonlinear_runtime_value_atoms')):
             from .runtime_estimates import runtime_dependent,coordinate_axes
             if runtime_dependent(v):
@@ -670,6 +685,10 @@ class Evaluator:
         if code == 'tt.get_program_id': return Expr.symbol('program_id:'+str(op.attrs.get('dimension',0))) if self.symbolic_runtime else self.pid[op.attrs.get('dimension',0)]
         if code == 'tt.get_num_programs': return Expr.symbol('num_programs:'+str(op.attrs.get('dimension',0))) if self.symbolic_runtime else self.grid[op.attrs.get('dimension',0)]
         if code == 'tt.make_range': return op.attrs.get('start',0)+(c[0] if c else 0)
+        if code == 'tt.reduce':
+            axis = singleton_reduction_axis(op)
+            if axis is not None:
+                return ev(v.result_index, c[:axis] + (0,) + c[axis:])
         if code in ('tt.splat','tt.broadcast'):
             shape = a[0].typ.shape if a else ()
             return ev(0,tuple(0 if n == 1 else x for x,n in zip(c,shape)) if shape else ())

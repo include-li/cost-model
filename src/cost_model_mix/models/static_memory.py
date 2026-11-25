@@ -68,7 +68,7 @@ class Initializer:
         extent=interval(index,bounds)
         if extent is None or any(type(n) is not int for n in extent) or not 0<=extent[0]<=extent[1]<math.prod(self.shape):return None
         if self.start is not None:
-            if not self.step:return self.start
+            if not self.step or extent[0] == extent[1]:return self.start + extent[0]*self.step
             return index.times(self.step).plus(self.start) if hasattr(index,'terms') else self.start+index*self.step
         lo,hi=extent
         if lo==hi:return self.values[lo]

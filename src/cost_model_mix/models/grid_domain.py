@@ -66,6 +66,7 @@ class DomainFacts:
         self.evaluator=Evaluator(program,instance.get('sizes',{}),(0,0,0),self.domain,static_memory=memory)
         self.static_evaluator=Evaluator(program,instance.get('sizes',{}),coordinates(None,self.domain),self.domain,static_memory=memory) if memory else None
         self.memo={};self.active=set();self.periods=[1,1,1]
+        self.point_evaluators={}
         self.unresolved_axes=set();self.dependencies={}
         self.cuts=[{0,n} for n in self.domain]
         self.inductions={op.induction.uid:op for op in program.operations if op.induction is not None}
@@ -80,6 +81,40 @@ class DomainFacts:
             return result
         finally:self.active.remove(value.uid)
 
+    def periodic_initializer(self, value):
+        """Prove a residue class from all declared points on one load axis.
+
+        Only singleton integer loads from a proved initializer can get here.
+        Mask, indexing, and bounds are evaluated using the same load proof at
+        every point. Any unknown point leaves the old unproved domain intact.
+        """
+        from .ttgir.ttgir_ir import known
+        if value.typ.size != 1:
+            return None
+        axes = set().union(*(self.axes(v) for v in value.producer.operands))
+        axes = [axis for axis in axes if self.domain[axis] > 1]
+        if len(axes) != 1 or self.domain[axes[0]] > MAX_DOMAIN_CLASSES:
+            return None
+        axis, = axes
+        coordinate = (0,) * len(value.typ.shape)
+        items = []
+        for index in range(self.domain[axis]):
+            point = tuple(index if a == axis else 0 for a in range(3))
+            context = self.point_evaluators.get(point)
+            if context is None:
+                from .ttgir.ttgir_ir import Evaluator
+                context = Evaluator(self.program, self.evaluator.sizes, point, self.domain,
+                                    static_memory=self.evaluator.static_memory)
+                self.point_evaluators[point] = context
+            item = known(context.evaluate(value, coordinate))
+            if type(item) is not int:
+                return None
+            items.append(item)
+        period = next((n for n in range(1, len(items)) if
+                       all(items[i] == items[i-n] for i in range(n, len(items)))), len(items))
+        self.periods[axis] = math.lcm(self.periods[axis], period)
+        return AffineRange(min(items),max(items))
+
     def _form(self,value):
         from .ttgir.ttgir_ir import known
         op=value.producer
@@ -90,6 +125,10 @@ class DomainFacts:
                 if len(bounds)==3 and all(v is not None and v.constant is not None for v in bounds):
                     start,end,step=[v.constant for v in bounds]
                     if step>0:return AffineRange(start,max(start,end-step))
+                if (self.static_evaluator is not None and len(bounds)==3 and all(
+                        v is not None and not any(v.coefficients) and v.unknown==(0,0) for v in bounds)
+                        and bounds[2].constant and bounds[2].constant > 0):
+                    return AffineRange(bounds[0].lower,max(bounds[0].upper,bounds[1].upper-bounds[2].constant))
                 return None
             if value.initial is not None:return self.form(value.initial)
             if value.typ.pointer:return AffineRange(0,0)
@@ -106,12 +145,16 @@ class DomainFacts:
                     if hasattr(number,'terms') and all(name.startswith('program_id:') for name,_ in number.terms):
                         coefficients=tuple(sum(coef for name,coef in number.terms if name==f'program_id:{axis}') for axis in range(3))
                         return AffineRange(number.const,number.const,coefficients)
-                    return None
+                    return self.periodic_initializer(value)
             bits=value.typ.bits
             return AffineRange(0,0,unknown=(0,1) if bits==1 else (-(1<<(bits-1)),(1<<(bits-1))-1))
+        if code=='tt.reduce':
+            from .ttgir.ttgir_ir import singleton_reduction_axis
+            if singleton_reduction_axis(op) is not None:
+                return self.form(args[value.result_index])
         if code=='tt.get_program_id':
             axis=op.attrs.get('dimension',0)
-            return AffineRange(0,0,tuple(int(i==axis) for i in range(3)))
+            return AffineRange(0,0,tuple(int(i==axis and self.domain[axis]>1) for i in range(3)))
         if code=='tt.get_num_programs':
             n=self.domain[op.attrs.get('dimension',0)];return AffineRange(n,n)
         if code=='tt.make_range':return AffineRange(op.attrs.get('start',0),op.attrs.get('end',1)-1)
@@ -128,6 +171,12 @@ class DomainFacts:
             return a.plus(b) if a is not None and b is not None else None
         if len(args)!=2:return None
         a,b=[self.form(v) for v in args]
+        if (code in ('arith.minsi','arith.minui','arith.maxsi','arith.maxui')
+                and a is not None and b is not None and not any((*a.coefficients,*b.coefficients))
+                and a.unknown == b.unknown == (0,0)
+                and (code.endswith('si') or min(a.lower,b.lower)>=0)):
+            fn=min if code.startswith('arith.min') else max
+            return AffineRange(fn(a.lower,b.lower),fn(a.upper,b.upper))
         if code=='arith.andi' and b is not None and b.constant is not None and b.constant>=0:
             mask=b.constant;modulus=1<<int(mask).bit_length()
             if a is None or a.unknown!=(0,0):return AffineRange(0,0,unknown=(0,mask))
@@ -252,7 +301,7 @@ class DomainFacts:
         return self
 
 
-def launch_classes(domain,program=None,instance=None):
+def launch_classes(domain,program=None,instance=None,*,finite_fallback=False):
     domain=tuple(int(n) for n in domain) or (1,)
     if len(domain)>3 or any(n<0 for n in domain):raise DomainError('Invalid launch domain')
     total=math.prod(domain)
@@ -262,11 +311,20 @@ def launch_classes(domain,program=None,instance=None):
         return (LaunchClass(0,1,(0,0,0),()),)
     cache=getattr(program,'launch_domain_facts',None)
     if cache is None:cache={};program.launch_domain_facts=cache
-    key=(domain,repr(sorted((instance or {}).get('sizes',{}).items())))
+    from ..storage import identity
+    key=(domain,repr(sorted((instance or {}).get('sizes',{}).items())),
+         identity((instance or {}).get('constant_arguments',{})),finite_fallback)
     if key in cache:return cache[key]
     facts=DomainFacts(program,instance or {},domain).collect()
-    if facts.unresolved_axes:
-        raise DomainError('Unproved nonlinear/runtime loop dependence on launch axes '+str(sorted(facts.unresolved_axes)))
+    unresolved = {axis for axis in facts.unresolved_axes if facts.domain[axis] > 1}
+    if unresolved:
+        if finite_fallback and facts.static_evaluator is not None and total <= MAX_DOMAIN_CLASSES:
+            # Explicit constant-buffer cases can have a finite non-affine
+            # domain. Each CTA then has its own exact case, without sampling.
+            result=tuple(LaunchClass(i,1,coordinates(i,domain),()) for i in range(total))
+            cache[key]=result
+            return result
+        raise DomainError('Unproved nonlinear/runtime loop dependence on launch axes '+str(sorted(unresolved)))
     axes=[]
     for n,cuts,period in zip(facts.domain,facts.cuts,facts.periods):
         classes=[]
@@ -290,9 +348,9 @@ def launch_classes(domain,program=None,instance=None):
     return result
 
 
-def domain_points(domain,program=None,instance=None):
+def domain_points(domain,program=None,instance=None,*,finite_fallback=False):
     total=math.prod(domain) if domain else 1
-    try:return [(row.point,row.cardinality/total) for row in launch_classes(domain,program,instance)]
+    try:return [(row.point,row.cardinality/total) for row in launch_classes(domain,program,instance,finite_fallback=finite_fallback)]
     except DomainError as error:
         if program is None:raise
         bounds=getattr(program,'launch_domain_bounds',None)
