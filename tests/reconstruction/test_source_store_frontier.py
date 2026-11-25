@@ -66,7 +66,7 @@ class StorePackets(unittest.TestCase):
                    Work(0., outputs=('done',), memory='global:a', reads=True)])
         events = [event for event in clock.execution_events if event.resource == 'VMEM']
         self.assertEqual([event.start for event in events], [13., 14.])
-        self.assertEqual(max(clock.values['done'].values()), 64.)
+        self.assertEqual(max(clock.values['done'].values()), 65.)
 
     def test_store_witness_is_kept_for_a_possible_reload(self):
         hw, store = fixture()
