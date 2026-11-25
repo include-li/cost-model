@@ -211,6 +211,21 @@ class ReplayBoundary(unittest.TestCase):
         self.assertEqual(elapsed, 20.)
         self.assertEqual(proof['scheduled_ctas'], 3)
 
+    def test_steady_launch_population_does_not_depend_on_instruction_count(self):
+        from cost_model_mix.core.dispatch import WavePlacement
+        limits = WavePlacement(4, 4, 4., max_ctas_per_cu=2)
+        thin = [Work(9., {'MEMORY_HBM': 8.}, reads=True)]
+        wide = [Work(5., {'VALU': 2.}), Work(2., {'MEMORY_HBM': 4.}, reads=True),
+                Work(3., {'MEMORY_HBM': 4.}, reads=True)]
+        facts = [replay_streaming_device([(nodes, 1.)], 32, 8, resident,
+                                         placement=limits)[1]
+                 for nodes, resident in ((thin, 1), (wide, 2))]
+        self.assertEqual([x['identical_cu_replicas'] for x in facts], [2, 2])
+        self.assertEqual([x['scheduled_ctas'] for x in facts], [32, 32])
+        self.assertEqual([x['device_port_work']['MEMORY_HBM'] for x in facts], [256., 256.])
+        _, exact = replay_streaming_device([(wide, 1.)], 16, 8, 1, placement=limits)
+        self.assertNotIn('identical_cu_replicas', exact)
+
     def test_identical_cu_replicas_charge_and_return_each_request(self):
         work = Work(10., {'MEMORY_HBM': 4.}, reads=True)
         domains = [([work], 1.)]

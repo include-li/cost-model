@@ -118,6 +118,8 @@ class Timeline(Schedule):
         self.active_report = False
         self.active_unmatched = False
         self.placement = placement
+        self.wave_mode_enabled = bool(placement and any(getattr(w, 'fixed_steps', None)
+            or getattr(w, 'wave_mode_boundary', 0) for w in walk(nodes)))
         self.device_queue = device_queue
         self.active_lanes = {}
         self.active_issuers = ()
@@ -217,16 +219,20 @@ class Timeline(Schedule):
             self.active_wire = replace(self.active_wire, l2_reply_ticks=None)
         if self.placement and work.wave_services:
             self.active_lanes = self.placement.lanes(work.wave_services)
-            if self.placement.wave_dispatch_quantum:
+            if self.placement.wave_dispatch_quantum or self.wave_mode_enabled:
                 self.active_issuers = tuple(sorted({wave for port, wave, amount in work.wave_services if amount > 0.}))
-                self.dispatch_pending = bool(self.active_issuers)
+                self.dispatch_pending = bool(self.active_issuers and self.placement.wave_dispatch_quantum)
         try:
             super().issue(work)
             if work.barrier and work.barrier_scope == 'lds_publication':
                 # The barrier's control clock already joins every prior
                 # instruction's issue. No stale wave-local chains cross it.
                 self.whole_issue.clear()
-                self.wave_issue.clear()
+                if self.wave_mode_enabled:
+                    self.wave_issue = {key: clock for key, clock in self.wave_issue.items()
+                                       if key[0] in ('mode_prefix', 'mode_release')}
+                else:
+                    self.wave_issue.clear()
         finally:
             self.active_wire=None
             self.active_report=False
@@ -269,6 +275,14 @@ class Timeline(Schedule):
             self.vmem_reply_clock = finish
         elif self.active_unmatched:
             self.vmem_unmatched_clock = self.checkpoint(self.join_clocks(self.vmem_unmatched_clock, finish))
+        if self.wave_mode_enabled and any(p in work.services for p in ('VALU', 'SALU', 'SFU')):
+            # a scalar or vector op may write a wave's predicate/mode; an
+            # ordinary VMEM packet cannot clobber the arithmetic state.
+            for wave in self.active_issuers or range(self.placement.waves):
+                key = 'mode_prefix', wave
+                self.wave_issue[key] = self.checkpoint(self.join_clocks(self.wave_issue.get(key, {}), finish))
+                if work.wave_mode_boundary > 0:
+                    self.wave_issue['mode_release', wave] = finish
         return finish
 
     def issue_floor(self, issue):
@@ -283,7 +297,12 @@ class Timeline(Schedule):
             wave = work.logical_wave
             clocks = (self.join_clocks(self.whole_issue.get(p, {}), self.wave_issue.get((p, wave), {}))
                       for p in families)
-        if not self.active_issuers:
+        if self.wave_mode_enabled and (families or work.barrier or work.in_order or work.waits or work.gate):
+            affected = self.active_issuers or range(self.placement.waves)
+            clocks = (*clocks, *(self.wave_issue.get(('mode_release', w), {}) for w in affected))
+            if work.wave_mode_boundary < 0:
+                clocks = (*clocks, *(self.wave_issue.get(('mode_prefix', w), {}) for w in affected))
+        if not self.active_issuers or not self.placement.wave_dispatch_quantum:
             return clocks
         # The same wave cannot dispatch two instructions to two pipes in
         # one issue slot. This is an admission interlock, not a dependency
@@ -342,6 +361,9 @@ class Timeline(Schedule):
         services = work_totals([node])
         incoming, _ = live_in([node])
         ready = self.join_clocks(self.pc, self.control, *(self.values[v] for v in incoming if v in self.values))
+        if self.wave_mode_enabled:
+            ready = self.join_clocks(ready, *(self.wave_issue.get(('mode_release', w), {})
+                                              for w in range(self.placement.waves)))
         admitted = self.reserve(ready, services)
         scope.control = admitted
         scope.run_node(node)
@@ -351,6 +373,8 @@ class Timeline(Schedule):
         self.__dict__.update(scope.__dict__)
         self.whole_issue = dict(self.ports)
         self.wave_issue.clear()
+        if self.wave_mode_enabled:
+            self.wave_issue.update({('mode_prefix', w): self.finish for w in range(self.placement.waves)})
 
     def emit_loop(self, node):
         # Snapshot incoming/yielded clocks before binding any argument. For
@@ -1038,11 +1062,27 @@ def cu_replicas(counts, compute_units, events, budget):
     request in each group. This is a bounded lockstep dispatch scenario,
     not a claim that independent CUs always execute in step.
     """
-    if events <= budget:
+    return equal_cu_copies(counts, compute_units, (events + budget - 1) // budget)
+
+
+def equal_cu_copies(counts, compute_units, needed):
+    if needed <= 1:
         return 1
     common = math.gcd(compute_units, *counts)
-    needed = (events + budget - 1) // budget
     return next((n for n in range(needed, common + 1) if common % n == 0), common)
+
+
+def launch_window_replicas(counts, compute_units, max_ctas_per_cu):
+    """Compress regular refill launches to a common resident-window scenario.
+
+    Using the CTA-context limit (not estimated VGPR/LDS residency or DAG
+    size) keeps the same replica count for candidates of a resolved launch
+    distribution. Exact divisibility of every class and the CU count is
+    mandatory. The event budget may coarsen the replay, not the physical
+    population chosen by this rule.
+    """
+    capacity = compute_units * max_ctas_per_cu
+    return equal_cu_copies(counts, compute_units, (sum(counts) + capacity - 1) // capacity)
 
 
 def dispatch_units(graph):
@@ -1120,10 +1160,9 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
                             totals=None, fair_hbm_ingress=False):
     """Replay CTA work with CU-local resources and shared HBM/L2.
 
-    Choose the dispatch scenario on whole operations before optional packet
-    work. Extra dependency detail can fit the same scenario or fall back to
-    that graph. It cannot change the number of CU replicas, flush points or
-    launch classes merely because it added vertices to the clock graph.
+    Choose the dispatch population from the bound launch (when its physical
+    CTA limit is known), and choose graph/cohort detail separately. Extra
+    packet vertices do not change the population or cohort boundaries.
     """
     reference = domains if coarse_domains is None else coarse_domains
     totals = totals if totals is not None else [work_totals(nodes) for nodes, _ in reference]
@@ -1140,7 +1179,9 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     load = visits(launch_counts, admissions)
     event_budget = _DEVICE_EVENT_BUDGET
     compute_units = min(compute_units, blocks)
-    replicas = cu_replicas(launch_counts, compute_units, load, event_budget)
+    contexts = placement.max_ctas_per_cu if placement is not None else 0
+    replicas = (launch_window_replicas(launch_counts, compute_units, contexts) if contexts else
+                cu_replicas(launch_counts, compute_units, load, event_budget))
     compute_units //= replicas
     counts = [n // replicas for n in launch_counts]
     if load // replicas > event_budget:
@@ -1153,6 +1194,8 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         batches = ((tuple(counts), 1),)
     coarse_visits = sum(visits(sizes, admissions) for sizes, _ in batches)
     static_cost = {'reference_dispatch_events': load, 'reference_replay_events': coarse_visits}
+    if contexts:
+        static_cost['replica_contract'] = 'exact class counts / architectural resident CTA window'
     if replicas > 1:
         static_cost['identical_cu_replicas'] = replicas
         if reuse_capacity:

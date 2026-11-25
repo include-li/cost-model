@@ -25,6 +25,19 @@ class WaveLocalFrontier(unittest.TestCase):
         self.assertEqual(independent, 10.)
         self.assertEqual(same, 12.)  # + dispatch slot, not + the 7 tick writeback
 
+    def test_fixed_state_fence_holds_only_its_own_wave(self):
+        def emit(port, latency, wave, inputs=(), outputs=(), boundary=0):
+            return Work(latency, {port: 1.}, inputs=inputs, outputs=outputs, issue={port: 1.},
+                        logical_wave=wave, wave_services=((port, wave, 1.),), wave_mode_boundary=boundary)
+        prefix = emit('VALU', 7., 0)
+        begin = emit('SFU', 3., 0, outputs=('scaled',), boundary=-1)
+        end = emit('VALU', 5., 0, inputs=('scaled',), outputs=('refined',), boundary=1)
+        placement = WavePlacement(4, 2, 2.)
+        same, _ = replay([([prefix, begin, end, emit('SALU', 20., 0)], 1.)], 1, 1, placement=placement)
+        sibling, _ = replay([([prefix, begin, end, emit('SALU', 20., 1)], 1.)], 1, 1, placement=placement)
+        self.assertEqual(same, 35.)
+        self.assertEqual(sibling, 20.)
+
     def test_sibling_wave_does_not_hold_a_ready_consumer(self):
         def valu(inputs, output, wave):
             return Work(6., {'VALU': 2.}, inputs, (output,), issue={'VALU': 2.},

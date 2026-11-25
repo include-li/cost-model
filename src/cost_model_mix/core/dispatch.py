@@ -39,6 +39,7 @@ class WavePlacement:
     waves: int
     fluid_capacity: float
     wave_dispatch_quantum: float = 0.  # wave-local admission, not another shared SIMD service
+    max_ctas_per_cu: int = 0  # architecture limit, independent of layout residency
 
     def slot_offset(self, slot):
         return slot * self.waves % self.simds

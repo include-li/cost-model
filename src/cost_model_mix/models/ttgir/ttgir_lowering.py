@@ -89,8 +89,8 @@ class ScalarCircuit:
         # Keep the typed dependency recipe with the reusable price plan. The
         # source replay will bind the graph to the actual wave owners, or
         # fall back to the aggregate if that binding cannot be proved.
-        if (not self.uses_fixed_wave_state and not out.unknown and self.count > 0
-                and float(self.count).is_integer()):
+        if (not out.unknown and self.count > 0 and float(self.count).is_integer()
+                and (not self.uses_fixed_wave_state or self.count == 1)):
             instructions = []
             for primitive, parents, _ in self.nodes:
                 if len(primitive.lookups) != 1:
@@ -99,7 +99,11 @@ class ScalarCircuit:
                 instructions.append(CircuitInstruction(price['resource'], price['interval'],
                                                        primitive.latency, parents))
             if len(instructions) == len(self.nodes):
-                out.component_circuit = ComponentCircuit(tuple(instructions), int(self.count), last)
+                circuit = ComponentCircuit(tuple(instructions), int(self.count), last)
+                if self.uses_fixed_wave_state:
+                    out.fixed_wave_circuit = circuit
+                else:
+                    out.component_circuit = circuit
         uses=Counter(parent for _,parents,_ in self.nodes for parent in parents)
         live=set();peak=0
         for uid,(_,parents,_) in enumerate(self.nodes):

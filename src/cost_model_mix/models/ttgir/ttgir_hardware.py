@@ -80,6 +80,7 @@ class Plan:
     register_reduce_suffix: object = None
     component_circuit: object = None
     fixed_wave_math: bool = False  # bundle owns wave-local VCC/MODE; not split across its components
+    fixed_wave_circuit: object = None  # one component, with an explicit wave-local state fence
     independent_shuffle_index: tuple = ()  # index Plan, data-transfer Plan
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
     scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
