@@ -10,6 +10,7 @@ from ..models.ttgir.memory_access import default_cache
 from .algebra import Flow, Loop, Work, counter_limits, proved_expansion, walk
 from .source_atomic_packets import nonreturn_atomic_waves, returning_atomic_waves
 from .source_ticket_packets import expand_ticket_scatter
+from .source_circuits import wave_local_circuit
 from .source_lds_address import literal_lds_read_address
 from .source_view_frontier import view_registers
 
@@ -374,6 +375,22 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     out[-1] = replace(work, device_expansion=expansion)
                     bound.update(work.outputs)
                     load_results.update(work.outputs)
+                    evidence.append((work.source, waves, bool(previous)))
+                    continue
+            if (op is not None and work.device_expansion is not None and work.source_lowering
+                    and not work.lds_results and not work.request and not work.memory and (time_shared or previous)
+                    and work.device_expansion.kind == 'component_circuit' and _wave_local(hw, op, work)):
+                circuit = work.source_lowering[1].component_circuit
+                staged = wave_local_circuit(work, op.uid, circuit, waves, previous)
+                if staged is not None:
+                    out[-1] = replace(work, device_expansion=staged)
+                    bound.update(work.outputs)
+                    if follows_atomic:
+                        atomic_results.update(work.outputs)
+                    if follows_reduction:
+                        reduction_results.update(work.outputs)
+                    if follows_load:
+                        load_results.update(work.outputs)
                     evidence.append((work.source, waves, bool(previous)))
                     continue
             if (op is None or work.device_expansion is not None or work.lds_results

@@ -44,3 +44,26 @@ class RegisterPointwise(TestCase):
         self.assertEqual(by_wave, {0,1})
         self.assertIn(('wave-value','first',0), tuple(v for n in group.nodes for v in n.outputs))
         self.assertEqual(group.nodes[-1].outputs, (2,))
+
+    def test_component_wave_release_does_not_wait_for_sibling_vgpr(self):
+        from dataclasses import replace
+        from cost_model_mix.core.source_circuits import wave_local_circuit
+        from cost_model_mix.core.source_device_packets import expose_packets
+        ops = (CircuitInstruction('VALU', 1., 2., ()), CircuitInstruction('SFU', 2., 5., (0,)))
+        circuit = ComponentCircuit(ops, 1, 1)
+        work = Work(7., {'VALU':2.,'SFU':4.}, (1,), (2,), issue={'VALU':1.,'SFU':2.},
+                    wave_services=(('VALU',0,1.),('VALU',1,1.),('SFU',0,2.),('SFU',1,2.)))
+        old = expose_component_circuit(work, 6, circuit)
+        self.assertIsNotNone(old)
+        staged = wave_local_circuit(replace(work, device_expansion=old), 6, circuit, 2, {1})
+        self.assertIsNotNone(staged)
+        whole = replace(work, device_expansion=staged)
+        expanded, _ = expose_packets([([whole],1.)], include_waves=False)
+        self.assertEqual(tuple(expanded[0][0]), old.nodes)
+        self.assertEqual(work_totals(staged.nodes), work_totals([whole]))
+        preceding = [Work(10., outputs=(('wave-value',1,0),)), Work(150., outputs=(('wave-value',1,1),))]
+        clock = Schedule().run([*preceding,*staged.nodes])
+        ready = lambda v:max(clock.values[v].values())
+        self.assertEqual(ready(('wave-value',2,0)), 17.)
+        self.assertEqual(ready(('wave-value',2,1)), 157.)
+        self.assertEqual(ready(2), 157.)

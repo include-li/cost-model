@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from ..models.ttgir.ttgir_lowering import serial_components
 from .algebra import Flow, Loop, Work, proved_expansion, walk
-from .source_circuits import expose_component_circuit
+from .source_circuits import expose_component_circuit, uniform_wave_issue
 from .source_frontiers import register_packet_frontier
 from .source_store_frontier import store_frontier
 
@@ -36,18 +36,14 @@ def wave_component_packets(work, uid, circuit, fragments, waves, wave_ready):
     if (waves <= 1 or waves * len(fragments) * len(circuit.instructions) > 48
             or not any(v in wave_ready for _,args,_ in fragments for v in args)):
         return None
-    by_wave = {w:{} for w in range(waves)}
-    for port, w, amount in work.wave_services:
-        if w not in by_wave or port in by_wave[w]:
-            return None
-        by_wave[w][port] = amount
-    if not by_wave[0] or any(row != by_wave[0] for row in by_wave.values()):
+    per_wave = uniform_wave_issue(work, waves)
+    if per_wave is None:
         return None
     nodes, dependencies = [], set()
     for wave in range(waves):
         local = replace(work, services={port:d/waves for port,d in work.services.items()},
-                        issue=by_wave[wave], outputs=(('wave-reg-whole', uid, wave),),
-                        wave_services=tuple((p,wave,v) for p,v in by_wave[wave].items()))
+                        issue=per_wave, outputs=(('wave-reg-whole', uid, wave),),
+                        wave_services=tuple((p,wave,v) for p,v in per_wave.items()))
         groups = tuple((n, tuple(('wave-value', v, wave) if v in wave_ready else v for v in args),
                         ('wave-value', out, wave)) for n,args,out in fragments)
         dependencies.update(v for _, args, _ in groups for v in args)

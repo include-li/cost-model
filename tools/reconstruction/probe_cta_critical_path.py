@@ -79,11 +79,22 @@ def attribution(timeline):
     # cannot be rescued by retiming it when one issue lane already owes
     # more work than the comparator's entire modeled makespan.
     demand = Counter()
-    ideal = []
+    ideal, ideal_parent = [], []
     for clock, services in events:
-        ideal.append(max((ideal[parent] + lag for parent,lag in clock.items()), default=0.))
+        val, parent, lag = max(((ideal[parent] + lag, parent, lag) for parent,lag in clock.items()),
+                               default=(0., 0, 0.))
+        ideal.append(val)
+        ideal_parent.append((parent, lag))
         for port, ticks in services:
             demand[str(port)] += ticks
+    free_chain = []
+    i = len(events)-1
+    while i:
+        parent, lag = ideal_parent[i]
+        if lag > 1e-9:
+            free_chain.append(dict(ticks=lag, origin=timeline.labels[parent], dest=timeline.labels[i],
+                                   ports=events[parent][1], target_ports=events[i][1]))
+        i = parent
     cost = Counter()
     chain = []
     i = len(events)-1
@@ -103,7 +114,8 @@ def attribution(timeline):
             raise ValueError('Cyclic diagnostic predecessor')
         i = parent
     return {'terminal':defined[-1], 'events':len(events), 'deltas':dict(cost),
-            'uncontended_dependency_ticks':ideal[-1], 'physical_port_ticks':dict(demand),
+            'uncontended_dependency_ticks':ideal[-1], 'uncontended_path':list(reversed(free_chain)),
+            'physical_port_ticks':dict(demand),
             'critical_edges':list(reversed(chain)), 'device_queue':timeline.device_queue}
 
 
