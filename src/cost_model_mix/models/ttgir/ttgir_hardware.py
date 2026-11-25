@@ -909,7 +909,7 @@ class HardwareInference:
             for register, vector, repetition in exchange.register_groups(layout):
                 width = vector * max(1, exchange.bitwidth // 8)
                 primitive = ds_opcode(is_store, width)
-                geometry = exchange.geometry(layout, register, vector, self.p.warps, store=is_store)
+                geometry = exchange.geometry(layout, register, vector, self.p.warps)
                 bursts, conflict = packet_profiles(self, primitive, width, geometry)
                 for burst in bursts:
                     append_packet(directions[is_store][repetition], burst)
