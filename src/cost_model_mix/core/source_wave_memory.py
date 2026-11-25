@@ -209,18 +209,19 @@ def split_register_packet_waves(hw, work, op, plan, alignment):
     return proved_expansion(work, parts, old.kind) if changed else None
 
 
-def wave_store_parts(hw, work, op, packet, first, site, *, local_value=False):
-    """One raw packet's wave enqueues and writeback clocks, under an alias gate."""
+def prepare_wave_store(hw, work, op, plan):
+    """Separate independent wave enqueues from whole-region store visibility."""
     wire = work.wire
     if (wire is None or wire.kind or wire.port_bytes or wire.read_key is not None or wire.tag is not None
-            or not work.inputs or not work.writes or work.reads or work.cold_raw is not None
+            or work.outputs or not work.inputs or not work.writes or work.reads or work.cold_raw is not None
             or work.request or work.waits or work.gate or work.barrier or work.in_order
-            or not isinstance(work.memory, Region) or not work.memory.complete
+            or not isinstance(work.memory, Region) or not work.memory.complete or len(plan.issue_packets) != 1
             or not work.backing_charges or any(x.port != 'MEMORY_HBM' or x.conditional for x in work.backing_charges)):
         return None
     typ = op.operands[0].typ
     if any(v.typ.shape and (v.typ.shape, v.typ.layout) != (typ.shape, typ.layout) for v in op.operands):
         return None
+    packet, = plan.issue_packets
     proof = packet.get('wave_line_spans')
     if proof is None or len(proof.spans) != hw.p.warps:
         return None
@@ -233,28 +234,28 @@ def wave_store_parts(hw, work, op, packet, first, site, *, local_value=False):
     split, totals = claims
     if any(w < 0 or w >= hw.p.warps for w in split['VMEM']):
         return None
-    parts = []
+    first = ('store-wave-alias-ready', op.uid)
+    parts = [Work(0., outputs=(first,), memory=work.memory, writes=True, source=work.source)]
     issued = {}
     pending = []
     raw = packet.get('transfer_latency', packet['plan'].latency)
     for w, demand in sorted(split['VMEM'].items()):
         addr_inputs = work.inputs[1:]
         if setup is not None:
-            addr = (('store-wave-address', site, w),)
+            addr = (('store-wave-address', op.uid, w),)
             amount = split['VALU'][w]
             parts.append(Work(setup.latency, {'VALU': work.services['VALU'] * amount/totals['VALU']},
                               addr_inputs, addr, source=work.source, issue={'VALU': amount}, logical_wave=w,
                               wave_services=(('VALU', w, amount),)))
             addr_inputs = addr
-        ready = ('store-wave-issued', site, w)
+        ready = ('store-wave-issued', op.uid, w)
         issued[w] = ready
         services = {'VMEM': work.services['VMEM'] * demand/totals['VMEM']}
-        data = ('wave-value', work.inputs[0], w) if local_value else work.inputs[0]
-        parts.append(Work(0., services, (data, *addr_inputs, first), (ready,), source=work.source,
+        parts.append(Work(0., services, (work.inputs[0], *addr_inputs, first), (ready,), source=work.source,
                           issue={'VMEM': demand}, logical_wave=w, counter=work.counter,
                           wave_services=(('VMEM', w, demand),)))
         if w in actors:
-            ack = ('store-wave-ack', site, w)
+            ack = ('store-wave-ack', op.uid, w)
             # The N=1 drain measures a whole wave, not a channel-line
             # completion penalty. Keep this clock at the issuer, parallel
             # to physical line service. Neither alone publishes the store.
@@ -265,7 +266,7 @@ def wave_store_parts(hw, work, op, packet, first, site, *, local_value=False):
             pending.append(ready)  # OOB-only still issues; no write/RAW bytes.
     hbm = work.services['MEMORY_HBM']
     for ticket, (contributors, amount, bound) in enumerate(bill):
-        anchor = ('store-wave-lines', site, ticket)
+        anchor = ('store-wave-lines', op.uid, ticket)
         service = hbm * amount/wire.bytes
         # A known translated store footprint stays a capacity upper bound.
         # Preserve any extra bound (e.g. binding alignment before charging)
@@ -277,19 +278,6 @@ def wave_store_parts(hw, work, op, packet, first, site, *, local_value=False):
                           wire=Wire(amount, service, l2_line_bound=capacity),
                           backing_charges=(BackingCharge('MEMORY_HBM', amount),)))
         pending.append(anchor)
-    return parts, tuple(pending)
-
-
-def prepare_wave_store(hw, work, op, plan):
-    """Separate independent wave enqueues from whole-region store visibility."""
-    if work.outputs or len(plan.issue_packets) != 1:
-        return None
-    first = ('store-wave-alias-ready', op.uid)
-    emitted = wave_store_parts(hw, work, op, plan.issue_packets[0], first, op.uid)
-    if emitted is None:
-        return None
-    parts, pending = emitted
-    begin = Work(0., outputs=(first,), memory=work.memory, writes=True, source=work.source)
-    publish = Work(0., inputs=pending, memory=work.memory, writes=True, source=work.source)
-    release = WaveMemoryRelease((begin, *parts, publish), hw.p.warps, work.device_expansion)
+    parts.append(Work(0., inputs=tuple(pending), memory=work.memory, writes=True, source=work.source))
+    release = WaveMemoryRelease(tuple(parts), hw.p.warps, work.device_expansion)
     return release if release.admit(work, ()) is not None else None
