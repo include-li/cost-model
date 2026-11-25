@@ -98,7 +98,6 @@ class Work:
     backing_charges: tuple = ()    # physical byte accounting, independent of service clocks
     wave_services: tuple = ()     # TTGIR-proved (SIMD family, logical wave, total issue work)
     logical_wave: int | None = None  # explicitly lowered wave-local SSA packet
-    wave_mode_boundary: int = 0  # -1/+1 brackets a single-component fixed VCC/MODE circuit
     scratch_begin: bool = False  # first phase of a proved reused transient allocation
     scratch_end: bool = False    # final LDS read of that operation
     uniform_lds_packet: bool = False  # validated wide load of scalar LDS values

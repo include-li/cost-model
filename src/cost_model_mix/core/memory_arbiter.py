@@ -72,3 +72,55 @@ class FairMemoryQueue:
             self.finish[cu] = tag
         if self.pending[cu]:
             self._push(cu)
+
+
+class ConcurrentIngress:
+    """Equal bandwidth among ready issuing-CU heads, in aggregate port ticks.
+
+    Time advances at 1 / number-of-heads in virtual service units. Flights
+    are not permuted within a CU. This yields the fluid-service clock without
+    creating an event per cacheline or guessing any DRAM bank geometry.
+    """
+
+    def __init__(self):
+        self.time = self.progress = 0.
+        self.heads = []
+        self.clients = {}
+        self.sequence = count()
+
+    def __bool__(self):
+        return bool(self.heads)
+
+    def next_completion(self):
+        if not self.heads:
+            return float('inf')
+        return self.time + max(0., self.heads[0][0] - self.progress) * len(self.heads)
+
+    def _push(self, issuer, amount):
+        heapq.heappush(self.heads, (self.progress + amount, next(self.sequence), issuer))
+
+    def enqueue(self, now, issuer, amount, value):
+        if amount <= 0. or now < self.time or now > self.next_completion():
+            raise ValueError('Transport must admit positive work before its next completion')
+        if self.heads:
+            self.progress += (now - self.time) / len(self.heads)
+        else:
+            self.progress = 0.  # no service credit across idle intervals
+        self.time = now
+        queue = self.clients.get(issuer)
+        if queue is None:
+            self.clients[issuer] = deque(((amount, value),))
+            self._push(issuer, amount)
+        else:
+            queue.append((amount, value))
+
+    def complete(self):
+        self.time = self.next_completion()
+        self.progress, _, issuer = heapq.heappop(self.heads)
+        queue = self.clients[issuer]
+        _, value = queue.popleft()
+        if queue:
+            self._push(issuer, queue[0][0])
+        else:
+            del self.clients[issuer]
+        return self.time, value
