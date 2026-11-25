@@ -1,5 +1,5 @@
 """Expose independent store preparation around compiler-generated LDS waits."""
-from collections import Counter
+from bisect import bisect_left
 
 from ..models.ttgir.ttgir_hardware import register_words
 from .algebra import Work
@@ -25,11 +25,12 @@ def _pure(node, op):
 def schedule_store_preparation(hw, nodes, estimate, resident, evidence):
     """Move allowed register preparation between scratch issue and publication.
 
-    HCU inserts the LDS scratch fence inside convert_layout lowering. It
-    is not a source barrier between unrelated outputs. The backend can
-    select already-defined values for a later epilogue before that wait;
-    don't make their computation artificially depend on scratch readback.
-    Keep the original order and aliases of all memory and fence events.
+    HCU inserts an LDS scratch fence inside convert_layout lowering, not
+    a source barrier between independent address/operand preparations.
+    Walk only the terminal, load-free writeback corridor. Each pure
+    producer can occupy the first generated publication slot for which
+    all its operands are available; other allocations, source fences, and
+    memory effects cannot move. Keep the original occupancy scenario.
     """
     root = hw.p.root
     if len(root.blocks) > 1:
@@ -56,52 +57,69 @@ def schedule_store_preparation(hw, nodes, estimate, resident, evidence):
         elif op.opcode != 'tt.return' and not _pure(node, op):
             break
         suffix = i
-    if len(stores) < 2:
+    if not stores:
         return nodes
-    layout_outputs = {v.producer.uid for _, _, op in stores for v in op.operands[:1]
-                      if v.producer is not None and v.producer.opcode == 'ttg.convert_layout'}
-    publish = next((i for i in range(suffix, len(nodes))
-                    if nodes[i].source_operation in layout_outputs
-                    and nodes[i].barrier_scope == 'lds_publication' and nodes[i].barrier), None)
-    if publish is None:
+    publications = tuple(i for i in range(suffix, len(nodes))
+                         if ops[nodes[i].source_operation].opcode == 'ttg.convert_layout'
+                         and nodes[i].barrier_scope == 'lds_publication' and nodes[i].barrier)
+    if not publications:
         return nodes
 
-    need = set(v for i, n, _ in stores if i > publish for v in n.inputs)
+    need = set(v for i,n,_ in stores if i > publications[0] for v in n.inputs)
     # A conversion is not movable, but its independent data preparation is
-    # still live. Trace precisely the operand frontier of the later stores.
-    for i in reversed(range(publish + 1, len(nodes))):
+    # live. Follow exactly the operand frontier of stores, not dead work.
+    for i in reversed(range(publications[0]+1, len(nodes))):
         n = nodes[i]
         if need.intersection(n.outputs):
             need.update(n.inputs)
-    ready = {v.uid for v in hw.p.arguments}
-    ready.update(v for node in nodes[:publish] if isinstance(node, Work) for v in node.outputs)
+    ready = dict.fromkeys((v.uid for v in hw.p.arguments), suffix)
+    ready.update((v, suffix) for node in nodes[:suffix] if isinstance(node, Work) for v in node.outputs)
     moved = set()
-    shifted = []
-    vregs = 0
-    counted = set()
-    for i in range(publish + 1, len(nodes)):
+    slots = {}
+    last_source = {nodes[i].source_operation:i for i in range(suffix,len(nodes))}
+    intervals = {}
+    charged = set()
+    for i in range(suffix, len(nodes)):
         node = nodes[i]
         op = ops[node.source_operation]
-        if not _pure(node, op) or not need.intersection(node.outputs) or not ready.issuperset(node.inputs):
-            continue
-        moved.add(i)
-        shifted.append(node)
-        ready.update(node.outputs)
-        if node.services and op.uid not in counted:
-            counted.add(op.uid)
-            # Bound the size even if every moved result and conversion
-            # temporary overlaps an earlier VGPR peak. This is not a claim
-            # about register allocation; it only protects the replay's
-            # original residency scenario.
-            vregs += sum(register_words(hw.p, v.typ) for v in op.results)
-            temporary = hw.plan(op).temporary_registers
-            vregs += 0 if not temporary else temporary[-1]
-    if not counted:
+        # i+1 means a value defined by an unmoved instruction at i cannot
+        # fund a move in front of it. Earlier moved values in the same slot
+        # can be used, in the original SSA order of those moved producers.
+        location = i+1
+        if i > publications[0] and _pure(node, op) and need.intersection(node.outputs):
+            earliest = max((ready.get(v, i+1) for v in node.inputs), default=suffix)
+            boundary = bisect_left(publications, earliest)
+            if boundary < len(publications) and publications[boundary] < i:
+                location = publications[boundary]
+                slots.setdefault(location, []).append(node)
+                moved.add(i)
+                if node.services and op.uid not in charged:
+                    charged.add(op.uid)
+                    # Charge the entire new interval including temporaries
+                    # against the previously estimated VGPR bound. Separate
+                    # intervals need not coexist, but overlapping ones do.
+                    temporary = hw.plan(op).temporary_registers
+                    words = sum(register_words(hw.p,v.typ) for v in op.results) + (temporary[-1] if temporary else 0)
+                    intervals[location] = intervals.get(location,0) + words
+                    end = last_source[op.uid]
+                    intervals[end] = intervals.get(end,0) - words
+        ready.update((v,location) for v in node.outputs)
+    if not charged:
         return nodes
-    vgpr = max(estimate['vgpr'], estimate.get('vgpr_upper', estimate['vgpr'])) + vregs
+    peak = extra = 0
+    for _, delta in sorted(intervals.items()):
+        extra += delta
+        peak = max(peak, extra)
+    vgpr = max(estimate['vgpr'], estimate.get('vgpr_upper', estimate['vgpr'])) + peak
     if (vgpr > GFX936_PACKED_VGPR_ADDRESSABLE
             or hw.cal.contract.balanced_occupancy(dict(estimate, vgpr=vgpr)) < resident):
         return nodes
-    evidence['epilogue_store_preparation'] = {'operations':len(counted), 'nodes':len(moved),
-        'first_layout_publish':nodes[publish].source, 'extra_vgpr_upper':vregs}
-    return [*nodes[:publish], *shifted, *(n for i, n in enumerate(nodes[publish:], publish) if i not in moved)]
+    evidence['epilogue_store_preparation'] = {'operations':len(charged), 'nodes':len(moved),
+        'first_layout_publish':nodes[min(slots)].source, 'publication_windows':len(slots),
+        'extra_vgpr_upper':peak}
+    result = list(nodes[:suffix])
+    for i in range(suffix, len(nodes)):
+        result.extend(slots.get(i, ()))
+        if i not in moved:
+            result.append(nodes[i])
+    return result
