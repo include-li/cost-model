@@ -310,7 +310,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
     time_shared = waves > simds
     operations = {op.uid: op for op in hw.p.operations}
     if (not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce', 'tt.atomic_rmw') for op in operations.values())
-            and not any(w.wave_load_release is not None for w in walk(nodes))):
+            and not any(w.wave_memory_release is not None for w in walk(nodes))):
         return nodes
     # Whole completion can stand for identical per-wave requests at cnt(0).
     # A partial wait would require distinct outstanding queues, which this
@@ -368,8 +368,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             reduction_results.difference_update(work.outputs)
             load_results.difference_update(work.outputs)
             op = operations.get(work.source_operation)
-            if work.wave_load_release is not None and op is not None:
-                expansion = work.wave_load_release.admit(work, previous)
+            if work.wave_memory_release is not None and op is not None:
+                expansion = work.wave_memory_release.admit(work, previous)
                 if expansion is not None:
                     out[-1] = replace(work, device_expansion=expansion)
                     bound.update(work.outputs)

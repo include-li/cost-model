@@ -516,7 +516,9 @@ class HardwareInference:
         packets = PacketTraffic() if physical_packets else None
         wave_ready = [0.] * waves
         argument=self.arguments.get(base)
-        bind_raw_waves = (raw_buffer_admission is not None and getattr(self, 'source_operand_frontiers', False)
+        bind_raw_waves = (physical_packets and getattr(self, 'source_operand_frontiers', False)
+                          and (raw_buffer_admission is not None or
+                               op.opcode == 'hcug.buffer_store' and default_cache(op))
                           and 2 <= waves <= 16 and ll.unique_extent('register') <= vector and argument is not None
                           and math.gcd(argument.alignment, 64) >= 8)
         traffic=Traffic(store,getattr(argument,'alignment',1))

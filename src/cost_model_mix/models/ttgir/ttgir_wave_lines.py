@@ -98,3 +98,42 @@ def _admissions(spans, requests, alignment, charged_bytes):
     if charged_bytes == _LINE * sum(requests) and charged_bytes >= max_union:
         return tuple(_LINE * n for n in requests), ((),) * len(spans), tuple(bounds)
     return None
+
+
+def wave_store_groups(proof, charged_bytes):
+    """Exact byte-disjoint stores, grouped only by shared destination lines."""
+    origin = min(span[0][0] for span in proof.spans if span) // _LINE * _LINE
+    spans = tuple(tuple((lo-origin, hi-origin) for lo, hi in row) for row in proof.spans)
+    return _store_groups(spans, proof.request_lines, proof.alignment, charged_bytes)
+
+
+@lru_cache(maxsize=2048)
+def _store_groups(spans, requests, alignment, charged_bytes):
+    intervals = sorted((lo, hi) for row in spans for lo, hi in row)
+    if any(hi0 > lo1 for (_, hi0), (lo1, _) in zip(intervals, intervals[1:])):
+        return None  # No order-free store proof when bytes, not just lines, alias.
+    selected = None
+    maximum = 0
+    footprints = {}
+    for residue in range(0, _LINE, alignment):
+        writers = {}
+        for w, row in enumerate(spans):
+            for lo, hi in row:
+                for line in range((lo+residue)//_LINE, (hi-1+residue)//_LINE + 1):
+                    writers.setdefault(line, set()).add(w)
+        groups = {}
+        for contributors in writers.values():
+            key = tuple(sorted(contributors))
+            groups[key] = groups.get(key, 0) + _LINE
+        for group, size in groups.items():
+            footprints[group] = max(size, footprints.get(group, 0))
+        footprint = len(writers) * _LINE
+        if footprint > maximum:
+            selected, maximum = groups, footprint
+    if charged_bytes == maximum and selected:
+        # No first-issuer fiction for a coalesced writeback: charge the
+        # common-boundary line only once *its contributors* have all posted.
+        return tuple((p, n, footprints[p]) for p, n in sorted(selected.items()))
+    if charged_bytes == _LINE * sum(requests) and charged_bytes >= maximum:
+        return tuple(((w,), _LINE*n, _LINE*n) for w,n in enumerate(requests) if n)
+    return None

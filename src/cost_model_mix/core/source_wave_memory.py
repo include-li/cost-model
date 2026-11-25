@@ -3,7 +3,7 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 
 from ..models.memory_service import BackingCharge
-from ..models.ttgir.ttgir_wave_lines import wave_admissions
+from ..models.ttgir.ttgir_wave_lines import wave_admissions, wave_store_groups
 from .algebra import Work, proved_expansion
 from .memory import Region
 from .source_cache_replay import Wire
@@ -11,14 +11,14 @@ from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
 
 
 @dataclass(frozen=True, slots=True)
-class WaveLoadRelease:
+class WaveMemoryRelease:
     parts: tuple
     waves: int
     fallback: object = None
 
     def admit(self, work, previous):
-        # A translated load evaluates its EXEC/offset operands on its own
-        # logical wave, never by borrowing another group's VGPR result.
+        # Use each wave's own EXEC, offset and write data. Never borrow
+        # another wave's VGPR result to admit a new request.
         substitute = {uid: tuple(('wave-value', uid, w) for w in range(self.waves)) for uid in previous}
         rebound = []
         for part in self.parts:
@@ -30,15 +30,18 @@ class WaveLoadRelease:
                                 frontier_inputs=(v for tokens in substitute.values() for v in tokens))
 
 
-def _split_claims(work, participants, setup):
+def _split_claims(work, participants, setup, *, allow_issue_only=False):
     split = defaultdict(dict)
     for port, wave, ticks in work.wave_services:
         if wave in split[port] or ticks <= 0.:
             return None
         split[port][wave] = ticks
     expected = {'VMEM', 'VALU'} if setup else {'VMEM'}
-    if (split.keys() != expected or work.services.keys() != expected | {'MEMORY_HBM'}
-            or any(set(row) != participants for row in split.values())):
+    if split.keys() != expected or work.services.keys() != expected | {'MEMORY_HBM'}:
+        return None
+    issuing = set(split['VMEM'])
+    if (not participants <= issuing or issuing != participants and not allow_issue_only
+            or any(set(row) != issuing for row in split.values())):
         return None
     totals = {port: sum(row.values()) for port, row in split.items()}
     return split, totals
@@ -140,5 +143,72 @@ def prepare_wave_load(hw, work, op, plan, alignment):
         parts.append(Work(0., inputs=work.outputs, outputs=missing))
     # Validate eagerly once, even when the wave clock detail will exceed the
     # device replay budget. The fallback remains the old grouped operation.
-    release = WaveLoadRelease(tuple(parts), hw.p.warps, work.device_expansion)
+    release = WaveMemoryRelease(tuple(parts), hw.p.warps, work.device_expansion)
+    return release if release.admit(work, ()) is not None else None
+
+
+def prepare_wave_store(hw, work, op, plan):
+    """Separate independent wave enqueues from whole-region store visibility."""
+    wire = work.wire
+    if (wire is None or wire.kind or wire.port_bytes or wire.read_key is not None or wire.tag is not None
+            or work.outputs or not work.inputs or not work.writes or work.reads or work.cold_raw is not None
+            or work.request or work.waits or work.gate or work.barrier or work.in_order
+            or not isinstance(work.memory, Region) or not work.memory.complete or len(plan.issue_packets) != 1
+            or not work.backing_charges or any(x.port != 'MEMORY_HBM' or x.conditional for x in work.backing_charges)):
+        return None
+    typ = op.operands[0].typ
+    if any(v.typ.shape and (v.typ.shape, v.typ.layout) != (typ.shape, typ.layout) for v in op.operands):
+        return None
+    packet, = plan.issue_packets
+    proof = packet.get('wave_line_spans')
+    if proof is None or len(proof.spans) != hw.p.warps:
+        return None
+    actors = {w for w, spans in enumerate(proof.spans) if spans}
+    setup = packet.get('address_setup')
+    claims = _split_claims(work, actors, setup is not None, allow_issue_only=True)
+    bill = wave_store_groups(proof, wire.bytes)
+    if claims is None or not bill:
+        return None
+    split, totals = claims
+    if any(w < 0 or w >= hw.p.warps for w in split['VMEM']):
+        return None
+    first = ('store-wave-alias-ready', op.uid)
+    parts = [Work(0., outputs=(first,), memory=work.memory, writes=True, source=work.source)]
+    issued = {}
+    pending = []
+    raw = packet.get('transfer_latency', packet['plan'].latency)
+    for w, demand in sorted(split['VMEM'].items()):
+        addr_inputs = work.inputs[1:]
+        if setup is not None:
+            addr = (('store-wave-address', op.uid, w),)
+            amount = split['VALU'][w]
+            parts.append(Work(setup.latency, {'VALU': work.services['VALU'] * amount/totals['VALU']},
+                              addr_inputs, addr, source=work.source, issue={'VALU': amount}, logical_wave=w,
+                              wave_services=(('VALU', w, amount),)))
+            addr_inputs = addr
+        ready = ('store-wave-issued', op.uid, w)
+        issued[w] = ready
+        services = {'VMEM': work.services['VMEM'] * demand/totals['VMEM']}
+        parts.append(Work(0., services, (work.inputs[0], *addr_inputs, first), (ready,), source=work.source,
+                          issue={'VMEM': demand}, logical_wave=w, counter=work.counter,
+                          wave_services=(('VMEM', w, demand),)))
+        if w not in actors:
+            pending.append(ready)  # OOB-only still issues; no write/RAW bytes.
+    hbm = work.services['MEMORY_HBM']
+    for ticket, (contributors, amount, bound) in enumerate(bill):
+        anchor = ('store-wave-lines', op.uid, ticket)
+        service = hbm * amount/wire.bytes
+        drain = max(max(0., raw-split['VMEM'][w]) for w in contributors)
+        # A known translated store footprint stays a capacity upper bound.
+        # Preserve any extra bound (e.g. binding alignment before charging)
+        # once, rather than assuming it is zero or copying it to every wave.
+        capacity = (max(bound, amount) + (max(0, wire.l2_line_bound-wire.bytes) if not ticket else 0)
+                    if wire.l2_line_bound else 0)
+        parts.append(Work(drain, {'MEMORY_HBM': service}, tuple(issued[w] for w in contributors), (anchor,),
+                          source=work.source, issue={'MEMORY_HBM': service}, completion={'MEMORY_HBM': service},
+                          wire=Wire(amount, max(service, drain), l2_line_bound=capacity),
+                          backing_charges=(BackingCharge('MEMORY_HBM', amount),)))
+        pending.append(anchor)
+    parts.append(Work(0., inputs=tuple(pending), memory=work.memory, writes=True, source=work.source))
+    release = WaveMemoryRelease(tuple(parts), hw.p.warps, work.device_expansion)
     return release if release.admit(work, ()) is not None else None
