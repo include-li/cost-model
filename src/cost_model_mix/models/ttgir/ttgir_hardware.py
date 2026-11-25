@@ -630,6 +630,10 @@ class HardwareInference:
                 out.geometry.append(geom)
                 continue
             phase_tail = 0.
+            issue_only_waves, store_owner_select = (), False
+            if physical_packets and op.opcode == 'hcug.buffer_store':
+                from .ttgir_buffer_oob import store_issue_waves
+                issue_only_waves, store_owner_select = store_issue_waves(self, op, ll, reg, geom)
             if atomic:
                 if cohort_capable:
                     atomic_requests.append((issued,tuple(w['active_lanes'] for w in geom['waves'])))
@@ -666,6 +670,11 @@ class HardwareInference:
                 factors = packet_factors(self.cal, width=width, store=store, waves=geom['waves'], cache=cache,
                                          path='buffer' if primitive.startswith('buffer') else 'global',
                                          admission=raw_buffer_admission)
+                # An OOB-only wave still occupies the encoder/VMEM issue slot,
+                # but does not touch any line or incur lane topology service.
+                if issue_only_waves:
+                    factors.update(dict.fromkeys(issue_only_waves, 1.))
+                    geom['issue_only_buffer_waves'] = issue_only_waves
                 issued_cost = part.issue_demand.get('VMEM', 0.) / issued
                 if issued_cost:
                     issue = issued_cost * sum(factors.values())
@@ -697,28 +706,32 @@ class HardwareInference:
                 geom['topology'] = topo; geom['cache_scene'] = {'level':cache,**cache_proof}
             address_setup = None
             transfer_latency = part.latency
-            if op.opcode.startswith('hcug.buffer_') and mask is not None:
+            if op.opcode.startswith('hcug.buffer_') and (mask is not None or store_owner_select):
                 # BufferOpsEmitter::fillCommonArgs selects an out-of-bounds
                 # offset for masked lanes. This is address-generation work,
                 # not another memory transaction. Width/coalescing changes
                 # alter the number of such selects. Runtime values remain
                 # symbolic when proving an unconditional predicate.
-                unconditional = all(compile_mask(coordinate(reg,lane,warp)) == 1 for warp in range(waves) for lane in range(64))
+                unconditional = not store_owner_select and all(
+                    compile_mask(coordinate(reg,lane,warp)) == 1 for warp in range(waves) for lane in range(64))
                 if not unconditional:
-                    address_setup = self.primitive('v_cndmask_b32','valu',1,waves=issued,notes='Pinned HCU buffer emitter masks byte offsets with a select to the OOB sentinel; one select per vector request.')
+                    address_setup = self.primitive('v_cndmask_b32','valu',1,waves=issued+len(issue_only_waves),notes='Pinned HCU buffer emitter masks byte offsets with a select to the OOB sentinel; one select per vector request.')
                     part = Plan().add(address_setup).add(part)
                     geom['inferred_buffer_offset_predication'] = True
             # Independent memory requests overlap; retain a single tail plus
             # the issue/drain span, not sum(request latency).
             from .ttgir_issue_scope import assign_work
             owners = {wave: 1. for wave, info in enumerate(geom['waves']) if info['active_lanes'] > 0}
-            assign_work(part, owners)
+            issuing = owners.copy()
+            issuing.update(dict.fromkeys(issue_only_waves, 1.))
+            assign_work(part, issuing)
             if address_setup is not None:
-                assign_work(address_setup, owners)
+                assign_work(address_setup, issuing)
             if physical_packets:
                 if issued_cost:
                     part.wave_demand.update({('VMEM', wave): issued_cost * factor for wave, factor in factors.items()})
-                maximum_latency = max(maximum_latency, packet_frontier(wave_ready, owners, part.latency, part.wave_demand))
+                maximum_latency = max(maximum_latency, packet_frontier(
+                    wave_ready, owners, part.latency, part.wave_demand, issue_only=issue_only_waves))
             else:
                 interval = max((item['price']['interval'] for item in part.lookups),default=0.)
                 maximum_latency = max(maximum_latency,part.latency+issued_positions*interval)

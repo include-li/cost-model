@@ -13,7 +13,7 @@ from cost_model_mix.core.source_frontiers import register_packet_frontier
 from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER
 from cost_model_mix.models.memory_service import BackingCharge
 from cost_model_mix.models.ttgir.memory_access import PacketQuota
-from cost_model_mix.models.ttgir.ttgir_buffer_oob import retained_oob_load
+from cost_model_mix.models.ttgir.ttgir_buffer_oob import retained_oob_load, store_issue_waves
 from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 
 
@@ -39,6 +39,19 @@ class OobBuffer(unittest.TestCase):
         mask['bound_context_counts']['known_false'] = 64
         hw.p.warps = 2
         self.assertIsNone(retained_oob_load(*args))
+
+    def test_raw_store_retains_encoder_work_for_nonowner_waves(self):
+        from cost_model_mix.models.memory_service import packet_frontier
+        from cost_model_mix.models.ttgir.linear_layout import LinearLayout
+        layout = LinearLayout((64,), ((), tuple((2**i,) for i in range(6)), ((0,),), ()))
+        hw = SimpleNamespace(p=SimpleNamespace(target='hip:gfx936', wave_size=64, warps=2))
+        op = SimpleNamespace(opcode='hcug.buffer_store', attrs={})
+        geometry = {'waves': [{'active_lanes': 64}, {'active_lanes': 0}]}
+        self.assertEqual(store_issue_waves(hw, op, layout, 0, geometry), ((1,), True))
+        ready = [0., 90.]
+        cost = packet_frontier(ready, {0: 1.}, 40., {('VMEM', 0): 4., ('VMEM', 1): 5.}, issue_only=(1,))
+        self.assertEqual((cost, ready), (95., [4., 95.]))
+        self.assertEqual(store_issue_waves(hw, op, layout, 0, {'waves': [{'active_lanes': 0}]*2}), ((), False))
 
     def test_retained_slot_is_in_register_result_but_not_memory_traffic(self):
         load = SimpleNamespace(uid=4, opcode='hcug.buffer_load')

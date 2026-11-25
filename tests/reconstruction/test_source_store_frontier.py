@@ -1,11 +1,13 @@
 """Disjoint packet data may issue early without exposing partial aliases."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
 from cost_model_mix.core.algebra import Schedule, Work, work_totals
 from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_store_frontier import store_frontier
+from cost_model_mix.core.memory import Region
+from cost_model_mix.core.source_store_frontier import expose_store_packets, store_frontier
 from cost_model_mix.models.memory_service import BackingCharge
 from cost_model_mix.models.ttgir.memory_access import PacketQuota
 from cost_model_mix.models.ttgir.ttgir_hardware import Plan
@@ -53,3 +55,25 @@ class StorePackets(unittest.TestCase):
         self.assertIsNone(store_frontier(hw, store, {(0,1):'a', (2,3):'b'}, None, norm))
         hw, store = fixture()
         self.assertIsNone(store_frontier(hw, store, {(0,1):'a'}, None, norm))
+
+    def test_disjoint_packets_enqueue_without_waiting_for_one_another(self):
+        hw, store = fixture()
+        evidence = []
+        (result,) = expose_store_packets(hw, [store], evidence, None, norm)
+        self.assertEqual(evidence[0]['store_packets'], 2)
+        clock = Schedule(trace_events=True)
+        clock.run([Work(13., outputs=('whole',)), *result.device_expansion.nodes,
+                   Work(0., outputs=('done',), memory='global:a', reads=True)])
+        events = [event for event in clock.execution_events if event.resource == 'VMEM']
+        self.assertEqual([event.start for event in events], [13., 14.])
+        self.assertEqual(max(clock.values['done'].values()), 64.)
+
+    def test_store_witness_is_kept_for_a_possible_reload(self):
+        hw, store = fixture()
+        store = replace(store, memory=Region('global:a', (((), 0, 128),), True),
+                        wire=replace(store.wire, kind='buffer_store'))
+        read = Work(0., reads=True, memory=store.memory, wire=Wire(64, 0., 'global_load'))
+        with_reader = expose_store_packets(hw, [store, read], [], None, norm)
+        self.assertIs(with_reader[0], store)
+        (without_reader,) = expose_store_packets(hw, [store], [], None, norm)
+        self.assertIsNotNone(without_reader.device_expansion)

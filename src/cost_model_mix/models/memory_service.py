@@ -178,14 +178,14 @@ def packet_factors(calibration, *, width, store, waves, cache, path, admission=N
     return factors
 
 
-def packet_frontier(ready, owners, latency, issue_demand):
-    """Advance only the waves owning the packet, retaining its issue/RAW tail."""
+def packet_frontier(ready, owners, latency, issue_demand, *, issue_only=()):
+    """Advance issued waves, with a data-response tail only on useful ones."""
     if not owners:
         return 0.
     arrival = max(ready[wave] for wave in owners)
-    for wave in owners:
+    for wave in (*owners, *issue_only):
         ready[wave] += max((value for (key, index), value in issue_demand.items() if index == wave), default=0.)
-    return arrival + latency
+    return max(arrival + latency, max((ready[wave] for wave in issue_only), default=0.))
 
 
 class PacketTraffic:
