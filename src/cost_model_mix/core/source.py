@@ -993,7 +993,8 @@ def score_stage(model, record, instance, grid):
         evidence = _facts(evidence_enabled())
         nodes = materialization_pressure(hw, extract(hw, program.root, evidence), evidence)
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
-            nodes = schedule_store_preparation(hw, nodes, estimate, resident, evidence)
+            slot_bound = 1 if launch_blocks == 1 else resident
+            nodes = schedule_store_preparation(hw, nodes, estimate, slot_bound, evidence)
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
             nodes = combine_entry_smem(hw, nodes, evidence, replay_work)
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
