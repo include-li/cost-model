@@ -5,7 +5,7 @@ backend file. The expanded trace is accepted only when its terminal clock
 matches one of the production replay clocks of the immutable candidate.
 """
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import heapq
 import json
 import math
@@ -79,6 +79,7 @@ def attribution(timeline):
     # cannot be rescued by retiming it when one issue lane already owes
     # more work than the comparator's entire modeled makespan.
     demand = Counter()
+    releases = defaultdict(list)
     ideal, ideal_parent = [], []
     for clock, services in events:
         val, parent, lag = max(((ideal[parent] + lag, parent, lag) for parent,lag in clock.items()),
@@ -87,6 +88,17 @@ def attribution(timeline):
         ideal_parent.append((parent, lag))
         for port, ticks in services:
             demand[str(port)] += ticks
+            releases[str(port)].append((val,ticks))
+    released_service_floor = {}
+    for port, atoms in releases.items():
+        suffix = floor = 0.
+        # All work whose operands cannot be ready until t must be serviced
+        # at or after t. A long predecessor can thus leave an unavoidable
+        # backlog even under the best possible arbitration of ready waves.
+        for release, ticks in sorted(atoms, reverse=True):
+            suffix += ticks
+            floor = max(floor,release+suffix)
+        released_service_floor[port] = floor
     free_chain = []
     i = len(events)-1
     while i:
@@ -115,7 +127,7 @@ def attribution(timeline):
         i = parent
     return {'terminal':defined[-1], 'events':len(events), 'deltas':dict(cost),
             'uncontended_dependency_ticks':ideal[-1], 'uncontended_path':list(reversed(free_chain)),
-            'physical_port_ticks':dict(demand),
+            'physical_port_ticks':dict(demand), 'release_port_floor':released_service_floor,
             'critical_edges':list(reversed(chain)), 'device_queue':timeline.device_queue}
 
 

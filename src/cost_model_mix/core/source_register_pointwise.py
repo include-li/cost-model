@@ -3,7 +3,7 @@ from dataclasses import replace
 
 from ..models.ttgir.ttgir_lowering import serial_components
 from .algebra import Flow, Loop, Work, proved_expansion, walk
-from .source_circuits import WAVE_CIRCUIT_BUDGET, expose_component_circuit, uniform_wave_issue
+from .source_circuits import expose_component_circuit, uniform_wave_issue
 from .source_frontiers import register_packet_frontier
 from .source_store_frontier import store_frontier
 
@@ -33,7 +33,7 @@ def _packet_partition(hw, ty, pieces):
 def wave_component_packets(work, uid, circuit, fragments, waves, wave_ready):
     """Factor both known register and wave clocks without scaling issue rates."""
     # The same instruction packet budget used for a component expansion.
-    if (waves <= 1 or waves * len(fragments) * len(circuit.instructions) > WAVE_CIRCUIT_BUDGET
+    if (waves <= 1 or waves * len(fragments) * len(circuit.instructions) > 48
             or not any(v in wave_ready for _,args,_ in fragments for v in args)):
         return None
     per_wave = uniform_wave_issue(work, waves)
@@ -110,8 +110,7 @@ def expose_register_pointwise(hw, nodes, evidence, replay_work, normalized):
                 storage = getattr(node.memory, 'storage', None)
                 pieces = bound[node.inputs[0]]
                 prepared = store_frontier(hw, node, pieces, replay_work, normalized,
-                                          unused_write_witness=storage is not None and storage not in reloadable,
-                                          ready_by_wave=wave_ready)
+                                          unused_write_witness=storage is not None and storage not in reloadable)
                 if prepared is not None:
                     result[-1] = replace(node, device_expansion=prepared)
                     evidence.append({'store_line':node.source, 'groups':len(pieces)})

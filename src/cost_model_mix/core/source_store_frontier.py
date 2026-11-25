@@ -6,7 +6,6 @@ from ..models.ttgir.memory_access import default_cache
 from .algebra import Flow, Loop, Work, proved_expansion, walk
 from .dispatch import wave_services
 from .source_device_packets import expand_memory, packet_proof
-from .source_wave_memory import wave_store_parts
 
 
 def _disjoint_groups(plan, registers):
@@ -29,7 +28,7 @@ def _disjoint_groups(plan, registers):
     return all(end <= start for (_, end), (start, _) in zip(span, span[1:]))
 
 
-def store_frontier(hw, work, values, replay_work, normalized, *, unused_write_witness=False, ready_by_wave=()):
+def store_frontier(hw, work, values, replay_work, normalized, *, unused_write_witness=False):
     """Use each data group at its store; keep the original whole-region effect.
 
     An issue-only alias admission waits for prior overlapping reads/writes.
@@ -69,32 +68,18 @@ def store_frontier(hw, work, values, replay_work, normalized, *, unused_write_wi
     first = ('store-alias-ready', op.uid)
     parts = [Work(0., outputs=(first,), memory=work.memory, writes=True, source=work.source)]
     stores = 0
-    frontier = set() if values is None else set(values.values())
     for part in expanded.nodes[:-1]:
         if not part.writes:
             parts.append(part)
             continue
         data = work.inputs[0] if values is None else values[groups[stores]]
-        ins = tuple(inp for inp in part.inputs if inp != work.inputs[0])
-        packet = plan.issue_packets[stores]
-        emitted = None
-        if data in ready_by_wave and packet.get('wave_line_spans') is not None:
-            raw = dict(packet)
-            raw.pop('address_setup', None)  # already an event in expanded
-            emitted = wave_store_parts(hw, replace(part, inputs=(data,*ins)), op, raw, first,
-                                       (op.uid, stores), local_value=True)
-        if emitted is not None:
-            writes, pending = emitted
-            parts.extend(writes)
-            parts.append(Work(0., inputs=pending, outputs=part.outputs, source=part.source))
-            frontier.update(('wave-value',data,w) for w in range(hw.p.warps))
-        else:
-            parts.append(replace(part, inputs=(*ins,first,data), memory='', writes=False))
+        ins = tuple(inp for inp in part.inputs if inp != work.inputs[0]) + (first, data)
+        parts.append(replace(part, inputs=ins, memory='', writes=False))
         stores += 1
     if stores != len(groups):
         return None
     parts.append(replace(expanded.nodes[-1], memory=work.memory, writes=True))
-    return proved_expansion(work, parts, 'register_store', frontier_inputs=frontier)
+    return proved_expansion(work, parts, 'register_store', frontier_inputs=() if values is None else values.values())
 
 
 def expose_store_packets(hw, nodes, evidence, replay_work, normalized):

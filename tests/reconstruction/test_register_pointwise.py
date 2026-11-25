@@ -67,34 +67,3 @@ class RegisterPointwise(TestCase):
         self.assertEqual(ready(('wave-value',2,0)), 17.)
         self.assertEqual(ready(('wave-value',2,1)), 157.)
         self.assertEqual(ready(2), 157.)
-
-    def test_disjoint_store_admits_packet_on_the_own_wave_value(self):
-        from types import SimpleNamespace as NS
-        from cost_model_mix.core.memory import Region
-        from cost_model_mix.core.source_cache_replay import Wire
-        from cost_model_mix.core.source_store_frontier import store_frontier
-        from cost_model_mix.models.memory_service import BackingCharge
-        from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-        from cost_model_mix.models.ttgir.ttgir_wave_lines import WaveLines
-        t = NS(shape=(256,),layout='#blocked')
-        op = NS(uid=3, operands=(NS(typ=t),NS(typ=t)), opcode='hcug.buffer_store', attrs={})
-        hardware = NS(p=NS(warps=2), service_waves=2.)
-        plan = Plan(packet_quota=NS(by_packet=(192,192)))
-        for i in range(2):
-            origin=i*512
-            part=Plan(latency=18., demand={'VMEM':4.}, issue_demand={'VMEM':4.},
-                      wave_demand={('VMEM',0):2.,('VMEM',1):2.})
-            plan.issue_packets.append(dict(register_group=i,vector_elements=1,plan=part,
-                wave_line_spans=WaveLines((),(((origin,origin+64),),((origin+64,origin+128),)),(1,1),16)))
-            plan.geometry.append(dict(waves=[{},{}], register_group=i, address_ranges_complete=True,
-                                      address_ranges=[dict(terms=(),lower=origin,upper=origin+128)]))
-        memory = Region('global:out', (((),0,128),((),512,640)),True)
-        work = Work(18., {'VMEM':4.,'MEMORY_HBM':12.}, (1,2), writes=True, memory=memory,
-                    source_lowering=(op,plan), wire=Wire(384,18.), backing_charges=(BackingCharge('MEMORY_HBM',384),))
-        groups = {(0,):'r0', (1,):'r1'}
-        ready = store_frontier(hardware, work, groups, None, lambda *args: {'VMEM':2.}, ready_by_wave={'r0','r1'})
-        self.assertIsNotNone(ready)
-        paths = [n for n in ready.nodes if n.services.get('VMEM')]
-        self.assertEqual({n.inputs[0] for n in paths}, {('wave-value',r,w) for r in groups.values() for w in range(2)})
-        self.assertEqual(sum(n.wire.bytes for n in ready.nodes if n.wire), 384)
-        self.assertEqual([n.memory for n in ready.nodes if n.writes], [memory,memory])
