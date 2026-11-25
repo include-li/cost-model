@@ -177,3 +177,24 @@ class MaskedLoadTimeline(unittest.TestCase):
         self.assertEqual(joined.outputs, (('wave-value',1,1),))
         self.assertEqual(sum(n.wire.bytes for n in pieces if n.wire),64)
         envelope.assert_called_once_with(hw, q, 2)
+
+    def test_nested_wave_parts_preserve_two_original_register_exports(self):
+        from cost_model_mix.core.source_wave_memory import split_register_packet_waves
+        hw, op, work, plan = fixture()
+        p = plan.issue_packets[0]
+        p['register_group'] = 0
+        p['vector_elements'] = 2
+        plan.issue_packets.append(dict(p, register_group=2))
+        plan.packet_quota = object()
+        seeds = [replace(work, outputs=(('device-packet',op.uid,i),),
+                         services={'VMEM':2.,'MEMORY_HBM':12.}, wave_services=(('VMEM',0,2.),('VMEM',1,2.)))
+                 for i in range(2)]
+        old = WorkExpansion('vmem_requests', tuple(seeds) + (
+            Work(0., inputs=tuple(p.outputs[0] for p in seeds), outputs=work.outputs),))
+        full = replace(work, services={'VMEM':4.,'MEMORY_HBM':24.}, wire=Wire(384,204.),
+                       backing_charges=(BackingCharge('MEMORY_HBM',384),), device_expansion=old)
+        split = split_register_packet_waves(hw, full, op, plan, 16)
+        self.assertIsNotNone(split)
+        names = {v for part in split.nodes for v in part.outputs}
+        self.assertTrue(all(('wave-value',s.outputs[0],0) in names and s.outputs[0] in names for s in seeds))
+        self.assertEqual(work_totals(split.nodes), work_totals(old.nodes))

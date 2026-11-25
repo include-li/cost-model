@@ -521,7 +521,8 @@ class HardwareInference:
         bind_raw_waves = (physical_packets and getattr(self, 'source_operand_frontiers', False)
                           and (raw_buffer_admission is not None or
                                op.opcode == 'hcug.buffer_store' and default_cache(op))
-                          and 2 <= waves <= 16 and ll.unique_extent('register') <= vector and argument is not None
+                          and 2 <= waves <= 16 and argument is not None
+                          and ll.unique_extent('register') <= vector * (1 if store else 4)
                           and math.gcd(argument.alignment, 64) >= 8)
         traffic=Traffic(store,getattr(argument,'alignment',1))
         suf = 'b128' if width == 16 else 'b64' if width == 8 else 'b32' if width >= 4 else ('b16' if store else 'u16') if width == 2 else ('b8' if store else 'u8')

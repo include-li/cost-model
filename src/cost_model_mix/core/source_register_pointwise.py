@@ -2,7 +2,7 @@
 from dataclasses import replace
 
 from ..models.ttgir.ttgir_lowering import serial_components
-from .algebra import Flow, Loop, walk
+from .algebra import Flow, Loop, Work, proved_expansion, walk
 from .source_circuits import expose_component_circuit
 from .source_frontiers import register_packet_frontier
 from .source_store_frontier import store_frontier
@@ -29,6 +29,39 @@ def _packet_partition(hw, ty, pieces):
     return regs
 
 
+
+def wave_component_packets(work, uid, circuit, fragments, waves, wave_ready):
+    """Factor both known register and wave clocks without scaling issue rates."""
+    # The same instruction packet budget used for a component expansion.
+    if (waves <= 1 or waves * len(fragments) * len(circuit.instructions) > 48
+            or not any(v in wave_ready for _,args,_ in fragments for v in args)):
+        return None
+    by_wave = {w:{} for w in range(waves)}
+    for port, w, amount in work.wave_services:
+        if w not in by_wave or port in by_wave[w]:
+            return None
+        by_wave[w][port] = amount
+    if not by_wave[0] or any(row != by_wave[0] for row in by_wave.values()):
+        return None
+    nodes, dependencies = [], set()
+    for wave in range(waves):
+        local = replace(work, services={port:d/waves for port,d in work.services.items()},
+                        issue=by_wave[wave], outputs=(('wave-reg-whole', uid, wave),),
+                        wave_services=tuple((p,wave,v) for p,v in by_wave[wave].items()))
+        groups = tuple((n, tuple(('wave-value', v, wave) if v in wave_ready else v for v in args),
+                        ('wave-value', out, wave)) for n,args,out in fragments)
+        dependencies.update(v for _, args, _ in groups for v in args)
+        expansion = expose_component_circuit(local, (uid,wave), circuit, fragments=groups)
+        if expansion is None:
+            return None
+        # The enclosing exports below already retain the full SSA join.
+        nodes.extend(replace(n, logical_wave=wave) for n in expansion.nodes[:-1])
+    outputs = tuple(out for _,_,out in fragments)
+    nodes.extend(Work(0., inputs=tuple(('wave-value', out, w) for w in range(waves)),
+                      outputs=(out,), source=work.source) for out in outputs)
+    nodes.append(Work(0., inputs=outputs, outputs=work.outputs, source=work.source))
+    return proved_expansion(work, nodes, 'register_pointwise', frontier_inputs=dependencies)
+
 def expose_register_pointwise(hw, nodes, evidence, replay_work, normalized):
     """Propagate true packet arrival through a local pointwise chain.
 
@@ -46,20 +79,24 @@ def expose_register_pointwise(hw, nodes, evidence, replay_work, normalized):
 
     def scope(body):
         bound = {}
+        wave_ready = set()
         result = []
         for node in body:
             if isinstance(node, Loop):
                 result.append(replace(node, body=scope(node.body)))
                 bound.clear()
+                wave_ready.clear()
                 continue
             if isinstance(node, Flow):
                 result.append(replace(node, blocks=tuple((name, scope(block), parents)
                                                          for name, block, parents in node.blocks)))
                 bound.clear()
+                wave_ready.clear()
                 continue
             result.append(node)
             if node.barrier or node.in_order or node.waits or node.gate or node.scratch_begin or node.scratch_end:
                 bound.clear()
+                wave_ready.clear()
                 continue
             if node.source_lowering is None:
                 continue
@@ -69,6 +106,9 @@ def expose_register_pointwise(hw, nodes, evidence, replay_work, normalized):
                 if (ready is not None and ready[0] is None and len(node.outputs) == 1
                         and _packet_partition(hw, op.results[0].typ, ready[1]) is not None):
                     bound[node.outputs[0]] = dict(ready[1])
+                    exports = {v for part in node.device_expansion.nodes for v in part.outputs}
+                    wave_ready.update(token for _,token in ready[1]
+                                      if all(('wave-value',token,w) in exports for w in range(hw.p.warps)))
                 continue
             if op.opcode == 'hcug.buffer_store' and node.inputs and node.inputs[0] in bound:
                 storage = getattr(node.memory, 'storage', None)
@@ -102,11 +142,15 @@ def expose_register_pointwise(hw, nodes, evidence, replay_work, normalized):
                 ins = tuple(bound[v][g] if v in bound else v for v in node.inputs)
                 value = ('reg-group-value', node.outputs[0], g)
                 partials.append((len(g), ins, value))
-            fused = expose_component_circuit(node, op.uid, circuit, fragments=tuple(partials))
+            split = wave_component_packets(node, op.uid, circuit, tuple(partials), hw.p.warps, wave_ready)
+            fused = split or expose_component_circuit(node, op.uid, circuit, fragments=tuple(partials))
             if fused is not None:
                 result[-1] = replace(node, device_expansion=fused)
                 bound[node.outputs[0]] = {g:p[2] for g,p in zip(groups,partials)}
-                evidence.append({'pointwise_line':node.source, 'groups':len(groups)})
+                if split is not None:
+                    wave_ready.update(p[2] for p in partials)
+                evidence.append({'pointwise_line':node.source, 'groups':len(groups),
+                                 'wave_local': split is not None})
         return result
 
     return scope(nodes)
