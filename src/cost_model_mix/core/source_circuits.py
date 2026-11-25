@@ -1,7 +1,8 @@
 """Bind a source-proved scalar instruction graph to CTA replay packets."""
 
 from collections import defaultdict
-from functools import lru_cache
+from dataclasses import dataclass, replace
+from functools import cached_property, lru_cache
 import heapq
 import math
 
@@ -117,3 +118,83 @@ def expose_component_circuit(work, uid, circuit, *, fragments=()):
     parts.append(Work(0., inputs=result, outputs=work.outputs, source=work.source))
     return proved_expansion(work, parts, 'register_pointwise' if fragments else 'component_circuit',
                             frontier_inputs=(v for _, args, _ in fragments for v in args))
+
+
+def uniform_wave_issue(work, waves):
+    """Recover one wave's issue amounts without dividing a CU bound."""
+    by_wave = {w:{} for w in range(waves)}
+    for resource, wave, ticks in work.wave_services:
+        if wave not in by_wave or resource in by_wave[wave]:
+            return None
+        by_wave[wave][resource] = ticks
+    if not by_wave[0] or any(row != by_wave[0] for row in by_wave.values()):
+        return None
+    return by_wave[0]
+
+
+@dataclass(frozen=True)
+class WaveCircuit:
+    work: Work
+    uid: object
+    waves: int
+    previous: frozenset
+    template: tuple
+    fallback: object
+
+    kind = 'wave_local'
+    lds_results = ()
+    issue_results = ()
+
+    def external(self, v, w):
+        return ('wave-value', v, w) if v in self.previous else v
+
+    @cached_property
+    def inputs(self):
+        return tuple(dict.fromkeys(self.external(v,w) for w in range(self.waves) for v in self.work.inputs))
+
+    @cached_property
+    def outputs(self):
+        return self.work.outputs + tuple(('wave-value', v, w) for w in range(self.waves) for v in self.work.outputs)
+
+    @property
+    def packet_count(self):
+        return len(self.template) * self.waves + 1
+
+    def admissions(self, placement, count):
+        return self.waves * sum(count(part, placement) for part in self.template)
+
+    @cached_property
+    def nodes(self):
+        result, all_waves = [], []
+        for w in range(self.waves):
+            ready = {v:self.external(v,w) for v in self.work.inputs}
+            for node in self.template:
+                outputs = tuple(('wave-value', v, w) if v in self.work.outputs else
+                                ('wave-circuit-step', self.uid, w, v) for v in node.outputs)
+                result.append(replace(node, inputs=tuple(ready[v] for v in node.inputs), outputs=outputs,
+                                      logical_wave=w, wave_services=tuple((p,w,n) for p,_,n in node.wave_services)))
+                ready.update(zip(node.outputs, outputs))
+            all_waves.extend(ready[v] for v in self.work.outputs)
+        result.append(Work(0., inputs=tuple(all_waves), outputs=self.work.outputs, source=self.work.source))
+        return tuple(result)
+
+
+def wave_local_circuit(work, uid, circuit, waves, previous):
+    """Release non-stateful component DAGs per wave instead of at each CTA-wide step."""
+    fallback = work.device_expansion
+    # Leave expensive or opaque circuits at the already qualified group
+    # level. The launch budget still decides whether to use this detail.
+    if (fallback is None or fallback.kind != 'component_circuit' or len(work.outputs) != 1
+            or any(type(v) is not int for v in (*work.inputs, *work.outputs))
+            or not 1 < waves <= 16 or not circuit or len(circuit.instructions) * circuit.count * waves > 128):
+        return None
+    amounts = uniform_wave_issue(work, waves)
+    if amounts is None:
+        return None
+    local = replace(work, services={p:d/waves for p,d in work.services.items()},
+                    issue=amounts, wave_services=tuple((p,0,n) for p,n in amounts.items()),
+                    device_expansion=None)
+    expansion = expose_component_circuit(local, uid, circuit)
+    if expansion is None:
+        return None
+    return WaveCircuit(work, uid, waves, frozenset(previous), expansion.nodes, fallback)
