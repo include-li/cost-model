@@ -101,7 +101,7 @@ def workitem_range(hardware, op, count, waves):
     return total
 
 
-def bit_projection_plan(primitive, pieces, declared, waves):
+def bit_projection_plan(primitive, pieces, declared, waves, *, lane_or3=False):
     """Price independent bit extraction arms and the disjoint OR tree."""
     from .ttgir_hardware import Plan
     plans = {}
@@ -120,7 +120,15 @@ def bit_projection_plan(primitive, pieces, declared, waves):
             arm += inst.latency
             total.add(inst, serial=False)
         critical = max(critical, arm)
-    if len(pieces) > 1:
+    if lane_or3 and len(pieces) == 3 and not get('v_or3_b32').unknown:
+        # These are three single-result, lane-varying arms in one
+        # applyLinearLayout expression, with no external use or SGPR
+        # operand. LLVM ThreeOp_i32_Pats<or, or, V_OR3_B32_e64> selects
+        # their join as one VOP3, before the DS byte scaling.
+        join = get('v_or3_b32')
+        total.add(join, serial=False)
+        critical += join.latency
+    elif len(pieces) > 1:
         total.add(get('v_or_b32', len(pieces)-1), serial=False)
         critical += (len(pieces)-1).bit_length() * get('v_or_b32').latency
     total.latency = max(critical, total.issue_demand.get('VALU', 0.) / max(1., waves))
@@ -141,15 +149,22 @@ def shuffle_lane_byte_setup(hw, decomposition):
             or decomposition['mixed_transpositions'] or decomposition['lane_permutation_identity']
             or len(lanes) != 6 or sorted(lanes) != list(range(6))):
         return None
-    mapping = tuple(1 << (lanes.index(i) + 2) for i in range(6))
+    # HCU applyLinearLayout returns a lane index; shuffleCommon converts
+    # that index to bytes only after the bits have been combined. Pricing
+    # each arm already scaled hides e.g. an extract-to-bit-zero that needs
+    # only BFE, not an AND and right shift.
+    mapping = tuple(1 << lanes.index(i) for i in range(6))
     proof = bit_diagonals(mapping, (), 1)
     if proof is None:
         return None
     pieces, _ = proof
     setup = bit_projection_plan(lambda key, n: hw.primitive(key, 'valu', n,
-                                notes='HCU shuffleIdx static lane permutation, byte-address index'),
-                                pieces, p.warps * p.wave_size - 1, p.warps)
+                                notes='HCU applyLinearLayout lane-index permutation'),
+                                pieces, p.warps * p.wave_size - 1, p.warps, lane_or3=True)
+    setup.add(hw.primitive('v_lshlrev_b32', 'valu', 1, waves=p.warps,
+                           notes='HCU shuffleIdx converts lane index to a DS byte offset'))
     if not setup.demand or setup.unknown:
         return None
-    setup.geometry.append({'shuffle_index_bit_projection': pieces})
+    setup.geometry.append({'shuffle_index_bit_projection': tuple((shift + 2, mask) for shift, mask in pieces),
+                           'shuffle_lane_index_projection': pieces, 'shuffle_byte_scale': 4})
     return setup

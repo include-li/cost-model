@@ -9,3 +9,13 @@ v113 在有实际字节完成事件的并发 CU 队列，只为经原报表证�
 ## 固定三池
 
 v113 智源 `7d23ed98c503`：651/651 有效 TTGIR、0 ISA，1,285 项 CPU 检查通过，378.16 秒（v112 377.73 秒）。MHC 的 231 分数与 Silu 的 196 分数逐位不变。Qwen 的 `f9239eca` 与首档分差 248.37→182.63 ticks，`bef93512` 分差 413.50→374.51 ticks，实选仍为原候选。本轮仍 **1/3**，不把分差改善当通过。[完整结果](../validation/cost-reconstruction-fused-store-v113-20261126/evaluation/summary.json)
+
+## v121：不能用另一条未重定时的返回路径盖过整卡结果
+
+v119 的 Qwen 两个原首档分别回放到 7891.18（高位 lane 交换）和 7883.21（低位）；最终分数却采用了独立本地场景的 7975.44 和 7979.46。此前选择器只在 L2 命中缩短 RAW 时认可同图的整卡时钟，在实际 HBM 冷读已使用 v113 的两时钟返回时，仍把**没有那次重叠**的本地时间作为额外下界。两种结果不是同一组发布约束，不能取较大的结果来否定已经发生的合法冷读重叠。
+
+v121 延用原有热路验证；冷读只在已发生精确重叠、完整物理 CTA 都在一个驻留窗口（无补发、复制或排空分批）、回放细节与迭代展开匹配时，采用已支付所有端口的整卡时间。输出证据仍报告另一条本地时钟，作为对照。无法证明的路径沿用旧包络。复用了 v119 的 HCU lane 映射→DS 字节移位、LLVM 三输入 OR，未修改实际发射次数、等待边、安全范围或 tie-break。
+
+智源 `ee1daf3e8111`：651/651 TTGIR、0 ISA、1,295 项 CPU 检查通过，378.60 秒（v120 389.56 秒）。MHC 和 Silu 实际选择不变。Qwen 原首档的顺序按整卡时钟正确分开；完整池又出现两个更低的方案，二者唯一的 LDS permutation 都在**首条** residual 读取之后，而冻结 12.760 µs 的低位候选的 permutation 在**第二条**之后。实际选 `56f31f96`，冻结 15.304 µs、比最快慢 22.28%（v120 实选 16.340 µs、+30.55%）。Qwen 仍未达标，总体仍 1/3。
+
+[完整池结果](../validation/cost-reconstruction-fused-store-v121-20261126/evaluation/summary.json) · [v119 时钟分歧](../validation/cost-reconstruction-fused-store-v119-20261126/terminal-audit.jsonl) · [v121 新首档追踪](../validation/cost-reconstruction-fused-store-v121-20261126/lead-device-audit.jsonl)
