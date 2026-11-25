@@ -49,13 +49,15 @@ class AtomicCohort:
 
 @dataclass(frozen=True)
 class AtomicWaveRelease:
-    """Upper-support, same-word packet contract for relaxed returning RMWs."""
+    """Upper-support packet contract for a relaxed workgroup RMW."""
 
     waves: int
     registers: int
     issue: float
     service: float
     return_tail: float
+    returned: bool = True
+    isolated_latency: float | None = None
 
 
 def same_word_release(cal, cohort, requests, waves):
@@ -82,6 +84,34 @@ def same_word_release(cal, cohort, requests, waves):
     return AtomicWaveRelease(waves, len(requests), issue, one.service_work, tail)
 
 
+def no_return_release(cal, cohort, requests, waves):
+    """Split an all-owner N=1 burst without inventing a digit distribution.
+
+    The existing worst-address cohort already bills the single-word bank
+    envelope. The independently measured one-wave unreturned RMW is exactly
+    one share of that work. A partial EXEC can only remove contributors;
+    it does not justify a sub-wave discount or a cross-wave response value.
+    """
+    if waves not in (2,4,8) or len(requests)!=1 or cohort.price.resource!=ATOMIC_RESOURCE:
+        return None
+    issued, lanes = requests[0]
+    if issued!=waves or len(lanes)!=waves or any(not 0<n<=64 for n in lanes):
+        return None
+    one=cal.atomic_burst_contract('ds_add_u32',1,1,1,scene='shared_wave_addresses')
+    if one is None or not math.isclose(cohort.service_work,one.service_work*waves,rel_tol=1e-9):
+        return None
+    issue=getattr(cal,'nonreturn_atomic_enqueue_ticks',0.)
+    if (not all(math.isfinite(n) for n in (issue,one.completion,one.service_work,cohort.completion))
+            or not 0<issue<=one.completion or one.service_work<=0.
+            or issue!=one.proof.get('measured_last_issue_delta_ticks')):
+        return None
+    # Use the N=1 workgroup's last-drain tail for the shared bank. The
+    # separately observed W1 latency is a floor at this wave's own issue,
+    # not a second overhead after a many-wave bank queue has drained.
+    tail=max(0.,cohort.completion-cohort.service_work)
+    return AtomicWaveRelease(waves,1,issue,one.service_work,tail,returned=False,isolated_latency=one.completion)
+
+
 class AtomicContracts:
     def __init__(self,data,source):
         if data.get('schema')!='ttgir-independent-atomic-contracts.v2':raise InputError('Unsupported atomic hardware contract schema')
@@ -94,6 +124,14 @@ class AtomicContracts:
         self.curves={(row['returning'],row['issued_waves'],row['unique_addresses_per_wave'],row['address_scene']):row for row in data['curves']}
         self.services={(row['returning'],row['unique_addresses_per_wave'],row['address_scene']):row for row in data['shared_services']}
         if len(self.curves)!=112:raise InputError('Missing/duplicate independently measured atomic conditions')
+        # The one-wave no-return probe observes enqueue separately from
+        # drain. Admit it as issue work only when the short N=1,2,4 sequence
+        # has the same slope across every measured address condition.
+        isolated=[row['issue_medians'] for (returning,waves,_,_),row in self.curves.items()
+                  if not returning and waves==1]
+        rates={row.get(str(n),0.)/n for row in isolated for n in (1,2,4)}
+        rate=next(iter(rates)) if len(rates)==1 else 0.
+        self.nonreturn_enqueue_ticks=rate if len(isolated)==14 and math.isfinite(rate) and rate>0 else 0.
 
     def cohort(self,opcode,count,waves,unique,active_lanes=64,scene='shared_wave_addresses'):
         if opcode not in ('ds_add_u32','ds_add_rtn_u32') or count<=0 or active_lanes!=64:return None
@@ -163,6 +201,9 @@ class TTGIRCalibrationView:
     def atomic_burst_contract(self,*args,**kwargs):return self.atomic_contracts.cohort(*args,**kwargs)
 
     def atomic_routing_anchor(self,*args,**kwargs):return self.atomic_contracts.routing_anchor(*args,**kwargs)
+
+    @property
+    def nonreturn_atomic_enqueue_ticks(self):return self.atomic_contracts.nonreturn_enqueue_ticks
 
     def manifest(self):
         result={**self.base.manifest(),'tables':dict(self.hashes)}

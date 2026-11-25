@@ -80,8 +80,10 @@ class Plan:
     register_reduce_suffix: object = None
     component_circuit: object = None
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
+    scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
     atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
     ticket_store: object = None  # bound counter lifetime and unique 32-bit LDS word indices
+    oob_buffer_report: bool = False  # full packet(s), raw-buffer enqueue; no backing access
 
     def add(self,other,serial=True):
         self.latency = self.latency+other.latency if serial else max(self.latency,other.latency)
@@ -519,6 +521,7 @@ class HardwareInference:
             if not atomic: primitive += ('dwordx4' if width == 16 else 'dwordx2' if width == 8 else 'dword' if width >= 4
                                         else ('short' if store else 'ushort') if width == 2 else ('byte' if store else 'ubyte'))
         maximum_latency = 0.; issued_positions = 0; seen_requests = set()
+        oob_packets = 0
         atomic_requests=[]
         cohort_capable=is_lds and atomic and hasattr(self.cal,'atomic_burst_contract')
         support=self.atomic_address_support(pointer,typ) if cohort_capable else None
@@ -600,9 +603,26 @@ class HardwareInference:
                     raw_rows[reg] = offsets, active, runtime_active, request_key, dict(geom)
             issued = sum(w['active_lanes'] > 0 for w in geom['waves'])
             if not issued:
+                if physical_packets and op.opcode == 'hcug.buffer_load':
+                    from .ttgir_buffer_oob import retained_oob_load
+                    retained = retained_oob_load(self, op, geom, primitive, width)
+                    if retained is not None:
+                        raw, setup = retained
+                        from .ttgir_issue_scope import assign_work
+                        assign_work(setup, {0: 1.})
+                        part = assign_work(Plan().add(setup).add(raw), {0: 1.})
+                        part._issue_scope_ready = True
+                        maximum_latency = max(maximum_latency,
+                            packet_frontier(wave_ready, {0: 1.}, part.latency, part.wave_demand))
+                        out.add(part, serial=False)
+                        geom['runtime_oob_buffer_issue'] = True
+                        oob_packets += 1
+                        out.issue_packets.append(dict(register_group=reg, vector_elements=vector, plan=part,
+                            address_setup=setup, transfer_latency=raw.latency, width=width,
+                            footprint_growth=footprint_delta, packet_line_bytes=0, retained_oob=True))
                 # The emitted access still has an origin/width when this
                 # bound launch class makes no requests. Preserve zero geometry
-                # for cross-layer binding, without inventing memory work.
+                # for cross-layer binding; do not invent backing traffic.
                 out.geometry.append(geom)
                 continue
             if atomic:
@@ -728,7 +748,7 @@ class HardwareInference:
                                      'device_packet_quotas':quotas,'device_packet_contract':packet_contract})
         if cohort_capable:
             if not atomic_requests:return out
-            from .runtime_atomics import direct_local_index, estimate_cohort, returning_wave_proof
+            from .runtime_atomics import atomic_wave_proof, bind_nonreturn_enqueue, direct_local_index, estimate_cohort
             shapes={counts for _,counts in atomic_requests}
             issued=atomic_requests[0][0];count=len(atomic_requests)
             same_word = (support is not None and support['unique'] == 1 and support['scene'] == 'shared_wave_addresses'
@@ -754,14 +774,16 @@ class HardwareInference:
                 'notes':'One homogeneous register request cohort; shared-address physical service is CU-scoped.',
                 'atomic_burst_contract':{**cohort.proof,'address_support':support}})
             out.reason=cohort.proof['contract']
-            out.atomic_wave_release = returning_wave_proof(self, op, primitive, cohort, atomic_requests, same_word)
+            bind_nonreturn_enqueue(self, out, primitive, atomic_requests)
+            out.atomic_wave_release = atomic_wave_proof(self, op, primitive, cohort, atomic_requests, same_word)
             return out
         out.latency = maximum_latency
+        out.oob_buffer_report = 0 < oob_packets == len(out.issue_packets)
         if (ticket is not None and out.issue_packets and primitive == 'ds_write_b32' and vector == 1 and width == 4
                 and not out.unknown and all('atomic_ticket_store' in row for row in out.geometry
                                             if any(v['active_lanes'] for v in row.get('waves', ())))):
             out.ticket_store = ticket
-        if not is_lds and not atomic and (not physical_packets or matched_packets):
+        if not is_lds and not atomic and not oob_packets and (not physical_packets or matched_packets):
             from .ttgir_vmem_bursts import apply_burst_contract
             apply_burst_contract(self,out,width)
         out.reason = 'Vector width from symbolic consecutive lane-owned addresses, pointer divisibility and equal masks; requests use measured phase/transaction geometry.'
@@ -932,6 +954,9 @@ class HardwareInference:
         if warp_bits:
             from .ttgir_reduce_shared import ReductionScratch
             scratch = ReductionScratch(self, op, axis, warp_reduce)
+            scalar_partial = (full_wave and len(typ.shape) == 1 and typ.element == 'f32'
+                              and combiner[0].opcode == 'arith.addf' and not op.results[0].typ.shape
+                              and scratch.elements == warp_reduce == self.p.warps)
             prefix = out
             out = Plan(scratch_bytes=scratch.elements * sum(v.typ.bytes for v in op.operands))
 
@@ -952,7 +977,19 @@ class HardwareInference:
                     updates = 1 if stride <= 2 else 2
                     fuse = legal and stride <= 2
                     eligible_steps += int(fuse)
-                    if components == 1:
+                    if scalar_partial and stride in (4, 8):
+                        # Utility.cpp's masked ROW SHR/SHL pair passes the
+                        # first update as the second's tied old destination.
+                        # Keep the original VGPR live for both routing and
+                        # the fadd; seed a different destination and serialize
+                        # the two updates, rather than pricing two independent
+                        # DPP moves. No new EXEC or all-wave scratch expansion.
+                        combine.add(self.primitive('v_mov_b32', 'valu',
+                                        notes='Seed the tied old destination for the masked partial DPP pair.'))
+                        combine.add(self.primitive('v_mov_b32_dpp', 'shuffle', 2, serial_depth=2,
+                                        notes='Second complementary ROW update keeps the first masked result.'))
+                        combine.add(self.reduction_combiner(combiner))
+                    elif components == 1:
                         combine.add(self.dpp_combine(combiner, 1, updates, fuse))
                     else:
                         combine.add(self.primitive('v_mov_b32_dpp', 'shuffle', components * updates, 4))

@@ -21,6 +21,38 @@ BODY='''    %x = tt.get_program_id x : i32
     tt.return'''
 
 
+TASK='''    %x = tt.get_program_id x : i32
+    %y = tt.get_program_id y : i32
+    %zero = arith.constant 0 : i32
+    %four = arith.constant 4 : i32
+    %eight = arith.constant 8 : i32
+    %stride_a = arith.constant 16 : i64
+    %stride_b = arith.constant 32 : i64
+    %tag = arith.cmpi eq, %y, %zero : i32
+    %limit = arith.select %tag, %eight, %four : i32
+    %weight = arith.select %tag, %a, %b : !tt.ptr<i32>
+    %x64 = arith.extsi %x : i32 to i64
+    %begin = scf.if %tag -> (i32) {
+      %row = arith.muli %x64, %stride_a : i64
+      %idx = arith.trunci %row : i64 to i32
+      scf.yield %idx : i32
+    } else {
+      %row = arith.muli %x64, %stride_b : i64
+      %idx = arith.trunci %row : i64 to i32
+      scf.yield %idx : i32
+    }
+    %r = tt.make_range {start = 0 : i32, end = 8 : i32} : tensor<8xi32, #b>
+    %t = tt.splat %limit : i32 -> tensor<8xi32, #b>
+    %mask = arith.cmpi slt, %r, %t : tensor<8xi32, #b>
+    %s = tt.splat %begin : i32 -> tensor<8xi32, #b>
+    %offset = arith.addi %r, %s : tensor<8xi32, #b>
+    %base = tt.splat %p : !tt.ptr<i32> -> tensor<8x!tt.ptr<i32>, #b>
+    %ptr = tt.addptr %base, %offset : tensor<8x!tt.ptr<i32>, #b>, tensor<8xi32, #b>
+    %v = tt.load %ptr, %mask : tensor<8x!tt.ptr<i32>, #b>
+    %w = hcug.buffer_load %weight[%r], %mask : tensor<8xi32, #b>
+    tt.return'''
+
+
 class LaunchDomainContract(unittest.TestCase):
     def program(self,body=BODY):
         return Reader(ir(body,blocked(),args='%p: !tt.ptr<i32> {tt.divisibility = 16 : i32}, %n: i32')).read()
@@ -50,6 +82,31 @@ class LaunchDomainContract(unittest.TestCase):
         classes=launch_classes((1<<20,2),self.program(),{'sizes':{'n':10}})
         self.assertEqual(sum(row.cardinality for row in classes),1<<21)
         self.assertLess(len(classes),16)
+
+    def test_short_static_task_axis_proves_branch_addresses_and_read_scopes(self):
+        from cost_model_mix.core.source_read_reuse import ReadScope, immutable_load_scopes
+        args='%p: !tt.ptr<i32> {tt.divisibility = 64 : i32}, %a: !tt.ptr<i32>, %b: !tt.ptr<i32>'
+        program=Reader(ir(TASK,blocked(),args=args)).read()
+        instance={'provenance':{'compiler_buffer_bindings':{key:{'storage':key} for key in ('a','b','p')}}}
+        domain=(1<<18,2)
+        rows=launch_classes(domain,program,instance)
+        self.assertEqual([(row.fixed_control,row.cardinality) for row in rows],
+                         [(((1,y),),domain[0]) for y in range(2)])
+        source,weights=(next(op for op in program.operations if op.opcode==name)
+                        for name in ('tt.load','hcug.buffer_load'))
+        self.assertNotIn(weights.uid,immutable_load_scopes(program,instance))
+        mask=source.operands[1]
+        for row,count in zip(rows,(8,4)):
+            bound=Evaluator(program,{},row.coordinates,domain)
+            self.assertEqual(sum(known(bound.evaluate(mask,(i,))) for i in range(8)),count)
+            scopes=immutable_load_scopes(program,instance,control_pids=row.fixed_control,grid=domain)
+            self.assertEqual(scopes[source.uid],ReadScope.CTA)
+            self.assertEqual(scopes[weights.uid],ReadScope.LAUNCH)
+
+    def test_static_task_axis_does_not_assume_a_wrapping_stride_is_affine(self):
+        program=Reader(ir(TASK,blocked(),args='%p: !tt.ptr<i32>, %a: !tt.ptr<i32>, %b: !tt.ptr<i32>')).read()
+        with self.assertRaises(DomainError):
+            launch_classes((1<<28,2),program,{})
 
     def test_unproved_nonlinear_axis_is_not_a_midpoint_sample(self):
         body=BODY.replace('%start = arith.muli %y, %tile : i32',

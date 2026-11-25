@@ -6,7 +6,7 @@ from cost_model_mix.core.algebra import Schedule, Work
 from cost_model_mix.core.calendar import live_in
 from cost_model_mix.core.memory import Region
 from cost_model_mix.core.source_operand_frontier import _fragments
-from cost_model_mix.core.source_reduce_frontier import _locally_reduced
+from cost_model_mix.core.source_reduce_frontier import _locally_reduced, _square
 from cost_model_mix.models.ttgir.linear_layout import LinearLayout
 from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 from cost_model_mix.models.ttgir.ttgir_lds_requests import BankBurst
@@ -68,6 +68,20 @@ class LDSOperandFrontier(unittest.TestCase):
 
 
 class LocalReduceFrontier(unittest.TestCase):
+    def test_square_preserves_packet_dependencies_and_work(self):
+        val = SimpleNamespace(typ=SimpleNamespace(element='f32'), uid=17)
+        op = SimpleNamespace(opcode='arith.mulf', operands=(val,val), results=(val,), uid=19)
+        plan = Plan(lookups=[{'primitive':'v_mul_f32','issued_waves':2,'inferred_instructions_per_wave':4}])
+        whole = Work(12., {'VALU':16.}, ('cast','cast'), ('square',), source_lowering=(op,plan))
+        widened = {i: ('vmem-then-widen',i//2) for i in range(4)}
+        hw = SimpleNamespace(p=SimpleNamespace(warps=2), primitive=lambda _, __, n: Plan(latency=8., demand={'VALU':4.*n}))
+        def lower(_, __, part, ins, outs):
+            return Work(part.latency, part.demand, ins, outs)
+        expansion, packets = _square(hw, whole, widened, lower)
+        self.assertEqual([node.inputs for node in expansion.nodes[:2]], [(widened[0],),(widened[2],)])
+        self.assertEqual(set(expansion.nodes[-1].inputs),set(packets.values()))
+        self.assertIsNone(_square(hw, whole, {0:widened[0]}, lower))
+
     def test_local_fold_waits_only_for_registers_of_same_slice(self):
         ll = LinearLayout((2, 2), (((0, 1), (1, 0)), (), (), ()))
         early = {i: ('cast', i) for i in range(4)}

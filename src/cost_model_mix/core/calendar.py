@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from itertools import count
 
 from .algebra import (COUNTER_MAX, Flow, Loop, Schedule, Work, counter_limits,
-                      memory_backend, queued_lds_wave, work_totals)
+                      memory_backend, queued_lds_wave, walk, work_totals)
 from .clock_compaction import defer_zero_joins
 from .clock_rows import (BLOCK_BITS, BLOCK_SIZE, ClockInputs, ClockRow, ClockRows, active_indices,
                          block_origins, contract_dense_row, contraction_cost, successor_links)
@@ -107,9 +107,16 @@ class Timeline(Schedule):
         self.events = [({}, ())]  # Event zero is CTA admission.
         self.wire_events = {}
         self.active_wire = None
+        # An opaque/native-unmatched event can impede a later report, but
+        # need not spoil every subsequently provable RAW for this CTA.
         self.vmem_order_known = bool(device_queue and placement and placement.waves >= 1)
+        self.track_unmatched_vmem = self.vmem_order_known and any(
+            w.wire is not None and w.wire.read_key is not None and w.wire.l2_reply_ticks is not None
+            for w in walk(nodes))
         self.vmem_reply_clock = {}
+        self.vmem_unmatched_clock = {}
         self.active_report = False
+        self.active_unmatched = False
         self.placement = placement
         self.device_queue = device_queue
         self.active_lanes = {}
@@ -171,21 +178,29 @@ class Timeline(Schedule):
 
     def issue(self, work):
         self.active_wire=work.wire
-        if self.vmem_order_known and (work.counter == 'vmem' or work.request == 'vmem' or work.services.get('VMEM', 0.)
+        if (self.vmem_order_known or self.track_unmatched_vmem) and (
+                work.counter == 'vmem' or work.request == 'vmem' or work.services.get('VMEM', 0.)
                 or any(isinstance(p, str) and p.startswith('MEMORY_') for p in work.services)):
             # LLVM SIInsertWaitcnts classifies ordinary buffer loads as one
             # ordered no-sampler reply class. Do not assume that across a
             # different native event kind or an unbound aggregate.
             occupancy = work.services if work.issue is None else work.issue
             exact_waves = tuple(sorted(w for p, w, amount in work.wave_services if p == 'VMEM' and amount > 0.))
-            self.active_report = (work.reads and not work.writes and work.logical_wave is None
-                                  and self.active_wire is not None
-                                  and self.active_wire.report_kind == PLAIN_BUFFER
-                                  and not self.active_wire.port_bytes and set(work.services) == {'VMEM', 'MEMORY_HBM'}
-                                  and occupancy.get('MEMORY_HBM', 0.) > 0.
-                                  and (self.placement.waves == 1 or exact_waves == tuple(range(self.placement.waves)))
-                                  and self.active_wire.tail == max(work.latency, (work.completion or {}).get('MEMORY_HBM',0.)))
-            if not self.active_report:
+            oob = (work.oob_buffer_report and self.placement.waves == 1 and not work.reads and
+                   not work.writes and self.active_wire is None and set(work.services) <= {'VMEM', 'VALU'}
+                   and occupancy.get('VMEM', 0.) > 0.)
+            qualified = oob or (work.reads and not work.writes and work.logical_wave is None
+                         and self.active_wire is not None
+                         and self.active_wire.report_kind == PLAIN_BUFFER
+                         and not self.active_wire.port_bytes and set(work.services) == {'VMEM', 'MEMORY_HBM'}
+                         and occupancy.get('MEMORY_HBM', 0.) > 0.
+                         and (self.placement.waves == 1 or exact_waves == tuple(range(self.placement.waves)))
+                         and self.active_wire.tail == max(work.latency, (work.completion or {}).get('MEMORY_HBM',0.)))
+            self.active_report = qualified and (self.vmem_order_known or (
+                self.active_wire is not None and self.active_wire.read_key is not None
+                and self.active_wire.l2_reply_ticks is not None))
+            self.active_unmatched = self.track_unmatched_vmem and not self.active_report
+            if not qualified:
                 self.vmem_order_known = False
         if self.active_wire is not None and not self.active_report and self.active_wire.l2_reply_ticks is not None:
             self.active_wire = replace(self.active_wire, l2_reply_ticks=None)
@@ -201,10 +216,11 @@ class Timeline(Schedule):
         finally:
             self.active_wire=None
             self.active_report=False
+            self.active_unmatched=False
             self.active_lanes = {}
 
     def issue_completion_latency(self, work):
-        if self.active_report and self.active_wire.l2_reply_ticks is not None:
+        if self.active_report and self.active_wire is not None and self.active_wire.l2_reply_ticks is not None:
             # The physical-request vertex still supplies the full cold RAW
             # when there is no hit. Do not also anchor that RAW at issue:
             # that would defeat a valid hot response even with no queue.
@@ -219,8 +235,15 @@ class Timeline(Schedule):
             # that property when two waves time-share a SIMD; the admission
             # clock already pays all their issue work. This is a return edge,
             # not an enqueue dependency.
-            finish = self.checkpoint(self.join_clocks(self.vmem_reply_clock, finish))
+            # For unmatched earlier memory, retain a conservative whole
+            # completion floor. We do not establish that native class's
+            # order or move its admission. Once it has finished, it cannot
+            # suppress a separately proved warm result for the rest of the
+            # CTA (e.g. residual store before a normalization weight read).
+            finish = self.checkpoint(self.join_clocks(self.vmem_reply_clock, self.vmem_unmatched_clock, finish))
             self.vmem_reply_clock = finish
+        elif self.active_unmatched:
+            self.vmem_unmatched_clock = self.checkpoint(self.join_clocks(self.vmem_unmatched_clock, finish))
         return finish
 
     def issue_floor(self, issue):
@@ -1166,7 +1189,8 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
                      'reload_within_window', 'mixed_request_hbm_order_ticks', 'stationary_read_l2_bytes', 'private_read_l2_bytes',
                      'l2_response_retimed_reads', 'replica_read_fill_events', 'replica_read_footprint_bytes_saved',
                      'replica_private_read_l2_bytes', 'replica_private_cover_l2_bytes',
-                     'distinct_residency_l2_bytes', 'projected_private_read_l2_bytes'):
+                     'distinct_residency_l2_bytes', 'projected_private_read_l2_bytes',
+                     'buffer_l2_feed_ticks', 'buffer_l2_feed_groups'):
             totals[key] += proof.get(key, 0) * repeats
         ports.update({name: ticks * repeats for name, ticks in proof.get('device_port_work', {}).items()})
         lo = proof.get('reload_min_intervening_bytes')
@@ -1199,6 +1223,7 @@ class DeviceRequest:
     other_footprint: int
     cold: tuple
     hot: tuple | None
+    hot_feed: float = 0.
 
     @property
     def can_retime_earlier(self):
@@ -1231,7 +1256,8 @@ def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2
         response = max(single, tail)
         # Match the original arithmetic grouping exactly.
         hot = amount, (amount - single) + (response - wire.tail), response < wire.tail
-    return DeviceRequest(port, wire, count, token, private, projected, shared_fill, footprint, other, cold, hot)
+    return DeviceRequest(port, wire, count, token, private, projected, shared_fill, footprint, other, cold, hot,
+                         wire.l2_feed_ticks * replicas if hot is not None else 0.)
 
 
 def device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas):
@@ -1289,6 +1315,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     stationary_bytes = private_bytes = replica_private_bytes = private_cover_bytes = 0
     distinct_residency_bytes = projected_private_bytes = 0
     retimed_reads = 0
+    buffer_feed_free = buffer_feed_work = 0.
+    buffer_feed_groups = 0
     replica_fill_events = replica_footprint_saved = 0
     port_work = defaultdict(float)
     serialized_hbm_order = 0.
@@ -1399,9 +1427,21 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             hot = read_id is not None and port == 'MEMORY_L2'
             amount, join_delay, warmed_response = request.hot if hot else request.cold
             busy = device.get(port, 0.)
+            feed = request.hot_feed if hot else 0.
+            if feed:
+                # A calibrated raw-buffer L2 request takes an intake slot
+                # and its actual line traffic. Start both services at the
+                # same admission, not one added behind the other. The feed
+                # cursor paces subsequent groups; it isn't an extra RAW
+                # latency and does not replace the byte/response clocks.
+                busy = max(busy, buffer_feed_free)
             key = -1, port
             if queue_for(ready, cta, index, key, busy, wake):
                 continue
+            if feed:
+                buffer_feed_free = ready + feed
+                buffer_feed_work += feed
+                buffer_feed_groups += replicas
             if warmed_response:
                 retimed_reads += replicas
             physical = amount
@@ -1498,12 +1538,14 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                 heapq.heappush(calendar, (arrival, cta, child, ''))
     if active or launched != blocks:
         raise ValueError('Device replay did not retire every scheduled CTA')
-    finish = max(end, max(device.values(), default=0.),
+    finish = max(end, buffer_feed_free, max(device.values(), default=0.),
                  max((max(cu.values(), default=0.) for cu in per_cu), default=0.))
     proof={'mode': 'streaming_device_ports', 'scheduled_ctas': launched * replicas,
                     'active_cus': compute_units * replicas, 'scheduled_events': scheduled_events * replicas,
                     'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}
     proof['device_port_work'] = dict(port_work)
+    if buffer_feed_groups:
+        proof.update(buffer_l2_feed_ticks=buffer_feed_work, buffer_l2_feed_groups=buffer_feed_groups)
     if reuse_capacity:
         proof.update(reload_considered=attempts,reload_within_window=qualified,forwarded_load_bytes=forwarded,
                      qualified_store_reload_window_bytes=reuse_capacity,

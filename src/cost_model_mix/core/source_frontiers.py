@@ -69,7 +69,7 @@ def register_packet_frontier(hw, reader, normalized):
     expansion = reader.device_expansion
     if quotas is None or expansion is None or expansion.kind != 'vmem_requests':
         return None
-    packets = tuple(part for part in expansion.nodes if part.reads)
+    packets = tuple(part for part in expansion.nodes if part.reads or part.oob_buffer_report)
     if len(packets) != len(quotas) or len(packets) != len(plan.issue_packets):
         return None
     groups = []

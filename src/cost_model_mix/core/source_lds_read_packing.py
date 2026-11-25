@@ -3,6 +3,7 @@ from collections import defaultdict
 from dataclasses import replace
 
 from ..models.ttgir.scalar_memory import plain_load
+from ..models.ttgir.lds_broadcast_calibration import apply_uniform_price
 from ..models.ttgir.ttgir_lds_requests import issue_bursts, packet_profiles
 from .algebra import Flow, Loop
 from .memory import Region
@@ -79,6 +80,8 @@ def pack_scalar_lds_reads(hw, nodes, evidence, replay_work):
                                 notes='Contiguous plain scalar LDS reads in one aligned, effect-free source epoch.')
             if plan.unknown or 'LDS_MEMORY' not in plan.demand or plan.lds_completion_tail is None:
                 continue
+            measured_same_address = (getattr(hw.p,'target',None)=='hip:gfx936' and hw.p.wave_size==64
+                                     and apply_uniform_price(getattr(hw,'cal',None),plan,hw.p.warps))
             outputs = tuple(uid for _, node, _, _ in members for uid in node.outputs)
             packet = replay_work(hw, op, plan, work.inputs, outputs)
             replacements[first] = replace(packet, memory=Region(storage, (((), offset, offset + _PACK_BYTES),), True),
@@ -86,6 +89,7 @@ def pack_scalar_lds_reads(hw, nodes, evidence, replay_work):
                                           uniform_lds_packet=True)
             removed.update(index for index, _, _, _ in members[1:])
             evidence.append({'allocation': base, 'offset_bytes': offset, 'width_bytes': _PACK_BYTES,
+                             'measured_same_address': measured_same_address,
                              'lines': [node.source for _, node, _, _ in members], 'bank_conflict': proof['factor']})
         return [replacements.get(index, work) for index, work, _ in group if index not in removed]
 

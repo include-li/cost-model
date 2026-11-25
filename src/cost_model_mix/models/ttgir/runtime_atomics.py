@@ -9,7 +9,7 @@ from collections import Counter
 import math
 from .ttgir_ir import Pointer
 from .runtime_estimates import runtime_dependent,coordinate_axes
-from .ttgir_atomic_contracts import AtomicCohort, same_word_release
+from .ttgir_atomic_contracts import AtomicCohort, no_return_release, same_word_release
 
 
 def runtime_routing(hw,op,typ,pointers,mask):
@@ -159,15 +159,47 @@ def summarized_atomic(hw,op,typ,pointers,mask,sample,registers,coordinate,in_bou
         'shape':typ.shape,'possible_active_lanes_by_request':[list(counts) for _,counts in requests]},
         'analysis_approximation':cohort.proof})
     out.reason=cohort.proof['contract']
+    bind_nonreturn_enqueue(hw, out, primitive, requests)
     same_word = (direct_local_index(pointers, sample) is not None and
                  cohort.proof['routing_domain_evidence']['source'] == 'SSA coordinate-uniform atomic address')
-    out.atomic_wave_release = returning_wave_proof(hw, op, primitive, cohort, requests, same_word)
+    out.atomic_wave_release = atomic_wave_proof(hw, op, primitive, cohort, requests, same_word)
     return out
 
 
-def returning_wave_proof(hw, op, primitive, cohort, requests, same_word):
+def bind_nonreturn_enqueue(hw, plan, primitive, requests):
+    """Attach the SIMD-side issue work to an already priced CU-bank cohort.
+
+    Partial runtime masks still reserve one full enqueue per possible
+    issuing wave. No return token or partial LGKM wait is invented. The
+    cohort's measured last-issue span (which may include bank backpressure)
+    remains a clock endpoint, not another reservation on the issue port.
+    """
+    if primitive!='ds_add_u32' or hw.p.target!='hip:gfx936' or hw.p.wave_size!=64:
+        return
+    ticks=getattr(hw.cal,'nonreturn_atomic_enqueue_ticks',0.)
+    if not ticks or not requests:return
+    waves=hw.p.warps
+    claims=Counter()
+    for issued,counts in requests:
+        if (len(counts)!=waves or any(not 0<=lanes<=64 for lanes in counts)
+                or issued!=sum(lanes>0 for lanes in counts)):
+            return
+        claims.update(wave for wave,lanes in enumerate(counts) if lanes>0)
+    if not claims:return
+    plan.demand['LGKM']=sum(claims.values())*ticks
+    plan.wave_coverage.add('LGKM')
+    plan.wave_demand.update({('LGKM',wave):count*ticks for wave,count in claims.items()})
+    plan.geometry.append({'atomic_enqueue':{'isolated_ticks_per_wave_request':ticks,
+                                             'wave_request_counts':tuple(sorted(claims.items()))}})
+
+
+def atomic_wave_proof(hw, op, primitive, cohort, requests, same_word):
     """Bind both finite static and runtime-mask cohorts to the same clock rule."""
-    if (same_word and hw.p.target == 'hip:gfx936' and hw.p.wave_size == 64 and primitive == 'ds_add_rtn_u32'
-            and op.attrs.get('atomic_order') == 'relaxed' and op.attrs.get('atomic_scope') == 'cta'):
+    if (hw.p.target != 'hip:gfx936' or hw.p.wave_size != 64
+            or op.attrs.get('atomic_order') != 'relaxed' or op.attrs.get('atomic_scope') != 'cta'):
+        return None
+    if same_word and primitive=='ds_add_rtn_u32':
         return same_word_release(hw.cal, cohort, requests, hw.p.warps)
+    if primitive=='ds_add_u32':
+        return no_return_release(hw.cal, cohort, requests, hw.p.warps)
     return None

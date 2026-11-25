@@ -86,6 +86,34 @@ class TranslationProofTests(unittest.TestCase):
         self.assertIsNone(self.projections(stride=1 << 30)[0][1])
         self.assertIsNone(self.projections(intervals=(0, 192, 64))[0][1])
 
+    def test_exact_tail_mask_is_stable_across_pid_but_not_across_repeat(self):
+        prelude = INVARIANTS.replace('$stride','128').replace('$limit','127')
+        ir = Reader(prelude + LOOP + '\n tt.return\n }\n}').read()
+        frame = PrivateReadFrame(AccessWindow(ir, {}, (16,)))
+        loop = next(op for op in ir.operations if op.opcode == 'scf.for')
+        load = next(op for op in ir.operations if op.opcode == 'hcug.buffer_load')
+        token = repeat_token(loop, 1)
+        child = frame.loop(loop, (0,128,64), 1, 1, 1, token)
+        region = Region('global:source', (((), 3584+256, 3584+508),), True)
+        self.assertFalse(child.mask_all(load.operands[2]))
+        self.assertTrue(child.constant_in_actors(load.operands[2]))
+        got = child.project(load, region, (7,0,0), 64)
+        self.assertEqual(got.bind({}), ('global:source', (((('program_id:0',512),),256,512),)))
+        self.assertEqual(got.spans[0][1:],(256,508))  # not the inactive element
+
+    def test_project_never_assumes_a_pid_dependent_tail_is_invariant(self):
+        prelude = INVARIANTS.replace('$stride','128').replace('$limit','127')
+        ir = Reader(prelude + LOOP.replace('slt, %col,','slt, %offset,').replace(
+            '    %on = arith.cmpi slt, %offset, %hi : tensor<64xi32, #b>\n'
+            '    %offset = arith.addi %rows, %col : tensor<64xi32, #b>',
+            '    %offset = arith.addi %rows, %col : tensor<64xi32, #b>\n'
+            '    %on = arith.cmpi slt, %offset, %hi : tensor<64xi32, #b>') + '\n tt.return\n }\n}').read()
+        frame = PrivateReadFrame(AccessWindow(ir, {}, (16,)))
+        loop = next(op for op in ir.operations if op.opcode == 'scf.for')
+        child = frame.loop(loop, (0,128,64), 1, 1, 1, repeat_token(loop,1))
+        load = next(op for op in ir.operations if op.opcode == 'hcug.buffer_load')
+        self.assertIsNone(child.project(load, Region('global:source',(((),256,508),),True), (0,0,0), 64))
+
 
 class ReplayProjectionTests(unittest.TestCase):
     def replay(self, certified=True, different=False, capacity=4096, direct=False):

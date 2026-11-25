@@ -10,10 +10,12 @@ from ..models.bw1000_gpu3 import NAME as GPU3_CONTRACT
 from ..models.ttgir.abstract_addresses import evaluate as address_value
 from ..models.ttgir.memory_access import default_cache
 from ..models.ttgir.ttgir_ir import Expr
+from ..models.ttgir.wide_reply_calibration import WIDTHS as WIDE_DEFAULT_WIDTHS
 
 
 PLAIN_BUFFER = 'gfx936_buffer_nosampler_default'
 _NARROW_OFFEN = {'buffer_load_ushort': 2, 'buffer_load_sshort': 2, 'buffer_load_sbyte': 1}
+_WIDE_OFFEN = {opcode:width for width,opcode in WIDE_DEFAULT_WIDTHS.items()}
 
 
 @lru_cache(maxsize=16)
@@ -48,17 +50,17 @@ def _narrow_reply(calibration, opcode):
         return None
     return tuple(prices)
 
-def buffer_reply(hw, op, packet, raw, *, proved_offsets):
-    """One same-family instruction per logical wave and optional L2 tail."""
-    if (op.opcode != 'hcug.buffer_load' or getattr(hw.p, 'wave_size', 0) != 64
-            or getattr(hw.p, 'target', '') != 'hip:gfx936'
-            or not default_cache(op) or not proved_offsets):
-        return '', None
+def _whole_raw_row(hw, packet):
+    if packet.get('retained_oob'):
+        return None  # no address-space traffic or cache latency for this report
     priced = [r for r in packet['plan'].lookups if r.get('kind') == 'vmem_load']
     if (len(priced) != 1 or not priced[0]['primitive'].startswith('buffer_load_')
             or priced[0].get('issued_waves') != hw.p.warps or priced[0].get('inferred_instructions_per_wave') != 1):
-        return '', None
-    row = priced[0]
+        return None
+    return priced[0]
+
+
+def _reply_price(hw, row, raw):
     price, opcode = row['price'], row['primitive']
     source = price.get('source', '')
     if price.get('evidence') != 'measured' or price.get('latency') != raw or "'HBM'" not in source:
@@ -69,11 +71,27 @@ def buffer_reply(hw, op, packet, raw, *, proved_offsets):
         elif opcode in _NARROW_OFFEN:
             pair = _narrow_reply(hw.cal, opcode)
             hot = pair[1][0] if pair is not None and pair[0] == (raw, source) else None
+        elif opcode in _WIDE_OFFEN:
+            width = _WIDE_OFFEN[opcode]
+            same_scene = str(('buffer', [width], 'HBM', 'default', 'offen', 'direct_pointer_chase'))
+            pair = getattr(hw.cal, 'buffer_wide_default_reply', {}).get(width)
+            hot = (pair.warm if pair is not None and source == 'buffer_global/load_latency.csv:'+same_scene
+                   and pair.backing_range[0] <= raw <= pair.backing_range[1] else None)
         else:
             hot = None
     except TypeError:  # synthetic unhashable adapters don't qualify
         hot = None
     return PLAIN_BUFFER, hot if hot is not None and 0. < hot < raw else None
+
+
+def buffer_reply(hw, op, packet, raw, *, proved_offsets):
+    """One same-family instruction per logical wave and optional L2 tail."""
+    if (op.opcode != 'hcug.buffer_load' or getattr(hw.p, 'wave_size', 0) != 64
+            or getattr(hw.p, 'target', '') != 'hip:gfx936'
+            or not default_cache(op) or not proved_offsets):
+        return '', None
+    row = _whole_raw_row(hw, packet)
+    return _reply_price(hw, row, raw) if row is not None else ('', None)
 
 
 def buffer_replies(hw, op, plan):
@@ -91,6 +109,12 @@ def buffer_replies(hw, op, plan):
     typ, (_, offset), mask, _, _ = hw._memory_spec(op)
     if offset is None or not typ.shape:
         return ()
+    rows = tuple(_whole_raw_row(hw, packet) for packet in plan.issue_packets)
+    if not any(rows):
+        # Appearance of distinct addresses cannot turn a partial native
+        # wave group into an ordered whole-wave reply. Skip the repeated
+        # lane/SSA walk for groups that cannot affect the clock.
+        return (('', None),) * len(rows)
     layout = hw.layout(typ)
     known_bytes = {}
     affine_frame = getattr(hw, 'private_read_frame', None)
@@ -123,6 +147,6 @@ def buffer_replies(hw, op, plan):
                     return True
         return False
 
-    return tuple(buffer_reply(hw, op, packet, packet.get('transfer_latency', packet['plan'].latency),
-                              proved_offsets=all(differs(packet['register_group'], w) for w in range(hw.p.warps)))
-                 for packet in plan.issue_packets)
+    return tuple(_reply_price(hw, row, packet.get('transfer_latency', packet['plan'].latency))
+                 if row is not None and all(differs(packet['register_group'], w) for w in range(hw.p.warps)) else ('', None)
+                 for packet, row in zip(plan.issue_packets, rows))

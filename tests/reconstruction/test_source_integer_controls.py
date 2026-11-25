@@ -2,7 +2,7 @@
 import unittest
 
 from cost_model_mix.core.source import POLICY, check_control
-from cost_model_mix.models.grid_domain import launch_classes
+from cost_model_mix.models.grid_domain import DomainFacts, domain_points, domain_scenes, launch_classes
 from cost_model_mix.models.static_memory import StaticMemory
 from cost_model_mix.models.ttgir.ttgir_integer_loops import resolve
 from cost_model_mix.models.ttgir.ttgir_ir import Evaluator, Reader
@@ -72,3 +72,44 @@ class SourceIntegerControls(unittest.TestCase):
         for period, values in ((2, [2, 5]), (3, [2, 7, 3])):
             classes = launch_classes((12, 1, 1), p, {'constant_arguments': {'lengths': fact(values*(12//period))}})
             self.assertEqual([(row.point, row.cardinality) for row in classes], [(i, 12//period) for i in range(period)])
+
+    def test_periodic_initializer_preserves_fixed_task_coordinates(self):
+        p = Reader('''module attributes {"ttg.num-warps" = 1 : i32} {
+          tt.func public @two_tasks(%lengths: !tt.ptr<i32>) {
+            %x = tt.get_program_id x : i32
+            %y = tt.get_program_id y : i32
+            %six = arith.constant 6 : i32
+            %base = arith.muli %y, %six : i32
+            %slot = arith.addi %base, %x : i32
+            %p = tt.addptr %lengths, %slot : !tt.ptr<i32>, i32
+            %length = tt.load %p : !tt.ptr<i32>
+            tt.return
+          }
+        }''').read()
+        p.analysis_policy = dict(POLICY)
+        value = next(v for v in p.values.values() if v.name == '%length')
+        instance = {'constant_arguments': {'lengths': fact([2]*6 + [5, 7]*3)}}
+        for task, expected in ((0, (2, 2, 1)), (1, (5, 7, 2))):
+            scene = DomainFacts(p, instance, (6, 2, 1), fixed=((1, task),))
+            bounds = scene.form(value)
+            self.assertEqual((bounds.lower, bounds.upper, scene.periods[0]), expected)
+
+    def test_nonlinear_fixed_case_falls_back_to_all_ctas_not_a_sample(self):
+        p = Reader('''module attributes {"ttg.num-warps" = 1 : i32} {
+          tt.func public @nonlinear(%lengths: !tt.ptr<i32>) {
+            %x = tt.get_program_id x : i32
+            %square = arith.muli %x, %x : i32
+            %ptr = tt.addptr %lengths, %square : !tt.ptr<i32>, i32
+            %n = tt.load %ptr : !tt.ptr<i32>
+            %test = arith.cmpi slt, %square, %n : i32
+            tt.return
+          }
+        }''').read()
+        p.analysis_policy = dict(POLICY)
+        grid = (3, 1, 1)
+        instance = {'constant_arguments': {'lengths': fact([1, 2, 3, 4, 5])}}
+        self.assertEqual(domain_scenes(grid, p, instance), (None,))
+        self.assertEqual(domain_scenes(grid, p, {}, finite_fallback=True), (None,))
+        rows = domain_scenes(grid, p, instance, finite_fallback=True)
+        self.assertEqual([(r.point, r.cardinality, r.fixed_control) for r in rows], [(i, 1, ()) for i in range(3)])
+        self.assertEqual(domain_points(grid, p, instance, finite_fallback=True), [(i, 1/3) for i in range(3)])
