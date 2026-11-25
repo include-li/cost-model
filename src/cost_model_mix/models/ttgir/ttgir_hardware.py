@@ -89,6 +89,7 @@ class Plan:
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
     scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
     layout_scratch_wave_read: bool = False  # Single homogeneous destination packet after publication
+    layout_scratch_wave_store: bool = False  # Single homogeneous source packet before publication
     atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
     ticket_store: object = None  # bound counter lifetime and unique 32-bit LDS word indices
     oob_buffer_report: bool = False  # full packet(s), raw-buffer enqueue; no backing access
@@ -929,13 +930,16 @@ class HardwareInference:
                     phase(self.primitive('s_barrier', 'barrier'))
         if (self.p.target == 'hip:gfx936' and self.p.wave_size == 64 and self.p.warps > 1
                 and not wave_shared and exchange.repetition_count == 1):
-            reads = directions[False][0]
-            if (len(reads) == 1 and reads[0][1] == 1
-                    and reads[0][0].owners == tuple(range(self.p.warps))):
-                # The destination's physical wave loads its own registers
-                # from the published tile. No per-register replay or
-                # inferred owner filtering of redundant scratch requests.
-                out.ordered_phases[-1].layout_scratch_wave_read = True
+            owners = tuple(range(self.p.warps))
+            def homogeneous(bursts):
+                return len(bursts) == 1 and bursts[0][1] == 1 and bursts[0][0].owners == owners
+
+            # The pinned lowering takes each store's value from its own
+            # wave and publishes that tile before the destination reads.
+            # Preserve all duplicate address issuers; do not claim that a
+            # wave is the only writer to a bank or a scratch coordinate.
+            out.ordered_phases[0].layout_scratch_wave_store = homogeneous(directions[True][0])
+            out.ordered_phases[-1].layout_scratch_wave_read = homogeneous(directions[False][0])
         if (getattr(self.cal, 'packet_geometry', False) and self.p.target == 'hip:gfx936' and
                 self.p.warps == 1 and wave_shared and source.element == dest.element == 'bf16' and
                 len(out.ordered_phases) == 2 and exchange.repetition_count == 1):

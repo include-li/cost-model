@@ -21,3 +21,9 @@
 只对具备原实测 LDS 服务/返回价格、一个 repetition、每 wave 一条同型读包的最终转换读，且图上实际出现匹配的 `lgkmcnt(0)` 发布边时，复用既有的 wave 返回模型。各 wave 的 SSA 消费者可等自己的返回；所有读仍占原 LGKM/LDS 请求预算，共同的完成点仍留给 full LGKM 和下次 scratch 复用。不改变真实 barrier，不猜测 partial LGKM，不过滤重复读者。多个 register 包或无法证明统一发出的阶段保留聚合计价。
 
 v114 智源 `8e24ec2f849c`：1,287 项 CPU 检查，651/651 有效 TTGIR、0 ISA，三池 374.23 秒。Silu 8-wave `621a7a16` 2779.60→2740.91 ticks，16-wave `801e389e` 2999.92→2919.76，4-wave 首选仍为 1849.14。三个实际选择未变，仍 **1/3**。[v114 完整评价](../validation/cost-reconstruction-fused-store-v114-20261126/evaluation/summary.json)
+
+## v122：已有逐 wave 输入，暂存写也可以分别发射
+
+对于 HCU 发出的一次同型、全 wave 覆盖的转换暂存写，source VGPR 来自本 wave；不存在写入前先等待其他 wave 的 SSA 依赖。仅在源寄存器已有逐 wave 就绪证明、其后的真实 `lgkmcnt(0)` 发布确实消费整个写 phase 时，分别发射各 wave 写；保留实际发出者、完整 bank 服务、全写 completion 和原来的发布屏障。无需假定重复地址只有一个写者。缺少 wave-ready 证明或有 partial LGKM 等待时回退。
+
+v122 智源 `d178fc8e2c03`：651/651 TTGIR、0 ISA、1,296 项 CPU 检查、377.18 秒；三个实选不变，仍 1/3。Silu 8-wave 近优 `621a7a16` 首个写 phase 使用新路径，2491.83→2474.73 ticks；4/16-wave 代表没变。[全池](../validation/cost-reconstruction-fused-store-v122-20261126/evaluation/summary.json) · [graph 证明观察](../validation/cost-reconstruction-fused-store-v122-20261126/silu-wave-provenance.jsonl)

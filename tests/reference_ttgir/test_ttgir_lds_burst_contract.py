@@ -72,8 +72,10 @@ class SharedConversionBurstTests(unittest.TestCase):
         single = self.conversion([(0, 1, 0)])
         self.assertEqual([phase.layout_scratch_wave_read for phase in single.ordered_phases],
                          [False, False, True])
+        self.assertEqual([phase.layout_scratch_wave_store for phase in single.ordered_phases],
+                         [True, False, False])
         for groups in ([(0, 1, 0), (1, 1, 0)], [(0, 1, 0), (1, 1, 1)]):
-            self.assertFalse(any(phase.layout_scratch_wave_read
+            self.assertFalse(any(phase.layout_scratch_wave_read or phase.layout_scratch_wave_store
                                  for phase in self.conversion(groups).ordered_phases))
 
     def test_homogeneous_direction_is_one_measured_burst_not_drained_singles(self):
