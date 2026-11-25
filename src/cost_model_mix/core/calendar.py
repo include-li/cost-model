@@ -127,6 +127,7 @@ class Timeline(Schedule):
         self.active_lanes = {}
         self.active_issuers = ()
         self.dispatch_pending = False
+        self.wave_state_ready = {}
         self.whole_issue = {}
         self.wave_issue = {}
         self.opaque = 0
@@ -237,6 +238,7 @@ class Timeline(Schedule):
                 # instruction's issue. No stale wave-local chains cross it.
                 self.whole_issue.clear()
                 self.wave_issue.clear()
+                self.wave_state_ready.clear()
         finally:
             self.active_wire=None
             self.active_report=False
@@ -264,6 +266,8 @@ class Timeline(Schedule):
         return super().issue_completion_latency(work)
 
     def reported_completion(self, work, finish):
+        if work.wave_state_release:
+            self.wave_state_ready[work.logical_wave] = finish
         if self.active_report:
             # Each wave reports in issue order. If both groups have every
             # wave, their whole-SSA maxima obey the same order (even though
@@ -308,6 +312,13 @@ class Timeline(Schedule):
             wave = work.logical_wave
             clocks = (self.join_clocks(self.whole_issue.get(p, {}), self.wave_issue.get((p, wave), {}))
                       for p in families)
+        if self.wave_state_ready and families:
+            # A modeled phase can leave VCC or another wave-private state
+            # live. Explicit owners wait only for their own release. An
+            # anonymous issue is not evidence that those waves are absent.
+            state = (tuple(self.wave_state_ready.get(w, {}) for w in self.active_issuers)
+                     if self.active_issuers else tuple(self.wave_state_ready.values()))
+            clocks = (*clocks, *state)
         if not self.active_issuers:
             return clocks
         # The same wave cannot dispatch two instructions to two pipes in

@@ -61,6 +61,42 @@ class WaveLocalFrontier(unittest.TestCase):
         unproved = replace(divide, source_lowering=(op, SimpleNamespace(fixed_wave_math=False)))
         self.assertIsNone(expose_wave_frontiers(hw, [unproved], [], 1)[0].device_expansion)
 
+    def test_stateful_resource_phases_share_ports_without_releasing_wave_state(self):
+        typ = SimpleNamespace(shape=(), layout=None)
+        op = SimpleNamespace(uid=8, opcode='arith.divf', operands=(),
+                             results=(SimpleNamespace(uid=8, typ=typ),))
+        plan = SimpleNamespace(fixed_wave_math=True,
+                               wave_steps=((4., 'VALU', 4.), (7., 'SFU', 2.), (8., 'VALU', 8.)))
+        prices = {'VALU': 24., 'SFU': 4.}
+        claims = tuple((family, wave, amount/2) for family, amount in prices.items() for wave in range(2))
+        divide = Work(19., prices, outputs=(8,), issue=prices, wave_services=claims,
+                      source_operation=8, source_lowering=(op, plan))
+        hw = SimpleNamespace(p=SimpleNamespace(warps=2, operations=(op,)), source_wave_dispatch=True)
+        parts = expose_wave_frontiers(hw, [divide], [], 1)[0].device_expansion.nodes
+        self.assertEqual(work_totals(parts), work_totals([divide]))
+        self.assertEqual([w.logical_wave for w in parts if w.wave_state_release], [0, 1])
+        for wave in (0, 1):
+            phases = [w for w in parts if w.logical_wave == wave]
+            self.assertEqual(phases[2].inputs, phases[1].outputs)
+            self.assertEqual(phases[1].inputs, phases[0].outputs)
+
+        placement = WavePlacement(1, 2, 1., wave_dispatch_quantum=1.)
+        score, _ = replay([(parts, 1.)], 1, 1, placement=placement)
+        self.assertEqual(score, 27.)  # sibling scale uses otherwise idle VALU
+        tail = Work(16., {'SALU': 1.}, issue={'SALU': 1.}, logical_wave=0,
+                    wave_services=(('SALU', 0, 1.),))
+        score, _ = replay([([*parts, tail], 1.)], 1, 1, placement=placement)
+        self.assertEqual(score, 35.)  # own state t=19; other wave's state t=27
+        anonymous = replace(tail, logical_wave=None, services={'SALU': 2.},
+                            issue={'SALU': 2.}, wave_services=())
+        score, _ = replay([([*parts, anonymous], 1.)], 1, 1, placement=placement)
+        self.assertEqual(score, 43.)  # no witness excludes the second owner
+
+        hw.source_wave_dispatch = False
+        parts = expose_wave_frontiers(hw, [divide], [], 1)[0].device_expansion.nodes
+        self.assertEqual(len(parts), 3)  # aggregate bundle per wave
+        self.assertFalse(any(w.wave_state_release for w in parts))
+
     def test_broadcast_proof_preserves_the_wave_coordinate(self):
         src = LinearLayout((2, 1), ((), ((1, 0),), ((0, 0),), ()))
         dst = LinearLayout((2, 4), ((), ((1, 0),), ((0, 2),), ()))

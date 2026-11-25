@@ -1,7 +1,9 @@
 """Source circuit and arithmetic-permission invariants; no timing labels."""
 from collections import Counter
+from types import SimpleNamespace
 import unittest
 
+from cost_model_mix.models.ttgir.calibration import Price
 from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
 from cost_model_mix.models.ttgir.ttgir_lowering import ieee_fdiv32
@@ -30,6 +32,27 @@ class IEEEDivisionContract(unittest.TestCase):
         for family,work in one.demand.items():self.assertAlmostEqual(many.demand[family],8*work)
         self.assertEqual(one.component_latency,many.component_latency)
         self.assertLess(many.latency,8*one.latency)
+
+    def test_single_component_exposes_only_priced_family_transitions(self):
+        class CalibratedPorts(PrimitiveFixture):
+            contract = SimpleNamespace(simd_per_cu=4)
+
+            def price(self, inst, **kwargs):
+                port = 'SFU' if inst.opcode == 'v_rcp_f32' else 'VALU'
+                return Price(12 if port == 'SFU' else 4, 4, port, 'test phase')
+
+        hw = HardwareInference(Reader(ir('    tt.return', blocked(w=8), warps=8)).read(), CalibratedPorts())
+        plan = ieee_fdiv32(hw, 1, 8)
+        self.assertTrue(plan.fixed_wave_math)
+        self.assertIsNone(plan.component_circuit)
+        self.assertEqual(tuple(port for _, port, _ in plan.wave_steps), ('VALU', 'SFU', 'VALU'))
+        self.assertEqual(sum(t for _, port, t in plan.wave_steps if port == 'VALU') * 8,
+                         plan.demand['VALU'])
+        self.assertEqual(sum(t for _, port, t in plan.wave_steps if port == 'SFU') * 8,
+                         plan.demand['SFU'])
+        self.assertGreaterEqual(sum(latency for latency, _, _ in plan.wave_steps), plan.component_latency)
+        self.assertFalse(ieee_fdiv32(hw, 2, 8).wave_steps)
+        self.assertFalse(ieee_fdiv32(hw, 1, 4).wave_steps)
 
     def test_reciprocal_permission_is_parsed_and_not_assumed(self):
         for flags,strict in [('',True),(' fastmath<afn>',True),(' fastmath<arcp>',False)]:
