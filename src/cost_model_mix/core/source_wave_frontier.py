@@ -200,6 +200,25 @@ def collective_steps(work, waves, issue, steps):
                  for latency, port, amount in steps)
 
 
+def bind_fixed_steps(work, waves, issue, circuit):
+    """Bind a one-component wave-private state recipe, not a CTA-wide lock."""
+    if (not circuit or circuit.count != 1 or not 2 <= len(circuit.instructions) <= 32
+            or circuit.result != len(circuit.instructions)-1 or work.request or work.memory
+            or work.reads or work.writes):
+        return None
+    instructions = circuit.instructions
+    for k, inst in enumerate(instructions):
+        if (any(i < 0 or i >= k for i in inst.parents)
+                or not inst.parents and inst.resource != instructions[0].resource):
+            # Independent roots must issue in the same pipe as the fenced
+            # first instruction. In the divide recipe these are the two
+            # DIV_SCALE operations.
+            return None
+    steps = collective_steps(work, waves, issue,
+                             [(inst.latency, inst.resource, inst.interval) for inst in instructions])
+    return tuple((*step, inst.parents) for step, inst in zip(steps, instructions)) if steps else None
+
+
 @dataclass(frozen=True)
 class WaveExpansion:
     """A certified wave product; no per-wave Work until a calendar needs it."""
@@ -214,6 +233,7 @@ class WaveExpansion:
     read: bool
     shuffle: int
     transient_read: bool = False
+    fixed_steps: tuple | None = None
 
     kind = 'wave_local'
     lds_results = ()
@@ -236,12 +256,21 @@ class WaveExpansion:
 
     @property
     def packet_count(self):
-        return self.waves * (len(self.stages) if self.stages else 1) + 1 + bool(self.work.request and self.shuffle >= 0)
+        return self.waves * len(self.fixed_steps or self.stages or (0,)) + 1 + bool(self.work.request and self.shuffle >= 0)
 
     def wave(self, wave):
         work = self.work
         args, outputs = self.args(wave), self.result(wave)
-        if self.stages:
+        if self.fixed_steps:
+            tokens = tuple(('wave-state-step', work.outputs[0], wave, i) for i in range(len(self.fixed_steps)-1))
+            last = len(tokens)
+            for k, (latency, port, amount, service, parents) in enumerate(self.fixed_steps):
+                incoming = tuple(tokens[i] for i in parents) if parents else args
+                boundary = -1 if k == 0 else (+1 if k == last else 0)
+                yield Work(latency, {port: service}, incoming, outputs if k == last else (tokens[k],),
+                           source=work.source, issue={port: amount}, logical_wave=wave,
+                           wave_services=((port, wave, amount),), wave_mode_boundary=boundary)
+        elif self.stages:
             for k, (latency, port, amount, service) in enumerate(self.stages):
                 result = (('wave-collective-step', work.outputs[0], wave, k),) if k + 1 < len(self.stages) else outputs
                 yield Work(latency, {port: service}, args, result, source=work.source,
@@ -282,10 +311,11 @@ class WaveExpansion:
         # Less regular inputs still use the original general proof.
         if (self.waves < 1 or any(type(v) is not int for v in (*work.inputs, *work.outputs)) or
                 len(set(work.outputs)) != len(work.outputs) or work.backing_charges or
-                self.stages and (work.reads or work.writes)):
+                (self.stages or self.fixed_steps) and (work.reads or work.writes)):
             return False
         service = {}
-        one_wave = tuple((port, amount) for _, port, _, amount in self.stages) if self.stages else tuple(self.services.items())
+        stages = self.fixed_steps or self.stages
+        one_wave = tuple((step[1], step[3]) for step in stages) if stages else tuple(self.services.items())
         # Keep the legacy summation and its exact admission tolerance.
         for _ in range(self.waves):
             for port, amount in one_wave:
@@ -421,11 +451,13 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             wave_issue = issue if not read else dict(issue, LDS_MEMORY=work.issue['LDS_MEMORY'] / waves)
             completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if read else None
             stages = collective_steps(work, waves, issue, recipe) if recipe else None
-            if not (time_shared or stages or follows_atomic or published or follows_reduction or follows_load):
+            math_circuit = getattr(work.source_lowering[1], 'fixed_wave_circuit', None) if work.source_lowering else None
+            fixed = bind_fixed_steps(work, waves, issue, math_circuit) if math_circuit else None
+            if not (time_shared or stages or fixed or follows_atomic or published or follows_reduction or follows_load):
                 continue
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
             recipe = WaveExpansion(work, waves, frozenset(previous), per_wave, issue, wave_issue,
-                                   completion, stages, read, last_shuffle, transient_read=published)
+                                   completion, stages, read, last_shuffle, transient_read=published, fixed_steps=fixed)
             if recipe.certified():
                 expansion = recipe
             else:

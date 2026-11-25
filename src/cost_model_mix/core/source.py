@@ -16,7 +16,7 @@ from ..models.grid_domain import domain_scenes, coordinates, iteration_classes, 
 from ..plan_inputs import Unscorable
 from ..models.static_memory import bind as bind_static_memory,uniform_trip_count
 from . import VERSION
-from .algebra import Work, Loop, Flow, phases, proved_expansion, work_totals
+from .algebra import Work, Loop, Flow, phases, proved_expansion, work_totals, walk as walk_compiled
 from .dispatch import WavePlacement, wave_services
 from .hardware import Hardware, normalized_services
 from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
@@ -901,7 +901,8 @@ def score_stage(model, record, instance, grid):
     from ..models.primitive_tables import scalar_issue_quantum
     placement = WavePlacement(physical.simd_per_cu, program.warps,
                               physical.issue_capacity('VALU', effective_waves),
-                              scalar_issue_quantum(model.cal) if program.target == 'hip:gfx936' else 0.)
+                              scalar_issue_quantum(model.cal) if program.target == 'hip:gfx936' else 0.,
+                              max_ctas_per_cu=physical.max_blocks_per_cu)
     strided_feed = rectangle_for_launch(model.cal, program, instance, tuple(grid)) if launch_blocks > resident * units else None
     window = AccessWindow(program, instance, grid)
     windows = window.prove()
@@ -983,6 +984,10 @@ def score_stage(model, record, instance, grid):
                 evidence['wave_local_edges'] = sum(chained for _, _, chained in wave_packets)
         domains.append((nodes, weight))
         if not selection_only():
+            strict_circuits = sum(bool(getattr(getattr(node, 'device_expansion', None), 'fixed_steps', None))
+                                  for node in walk_compiled(nodes))
+            if strict_circuits:
+                evidence['fixed_wave_circuits'] = strict_circuits
             evidence['cache_bytes'] = work_totals(nodes, measure=backing_bytes)
             reports.append(dict(evidence,primitives=sorted(evidence['primitives']),widths=sorted(evidence['widths']),banks=sorted(evidence['banks']),
                                 domain_point=point, cardinality=round(weight * math.prod(grid))))
@@ -1009,7 +1014,7 @@ def score_stage(model, record, instance, grid):
     result = {'score': cost, **memory_proof, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
               'phases': combined, 'calendar': replay_proof, 'loops': [loop for row in reports for loop in row['loops']]}
-    for kind in ('wave_local_packets', 'wave_local_edges', 'entry_smem_removed_address_instructions', 'wave_raw_loads_bound', 'wave_raw_stores_bound', 'cold_delivery_waves_bound'):
+    for kind in ('wave_local_packets', 'wave_local_edges', 'entry_smem_removed_address_instructions', 'wave_raw_loads_bound', 'wave_raw_stores_bound', 'cold_delivery_waves_bound', 'fixed_wave_circuits'):
         if any(kind in row for row in reports):
             result[kind] = sum(row.get(kind, 0) for row in reports)
     # The source summary is not an ordering certificate after an
