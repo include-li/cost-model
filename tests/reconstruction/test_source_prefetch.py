@@ -79,7 +79,7 @@ class LoopEntryPrefetch(unittest.TestCase):
 
 
 class EntryAddressPrefetch(unittest.TestCase):
-    def plan(self, *, crossed=None, escapes=False, no_slack=False, last_input=False, earlier_address_use=False):
+    def plan(self, *, crossed=None, escapes=False, no_slack=False, last_input=False, earlier_address_use=False, register_limit=None):
         from collections import Counter
         from unittest.mock import patch
         from cost_model_mix.core.source_prefetch import retime_entry_addresses
@@ -108,7 +108,8 @@ class EntryAddressPrefetch(unittest.TestCase):
         if escapes:
             ct[mask.uid] += 1
         hw = Box(p=None, uses=ct, plan=lambda _: Box(temporary_registers=(0,0)),
-                 cal=Box(contract=Box(balanced_occupancy=lambda _: 1 if no_slack else 4)))
+                 cal=Box(contract=Box(balanced_occupancy=lambda r: 1 if no_slack or (
+                     register_limit is not None and r['vgpr'] > register_limit) else 4)))
         with patch('cost_model_mix.models.ttgir.ttgir_hardware.register_words', return_value=2):
             return ops, retime_entry_addresses(hw, ops, {'vgpr':15}, 2)
 
@@ -127,8 +128,15 @@ class EntryAddressPrefetch(unittest.TestCase):
         self.assertEqual(lines, (3,4))
 
     def test_memory_scope_use_and_pressure_fallback(self):
-        for flags in ({'crossed':'gpu.barrier'}, {'escapes':True},
-                      {'no_slack':True}, {'last_input':True}):
+        for flags in ({'crossed':'gpu.barrier'}, {'escapes':True}, {'no_slack':True},
+                      {'last_input':True, 'no_slack':True}):
             with self.subTest(flags=flags):
                 old, result = self.plan(**flags)
                 self.assertEqual(result, (old, ()))
+
+    def test_an_extended_input_is_charged_and_can_use_available_slots(self):
+        _, (ordered, lines) = self.plan(last_input=True, register_limit=21)
+        self.assertEqual([n.uid for n in ordered], [1,2,5,3,4,7])
+        self.assertEqual(lines, (3,4))
+        old, blocked = self.plan(last_input=True, register_limit=20)
+        self.assertEqual(blocked, (old, ()))

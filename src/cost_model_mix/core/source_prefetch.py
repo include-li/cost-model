@@ -171,11 +171,12 @@ def retime_entry_addresses(hw, operations, estimate, resident):
     if first == fence or not any(_address_value(op) and op.results[0].typ.shape for op in operations[:first]):
         return operations, ()
     uses = defaultdict(list)
-    definitions = {}
+    values = {}
     for i, op in enumerate(operations[:end]):
-        definitions.update((v.uid, i) for v in op.results)
+        values.update((v.uid, v) for v in op.results)
         for number, value in enumerate(op.operands):
             uses[value.uid].append((i, number))
+            values[value.uid] = value
 
     typed = set()
     moved = {}
@@ -197,25 +198,46 @@ def retime_entry_addresses(hw, operations, estimate, resident):
     if not moved:
         return operations, ()
 
-    # Follow the whole exclusive branch without forcing a shared input
-    # tensor to survive longer. Bound even the sum of moved results and
-    # temporaries (not a guessed post-schedule liveness peak).
-    extra = 0
-    for i, destination in moved.items():
+    # Compute only the extra live range, using original coordinates for
+    # untouched ops and an ordered sub-slot for ops before their target.
+    # Definitions slide right; count moved results (including a range
+    # spanning two targets), their temps, and extensions of unmoved inputs.
+    # The baseline occupancy estimate is left intact as an upper bound.
+    stride = len(operations) + 1
+    def at(i):
+        return moved[i] * stride + i if i in moved else (i + 1) * stride - 1
+
+    pressure = defaultdict(int)
+    def add_range(lo, hi, words):
+        pressure[lo] += words
+        pressure[hi + 1] -= words
+
+    moved_values = set()
+    outer_values = set()
+    for i in moved:
         op = operations[i]
-        for value in op.operands:
-            producer = definitions.get(value.uid)
-            constant = producer is not None and operations[producer].opcode == 'arith.constant'
-            if producer in moved:
-                if moved[producer] > destination:
-                    return operations, ()
-                # Each moved result is in the extra-word budget even if
-                # it survives until a different destination in the branch.
-                continue
-            if not constant and not any(j >= destination and j not in moved for j, _ in uses[value.uid]):
-                return operations, ()
+        value, = op.results
+        moved_values.add(value.uid)
+        start = at(i)
+        last = max(at(j) for j, _ in uses[value.uid])
+        if any(at(j) < start for j, _ in uses[value.uid]):
+            return operations, ()  # no SSA use may move ahead of its producer
+        add_range(start, last, max(1, register_words(hw.p, value.typ)))
         temps = hw.plan(op).temporary_registers
-        extra += max(1, register_words(hw.p, op.results[0].typ)) + (temps[-1] if temps else 0)
+        if temps and temps[-1]:
+            add_range(start, start, temps[-1])
+        outer_values.update(v.uid for v in op.operands)
+    for uid in outer_values - moved_values:
+        original_end = (max(j for j, _ in uses[uid]) + 1) * stride - 1
+        new_end = max(at(j) for j, _ in uses[uid])
+        if new_end > original_end:
+            # Use the last visible original consumer even if there is an
+            # unobserved later one: this can only increase the bound.
+            add_range(original_end, new_end, max(1, register_words(hw.p, values[uid].typ)))
+    current = extra = 0
+    for _, change in sorted(pressure.items()):
+        current += change
+        extra = max(extra, current)
     vgpr = max(estimate['vgpr'], estimate.get('vgpr_upper', estimate['vgpr'])) + extra
     if (vgpr > GFX936_PACKED_VGPR_ADDRESSABLE
             or hw.cal.contract.balanced_occupancy(dict(estimate, vgpr=vgpr)) < resident):
