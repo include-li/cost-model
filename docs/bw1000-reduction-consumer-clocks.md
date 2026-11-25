@@ -30,6 +30,12 @@
 
 标量 LDS 打包器已经证明同一对齐 16 B 对象由每个 wave 发出。原冻结反汇编的两组 `topk` 对照都确实有 16 条 `ds_read_b128`；这仅用来定位需要验证的 lowering，不参与评分。物理 GPU3 对 `ds_read_b128` 的 1/4/8 wave × 同址/每 lane 相邻 × 0/1/4 条独立读，共 450 个有效 timed sample。每次检查 slowest-wave 的 `s_memtime` 区间、对应 `lgkmcnt(0)`、真实汇编读宽/偏移和所有返回数据。两种地址形态在这批条件下的中位结果相同；**不设广播加速因子**。相对空控制，1/4/8-wave 同址单条完成为 60/80/104 ticks，四条为 108/176/296，组服务取两点斜率，LGKM 建议发射间隔仍用旧表。一 wave 的 60 是可分组回放的 RAW 下界，组端点不等于每个 wave 的可见时间。[独立证据](../validation/acc-lds-uniform-b128-gpu3-20261125/) · [入模资产](../data/prepared/reference/ttgir/calibration/lds_uniform_b128_gpu3/)。未匹配读宽、scope 和 wave 数沿用原模型。
 
+### 显式 LDS 与较大的转换临时区
+
+固定 HCU `Analysis/Allocation.cpp` 的 scratch 生存区间是单个 op，分配按大小降序，color 0 保留初始槽。对普通未 padding 的显式 LDS，若能上界全部显式对象，单 tile 跨 wave 转换的临时区严格大于该上界，便先于相交的较小显式对象占用零偏移。相互不重叠的这类临时转换复用该槽：最后一次读取未等到发布时，下一次写入前补 HCU `Membar.cpp` 的 LDS 等待/CTA fence。**不预测任何显式对象偏移**；相同/较小大小、函数/调用/异步拥有的区间、warp-only 转换及 padding 退回原证据。不能因为存在一个小 histogram allocation 就关闭真正可证明的大临时区复用。
+
+无返回的 relaxed workgroup 原子另可在每 wave 恰一条、完整 owner、已有 wave SSA 时按 wave 提交；原 bank/issue 工作量与发布依赖均保留。单 wave 的孤立时延以发射为起点，测得的组 drain tail 以 bank 服务为起点，两下界取最大，不把二者叠加。只允许确定支配循环且不重定义的外层 token，不跨动态 latch 推测值或导出各 wave 的原子返回。四段有效拆分的对照中，单独增加该粒度并没有改变分差；主要变化来自新证实的临时区等待。
+
 ## 验证口径
 
 固定五个完整池、1,349 个 layout。只跑 `ttgir-only --compact-ttgir`；评分结束后再由独立评估器打开原计时结果。真实选中的布局均值必须不大于同池最快均值的 1.03 倍，不能以同分集合含有近优代替。对照 2026-11-24 的相同八 worker 冻结活动，逐池及整体检查分析耗时；事件预算保持原值，不把程序上限提高来换精度。

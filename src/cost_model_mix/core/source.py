@@ -24,7 +24,8 @@ from .memory import Region, from_geometry
 from .source_lds_address import share_lds_read_bases
 from .source_lds_read_packing import pack_scalar_lds_reads
 from .source_scalar_controls import prove_scalar_controls
-from .source_membar import local_barriers, only_transient_lds, scratch_last_phase
+from .source_membar import (large_conversion_at_zero, local_barriers, only_transient_lds,
+                           plain_explicit_lds_ceiling, scratch_last_phase)
 from .source_device_packets import attach_memory_packets, expand_memory, packet_proof, single_masked_reply_quota
 from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies
@@ -709,7 +710,9 @@ def extract(hw, region, evidence, multiplier=1):
         # A collective's internal publication phase must not retroactively
         # block its stores or implicitly drain unrelated global memory.
         parts = plan.ordered_phases or [plan]
-        scratch = scratch_last_phase(op, parts, plan) if getattr(hw, 'reused_scratch_base', False) else None
+        fixed_scratch = (getattr(hw,'reused_scratch_base',False) or
+                         large_conversion_at_zero(op,plan,getattr(hw,'plain_explicit_lds_ceiling',None)))
+        scratch = scratch_last_phase(op,parts,plan) if fixed_scratch else None
         for index, part in enumerate(parts):
             incoming = inputs if index == 0 else (('source-phase', op.uid, index - 1),)
             outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
@@ -783,6 +786,8 @@ def score_stage(model, record, instance, grid):
     scene_scopes = {}
     private_frame = None
     reused_scratch_base = program.warps > 1 and only_transient_lds(program)
+    explicit_ceiling = (plain_explicit_lds_ceiling(program)
+                        if program.target=='hip:gfx936' and program.warps>1 and not reused_scratch_base else None)
     tle_membar = program.target == 'hip:gfx936' and any(op.opcode.startswith('tle.') for op in program.operations)
     combined = []
     reports, domains = [], []
@@ -801,6 +806,7 @@ def score_stage(model, record, instance, grid):
         hw.immutable_read_scopes = read_scopes
         hw.private_read_frame = private_frame if needs_private else None
         hw.reused_scratch_base = reused_scratch_base and program.target == 'hip:gfx936'
+        hw.plain_explicit_lds_ceiling = explicit_ceiling
         hw.tle_membar = tle_membar
         hw.streaming_packet_view = launch_blocks > resident * units
         hw.strided_feed = strided_feed

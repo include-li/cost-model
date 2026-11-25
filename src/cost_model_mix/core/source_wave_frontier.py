@@ -7,8 +7,8 @@ import math
 
 from ..models.ttgir.scalar_memory import plain_load
 from ..models.ttgir.memory_access import default_cache
-from .algebra import Flow, Loop, Work, counter_limits, proved_expansion
-from .source_atomic_packets import returning_atomic_waves
+from .algebra import Flow, Loop, Work, counter_limits, proved_expansion, walk
+from .source_atomic_packets import nonreturn_atomic_waves, returning_atomic_waves
 from .source_ticket_packets import expand_ticket_scatter
 from .source_lds_address import literal_lds_read_address
 from .source_view_frontier import view_registers
@@ -313,28 +313,45 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
     # A partial wait would require distinct outstanding queues, which this
     # source pass does not infer from TTGIR.
     partial_lgkm = bool(counter_limits(nodes).get('lgkm', 0))
+    capture_rmw = (not partial_lgkm and any(op.opcode=='tt.atomic_rmw' for op in operations.values())
+                   and any(w.atomic_wave_release is not None and not w.atomic_wave_release.returned for w in walk(nodes)))
 
-    def scope(body):
+    def scope(body, captured=()):
         bound, atomic_results, reduction_results = set(), set(), set()
+        captured=set(captured)
         out = []
         for work in body:
             if isinstance(work, Loop):
-                out.append(replace(work, body=scope(work.body)))
+                # A genuinely outer SSA value remains available by wave in
+                # every iteration. A carried/redefined value does not: we
+                # have no proof of token identity across the latch. Use
+                # captures only for nonreturn admissions, not for exporting
+                # loop results or arbitrary whole-SSA consumers.
+                incoming=()
+                if capture_rmw and (captured or bound):
+                    carry={uid for binding in work.carried for uid in binding}
+                    incoming=(captured|bound)-carry
+                    if incoming:
+                        incoming.difference_update(v for member in walk(work.body) for v in member.outputs)
+                out.append(replace(work, body=scope(work.body,incoming)))
                 bound.clear()
                 atomic_results.clear()
                 reduction_results.clear()
+                captured.clear()
                 continue
             if isinstance(work, Flow):
                 out.append(replace(work, blocks=tuple((name, scope(block), parents) for name, block, parents in work.blocks)))
                 bound.clear()
                 atomic_results.clear()
                 reduction_results.clear()
+                captured.clear()
                 continue
             out.append(work)
             if work.barrier or work.gate or work.in_order or work.waits:
                 bound.clear()
                 atomic_results.clear()
                 reduction_results.clear()
+                captured.clear()
                 continue
             previous = set(work.inputs) & bound
             follows_atomic = not atomic_results.isdisjoint(work.inputs)
@@ -347,11 +364,17 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     or work.request not in ('', 'lgkm') or (work.request == 'lgkm' and partial_lgkm)):
                 continue
             if work.atomic_wave_release is not None:
-                atomic = returning_atomic_waves(work, waves, previous)
+                returns=work.atomic_wave_release.returned
+                if returns:
+                    atomic=returning_atomic_waves(work,waves,previous)
+                else:
+                    previous|=captured.intersection(work.inputs)
+                    atomic=nonreturn_atomic_waves(work,waves,previous)
                 if atomic is not None:
                     out[-1] = atomic
-                    bound.update(work.outputs)
-                    atomic_results.update(work.outputs)
+                    if returns:
+                        bound.update(work.outputs)
+                        atomic_results.update(work.outputs)
                     evidence.append((work.source, waves, bool(previous)))
                 continue
             if work.lds_ticket_packets and follows_atomic:
