@@ -39,10 +39,12 @@ from .source_read_reuse import ReadScope, immutable_footprint_bound, immutable_l
 from .source_operand_frontier import expose_frontiers
 from .source_view_frontier import expose_register_views
 from .source_wave_frontier import expose_wave_frontiers
-from .source_reduce_frontier import expose_register_reductions
+from .source_reduce_frontier import expose_register_reductions, paired_widen_add, scaled_weight_product
+from .source_packed_add import packed_add
 from .source_prefetch import layout_prefetch_body, retime_loop_entries
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
+from .source_loop_control import retained_for_control
 from .control import condition, flow, loop_bindings, incoming_values, prepare_loop_bindings
 from .source_grid import AccessWindow, resident_capacity
 
@@ -407,7 +409,8 @@ def replay_work(hw, op, plan, inputs, outputs):
                 if 'address_setup' not in packet:
                     report, hot = replies[0]
                     wire = replace(wire, report_kind=report, l2_reply_ticks=hot)
-    work = Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
+    work = Work(plan.latency, services, inputs, outputs, region if not plan.oob_buffer_report else '',
+                plan.reads and not plan.oob_buffer_report, plan.writes,
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
                 request=request, waits=(('lgkm', 0),) if publication else (),
                 completion={key: value for key, value in issue.items()
@@ -417,6 +420,7 @@ def replay_work(hw, op, plan, inputs, outputs):
                 shared_allocations=(storage,) if explicit_shared else (),
                 barrier_scope='lds_publication' if publication else '', source_operation=op.uid,
                 wire=wire, cold_raw=plan.cold_raw, backing_charges=plan.backing_charges,
+                oob_buffer_report=plan.oob_buffer_report,
                 wave_services=wave_services(plan, hw.p.warps),
                 relaxed_lds_atomic=(getattr(hw, 'tle_membar', False) and explicit_shared and atomic
                                     and op.opcode == 'tt.atomic_rmw' and op.attrs.get('atomic_order') == 'relaxed'
@@ -533,6 +537,7 @@ def materialization_pressure(hw, nodes, evidence):
 
 
 def extract(hw, region, evidence, multiplier=1):
+    packed_loads = {}
     from ..execution import selection_only
     summarize = not selection_only()
     nodes = []
@@ -607,6 +612,9 @@ def extract(hw, region, evidence, multiplier=1):
                 continue
             iteration_body, latch_conversions = (layout_prefetch_body(hw, op, body, terminal)
                                                   if count > 1 else (body, ()))
+            runtime_control = retained_for_control(hw, op, count, iteration_body, replay_work)
+            if runtime_control is not None:
+                nodes.extend(runtime_control.entry)
             binding_recipe = prepare_loop_bindings(hw.p, op, hw.eval, int(count), proof)
             steps = binding_recipe.steps
             if any(step is None for step in steps.values()) and count != 1:
@@ -644,6 +652,8 @@ def extract(hw, region, evidence, multiplier=1):
                             cycle.extend(Work(0.,inputs=(arg.uid,),outputs=(alias.uid,)) for arg,alias in zip(op.loop_arguments,child_region.arguments))
                             cycle.extend(extract(child,child_region,evidence,multiplier*repetitions))
                     else:cycle.extend(extract(child,iteration_body,evidence,multiplier*repetitions))
+                    if runtime_control is not None:
+                        cycle.extend(runtime_control.latch)
                 bindings_ready=tuple((arg,result if previous else initial,yielded,result) for arg,initial,yielded,result in carries)
                 nodes.append(Loop(cycle, repetitions, bindings_ready, op.source_line,
                                   token if parent_frame is not None else None));previous=True
@@ -655,6 +665,7 @@ def extract(hw, region, evidence, multiplier=1):
                 nodes.extend(Work(0.,inputs=(result.uid,),outputs=(arg.uid,)) for arg,result in zip(op.regions[0].arguments,op.results))
                 nodes.extend(extract(child,op.regions[0],evidence,multiplier))
             evidence['loops'].append({'line': op.source_line, 'count': count, 'latch_layout_lines':latch_conversions,
+                                      'retained_wave_pc': runtime_control is not None,
                                       'geometry': 'proved affine/residue classes' if groups[0][0][0] is not None else 'common affine iteration with bounded unknown carries',
                                       'geometry_classes':sum(len(indices) for indices,_ in groups)})
             continue
@@ -691,6 +702,13 @@ def extract(hw, region, evidence, multiplier=1):
                         nodes.append(Work(0., inputs=(source.uid,), outputs=(result.uid,)))
             continue
         plan = hw.bound_plan(op)
+        operand_frontiers = getattr(hw, 'source_operand_frontiers', False)
+        paired = operand_frontiers and op.opcode == 'arith.addf' and paired_widen_add(op)
+        if paired:
+            plan = packed_add(hw, op, plan, packed_loads)
+        elif (operand_frontiers and op.opcode == 'hcug.buffer_load' and plan.issue_packets
+              and op.results[0].typ.element == 'bf16'):
+            packed_loads[op.uid] = plan
         scalar_controls = getattr(hw, 'scalar_controls', None)
         if scalar_controls is not None:
             plan = scalar_controls.plan(hw, op, plan)
@@ -705,6 +723,10 @@ def extract(hw, region, evidence, multiplier=1):
                           op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout'))
         square = (op.opcode == 'arith.mulf' and len(inputs) == 2 and inputs[0] == inputs[1]
                   and op.operands[0].typ.element == 'f32')
+        weighted = operand_frontiers and op.opcode == 'arith.mulf' and scaled_weight_product(op) is not None
+        weighted_store = (operand_frontiers and op.opcode == 'hcug.buffer_store' and
+                          op.operands[0].producer is not None and op.operands[0].producer.opcode == 'arith.truncf' and
+                          packet_proof(plan) is not None)
         repack = (hw.p.warps == 1 and op.opcode == 'tt.reshape' and len(inputs) == 1
                   and op.operands[0].typ.element == 'f32')
         # A collective's internal publication phase must not retroactively
@@ -721,9 +743,9 @@ def extract(hw, region, evidence, multiplier=1):
                 work.scratch_begin = index == 0
                 work.scratch_end = index == scratch
             if index == 0 and (plan.lds_packet_stream is not None or
-                               getattr(hw, 'source_operand_frontiers', False) and
+                               operand_frontiers and
                                (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or square or repack or
-                                keep_wave_proof or
+                                keep_wave_proof or paired or weighted or weighted_store or
                                 plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):

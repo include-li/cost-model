@@ -108,6 +108,7 @@ class Work:
     queued_lds_store: bool = False  # alias admission/retirement are explicit in the enclosing expansion
     queued_lds_read: bool = False  # proved read-only wave packet (explicit memory or fenced transient scratch)
     ticket_store_bank_guard: bool = False  # no independent LDS service credit against earlier atomic work
+    oob_buffer_report: bool = False  # no-sampler VMEM issue/reply with no backing bytes
 
 
 @dataclass(frozen=True)

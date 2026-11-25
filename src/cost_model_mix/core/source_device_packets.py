@@ -101,6 +101,17 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), 
             lanes = tuple((family, wave, amount) for (family, wave), amount in physical.items())
             raw, incoming = packet['transfer_latency'], prep.outputs
             packets.append(prep)
+        if packet.get('retained_oob'):
+            # The result keeps its register slot, but this request cannot
+            # touch a memory alias, consume bytes, or log a cache hit.
+            if amount or work.writes:
+                return None
+            services.pop(channel)
+            issue.pop(channel)
+            packets.append(Work(raw, services, incoming, (label,), source=work.source,
+                                issue=issue, issue_scope=work.issue_scope, counter=work.counter,
+                                wave_services=lanes, oob_buffer_report=True))
+            continue
         resident_key = read_keys[index] if read_keys else None
         immutable_l2_bytes = (immutable_footprint_bound(resident_key)
                               if work.wire and not work.wire.read_scope & ReadScope.CTA else 0)
@@ -130,7 +141,7 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), 
 def attach_memory_packets(work, expansion):
     """A grouped completion cannot attest to its earlier packet arrivals."""
     wire = work.wire
-    if wire is not None and expansion is not None and sum(part.reads for part in expansion.nodes) > 1:
+    if wire is not None and expansion is not None and sum(part.reads or part.oob_buffer_report for part in expansion.nodes) > 1:
         # The per-packet identities remain bound inside the proof. CPU
         # fallback preserves the cold backing charges and whole RAW clock.
         wire = replace(wire, read_key=None, immutable_l2_bytes=0, private_projection=None, l2_feed_ticks=0.)

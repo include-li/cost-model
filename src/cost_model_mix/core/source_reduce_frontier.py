@@ -11,6 +11,7 @@ import math
 
 from .algebra import Flow, Loop, Work, proved_expansion
 from .source_frontiers import register_packet_frontier
+from .source_store_frontier import store_frontier
 
 
 def _widen(hw, cast, groups, replay_work):
@@ -54,6 +55,179 @@ def _extend(hw, cast, reader, replay_work, normalized):
     modified, groups = frontier
     steps = _widen(hw, cast, groups, replay_work)
     return (*steps, modified, tuple(raw for _, raw in groups)) if steps is not None else None
+
+
+def paired_widen_add(op):
+    """Cheap source filter for a same-layout add of two widened BF16 loads."""
+    if op.opcode != 'arith.addf' or len(op.operands) != 2 or len(op.results) != 1:
+        return False
+    if op.operands[0].uid == op.operands[1].uid or not op.results[0].typ.shape:
+        return False
+    for value in op.operands:
+        cast = value.producer
+        if (value.typ != op.results[0].typ or value.typ.element != 'f32' or cast is None
+                or cast.opcode != 'arith.extf' or len(cast.operands) != 1):
+            return False
+        source = cast.operands[0]
+        if (source.typ.element != 'bf16' or source.producer is None
+                or source.producer.opcode not in ('tt.load', 'hcug.buffer_load')):
+            return False
+    return True
+
+
+def _binary_frontier(hw, work, definitions, aliases, evidence, replay_work, normalized):
+    """An add group only waits on the corresponding packet from each arm."""
+    op, plan = work.source_lowering
+    if work.device_expansion is not None or len(plan.lookups) != 1 or plan.unknown:
+        return
+    key = plan.lookups[0]['primitive']
+    if key not in ('v_add_f32', 'v_pk_add_f32'):
+        return
+    pair = 2 if key == 'v_pk_add_f32' else 1
+    casts, groupings, loaded = [], [], []
+    for uid in work.inputs:
+        cast = definitions.get(uid)
+        if (cast is None or len(cast.inputs) != 1 or id(cast) in aliases
+                or cast.device_expansion is not None or hw.uses[uid] != 1):
+            return
+        load = definitions.get(cast.inputs[0])
+        if (load is None or load.device_expansion is None or load.device_expansion.kind != 'vmem_requests'
+                or id(load) in aliases or (loaded and load is loaded[0])):
+            return
+        frontier = register_packet_frontier(hw, load, normalized)
+        if frontier is None or frontier[0] is not None or not 2 <= len(frontier[1]) <= 4:
+            return
+        groups = dict(frontier[1])
+        if len(groups) != len(frontier[1]) or (groupings and groups.keys() != groupings[0].keys()):
+            return
+        built = _widen(hw, cast, tuple(groups.items()), replay_work)
+        if built is None:
+            return
+        parts, packets = built
+        expansion = proved_expansion(cast, parts, 'register_widen', frontier_inputs=groups.values())
+        if expansion is None:
+            return
+        casts.append((cast, expansion, packets))
+        groupings.append(groups)
+        loaded.append(load)
+    if len(casts) != 2:
+        return
+
+    register_count = sum(map(len, groupings[0]))
+    row, = plan.lookups
+    if row['issued_waves'] != hw.p.warps or row['inferred_instructions_per_wave'] * pair != register_count:
+        return
+    left, right = (part[2] for part in casts)
+    steps, inputs = [], []
+    for group in groupings[0]:
+        if group[0] % pair or len(group) % pair:
+            return
+        sub = hw.primitive(key, 'valu', len(group) // pair)
+        if sub.unknown:
+            return
+        ins = (left[group[0]], right[group[0]])
+        inputs.extend(ins)
+        steps.append(replay_work(hw, op, sub, ins, (('binary-registers', op.uid, group[0]),)))
+    steps.append(Work(0., inputs=tuple(step.outputs[0] for step in steps), outputs=work.outputs, source=work.source))
+    expansion = proved_expansion(work, steps, 'register_binary', frontier_inputs=inputs)
+    if expansion is not None:
+        for cast, widened, _ in casts:
+            aliases[id(cast)] = replace(cast, device_expansion=widened)
+        aliases[id(work)] = replace(work, device_expansion=expansion)
+        evidence.append({'binary_line': work.source, 'load_lines': [item.source for item in loaded],
+                         'widen_packets_per_arm': len(groupings[0])})
+
+
+def scaled_weight_product(op):
+    """A BF16 weight and an already scaled, same-layout F32 tensor."""
+    if op.opcode != 'arith.mulf' or len(op.operands) != 2 or len(op.results) != 1:
+        return None
+    typ = op.results[0].typ
+    if typ.element != 'f32' or not typ.shape or any(v.typ != typ for v in op.operands):
+        return None
+    for weight, scaled in (tuple(op.operands), tuple(reversed(op.operands))):
+        cast, scale = weight.producer, scaled.producer
+        if (cast is None or cast.opcode != 'arith.extf' or len(cast.operands) != 1 or
+                scale is None or scale.opcode != 'arith.mulf'):
+            continue
+        narrow = cast.operands[0]
+        if (narrow.typ.element != 'bf16' or narrow.producer is None or narrow.producer.opcode != 'hcug.buffer_load'
+                or not any(s.producer is not None and s.producer.opcode == 'tt.splat'
+                           and len(s.producer.operands) == 1 and not s.producer.operands[0].typ.shape
+                           for s in scale.operands)):
+            continue
+        return weight.uid, scaled.uid
+    return None
+
+
+def _narrow_frontier(hw, work, definitions, aliases, evidence, replay_work, normalized):
+    """Run a private widen → multiply → BF16 RTNE chain per ready load group.
+
+    Only arithmetic sinks move. Both the shared scale operand and the
+    whole result retain their SSA join, with no new store/alias or wave
+    edges. The fallback is the same priced work after the whole inputs.
+    """
+    op, narrow_plan = work.source_lowering
+    if (len(work.inputs) != 1 or len(work.outputs) != 1 or narrow_plan.component_circuit is None
+            or op.results[0].typ.element != 'bf16' or op.operands[0].typ.shape != op.results[0].typ.shape
+            or op.operands[0].typ.layout != op.results[0].typ.layout):
+        return
+    product = definitions.get(work.inputs[0])
+    if product is None or id(product) in aliases or hw.uses[work.inputs[0]] != 1:
+        return
+    mul, mul_plan = product.source_lowering
+    args = scaled_weight_product(mul)
+    if args is None or mul.block != op.block:
+        return
+    weight, scaled = args
+    cast = definitions.get(weight)
+    if (cast is None or len(cast.inputs) != 1 or hw.uses[weight] != 1 or id(cast) in aliases
+            or cast.device_expansion is not None or product.device_expansion is not None):
+        return
+    widen, widen_plan = cast.source_lowering
+    reader = definitions.get(cast.inputs[0])
+    if (reader is None or id(reader) in aliases or widen.block != op.block or
+            reader.source_lowering[0].block != op.block or len(mul_plan.lookups) != 1):
+        return
+    frontier = register_packet_frontier(hw, reader, normalized)
+    if (frontier is None or frontier[0] is not None or not 2 <= len(frontier[1]) <= 4):
+        return
+    groups = frontier[1]
+    row, = mul_plan.lookups
+    count = sum(len(group) for group, _ in groups)
+    if (row['primitive'] != 'v_mul_f32' or row['issued_waves'] != hw.p.warps or
+            row['inferred_instructions_per_wave'] != count):
+        return
+    widened = _widen(hw, cast, groups, replay_work)
+    if widened is None:
+        return
+    from ..models.ttgir.ttgir_hardware import Plan
+    from ..models.ttgir.ttgir_lowering import bf16_narrow
+    parent = replay_work(hw, op, Plan().add(widen_plan).add(mul_plan).add(narrow_plan),
+                         (*cast.inputs, scaled), work.outputs)
+    parts, results = [], []
+    for (group, _), cast_part in zip(groups, widened[0][:-1]):
+        parts.append(cast_part)
+        start = group[0]
+        product_token = ('normalize-weight-product', op.uid, start)
+        mul_sub = hw.primitive('v_mul_f32', 'valu', len(group))
+        nar_sub = bf16_narrow(hw, len(group), hw.p.warps)
+        if mul_sub.unknown or nar_sub.unknown:
+            return
+        parts.append(replay_work(hw, mul, mul_sub, (*cast_part.outputs, scaled), (product_token,)))
+        result = ('normalize-narrowed-group', op.uid, start)
+        local = replay_work(hw, replace(op, uid=('normalize-narrow', op.uid, start)), nar_sub, (product_token,), (result,))
+        parts.extend((local,) if local.device_expansion is None else local.device_expansion.nodes)
+        results.append(result)
+    parts.append(Work(0., inputs=tuple(results), outputs=work.outputs, source=work.source))
+    expansion = proved_expansion(parent, parts, 'register_weighted_narrow', frontier_inputs=(raw for _, raw in groups))
+    if expansion is not None:
+        aliases[id(cast)] = aliases[id(product)] = None
+        aliases[id(work)] = replace(parent, device_expansion=expansion)
+        evidence.append({'weighted_narrow_line': work.source, 'weight_load_line': reader.source,
+                         'result_packets': len(groups), 'additional_memory_work': False})
+        return {regs: result for (regs, _), result in zip(groups, results)}
+    return None
 
 
 def _square(hw, work, widened, replay_work):
@@ -155,18 +329,22 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
     """Rewrite within one acyclic scope at a time; never cross a loop latch."""
     definitions = {}
     aliases = {}
+    narrow_results = {}
     for n in nodes:
         if isinstance(n, Loop):
             aliases[id(n)] = replace(n, body=expose_register_reductions(hw, n.body, evidence, replay_work, normalized))
             definitions.clear()
+            narrow_results.clear()
             continue
         if isinstance(n, Flow):
             aliases[id(n)] = replace(n, blocks=tuple((name, expose_register_reductions(hw, body, evidence, replay_work, normalized), parents)
                                                     for name, body, parents in n.blocks))
             definitions.clear()
+            narrow_results.clear()
             continue
         if n.barrier or n.gate or n.in_order or n.waits:
             definitions.clear()
+            narrow_results.clear()
             continue
         if n.source_lowering:
             op, plan = n.source_lowering
@@ -174,6 +352,19 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
                     op.opcode in ('hcug.buffer_load', 'tt.load') and n.device_expansion is not None or
                     op.opcode == 'ttg.convert_layout' and plan.lds_packet_stream is not None)):
                 definitions[n.outputs[0]] = n
+            if op.opcode == 'arith.addf' and paired_widen_add(op):
+                _binary_frontier(hw, n, definitions, aliases, evidence, replay_work, normalized)
+            if op.opcode == 'arith.truncf':
+                result = _narrow_frontier(hw, n, definitions, aliases, evidence, replay_work, normalized)
+                if result is not None:
+                    narrow_results[n.outputs[0]] = result
+            if op.opcode == 'hcug.buffer_store' and n.inputs and n.inputs[0] in narrow_results:
+                values = narrow_results[n.inputs[0]]
+                expanded = store_frontier(hw, n, values, replay_work, normalized)
+                if expanded is not None:
+                    aliases[id(n)] = replace(n, device_expansion=expanded)
+                    evidence.append({'normalized_store_line': n.source, 'store_packets': len(values),
+                                     'whole_alias_effect_retained': True})
             if op.opcode != 'tt.reduce' or len(n.inputs) != 1 or plan.register_reduce_suffix is None:
                 continue
             convert = definitions.get(n.inputs[0])
@@ -228,4 +419,4 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
                              'repack_line': repack.source if repack is not None else None,
                              'widen_packets': len(stages) - 1, 'register_fold_steps': len(reduction) - 1,
                              'square_line': square.source if square is not None else None})
-    return [aliases.get(id(n), n) for n in nodes]
+    return [updated for n in nodes if (updated := aliases.get(id(n), n)) is not None]
