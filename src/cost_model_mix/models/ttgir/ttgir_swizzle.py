@@ -84,26 +84,11 @@ class SharedExchangeMap:
         return offset*max(1,self.bitwidth//8),repetition
 
     def direction_vector(self,layout):
-        # HCU largestVectorisation first *permutes* register columns, then
-        # divides out an identity tile on the left. Membership of an address
-        # bit in the register span alone is not enough: e.g. a lane column
-        # that XORs that same bit makes some lanes' vector bases unaligned.
-        # Compute both parts in scratch element-offset coordinates.
-        size = max(1, self.bitwidth // 8)
-        exact = blocked = 0
-        for axis, bases in enumerate(layout.bases[:3]):  # HCU removed the CTA block axis
-            for basis in bases:
-                offset, rep = self.address(layout, basis)
-                bit = (offset // size) | (rep << self.tile_bits)
-                if axis == 0 and _power2(bit) and not exact & bit:
-                    exact |= bit
-                else:
-                    blocked |= bit
-        usable = exact & ~blocked
-        count = 1
-        while count * size < 16 and count < self.tile_elements and usable & count:
-            count <<= 1
-        return count
+        span=_span_solver(layout.columns(('register',)));count=1
+        for column in self.vector+self.bank+self.segment:
+            if count*max(1,self.bitwidth//8)>=16 or _solve(span,column) is None:break
+            count *= 2
+        return min(count,layout.unique_extent('register'))
 
     def register_groups(self,layout):
         vector=max(1,self.direction_vector(layout));groups={}
