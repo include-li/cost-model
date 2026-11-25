@@ -113,30 +113,25 @@ def local_packet_reply_envelope(hw, packet, issuing):
     return warm + packet.get('phase_completion_delta', 0.) if warm is not None else None
 
 
-def wave_cold_delivery(hw, op, packet, spans, issuing, transport_ticks):
-    """Use a matched warm RAW point as the cold post-fill delivery scenario.
-
-    We cannot divide a warm RAW point into lookup/return subparts. Retain
-    the whole warm point on the delivery leg and also keep the full cold
-    idle RAW bound from the issue. This overlaps queue wait with decode and
-    lookup, without allowing a cold consumer to run before physical fill.
-    """
+def measured_wave_l2_reply(hw, op, packet, spans, issuing):
+    """Match one raw instruction with exact divergent offsets and a warm point."""
     if (op.opcode != 'hcug.buffer_load' or hw.p.target != 'hip:gfx936' or hw.p.wave_size != 64
-            or not default_cache(op) or not spans or sum(hi-lo for lo, hi in spans) <= packet['width']):
-        return None  # no exact divergent byte offsets at this wave
-    rows = [row for row in packet['plan'].lookups if row['kind'] == 'vmem_load']
-    if (len(rows) != 1 or rows[0]['issued_waves'] != issuing
-            or rows[0]['inferred_instructions_per_wave'] != 1):
+            or not default_cache(op) or not spans or sum(hi-lo for lo,hi in spans) <= packet['width']):
         return None
+    return local_packet_reply_envelope(hw, packet, issuing)
+
+
+def wave_cold_delivery(hw, op, packet, spans, issuing, transport_ticks):
+    """Keep cold idle RAW and a separately queued fill plus delivery.
+
+    We cannot divide a warm RAW point into lookup/return subparts. Use the
+    whole warm point on delivery. When the port is idle, both clocks must
+    reproduce the matched cold point.
+    """
+    delivery = measured_wave_l2_reply(hw, op, packet, spans, issuing)
     cold = packet.get('transfer_latency', packet['plan'].latency)
-    probe_raw = packet.get('calibrated_raw', cold)
-    _, warm = _reply_price(hw, rows[0], probe_raw)
-    if warm is None:
-        return None
-    delivery = warm + packet.get('phase_completion_delta', 0.)
-    # When the port is idle, both assumptions must still reproduce the
-    # matched cold point. No unsupported width/protocol extrapolation.
-    return delivery if delivery + transport_ticks <= cold else None
+    return delivery if delivery is not None and delivery + transport_ticks <= cold else None
+
 
 def buffer_replies(hw, op, plan):
     """Bind offset variation in the live frame, not a translated cached plan.

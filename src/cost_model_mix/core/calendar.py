@@ -120,6 +120,7 @@ class Timeline(Schedule):
             isinstance(w, Work) and (w.oob_buffer_report or w.wave_vmem_reply)
             and w.logical_wave is not None for w in walk(nodes)) else None)
         self.active_report = False
+        self.active_wave_report = False
         self.active_unmatched = False
         self.placement = placement
         self.device_queue = device_queue
@@ -204,20 +205,25 @@ class Timeline(Schedule):
             oob = (work.oob_buffer_report and self.placement.waves == 1 and not work.reads and
                    not work.writes and self.active_wire is None and set(work.services) <= {'VMEM', 'VALU'}
                    and occupancy.get('VMEM', 0.) > 0.)
-            qualified = oob or (work.reads and not work.writes and work.logical_wave is None
-                         and self.active_wire is not None
-                         and self.active_wire.report_kind == PLAIN_BUFFER
-                         and not self.active_wire.port_bytes and set(work.services) == {'VMEM', 'MEMORY_HBM'}
-                         and occupancy.get('MEMORY_HBM', 0.) > 0.
-                         and (self.placement.waves == 1 or exact_waves == tuple(range(self.placement.waves)))
-                         and self.active_wire.tail == max(work.latency, (work.completion or {}).get('MEMORY_HBM',0.)))
+            raw_report = (work.reads and not work.writes and self.active_wire is not None
+                          and self.active_wire.report_kind == PLAIN_BUFFER
+                          and not self.active_wire.port_bytes and set(work.services) == {'VMEM','MEMORY_HBM'}
+                          and occupancy.get('MEMORY_HBM',0.) > 0.
+                          and self.active_wire.tail == max(work.latency,(work.completion or {}).get('MEMORY_HBM',0.)))
+            qualified = oob or (raw_report and work.logical_wave is None and
+                                (self.placement.waves == 1 or exact_waves == tuple(range(self.placement.waves))))
+            self.active_wave_report = bool(raw_report and self.wave_vmem_returns is not None
+                                           and work.wave_vmem_reply and work.logical_wave is not None
+                                           and exact_waves == (work.logical_wave,)
+                                           and self.active_wire.read_key is not None
+                                           and self.active_wire.l2_reply_ticks is not None)
             self.active_report = qualified and (self.vmem_order_known or (
                 self.active_wire is not None and self.active_wire.read_key is not None
                 and self.active_wire.l2_reply_ticks is not None))
             self.active_unmatched = self.track_unmatched_vmem and not self.active_report
             if not qualified:
                 self.vmem_order_known = False
-        if self.active_wire is not None and not self.active_report and self.active_wire.l2_reply_ticks is not None:
+        if self.active_wire is not None and not (self.active_report or self.active_wave_report) and self.active_wire.l2_reply_ticks is not None:
             self.active_wire = replace(self.active_wire, l2_reply_ticks=None)
         if self.placement and work.wave_services:
             self.active_lanes = self.placement.lanes(work.wave_services)
@@ -234,6 +240,7 @@ class Timeline(Schedule):
         finally:
             self.active_wire=None
             self.active_report=False
+            self.active_wave_report=False
             self.active_unmatched=False
             self.active_lanes = {}
             self.active_issuers = ()
@@ -249,7 +256,7 @@ class Timeline(Schedule):
         return super().memory_completion_lag(work, port, completion, reuse_delivery)
 
     def issue_completion_latency(self, work):
-        if self.active_report and self.active_wire is not None and self.active_wire.l2_reply_ticks is not None:
+        if (self.active_report or self.active_wave_report) and self.active_wire is not None and self.active_wire.l2_reply_ticks is not None:
             # The physical-request vertex still supplies the full cold RAW
             # when there is no hit. Do not also anchor that RAW at issue:
             # that would defeat a valid hot response even with no queue.
@@ -271,8 +278,6 @@ class Timeline(Schedule):
             # CTA (e.g. residual store before a normalization weight read).
             finish = self.checkpoint(self.join_clocks(self.vmem_reply_clock, self.vmem_unmatched_clock, finish))
             self.vmem_reply_clock = finish
-        elif self.active_unmatched:
-            self.vmem_unmatched_clock = self.checkpoint(self.join_clocks(self.vmem_unmatched_clock, finish))
         if self.wave_vmem_returns is not None and (work.counter == 'vmem' or work.request == 'vmem'
                 or work.services.get('VMEM', 0.) or work.wave_vmem_reply):
             # Buffer results are observed in-order within a reporting wave.
@@ -285,6 +290,10 @@ class Timeline(Schedule):
                 self.wave_vmem_returns[wave] = order
                 if work.oob_buffer_report or work.wave_vmem_reply:
                     finish = order
+        if self.active_unmatched:
+            # A later full-wave-group report is still conservatively held
+            # by all unmatched earlier events, *after* same-wave ordering.
+            self.vmem_unmatched_clock = self.checkpoint(self.join_clocks(self.vmem_unmatched_clock, finish))
         return finish
 
     def issue_floor(self, issue):

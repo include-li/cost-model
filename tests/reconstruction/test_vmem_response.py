@@ -168,3 +168,20 @@ class VMEMReplyTests(unittest.TestCase):
             self.assertEqual(buffer_replies(hw,op,plan),(('',None),))
             state.active_lanes,state.stride=64,1<<30  # raw byte offsets wrap to the same 32-bit value
             self.assertEqual(buffer_replies(hw,op,plan),(('',None),))
+
+    def test_wave_private_warm_result_keeps_only_its_wave_report_dependency(self):
+        # Keep the original HBM issue clocks. Only the returned value of
+        # the matching L2 request changes, and only after a completed fill.
+        def scoped(work, w):
+            return replace(work, logical_wave=w, wave_vmem_reply=True,
+                           wave_services=(('VMEM', w, 1.),))
+        seed = scoped(read('fill','same'),0)
+        old = replace(read('uncertain','other',('fill',),hot=None,report=''),latency=600., wire=Wire(64,600.))
+        matched = scoped(read('hot','same',('fill',)),0)
+        consumer = Work(700., inputs=('hot',))
+        other, p = replay([seed,scoped(old,1),matched,consumer],waves=2)
+        self.assertEqual(other,820.)
+        self.assertEqual(p['l2_response_retimed_reads'],1)
+        same, q = replay([seed,scoped(old,0),matched,consumer],waves=2)
+        self.assertEqual(same,1400.)
+        self.assertEqual(q['l2_response_retimed_reads'],1)

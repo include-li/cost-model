@@ -8,7 +8,7 @@ from .algebra import Work, proved_expansion
 from .memory import Region
 from .source_cache_replay import Wire
 from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
-from .source_vmem_response import local_packet_reply_envelope, wave_cold_delivery
+from .source_vmem_response import PLAIN_BUFFER, local_packet_reply_envelope, measured_wave_l2_reply, wave_cold_delivery
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +131,7 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
                               wave_services=(('VMEM', w, issue),), oob_buffer_report=True))
             continue
         charged = amounts[w]
-        fill_wire, charge, completion = None, (), {}
+        fill_wire, charge, completion, warm = None, (), {}, None
         if charged:
             completion['MEMORY_HBM'] = hbm * charged/wire.bytes
             occupancy.update(completion)
@@ -146,10 +146,15 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
                    if wire.read_key is not None and not depends[w] else None)
             projected = (frame.project(op, region, hw.eval.pid, alignment, capacity_only=True)
                          if frame is not None and wire.l2_line_bound else None)
-            delivery = (wave_cold_delivery(hw, op, packet, proof.spans[w], len(issuing), completion['MEMORY_HBM'])
-                        if key is None and 'width' in packet else None)
+            delivery = None
+            if 'width' in packet:
+                if key is None:
+                    delivery = wave_cold_delivery(hw, op, packet, proof.spans[w], len(issuing), completion['MEMORY_HBM'])
+                else:
+                    warm = measured_wave_l2_reply(hw, op, packet, proof.spans[w], len(issuing))
             fill_wire = Wire(charged, max(latency, completion['MEMORY_HBM']), read_key=key,
-                             cold_delivery_ticks=delivery,
+                             cold_delivery_ticks=delivery, l2_reply_ticks=warm,
+                             report_kind=PLAIN_BUFFER if warm is not None else '',
                              read_scope=wire.read_scope,
                              immutable_l2_bytes=immutable_footprint_bound(key) if key is not None else 0,
                              private_projection=projected if key is not None and wire.read_scope & ReadScope.CTA else None,
@@ -161,7 +166,7 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
                           memory=work.memory, reads=True, source=work.source,
                           issue=occupancy, completion=completion, counter=work.counter, logical_wave=w,
                           wave_services=(('VMEM', w, issue),), wire=fill_wire, backing_charges=charge,
-                          wave_vmem_reply=local))
+                          wave_vmem_reply=local or warm is not None))
         ready[w] = fill[0]
         if depends[w]:
             # A local response is not the data-ready result until every
