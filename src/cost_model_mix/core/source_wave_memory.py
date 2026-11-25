@@ -61,7 +61,7 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
             wire.l2_reply_ticks is not None or wire.reload_of is not None or work.stream_feed or
             work.barrier or work.gate or work.in_order or work.request or work.waits or work.cold_raw is not None or
             not work.reads or work.writes or not isinstance(work.memory, Region) or not work.memory.complete or
-            len(work.outputs) != 1 or len(plan.issue_packets) != 1):
+            len(work.outputs) != 1 or (packet is None and len(plan.issue_packets) != 1)):
         return None
     if work.device_expansion is not None and any(p.wire is not None and p.wire.l2_reply_ticks is not None
                                                  for p in work.device_expansion.nodes):
