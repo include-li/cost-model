@@ -8,6 +8,7 @@ from .algebra import Work, proved_expansion
 from .memory import Region
 from .source_cache_replay import Wire
 from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
+from .source_vmem_response import wave_cold_delivery
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +125,10 @@ def prepare_wave_load(hw, work, op, plan, alignment):
                    if wire.read_key is not None and not depends[w] else None)
             projected = (frame.project(op, region, hw.eval.pid, alignment, capacity_only=True)
                          if frame is not None and wire.l2_line_bound else None)
+            delivery = (wave_cold_delivery(hw, op, packet, proof.spans[w], len(actors), completion['MEMORY_HBM'])
+                        if key is None and 'width' in packet else None)
             fill_wire = Wire(charged, max(latency, completion['MEMORY_HBM']), read_key=key,
+                             cold_delivery_ticks=delivery,
                              read_scope=wire.read_scope,
                              immutable_l2_bytes=immutable_footprint_bound(key) if key is not None else 0,
                              private_projection=projected if key is not None and wire.read_scope & ReadScope.CTA else None,

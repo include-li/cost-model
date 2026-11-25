@@ -831,6 +831,11 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
             if work.wave_memory_release is not None:
                 key = 'wave_raw_stores_bound' if work.writes else 'wave_raw_loads_bound'
                 evidence[key] = evidence.get(key, 0) + 1
+                if work.reads:
+                    cold = sum(part.wire is not None and part.wire.cold_delivery_ticks is not None
+                               for part in work.wave_memory_release.parts)
+                    if cold:
+                        evidence['cold_delivery_waves_bound'] = evidence.get('cold_delivery_waves_bound', 0) + cold
             if scratch is not None:
                 work.scratch_begin = index == 0
                 work.scratch_end = index == scratch
@@ -1004,7 +1009,7 @@ def score_stage(model, record, instance, grid):
     result = {'score': cost, **memory_proof, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
               'phases': combined, 'calendar': replay_proof, 'loops': [loop for row in reports for loop in row['loops']]}
-    for kind in ('wave_local_packets', 'wave_local_edges', 'entry_smem_removed_address_instructions', 'wave_raw_loads_bound', 'wave_raw_stores_bound'):
+    for kind in ('wave_local_packets', 'wave_local_edges', 'entry_smem_removed_address_instructions', 'wave_raw_loads_bound', 'wave_raw_stores_bound', 'cold_delivery_waves_bound'):
         if any(kind in row for row in reports):
             result[kind] = sum(row.get(kind, 0) for row in reports)
     # The source summary is not an ordering certificate after an

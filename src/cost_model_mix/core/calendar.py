@@ -235,6 +235,15 @@ class Timeline(Schedule):
             self.active_issuers = ()
             self.dispatch_pending = False
 
+    def memory_completion_lag(self, work, port, completion, reuse_delivery):
+        wire = self.active_wire
+        if (port == 'MEMORY_HBM' and wire is not None and wire.cold_delivery_ticks is not None
+                and wire.read_key is None and not wire.port_bytes and not work.writes):
+            # The issue/idle-RAW event remains separate. A congested HBM
+            # gate only extends the physical transfer and return leg.
+            return completion + wire.cold_delivery_ticks
+        return super().memory_completion_lag(work, port, completion, reuse_delivery)
+
     def issue_completion_latency(self, work):
         if self.active_report and self.active_wire is not None and self.active_wire.l2_reply_ticks is not None:
             # The physical-request vertex still supplies the full cold RAW

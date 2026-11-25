@@ -34,6 +34,7 @@ class Wire:
     private_group_covers: tuple = ()  # candidate line-cover witnesses in the same private group
     l2_line_bound: int = 0  # distinct backing-line upper bound across all representative translations
     l2_feed_ticks: float = 0.  # independent full-wave raw read feed, only on a confirmed L2 route
+    cold_delivery_ticks: float | None = None  # bounded return leg after a separately replayed cold fill
 
     def port(self, resource):
         if not self.port_bytes:
