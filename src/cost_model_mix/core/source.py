@@ -24,6 +24,7 @@ from .memory import Region, from_geometry
 from .source_lds_address import share_lds_read_bases
 from .source_lds_read_packing import pack_scalar_lds_reads
 from .source_scalar_controls import prove_scalar_controls
+from .source_integer_packets import prove_integer_packets
 from .source_membar import (large_conversion_at_zero, local_barriers, only_transient_lds,
                            plain_explicit_lds_ceiling, scratch_last_phase)
 from .source_device_packets import attach_memory_packets, expand_memory, packet_proof, single_masked_reply_quota
@@ -799,6 +800,8 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
         scalar_controls = getattr(hw, 'scalar_controls', None)
         if scalar_controls is not None:
             plan = scalar_controls.plan(hw, op, plan)
+        if getattr(hw, 'integer_packets', None) is not None:
+            plan = hw.integer_packets.plan(op, plan)
         missing = {key: value for key, value in plan.unknown.items() if value}
         if missing:
             raise Unscorable('Unpriced lowered work', 'missing_primitive', {'line': op.source_line, 'unknown_work': missing})
@@ -935,6 +938,7 @@ def score_stage(model, record, instance, grid):
         hw.strided_feed = strided_feed
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
         hw.scalar_controls = prove_scalar_controls(hw) if hw.source_operand_frontiers else None
+        hw.integer_packets = prove_integer_packets(hw) if hw.source_operand_frontiers else None
         plateaus = getattr(model.cal, 'cache_knees', {}).get('platform_ends', ())
         if hw.source_operand_frontiers and launch_blocks <= units and plateaus:
             hw.local_read_window = LocalReadWindow(plateaus[0])
