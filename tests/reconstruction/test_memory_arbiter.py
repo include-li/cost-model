@@ -1,7 +1,7 @@
 """Aggregate HBM admission keeps in-CU order and physical work accounting."""
 import unittest
 
-from cost_model_mix.core.memory_arbiter import FairMemoryQueue
+from cost_model_mix.core.memory_arbiter import FairMemoryQueue, ConcurrentIngress
 from cost_model_mix.core.algebra import Work
 from cost_model_mix.core.calendar import replay_streaming_device
 
@@ -53,3 +53,26 @@ class MemoryArbiterTests(unittest.TestCase):
         self.assertEqual(fair['scheduled_ctas'], 8)
         self.assertEqual(fair['device_port_work'], {'MEMORY_HBM': 104.})
         self.assertEqual(fair['device_port_work'], base['device_port_work'])
+
+
+class ConcurrentIngressTests(unittest.TestCase):
+    def test_new_issuer_shares_remaining_service_not_the_completed_prefix(self):
+        channel = ConcurrentIngress()
+        channel.enqueue(0., 0, 10., 'long')
+        channel.enqueue(2., 1, 3., 'short')
+        channel.enqueue(3., 0, 1., 'next same CU')
+        self.assertEqual(channel.complete(), (8., 'short'))
+        self.assertEqual(channel.complete(), (13., 'long'))
+        self.assertEqual(channel.complete(), (14., 'next same CU'))
+        self.assertFalse(channel)
+        channel.enqueue(100., 0, 1., 'after idle')
+        self.assertEqual(channel.complete(), (101., 'after idle'))
+
+    def test_cu_streaming_returns_after_charged_work_and_preserves_port_total(self):
+        from cost_model_mix.core.source_cache_replay import Wire
+        work = Work(10., {'VMEM': 1., 'MEMORY_HBM': 4.}, reads=True, outputs=(1,), wire=Wire(64, 10.))
+        output, p = replay_streaming_device([([work], 1.)], 4, 4, 1, fair_hbm_ingress=True)
+        self.assertEqual(output, 22.)  # 4*4 backing, then 10 - 4 delivery
+        self.assertEqual(p['device_port_work'], {'MEMORY_HBM': 16.})
+        self.assertEqual(p['scheduled_ctas'], 4)
+        self.assertIn('concurrent', p['hbm_ingress'])

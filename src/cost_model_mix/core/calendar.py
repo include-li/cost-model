@@ -118,8 +118,6 @@ class Timeline(Schedule):
         self.active_report = False
         self.active_unmatched = False
         self.placement = placement
-        self.wave_mode_enabled = bool(placement and any(getattr(w, 'fixed_steps', None)
-            or getattr(w, 'wave_mode_boundary', 0) for w in walk(nodes)))
         self.device_queue = device_queue
         self.active_lanes = {}
         self.active_issuers = ()
@@ -219,20 +217,16 @@ class Timeline(Schedule):
             self.active_wire = replace(self.active_wire, l2_reply_ticks=None)
         if self.placement and work.wave_services:
             self.active_lanes = self.placement.lanes(work.wave_services)
-            if self.placement.wave_dispatch_quantum or self.wave_mode_enabled:
+            if self.placement.wave_dispatch_quantum:
                 self.active_issuers = tuple(sorted({wave for port, wave, amount in work.wave_services if amount > 0.}))
-                self.dispatch_pending = bool(self.active_issuers and self.placement.wave_dispatch_quantum)
+                self.dispatch_pending = bool(self.active_issuers)
         try:
             super().issue(work)
             if work.barrier and work.barrier_scope == 'lds_publication':
                 # The barrier's control clock already joins every prior
                 # instruction's issue. No stale wave-local chains cross it.
                 self.whole_issue.clear()
-                if self.wave_mode_enabled:
-                    self.wave_issue = {key: clock for key, clock in self.wave_issue.items()
-                                       if key[0] in ('mode_prefix', 'mode_release')}
-                else:
-                    self.wave_issue.clear()
+                self.wave_issue.clear()
         finally:
             self.active_wire=None
             self.active_report=False
@@ -275,14 +269,6 @@ class Timeline(Schedule):
             self.vmem_reply_clock = finish
         elif self.active_unmatched:
             self.vmem_unmatched_clock = self.checkpoint(self.join_clocks(self.vmem_unmatched_clock, finish))
-        if self.wave_mode_enabled and any(p in work.services for p in ('VALU', 'SALU', 'SFU')):
-            # a scalar or vector op may write a wave's predicate/mode; an
-            # ordinary VMEM packet cannot clobber the arithmetic state.
-            for wave in self.active_issuers or range(self.placement.waves):
-                key = 'mode_prefix', wave
-                self.wave_issue[key] = self.checkpoint(self.join_clocks(self.wave_issue.get(key, {}), finish))
-                if work.wave_mode_boundary > 0:
-                    self.wave_issue['mode_release', wave] = finish
         return finish
 
     def issue_floor(self, issue):
@@ -297,12 +283,7 @@ class Timeline(Schedule):
             wave = work.logical_wave
             clocks = (self.join_clocks(self.whole_issue.get(p, {}), self.wave_issue.get((p, wave), {}))
                       for p in families)
-        if self.wave_mode_enabled and (families or work.barrier or work.in_order or work.waits or work.gate):
-            affected = self.active_issuers or range(self.placement.waves)
-            clocks = (*clocks, *(self.wave_issue.get(('mode_release', w), {}) for w in affected))
-            if work.wave_mode_boundary < 0:
-                clocks = (*clocks, *(self.wave_issue.get(('mode_prefix', w), {}) for w in affected))
-        if not self.active_issuers or not self.placement.wave_dispatch_quantum:
+        if not self.active_issuers:
             return clocks
         # The same wave cannot dispatch two instructions to two pipes in
         # one issue slot. This is an admission interlock, not a dependency
@@ -361,9 +342,6 @@ class Timeline(Schedule):
         services = work_totals([node])
         incoming, _ = live_in([node])
         ready = self.join_clocks(self.pc, self.control, *(self.values[v] for v in incoming if v in self.values))
-        if self.wave_mode_enabled:
-            ready = self.join_clocks(ready, *(self.wave_issue.get(('mode_release', w), {})
-                                              for w in range(self.placement.waves)))
         admitted = self.reserve(ready, services)
         scope.control = admitted
         scope.run_node(node)
@@ -373,8 +351,6 @@ class Timeline(Schedule):
         self.__dict__.update(scope.__dict__)
         self.whole_issue = dict(self.ports)
         self.wave_issue.clear()
-        if self.wave_mode_enabled:
-            self.wave_issue.update({('mode_prefix', w): self.finish for w in range(self.placement.waves)})
 
     def emit_loop(self, node):
         # Snapshot incoming/yielded clocks before binding any argument. For
@@ -1420,12 +1396,21 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     waiting = defaultdict(deque)
     hbm_key = (-1, 'MEMORY_HBM')
     fair_hbm = None
+    hbm = None
+    # Disjoint issuer scopes can share the byte port concurrently. Leave
+    # cross-CTA fill joining and the store/reload chronology on their
+    # existing calendars; their publication ordering is not interchangeable
+    # with an independent CU-queue completion.
+    if (fair_hbm_ingress and compute_units > 1 and not reuse_capacity and not common
+            and all(req is None or req.read_token is None or req.private for row in requests for req in row)):
+        from .memory_arbiter import ConcurrentIngress
+        hbm = ConcurrentIngress()
     # Independent CU clients, or *equal-sized* replica groups of clients,
     # compete for the aggregate transport. A group's joined return is
     # still the last replica's result. The ingress order cannot depend on
     # whether a read also has enough address evidence for hot L2 replay.
     # Preserve FIFO when the store-prime protocol relies on that ordering.
-    if (compute_units > 1 and not reuse_capacity and
+    if (hbm is None and compute_units > 1 and not reuse_capacity and
             (fair_hbm_ingress or replicas == 1 and
              any(r is not None and r.join_pending for row in requests for r in row))):
         from .memory_arbiter import FairMemoryQueue
@@ -1477,8 +1462,18 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     for slot in range(min(resident, math.ceil(blocks / compute_units))):
         for cu in range(compute_units):
             launch(cu, 0., slot)
-    while calendar:
-        ready, cta, index, wake = heapq.heappop(calendar)
+    chronological = 0.
+    while calendar or hbm:
+        transport_done = None
+        if hbm and (not calendar or hbm.next_completion() <= calendar[0][0]):
+            transport_done, (cta, index, enqueued, stamp) = hbm.complete()
+            ready, wake = transport_done, ''
+        else:
+            ready, cta, index, wake = heapq.heappop(calendar)
+        if hbm is not None:
+            # A hot-return retime can rebase a symbolic dependency, not
+            # send an already-decoded request back into physical time.
+            chronological = ready = max(chronological, ready)
         fair_wake = False
         if wake:
             queue = waiting[wake]
@@ -1490,7 +1485,19 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
         _, _, services = state.graph
         ports = services[index]
         request = routes[index]
-        if request is not None:
+        if transport_done is not None:
+            amount, extra, _ = request.cold
+            # The static graph expects the beginning of the last replica's
+            # byte service. Use that clock for its return edge, with an
+            # explicit floor at physical completion for subsequent events.
+            ready = max(enqueued, transport_done - (amount - extra))
+            port_work['MEMORY_HBM'] += amount
+            if request.read_token is not None:
+                read_id = (cta, request.read_token)
+                private_reads[cta].add(read_id)
+                tail = max(0., ready + request.wire.tail - transport_done)
+                readonly.admit(read_id, transport_done, stamp, tail, False)
+        elif request is not None:
             origin = request.port
             port = wake[1] if wake else origin
             wire, request_bytes = request.wire, request.request_bytes
@@ -1551,6 +1558,13 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                     wake = ''
             hot = read_id is not None and port == 'MEMORY_L2'
             amount, join_delay, warmed_response = request.hot if hot else request.cold
+            if hbm is not None and port == 'MEMORY_HBM':
+                stamp = ledger.stamp(ready) if read_id is not None else 0
+                if ledger is not None:
+                    ledger.admit(ready, footprint)
+                failed_read_route.discard(event_key)
+                hbm.enqueue(ready, cu, amount, (cta, index, ready, stamp))
+                continue
             busy = device.get(port, 0.)
             feed = request.hot_feed if hot else 0.
             if feed:
@@ -1652,6 +1666,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                 local[port] = start + amount
             ready = start
         if index == len(services) - 1:
+            if transport_done is not None:
+                ready = max(ready, transport_done)
             del active[cta]
             if ledger is not None:
                 del stores[cta]
@@ -1663,8 +1679,12 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             end = max(end, ready)
             launch(cu, ready, state.slot)
         else:
-            for arrival, child in ready_successors(state, index, ready):
-                heapq.heappush(calendar, (arrival, cta, child, ''))
+            if transport_done is None:
+                for arrival, child in ready_successors(state, index, ready):
+                    heapq.heappush(calendar, (arrival, cta, child, ''))
+            else:
+                for arrival, child in ready_successors(state, index, ready):
+                    heapq.heappush(calendar, (max(arrival, transport_done), cta, child, ''))
     if active or launched != blocks:
         raise ValueError('Device replay did not retire every scheduled CTA')
     finish = max(end, buffer_feed_free, max(device.values(), default=0.),
@@ -1673,7 +1693,10 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                     'active_cus': compute_units * replicas, 'scheduled_events': scheduled_events * replicas,
                     'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}
     proof['device_port_work'] = dict(port_work)
-    if fair_hbm is not None:
+    if hbm is not None:
+        proof['hbm_ingress'] = 'concurrent equal CU-head share of the measured aggregate byte port'
+        proof['contract'] = 'private/cohort-local reads; shared byte service without a bank map'
+    elif fair_hbm is not None:
         proof['hbm_ingress'] = ('per-CU virtual finish at the measured aggregate byte port' if replicas == 1 else
                                 'equal CU group virtual finish at the measured aggregate byte port')
         if fair_hbm_ingress:
