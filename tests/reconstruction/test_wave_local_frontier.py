@@ -12,6 +12,19 @@ from cost_model_mix.models.ttgir.linear_layout import LinearLayout
 
 
 class WaveLocalFrontier(unittest.TestCase):
+    def test_dispatch_slot_interlocks_only_the_same_wave_and_not_its_writeback(self):
+        def issue(port, output, wave, latency):
+            return Work(latency, {port: 1.}, outputs=(output,), issue={port: 1.},
+                        logical_wave=wave, wave_services=((port, wave, 1.),))
+        lhs = issue('VALU', 'alu', 0, 7.)
+        rhs = issue('VMEM', 'vmem', 0, 10.)
+        other_wave = replace(rhs, logical_wave=1, wave_services=(('VMEM', 1, 1.),))
+        placement = WavePlacement(4, 2, 2., wave_dispatch_quantum=2.)
+        same, _ = replay([([lhs, rhs], 1.)], 1, 1, placement=placement)
+        independent, _ = replay([([lhs, other_wave], 1.)], 1, 1, placement=placement)
+        self.assertEqual(independent, 10.)
+        self.assertEqual(same, 12.)  # + dispatch slot, not + the 7 tick writeback
+
     def test_sibling_wave_does_not_hold_a_ready_consumer(self):
         def valu(inputs, output, wave):
             return Work(6., {'VALU': 2.}, inputs, (output,), issue={'VALU': 2.},

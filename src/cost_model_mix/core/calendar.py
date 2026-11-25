@@ -120,6 +120,8 @@ class Timeline(Schedule):
         self.placement = placement
         self.device_queue = device_queue
         self.active_lanes = {}
+        self.active_issuers = ()
+        self.dispatch_pending = False
         self.whole_issue = {}
         self.wave_issue = {}
         self.opaque = 0
@@ -141,6 +143,15 @@ class Timeline(Schedule):
         return self.clock_rows.shift(clock, amount)
 
     def reserve(self, arrival, services):
+        start = self.reserve_ports(arrival, services)
+        if self.dispatch_pending and services:
+            self.dispatch_pending = False
+            admitted = self.shift_clock(start, self.placement.wave_dispatch_quantum)
+            for wave in self.active_issuers:
+                self.wave_issue['wave_dispatch', wave] = admitted
+        return start
+
+    def reserve_ports(self, arrival, services):
         groups = admission_groups(services, self.placement, self.active_lanes)
         if not groups:
             return arrival
@@ -206,6 +217,9 @@ class Timeline(Schedule):
             self.active_wire = replace(self.active_wire, l2_reply_ticks=None)
         if self.placement and work.wave_services:
             self.active_lanes = self.placement.lanes(work.wave_services)
+            if self.placement.wave_dispatch_quantum:
+                self.active_issuers = tuple(sorted({wave for port, wave, amount in work.wave_services if amount > 0.}))
+                self.dispatch_pending = bool(self.active_issuers)
         try:
             super().issue(work)
             if work.barrier and work.barrier_scope == 'lds_publication':
@@ -218,6 +232,8 @@ class Timeline(Schedule):
             self.active_report=False
             self.active_unmatched=False
             self.active_lanes = {}
+            self.active_issuers = ()
+            self.dispatch_pending = False
 
     def issue_completion_latency(self, work):
         if self.active_report and self.active_wire is not None and self.active_wire.l2_reply_ticks is not None:
@@ -251,12 +267,19 @@ class Timeline(Schedule):
 
     def issue_clocks(self, work, families):
         if self.placement is None or work.logical_wave is None:
-            return super().issue_clocks(work, families)
-        # No per-CTA ordering between the private wave streams. If two of
-        # them share a physical SIMD the outer ready queue still serializes
-        # its issue port. A grouped instruction is an issue join.
-        wave = work.logical_wave
-        return (self.join_clocks(self.whole_issue.get(p, {}), self.wave_issue.get((p, wave), {})) for p in families)
+            clocks = super().issue_clocks(work, families)
+        else:
+            # Separate waves can enter different pipelines concurrently.
+            # Sharing a SIMD is decided on the physical service ports.
+            wave = work.logical_wave
+            clocks = (self.join_clocks(self.whole_issue.get(p, {}), self.wave_issue.get((p, wave), {}))
+                      for p in families)
+        if not self.active_issuers:
+            return clocks
+        # The same wave cannot dispatch two instructions to two pipes in
+        # one issue slot. This is an admission interlock, not a dependency
+        # on execution/return or another CUDA-style resource reservation.
+        return (*clocks, *(self.wave_issue.get(('wave_dispatch', w), {}) for w in self.active_issuers))
 
     def record_issue(self, work, port, finish):
         if self.placement is None or work.logical_wave is None:
