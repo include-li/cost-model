@@ -1,4 +1,4 @@
-"""Issue-order boundaries for source-proved retained runtime loops."""
+"""Issue-order boundaries for source-proved, retained single-wave loops."""
 
 from dataclasses import dataclass, replace
 
@@ -21,14 +21,13 @@ def retained_for_control(hw, op, count, body, replay_work):
     """Recognize a bounded replay of a *runtime* HCU scalar backedge.
 
     Binding a launch scalar gives the analysis an iteration count, not a
-    compiler specialization. Each executing wave visits a scalar PC with
-    an i32 ABI upper bound and no software pipeline. The grouped replay
-    joins the participating issue frontier before the next grouped body.
-    This does not issue a CTA barrier, drain a memory counter or wait for
-    the previous arithmetic's writeback. A compile-time unrolled loop and
-    complex / explicitly pipelined loops do not use this estimate.
+    compiler specialization. Ordinary W1 code with an i32 ABI upper bound
+    and no async pipeline still visits a scalar PC each iteration. Charge
+    its scalar control and order later issue after the branch, without
+    inserting a VMEM/LGKM drain or making it wait for carried writeback.
+    Constant-unrolled, multi-wave and more complex control use old rules.
     """
-    if (op.opcode!='scf.for' or count<2 or len(op.bounds)!=3
+    if (op.opcode!='scf.for' or count<2 or len(op.bounds)!=3 or hw.p.warps!=1
             or getattr(hw.p,'target',None)!='hip:gfx936' or hw.p.wave_size!=64):
         return None
     lower,upper,step=op.bounds
@@ -41,12 +40,11 @@ def retained_for_control(hw, op, count, body, replay_work):
                     or item.opcode in ('tt.call','func.call','tt.elementwise_inline_asm')
                     or any(s in item.opcode for s in ('async','barrier','wait'))) for item in body.operations)):
         return None
-    waves = hw.p.warps
-    compare=hw.primitive('s_cmp_lt_i32','salu',1,waves=waves,
+    compare=hw.primitive('s_cmp_lt_i32','salu',1,waves=1,
                          notes='i32 runtime induction bound in a retained HCU scf.for.')
-    increment=hw.primitive('s_add_u32','salu',1,waves=waves,
+    increment=hw.primitive('s_add_u32','salu',1,waves=1,
                            notes='Per-iteration scalar index increment for a retained HCU loop.')
-    branch=hw.primitive('s_branch','control',1,waves=waves,
+    branch=hw.primitive('s_branch','control',1,waves=1,
                         notes='Scalar loop PC transfer, with no implicit memory-counter wait.')
     if compare.unknown or increment.unknown or branch.unknown:
         return None
