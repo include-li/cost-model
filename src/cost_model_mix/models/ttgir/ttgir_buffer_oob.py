@@ -51,3 +51,16 @@ def store_issue_waves(hw, op, layout, register, geometry):
         return (), False
     redundant = bool(layout.free_bits('lane') or layout.free_bits('warp'))
     return tuple(w for w, row in enumerate(waves) if not row['active_lanes']), redundant
+
+
+def masked_load_issue_waves(hw, op, width, bound_states, compile_states):
+    """A launch-only false predicate still emits a zero-result raw request."""
+    p = hw.p
+    if (p.target != 'hip:gfx936' or p.wave_size != 64 or p.warps <= 1
+            or op.opcode != 'hcug.buffer_load' or len(op.operands) != 3
+            or width not in (2, 4, 8, 16) or not default_cache(op)
+            or len(bound_states) != p.warps*64 or len(compile_states) != p.warps*64):
+        return ()
+    return tuple(w for w in range(p.warps)
+                 if all(bound_states[i] == 'known_false' and compile_states[i] == 'unresolved'
+                        for i in range(w*64, (w+1)*64)))

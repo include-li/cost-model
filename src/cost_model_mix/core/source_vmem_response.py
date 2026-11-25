@@ -95,6 +95,24 @@ def buffer_reply(hw, op, packet, raw, *, proved_offsets):
 
 
 
+
+def oob_reply_envelope(hw, packet, issuing):
+    """Use an independently matched warm RAW envelope of the same opcode.
+
+    OOB decode publishes zero without an external line, not an instant
+    VGPR write. We do not infer an OOB latency or waive prior VMEM results;
+    the matched warm clock is the conservative local response scenario.
+    """
+    rows = [row for row in packet['plan'].lookups if row['kind'] == 'vmem_load']
+    if (len(rows) != 1 or rows[0]['issued_waves'] != issuing
+            or rows[0]['inferred_instructions_per_wave'] != 1):
+        return None
+    cold = packet.get('transfer_latency', packet['plan'].latency)
+    raw = packet.get('calibrated_raw', cold)
+    _, warm = _reply_price(hw, rows[0], raw)
+    return warm + packet.get('phase_completion_delta', 0.) if warm is not None else None
+
+
 def wave_cold_delivery(hw, op, packet, spans, issuing, transport_ticks):
     """Use a matched warm RAW point as the cold post-fill delivery scenario.
 
