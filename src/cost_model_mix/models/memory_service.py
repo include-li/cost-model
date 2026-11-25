@@ -183,9 +183,13 @@ def packet_frontier(ready, owners, latency, issue_demand, *, issue_only=()):
     if not owners:
         return 0.
     arrival = max(ready[wave] for wave in owners)
-    for wave in (*owners, *issue_only):
+    for wave in owners:
         ready[wave] += max((value for (key, index), value in issue_demand.items() if index == wave), default=0.)
-    return max(arrival + latency, max((ready[wave] for wave in issue_only), default=0.))
+    finish = arrival + latency
+    for wave in issue_only:
+        ready[wave] += max((value for (key, index), value in issue_demand.items() if index == wave), default=0.)
+        finish = max(finish, ready[wave])
+    return finish
 
 
 class PacketTraffic:

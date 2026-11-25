@@ -29,7 +29,7 @@ def fixture(offsets, alignment=64):
 
 class EntrySMEM(unittest.TestCase):
     def test_adjacent_16_words_share_one_completion_and_alias(self):
-        hw, nodes, evidence, replay = fixture(range(16))
+        hw, nodes, evidence, replay = fixture(range(16), alignment=4)
         (wide,) = combine_entry_smem(hw, nodes, evidence, replay)
         self.assertEqual(wide.outputs, tuple(x.outputs[0] for x in nodes))
         self.assertEqual(wide.inputs, tuple(x.inputs[0] for x in nodes))
@@ -38,7 +38,7 @@ class EntrySMEM(unittest.TestCase):
         self.assertEqual(evidence['entry_smem_packets'][0]['primitive'], 's_load_dwordx16')
 
     def test_hole_alignment_live_uses_and_writes_are_not_crossed(self):
-        for offsets, alignment in [((0, 2), 64), ((0, 1), 4)]:
+        for offsets, alignment in [((0, 2), 64), ((0, 1), 2)]:
             hw, nodes, ev, replay = fixture(offsets, alignment)
             self.assertIs(combine_entry_smem(hw, nodes, ev, replay), nodes)
         for effect in [Work(1., inputs=('result0',)), Work(1., writes=True)]:

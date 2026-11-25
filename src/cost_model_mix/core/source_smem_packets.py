@@ -19,12 +19,18 @@ def _address(hw, op):
 
 
 def _packet_widths(cells):
-    """Only aligned, fully covered packets; never fetch a word through a hole."""
+    """Only aligned dword addresses and full packets; never fetch a hole.
+
+    gfx9 SMEM vector opcodes still use a dword-aligned memory address;
+    the contiguous SGPR tuple has a different, width-dependent alignment.
+    Keep a naturally grouped immediate/affine displacement as a sufficient
+    combining condition even when the ABI base only guarantees dword alignment.
+    """
     i = 0
     while i < len(cells):
         _, _, (_, terms, offset, base_alignment) = cells[i]
         count = next((n for n in _WIDTHS if i + n <= len(cells) and
-                      base_alignment % (4*n) == 0 and offset % n == 0 and
+                      base_alignment % 4 == 0 and offset % n == 0 and
                       all(coefficient % n == 0 for _, coefficient in terms)), 1)
         yield cells[i:i + count]
         i += count

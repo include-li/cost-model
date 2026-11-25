@@ -666,7 +666,8 @@ class HardwareInference:
                             condition = ('default', 'offen')
                         elif path == 'global':
                             condition = ('default', ('vgpr64', 'sgpr_vgpr'))
-                part = self.primitive(primitive,kind,1,width,issued,cache=cache,memory_condition=condition)
+                emitted_waves = issued + len(issue_only_waves)
+                part = self.primitive(primitive,kind,1,width,emitted_waves,cache=cache,memory_condition=condition)
                 factors = packet_factors(self.cal, width=width, store=store, waves=geom['waves'], cache=cache,
                                          path='buffer' if primitive.startswith('buffer') else 'global',
                                          admission=raw_buffer_admission)
@@ -675,7 +676,7 @@ class HardwareInference:
                 if issue_only_waves:
                     factors.update(dict.fromkeys(issue_only_waves, 1.))
                     geom['issue_only_buffer_waves'] = issue_only_waves
-                issued_cost = part.issue_demand.get('VMEM', 0.) / issued
+                issued_cost = part.issue_demand.get('VMEM', 0.) / emitted_waves
                 if issued_cost:
                     issue = issued_cost * sum(factors.values())
                     part.issue_demand['VMEM'] = part.demand['VMEM'] = issue
