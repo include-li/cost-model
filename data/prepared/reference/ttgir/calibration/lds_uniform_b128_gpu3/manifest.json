@@ -1,0 +1,57 @@
+{
+  "schema": "gfx936-uniform-ds-read-b128-v1",
+  "device_pci": "0000:77:00.0",
+  "physical_gpu": 3,
+  "wave_size": 64,
+  "gfx_arch": "gfx936",
+  "instruction": "ds_read_b128",
+  "operator_timing_inputs": [],
+  "waited": true,
+  "verified_codegen": true,
+  "verified_payload": true,
+  "paired_samples_per_condition": 25,
+  "samples_sha256": "c2ebb4955d899cae9792984595ee202e23df8d3ac7c93b8652e8536c9fcb3f13",
+  "source_sha256": "c3d35fce15304e10f334b1a14a82925f4a959f4c0dedb50c154f610055b07634",
+  "elf_sha256": "4201e004ee9818f1d21bb3b9479dea38ddf8328698543e7049e0735af044473e",
+  "machine_windows": {
+    "lds_uniform_0": {
+      "count": 0,
+      "byte_offsets": []
+    },
+    "lds_uniform_1": {
+      "count": 1,
+      "byte_offsets": [
+        0
+      ]
+    },
+    "lds_uniform_4": {
+      "count": 4,
+      "byte_offsets": [
+        0,
+        16,
+        32,
+        48
+      ]
+    },
+    "lds_dense_0": {
+      "count": 0,
+      "byte_offsets": []
+    },
+    "lds_dense_1": {
+      "count": 1,
+      "byte_offsets": [
+        0
+      ]
+    },
+    "lds_dense_4": {
+      "count": 4,
+      "byte_offsets": [
+        0,
+        1024,
+        2048,
+        3072
+      ]
+    }
+  },
+  "disassembly_sha256": "e4023dfdbe5a0ae292a682168900468d5429c4b0c0d67e352f0886376306679b"
+}

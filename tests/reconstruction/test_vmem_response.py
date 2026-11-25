@@ -50,11 +50,21 @@ class VMEMReplyTests(unittest.TestCase):
         p=read('ready','a')
         u=read('unknown','b',('ready',),hot=None,report='')
         h=read('hit','a',('ready',))
-        for nodes,waves in (([p,u,h],1),([p,h],2)):
-            duration, proof=replay(nodes,waves)
-            self.assertGreaterEqual(duration,200.)
-            self.assertEqual(proof['l2_response_retimed_reads'],0)
-            self.assertEqual(proof['stationary_read_l2_bytes'],64)
+        duration, proof = replay([p,u,h,Work(40.,inputs=('hit',))])
+        self.assertEqual(duration,240.)  # older unmatched result still guards the consumer
+        self.assertEqual(proof['l2_response_retimed_reads'],1)
+        duration, proof = replay([p,h],waves=2)
+        self.assertGreaterEqual(duration,200.)
+        self.assertEqual(proof['l2_response_retimed_reads'],0)  # the hot request itself is unbound
+        self.assertEqual(proof['stationary_read_l2_bytes'],64)
+
+    def test_completed_unmatched_issue_does_not_destroy_next_warm_return(self):
+        p = read('ready','a')
+        u = read('opaque-reply','b',('ready',),hot=None,report='')
+        h = read('hit','a',('opaque-reply',))
+        duration, proof = replay([p,u,h])
+        self.assertEqual(duration,220.)  # filled at 100, older response at 200, then matched RAW 20
+        self.assertEqual(proof['device_port_work'],{'MEMORY_HBM':8.,'MEMORY_L2':1.})
 
     def test_complete_wave_set_has_an_ordered_whole_ssa_reply(self):
         p=read('ready','a')
@@ -63,9 +73,11 @@ class VMEMReplyTests(unittest.TestCase):
         complete,proof=replay([replace(p,wave_services=claims),replace(h,wave_services=claims)],waves=2)
         self.assertEqual(complete,120.)
         self.assertEqual(proof['l2_response_retimed_reads'],1)
-        # A previous unbound wave invalidates even a later fully bound hit.
-        _,proof=replay([p,replace(h,wave_services=claims)],waves=2)
-        self.assertEqual(proof['l2_response_retimed_reads'],0)
+        # Only the unbound packet itself loses credit. Its available result
+        # still orders the following complete group.
+        duration,proof=replay([p,replace(h,wave_services=claims)],waves=2)
+        self.assertEqual(duration,120.)
+        self.assertEqual(proof['l2_response_retimed_reads'],1)
 
     def test_complete_group_on_time_shared_simds_retains_reply_order(self):
         claims = tuple(('VMEM', w, 1.) for w in range(8))
@@ -75,9 +87,9 @@ class VMEMReplyTests(unittest.TestCase):
         self.assertEqual(duration, 120.)
         self.assertEqual(proof['l2_response_retimed_reads'], 1)
         _, proof = replay([replace(p, wave_services=claims[:-1]), h], waves=8)
-        self.assertEqual(proof['l2_response_retimed_reads'], 0)
+        self.assertEqual(proof['l2_response_retimed_reads'], 1)
         _, proof = replay([replace(p, logical_wave=0), h], waves=8)
-        self.assertEqual(proof['l2_response_retimed_reads'], 0)
+        self.assertEqual(proof['l2_response_retimed_reads'], 1)
 
     def test_exact_independent_narrow_response_does_not_borrow_a_width_family(self):
         def outcome(level, opcode='buffer_load_ushort'):

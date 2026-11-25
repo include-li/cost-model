@@ -98,7 +98,17 @@ class ReductionScratch:
             for register in range(count):
                 # Attach the plane index without altering the immutable IRType.
                 requests.append(self.phase(_Plane(operand.typ,index),'lds_load','broadcast_result',register))
-        return independent_phase(self.hw,requests)
+        plan=independent_phase(self.hw,requests)
+        # ReduceOpToLLVM::loadReductionAndPackResult loads smemBases[0]
+        # unconditionally for a 0-D result. Do not extrapolate that
+        # ownership or equal bank work to sliced/distributed result tensors.
+        plan.scalar_reduction_broadcast=(len(requests)==1 and not typ.shape and operand.typ.bytes==4
+            and not plan.unknown and len(plan.lookups)==1
+            and plan.lookups[0]['primitive']=='ds_read_b32'
+            and plan.lookups[0]['issued_waves']==self.hw.p.warps
+            and plan.lookups[0]['inferred_instructions_per_wave']==1
+            and 'lds_wave_cohort' not in plan.lookups[0])
+        return plan
 
 
 class _Plane:

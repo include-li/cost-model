@@ -102,11 +102,13 @@ class Work:
     scratch_end: bool = False    # final LDS read of that operation
     uniform_lds_packet: bool = False  # validated wide load of scalar LDS values
     relaxed_lds_atomic: bool = False  # CTA-scoped TLE atomic; preserve this coherence class
-    atomic_wave_release: object = None  # bound same-word packet contract, not a scalar wait hint
+    atomic_wave_release: object = None  # bound bank/issue packet contract, not a scalar wait hint
+    atomic_drain_tail: float | None = None  # bank queue tail, distinct from this wave's isolated RAW floor
     lds_ticket_packets: tuple = ()  # source store proof and physically priced register/wave requests
     queued_lds_store: bool = False  # alias admission/retirement are explicit in the enclosing expansion
-    queued_lds_read: bool = False  # proved wave-local, read-only scalar/packed LDS request
+    queued_lds_read: bool = False  # proved read-only wave packet (explicit memory or fenced transient scratch)
     ticket_store_bank_guard: bool = False  # no independent LDS service credit against earlier atomic work
+    oob_buffer_report: bool = False  # no-sampler VMEM issue/reply with no backing bytes
 
 
 @dataclass(frozen=True)
@@ -119,7 +121,7 @@ def queued_lds_wave(work, port):
     return work.logical_wave is not None and (
         (port == 'LDS_ATOMIC_SHARED' and work.relaxed_lds_atomic)
         or (port == 'LDS_MEMORY' and (work.queued_lds_store or
-                                     (work.queued_lds_read and work.reads and not work.writes))))
+                                     (work.queued_lds_read and (work.reads or not work.memory) and not work.writes))))
 
 
 def proved_expansion(work, parts, kind, *, frontier_inputs=()):
@@ -375,6 +377,8 @@ class Schedule:
                     # tail follows bank service, not the backed-up duration
                     # of the entire op (which also includes issue/RAW).
                     finish = join(finish, shift(service, amount + work.lds_completion_tail))
+                elif key == 'LDS_ATOMIC_SHARED' and work.atomic_drain_tail is not None:
+                    finish = join(finish, shift(service,amount+work.atomic_drain_tail))
                 else:
                     finish = join(finish, shift(service, max(completion, work.latency)))
                 if self.execution_events is not None:

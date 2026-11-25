@@ -29,6 +29,10 @@ class Hardware:
         self.primitive_prices = {}
         self.memory_service_contract = Bandwidth(self)
         self.contract = HardwareContract.from_device(getattr(calibration, 'device', {}))
+        timer = self.memory_service_contract.ticks_per_ns
+        self.buffer_l2_wave_feed_ticks = ({width: profile.wave_ticks(timer)
+                                          for width, profile in getattr(calibration, 'buffer_l2_feed', {}).items()}
+                                         if layer == 'ttgir' and timer else {})
 
     def __getattr__(self, name):
         return getattr(self.base, name)

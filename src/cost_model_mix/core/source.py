@@ -12,7 +12,7 @@ from ..models.ttgir.geometry import Expr
 from ..models.ttgir.memory_access import MEMORY_OPS, default_cache
 from ..models.ttgir.runtime_estimates import prepare_dependencies, runtime_dependent
 from ..models.ttgir.ttgir_pressure import width_adjusted_trace
-from ..models.grid_domain import domain_points, coordinates, iteration_classes, DomainError, MAX_DOMAIN_CLASSES
+from ..models.grid_domain import domain_scenes, coordinates, iteration_classes, DomainError, MAX_DOMAIN_CLASSES
 from ..plan_inputs import Unscorable
 from ..models.static_memory import bind as bind_static_memory,uniform_trip_count
 from . import VERSION
@@ -24,12 +24,14 @@ from .memory import Region, from_geometry
 from .source_lds_address import share_lds_read_bases
 from .source_lds_read_packing import pack_scalar_lds_reads
 from .source_scalar_controls import prove_scalar_controls
-from .source_membar import local_barriers, only_transient_lds, scratch_last_phase
+from .source_membar import (large_conversion_at_zero, local_barriers, only_transient_lds,
+                           plain_explicit_lds_ceiling, scratch_last_phase)
 from .source_device_packets import attach_memory_packets, expand_memory, packet_proof, single_masked_reply_quota
 from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies
 from .source_relative_reads import PrivateReadFrame, repeat_token
 from .source_cache_replay import Wire
+from .source_l2_feed import buffer_l2_feed_ticks
 from .source_circuits import expose_component_circuit
 from .source_access import bound_packets, price_paired_lines
 from .source_local_reads import CausalReadWindow, LocalReadWindow, read_words
@@ -37,10 +39,12 @@ from .source_read_reuse import ReadScope, immutable_footprint_bound, immutable_l
 from .source_operand_frontier import expose_frontiers
 from .source_view_frontier import expose_register_views
 from .source_wave_frontier import expose_wave_frontiers
-from .source_reduce_frontier import expose_register_reductions
+from .source_reduce_frontier import expose_register_reductions, paired_widen_add, scaled_weight_product
+from .source_packed_add import packed_add
 from .source_prefetch import layout_prefetch_body, retime_loop_entries
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
+from .source_loop_control import retained_for_control
 from .control import condition, flow, loop_bindings, incoming_values, prepare_loop_bindings
 from .source_grid import AccessWindow, resident_capacity
 from ..models.ttgir.ttgir_integer_loops import resolve as fixed_integer_loop
@@ -410,7 +414,7 @@ def replay_work(hw, op, plan, inputs, outputs):
     storage = getattr(region, 'storage', '')
     explicit_shared = isinstance(storage, str) and storage.startswith('shared:') and not storage.endswith(':?')
     wire = None
-    replies = ()
+    replies = feed_ticks = ()
     if plan.backing_charges and not explicit_shared:
         by_port = backing_bytes(plan)
         count = sum(by_port.values())
@@ -441,6 +445,10 @@ def replay_work(hw, op, plan, inputs, outputs):
                                immutable_l2_bytes=0 if scope & ReadScope.CTA else immutable_footprint_bound(key),
                                private_projection=footprint if scope & ReadScope.CTA else None,
                                l2_line_bound=footprint.line_bound() if footprint is not None else 0)
+                if plan.reads and not plan.writes and 'MEMORY_HBM' in by_port and len(by_port) == 1:
+                    feed_ticks = buffer_l2_feed_ticks(hw, op, plan)
+                    if feed_ticks and all(feed_ticks):
+                        wire = replace(wire, l2_feed_ticks=math.fsum(feed_ticks))
             if plan.cold_raw is None:
                 replies = buffer_replies(hw, op, plan)
             if len(replies) == 1 and set(services) == {'VMEM', 'MEMORY_HBM'}:
@@ -448,7 +456,8 @@ def replay_work(hw, op, plan, inputs, outputs):
                 if 'address_setup' not in packet:
                     report, hot = replies[0]
                     wire = replace(wire, report_kind=report, l2_reply_ticks=hot)
-    work = Work(plan.latency, services, inputs, outputs, region, plan.reads, plan.writes,
+    work = Work(plan.latency, services, inputs, outputs, region if not plan.oob_buffer_report else '',
+                plan.reads and not plan.oob_buffer_report, plan.writes,
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
                 request=request, waits=(('lgkm', 0),) if publication else (),
                 completion={key: value for key, value in issue.items()
@@ -458,6 +467,7 @@ def replay_work(hw, op, plan, inputs, outputs):
                 shared_allocations=(storage,) if explicit_shared else (),
                 barrier_scope='lds_publication' if publication else '', source_operation=op.uid,
                 wire=wire, cold_raw=plan.cold_raw, backing_charges=plan.backing_charges,
+                oob_buffer_report=plan.oob_buffer_report,
                 wave_services=wave_services(plan, hw.p.warps),
                 relaxed_lds_atomic=(getattr(hw, 'tle_membar', False) and explicit_shared and atomic
                                     and op.opcode == 'tt.atomic_rmw' and op.attrs.get('atomic_order') == 'relaxed'
@@ -483,7 +493,7 @@ def replay_work(hw, op, plan, inputs, outputs):
         expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
                                   read_keys=tuple(k for k, _, _ in read_rows) if work.wire and work.wire.read_key is not None else (),
                                   replies=replies, private_projections=tuple(p for _, p, _ in read_rows),
-                                  l2_line_bounds=tuple(b for _, _, b in read_rows))
+                                  l2_line_bounds=tuple(b for _, _, b in read_rows), l2_feed_ticks=feed_ticks)
         work = attach_memory_packets(work, expansion)
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:
@@ -574,6 +584,7 @@ def materialization_pressure(hw, nodes, evidence):
 
 
 def extract(hw, region, evidence, multiplier=1):
+    packed_loads = {}
     from ..execution import selection_only
     summarize = not selection_only()
     nodes = []
@@ -654,6 +665,9 @@ def extract(hw, region, evidence, multiplier=1):
                 continue
             iteration_body, latch_conversions = (layout_prefetch_body(hw, op, body, terminal)
                                                   if count > 1 else (body, ()))
+            runtime_control = retained_for_control(hw, op, count, iteration_body, replay_work)
+            if runtime_control is not None:
+                nodes.extend(runtime_control.entry)
             binding_recipe = prepare_loop_bindings(hw.p, op, hw.eval, int(count), proof)
             steps = binding_recipe.steps
             if any(step is None for step in steps.values()) and count != 1:
@@ -700,6 +714,8 @@ def extract(hw, region, evidence, multiplier=1):
                             cycle.extend(Work(0.,inputs=(arg.uid,),outputs=(alias.uid,)) for arg,alias in zip(op.loop_arguments,child_region.arguments))
                             cycle.extend(extract(child,child_region,evidence,multiplier*repetitions))
                     else:cycle.extend(extract(child,iteration_body,evidence,multiplier*repetitions))
+                    if runtime_control is not None:
+                        cycle.extend(runtime_control.latch)
                 bindings_ready=tuple((arg,result if previous else initial,yielded,result) for arg,initial,yielded,result in carries)
                 nodes.append(Loop(cycle, repetitions, bindings_ready, op.source_line,
                                   token if parent_frame is not None else None));previous=True
@@ -711,6 +727,7 @@ def extract(hw, region, evidence, multiplier=1):
                 nodes.extend(Work(0.,inputs=(result.uid,),outputs=(arg.uid,)) for arg,result in zip(op.regions[0].arguments,op.results))
                 nodes.extend(extract(child,op.regions[0],evidence,multiplier))
             evidence['loops'].append({'line': op.source_line, 'count': count, 'latch_layout_lines':latch_conversions,
+                                      'retained_wave_pc': runtime_control is not None,
                                       'geometry': 'proved affine/residue classes' if groups[0][0][0] is not None else 'common affine iteration with bounded unknown carries',
                                       'geometry_classes':sum(len(indices) for indices,_ in groups)})
             continue
@@ -747,6 +764,13 @@ def extract(hw, region, evidence, multiplier=1):
                         nodes.append(Work(0., inputs=(source.uid,), outputs=(result.uid,)))
             continue
         plan = hw.bound_plan(op)
+        operand_frontiers = getattr(hw, 'source_operand_frontiers', False)
+        paired = operand_frontiers and op.opcode == 'arith.addf' and paired_widen_add(op)
+        if paired:
+            plan = packed_add(hw, op, plan, packed_loads)
+        elif (operand_frontiers and op.opcode == 'hcug.buffer_load' and plan.issue_packets
+              and op.results[0].typ.element == 'bf16'):
+            packed_loads[op.uid] = plan
         scalar_controls = getattr(hw, 'scalar_controls', None)
         if scalar_controls is not None:
             plan = scalar_controls.plan(hw, op, plan)
@@ -759,10 +783,20 @@ def extract(hw, region, evidence, multiplier=1):
             hw.scalar_pressure_loads.add(op.results[0].uid)
         keep_wave_proof = bool(plan.wave_steps) or (hw.p.warps > hw.cal.contract.simd_per_cu and
                           op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout'))
+        square = (op.opcode == 'arith.mulf' and len(inputs) == 2 and inputs[0] == inputs[1]
+                  and op.operands[0].typ.element == 'f32')
+        weighted = operand_frontiers and op.opcode == 'arith.mulf' and scaled_weight_product(op) is not None
+        weighted_store = (operand_frontiers and op.opcode == 'hcug.buffer_store' and
+                          op.operands[0].producer is not None and op.operands[0].producer.opcode == 'arith.truncf' and
+                          packet_proof(plan) is not None)
+        repack = (hw.p.warps == 1 and op.opcode == 'tt.reshape' and len(inputs) == 1
+                  and op.operands[0].typ.element == 'f32')
         # A collective's internal publication phase must not retroactively
         # block its stores or implicitly drain unrelated global memory.
         parts = plan.ordered_phases or [plan]
-        scratch = scratch_last_phase(op, parts, plan) if getattr(hw, 'reused_scratch_base', False) else None
+        fixed_scratch = (getattr(hw,'reused_scratch_base',False) or
+                         large_conversion_at_zero(op,plan,getattr(hw,'plain_explicit_lds_ceiling',None)))
+        scratch = scratch_last_phase(op,parts,plan) if fixed_scratch else None
         for index, part in enumerate(parts):
             incoming = inputs if index == 0 else (('source-phase', op.uid, index - 1),)
             outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
@@ -771,12 +805,14 @@ def extract(hw, region, evidence, multiplier=1):
                 work.scratch_begin = index == 0
                 work.scratch_end = index == scratch
             if index == 0 and (plan.lds_packet_stream is not None or
-                               getattr(hw, 'source_operand_frontiers', False) and
-                               (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or
-                                keep_wave_proof or
+                               operand_frontiers and
+                               (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or square or repack or
+                                keep_wave_proof or paired or weighted or weighted_store or
                                 plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
+                work.source_lowering = (op, part)
+            if part.scalar_reduction_broadcast and work.scratch_end:
                 work.source_lowering = (op, part)
             nodes.append(work)
         if summarize:
@@ -831,19 +867,29 @@ def score_stage(model, record, instance, grid):
     window = AccessWindow(program, instance, grid)
     windows = window.prove()
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
-    read_scopes = immutable_load_scopes(program, instance)
-    private_frame = (PrivateReadFrame(window) if program.target == 'hip:gfx936'
-                     and any(scope & ReadScope.CTA for scope in read_scopes.values()) else None)
+    scene_scopes = {}
+    private_frame = None
     reused_scratch_base = program.warps > 1 and only_transient_lds(program)
+    explicit_ceiling = (plain_explicit_lds_ceiling(program)
+                        if program.target=='hip:gfx936' and program.warps>1 and not reused_scratch_base else None)
     tle_membar = program.target == 'hip:gfx936' and any(op.opcode.startswith('tle.') for op in program.operations)
     combined = []
     reports, domains = [], []
     certificate = check_control(program, instance, grid) if instance.get('constant_arguments') else None
-    points = domain_points(tuple(grid), program, instance)
-    use_envelope = bool(certificate) and points == [(None, 1.)]
-    if certificate is not None and not use_envelope and points == [(None, 1.)]:
-        points = domain_points(tuple(grid), program, instance, finite_fallback=True)
-    for point, weight in points:
+    scenes = domain_scenes(tuple(grid), program, instance)
+    use_envelope = bool(certificate) and scenes == (None,)
+    if certificate is not None and not use_envelope and scenes == (None,):
+        scenes = domain_scenes(tuple(grid), program, instance, finite_fallback=True)
+    for scene in scenes:
+        point, weight, fixed = ((scene.point, scene.cardinality / launch_blocks, scene.fixed_control)
+                                if scene is not None else (None, 1., ()))
+        if fixed not in scene_scopes:
+            scene_scopes[fixed] = immutable_load_scopes(program, instance, control_pids=fixed, grid=grid)
+        read_scopes = scene_scopes[fixed]
+        needs_private = (program.target == 'hip:gfx936' and
+                         any(scope & ReadScope.CTA for scope in read_scopes.values()))
+        if needs_private and private_frame is None:
+            private_frame = PrivateReadFrame(window)
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
         if use_envelope:
             # Keep the unresolved address geometry symbolic. The bounds are
@@ -852,8 +898,9 @@ def score_stage(model, record, instance, grid):
             hw.fixed_loop_envelope = certificate
         hw.service_waves=effective_waves
         hw.immutable_read_scopes = read_scopes
-        hw.private_read_frame = private_frame
+        hw.private_read_frame = private_frame if needs_private else None
         hw.reused_scratch_base = reused_scratch_base and program.target == 'hip:gfx936'
+        hw.plain_explicit_lds_ceiling = explicit_ceiling
         hw.tle_membar = tle_membar
         hw.streaming_packet_view = launch_blocks > resident * units
         hw.strided_feed = strided_feed

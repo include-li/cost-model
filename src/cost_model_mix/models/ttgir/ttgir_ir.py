@@ -488,6 +488,23 @@ def known(value):
     return value if isinstance(value,(int,float,bool)) else None
 
 
+def selected_value(value, evaluator):
+    """Resolve the SSA arm of a scalar select/if in a proved source frame."""
+    op=value.producer
+    if (op is None or op.opcode not in ('arith.select','scf.if') or not op.operands
+            or op.operands[0].typ.shape):
+        return None
+    truth=known(evaluator.evaluate(op.operands[0]))
+    if truth is None:return None
+    arm=0 if truth else 1
+    if op.opcode=='arith.select':return op.operands[arm+1] if len(op.operands)==3 else None
+    if arm<len(op.regions):
+        terminal=next((o for o in reversed(op.regions[arm].operations) if o.opcode=='scf.yield'),None)
+        if terminal is not None and value.result_index<len(terminal.operands):
+            return terminal.operands[value.result_index]
+    return None
+
+
 def _number(literal):
     literal = literal.strip()
     if literal in ('true','false'): return int(literal == 'true')
