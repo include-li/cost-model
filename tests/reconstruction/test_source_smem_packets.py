@@ -11,7 +11,7 @@ from cost_model_mix.models.ttgir.ttgir_ir import Pointer
 
 
 def fixture(offsets, alignment=64):
-    operations = [NS(uid=i, operands=(i,)) for i in range(len(offsets))]
+    operations = [NS(uid=i, opcode='tt.load', operands=(i,)) for i in range(len(offsets))]
     pointers = [Pointer('in', Expr(offset, (('pid', 16),))) for offset in offsets]
     storage = Region('global:in')
     nodes = [Work(50., {'SALU': 1.}, ('address'+str(i),), ('result'+str(i),), reads=True,
@@ -32,7 +32,7 @@ class EntrySMEM(unittest.TestCase):
         hw, nodes, evidence, replay = fixture(range(16), alignment=4)
         (wide,) = combine_entry_smem(hw, nodes, evidence, replay)
         self.assertEqual(wide.outputs, tuple(x.outputs[0] for x in nodes))
-        self.assertEqual(wide.inputs, tuple(x.inputs[0] for x in nodes))
+        self.assertEqual(wide.inputs, nodes[0].inputs)
         self.assertEqual(wide.memory, nodes[0].memory)
         self.assertEqual(wide.latency, 70.)
         self.assertEqual(evidence['entry_smem_packets'][0]['primitive'], 's_load_dwordx16')
@@ -45,3 +45,15 @@ class EntrySMEM(unittest.TestCase):
             hw, nodes, ev, replay = fixture(range(2))
             nodes.insert(1, effect)
             self.assertIs(combine_entry_smem(hw, nodes, ev, replay), nodes)
+
+    def test_unused_pointer_scaffolding_is_removed_only_after_rewiring(self):
+        hw, nodes, ev, replay = fixture(range(2), alignment=4)
+        address = Work(5., {'SALU': 2.}, ('base', 'index1'), ('address1',), source_operation=99)
+        hw.p.root.operations.insert(1, NS(uid=99, opcode='tt.addptr'))
+        nodes.insert(1, address)
+        (wide,) = combine_entry_smem(hw, nodes, ev, replay)
+        self.assertEqual(wide.inputs, ('address0',))
+        self.assertEqual(ev['entry_smem_removed_address_instructions'], 1)
+        use = Work(0., inputs=('address1',), outputs=('other',))
+        result = combine_entry_smem(hw, [*nodes, use], ev, replay)
+        self.assertIn(address, result)

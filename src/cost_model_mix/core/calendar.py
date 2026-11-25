@@ -1085,7 +1085,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
                             reuse_capacity=0, read_capacity=0, l2_rate=0.,
                             allow_cohorts=False, expose_loops=False, placement=None,
                             coarse_domains=None, without_wave_values=None, preparation=None,
-                            totals=None):
+                            totals=None, fair_hbm_ingress=False):
     """Replay CTA work with CU-local resources and shared HBM/L2.
 
     Choose the dispatch scenario on whole operations before optional packet
@@ -1167,10 +1167,11 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
                 compiled[slots] = device_programs(variants, slots, placement, counts, requests=facts[3])
             return _replay_device_graphs(variants, sizes, compute_units, resident, reuse_capacity, wire_graphs,
                                          placement=placement, read_capacity=read_capacity, l2_rate=l2_rate,
-                                         replicas=replicas, facts=facts, programs=compiled[slots])
+                                         replicas=replicas, facts=facts, programs=compiled[slots],
+                                         fair_hbm_ingress=fair_hbm_ingress)
         if sum(sizes) >= 4:
             return replay_result('device', (graphs, wire_graphs, sizes, compute_units, resident, placement,
-                                             reuse_capacity, read_capacity, l2_rate, replicas), compute)
+                                             reuse_capacity, read_capacity, l2_rate, replicas, fair_hbm_ingress), compute)
         return compute()
 
     if len(batches) == 1 and batches[0][1] == 1:
@@ -1309,7 +1310,8 @@ def device_programs(variants, slots, placement, counts, *, requests=None):
 
 
 def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capacity, wire_graphs, *,
-                          placement=None, read_capacity=0, l2_rate=0., replicas=1, facts=None, programs=None):
+                          placement=None, read_capacity=0, l2_rate=0., replicas=1, facts=None, programs=None,
+                          fair_hbm_ingress=False):
     from collections import defaultdict, deque
     from .source_cache_replay import ReadResidency, ReuseClock
     blocks = sum(counts)
@@ -1343,12 +1345,14 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     waiting = defaultdict(deque)
     hbm_key = (-1, 'MEMORY_HBM')
     fair_hbm = None
-    # A copied CU group's last-replica return is not an individual client.
-    # Only actual CU issuers with an exact participating shared-fill identity
-    # use the multi-client ingress scenario; keep FIFO if the dispatch only
-    # has anonymous traffic or the store-prime protocol requires FIFO.
-    if (replicas == 1 and compute_units > 1 and not reuse_capacity
-            and any(r is not None and r.join_pending for row in requests for r in row)):
+    # Independent CU clients, or *equal-sized* replica groups of clients,
+    # compete for the aggregate transport. A group's joined return is
+    # still the last replica's result. The ingress order cannot depend on
+    # whether a read also has enough address evidence for hot L2 replay.
+    # Preserve FIFO when the store-prime protocol relies on that ordering.
+    if (compute_units > 1 and not reuse_capacity and
+            (fair_hbm_ingress or replicas == 1 and
+             any(r is not None and r.join_pending for row in requests for r in row))):
         from .memory_arbiter import FairMemoryQueue
         def origin_of(item):
             return active[item[0]][0]
@@ -1595,7 +1599,10 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                     'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}
     proof['device_port_work'] = dict(port_work)
     if fair_hbm is not None:
-        proof['hbm_ingress'] = 'per-CU virtual finish at the measured aggregate byte port'
+        proof['hbm_ingress'] = ('per-CU virtual finish at the measured aggregate byte port' if replicas == 1 else
+                                'equal CU group virtual finish at the measured aggregate byte port')
+        if fair_hbm_ingress:
+            proof['contract'] = 'HBM issuer-head arbitration; other device ports use ready-time FIFO; CU clocks are local'
     if buffer_feed_groups:
         proof.update(buffer_l2_feed_ticks=buffer_feed_work, buffer_l2_feed_groups=buffer_feed_groups)
     if reuse_capacity:

@@ -85,6 +85,7 @@ class ScalarCircuit:
         service=max((sum(plan.demand.get(family,0) for plan,_,_ in self.nodes)/max(self.waves,1) for family in out.demand),default=0.)
         out.component_latency=first
         out.latency=first+max(0,self.count-1)*service
+        out.fixed_wave_math = self.uses_fixed_wave_state
         # Keep the typed dependency recipe with the reusable price plan. The
         # source replay will bind the graph to the actual wave owners, or
         # fall back to the aggregate if that binding cannot be proved.

@@ -2,6 +2,8 @@
 import unittest
 
 from cost_model_mix.core.memory_arbiter import FairMemoryQueue
+from cost_model_mix.core.algebra import Work
+from cost_model_mix.core.calendar import replay_streaming_device
 
 
 class MemoryArbiterTests(unittest.TestCase):
@@ -39,3 +41,15 @@ class MemoryArbiterTests(unittest.TestCase):
         self.assertEqual(queue.popleft(), other)
         queue.resolve(True)
         self.assertEqual(queue.finish, {0: 2., 1: 3.})
+
+    def test_issuer_arbitration_does_not_require_a_shared_cache_fill(self):
+        read = Work(15., {'MEMORY_HBM': 6.}, reads=True, outputs=('ready',))
+        write = Work(20., {'MEMORY_HBM': 7.}, ('ready',), writes=True)
+        domains = [([read, write], 1.)]
+        _, base = replay_streaming_device(domains, 8, 4, 2)
+        _, fair = replay_streaming_device(domains, 8, 4, 2, fair_hbm_ingress=True)
+        self.assertNotIn('hbm_ingress', base)
+        self.assertIn('hbm_ingress', fair)
+        self.assertEqual(fair['scheduled_ctas'], 8)
+        self.assertEqual(fair['device_port_work'], {'MEMORY_HBM': 104.})
+        self.assertEqual(fair['device_port_work'], base['device_port_work'])

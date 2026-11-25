@@ -120,11 +120,13 @@ def _wave_local(hw, op, work):
         reductions = [r for r in plan.geometry if 'cross_wave_extent' in r]
         return (len(reductions) == 1 and reductions[0]['cross_wave_extent'] == 1
                 and not plan.scratch_bytes and not plan.ordered_phases)
-    # Strict division and software integer div/rem can use fixed wave
-    # state over a multi-instruction recurrence. Their aggregate contract
-    # supplies no boundary at which other wave-local work may enter it.
+    # Source-proved strict FP division owns VCC/MODE only *within* a wave.
+    # Keep each wave's entire bundle (including each component) indivisible;
+    # neither rename VCC nor pace one wave by a sibling's register result.
+    # Unqualified division/rem recipes keep their existing aggregate.
     if op.opcode in ('arith.divf', 'arith.remf', 'arith.divsi', 'arith.divui', 'arith.remsi', 'arith.remui'):
-        return False
+        if not work.source_lowering or not work.source_lowering[1].fixed_wave_math:
+            return False
     if op.opcode == 'tt.scan' and work.source_lowering:
         return bool(work.source_lowering[1].wave_steps)
     if (not op.opcode.startswith(('arith.', 'math.')) and op.opcode not in
