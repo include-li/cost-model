@@ -9,3 +9,9 @@ v116 首轮全池分数逐位不变。守卫证据表明，已同批移动的地
 v117 (`1f7abd6d5a92`) 固定三池：651/651 有效 TTGIR、0 ISA、1,292 项 CPU 检查通过，共 388.17 秒（v115 388.83）。MHC 和 Silu 所有分数逐位不变。Qwen 的 `f9239eca` 8261.03→8106.36；两项不同实现 `16fcb385` 和 `f1a365a3` 都从 8229.15 降至 7969.83，超过原第一档。实际仍选了慢代表 `16fcb385`（16.340 / 12.516 µs），不能把档内另一个 12.760 µs 的候选当实选。此轮总验收仍 1/3。
 
 [原追踪](../validation/cost-reconstruction-fused-store-v115-20261126/transport-audit.jsonl) · [完整结果](../validation/cost-reconstruction-fused-store-v117-20261126/evaluation/summary.json)
+
+## v118 对照：不保留单独的 DS lane 索引拆价
+
+两个 v117 首档只交换了不同的 lane 位对（低位或高位）。HCU `ConvertLayoutOpToLLVM` 先 `applyLinearLayout` 得到 lane，`TritonHCUGPUToLLVM/Utility.cpp` 的 `bpermute` 随后乘 4。v118 因此将 lane 投影和 DS 字节缩放分开，低位交换可复用现有 BFE 规则，而非任意同分决胜。
+
+`7c48fb76a995` 智源原三池 651/651 TTGIR、0 ISA、1,293 项检查全过；392.85 秒。该变体虽然把近优 `f1a365a3` 的末批 HBM 完成从约 7659.1 提前到 7651.1 ticks，最终评分却从 7969.834 升到 7975.441；高位交换的慢候选保持 7969.834，赢面没翻转，Silu 也不变。不要把低位指令条数的减少当作整卡关键路径收益。生产恢复到 v117，v118 [完整验证](../validation/cost-reconstruction-fused-store-v118-20261126/evaluation/summary.json)、[事后追踪](../validation/cost-reconstruction-fused-store-v118-20261126/tied-pair-transport.jsonl)与 [实验补丁](../validation/cost-reconstruction-fused-store-v118-20261126/unscaled-lane-index.diff)仅作诊断。
