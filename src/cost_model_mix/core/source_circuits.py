@@ -49,13 +49,14 @@ def _issue_order(instructions, sizes, intervals):
     return tuple(order)
 
 
-def expose_component_circuit(work, uid, circuit):
+def expose_component_circuit(work, uid, circuit, *, fragments=()):
     """Require identical whole-component work in each proved owning wave.
 
     The input and final result retain their original whole-SSA availability.
     Within the lowering, different register packets need not wait for each
-    other's intermediate results. We don't infer a subregister consumer,
-    a masked ownership partition, or a new primitive price here.
+    other's intermediate results. Optional fragments carry explicit source
+    clock tokens for homogeneous contiguous register groups; without that
+    proof every fragment still reads the original whole operands.
     """
     instructions = circuit.instructions
     if (not instructions or len(instructions) > _INSTRUCTION_PACKET_BUDGET
@@ -75,9 +76,16 @@ def expose_component_circuit(work, uid, circuit):
                          any(not math.isclose(amount, total, rel_tol=1e-9, abs_tol=1e-9)
                              for amount in by_port[port].values()) for port, total in totals.items()):
         return None
-    count = min(circuit.count, _INSTRUCTION_PACKET_BUDGET // len(instructions))
-    width, excess = divmod(circuit.count, count)
-    sizes = tuple(width + (part < excess) for part in range(count))
+    if fragments:
+        sizes = tuple(size for size, _, _ in fragments)
+        if (not all(size > 0 for size in sizes) or sum(sizes) != circuit.count
+                or len(sizes) * len(instructions) > _INSTRUCTION_PACKET_BUDGET):
+            return None
+        count = len(sizes)
+    else:
+        count = min(circuit.count, _INSTRUCTION_PACKET_BUDGET // len(instructions))
+        width, excess = divmod(circuit.count, count)
+        sizes = tuple(width + (part < excess) for part in range(count))
     intervals = tuple(max(inst.interval, work.issue[inst.resource] * inst.interval / totals[inst.resource])
                       for inst in instructions)
     order = _issue_order(instructions, sizes, intervals)
@@ -92,13 +100,20 @@ def expose_component_circuit(work, uid, circuit):
         inst = instructions[number]
         size, port = sizes[part], inst.resource
         demand = size * inst.interval
-        inputs = tuple(token(part, a) for a in inst.parents) if inst.parents else work.inputs
+        initial = fragments[part][1] if fragments else work.inputs
+        inputs = tuple(token(part, a) for a in inst.parents) if inst.parents else initial
         parts.append(Work(inst.latency + (size - 1) * inst.interval,
                           {port: work.services[port] * demand / totals[port]}, inputs,
                           (token(part, number),), source=work.source,
                           issue={port: intervals[number] * size}, issue_scope=work.issue_scope,
                           service_scope=work.service_scope,
                           wave_services=tuple((port, wave, demand) for wave in owners)))
-    parts.append(Work(0., inputs=tuple(token(part, circuit.result) for part in range(count)),
-                      outputs=work.outputs, source=work.source))
-    return proved_expansion(work, parts, 'component_circuit')
+    result = tuple(token(part, circuit.result) for part in range(count))
+    if fragments:
+        ready = tuple(result for _, _, result in fragments)
+        parts.extend(Work(0., inputs=(token,), outputs=(exported,), source=work.source)
+                     for token, exported in zip(result, ready))
+        result = ready
+    parts.append(Work(0., inputs=result, outputs=work.outputs, source=work.source))
+    return proved_expansion(work, parts, 'register_pointwise' if fragments else 'component_circuit',
+                            frontier_inputs=(v for _, args, _ in fragments for v in args))
