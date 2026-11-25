@@ -119,21 +119,6 @@ class ScalarCircuit:
         return out
 
 
-
-def base_changed_transcendental(hardware, count, waves, opcode):
-    """A finite scale/exp2 or log2/scale value chain on independent pipes."""
-    c = ScalarCircuit(hardware, count, waves)
-    if opcode == 'math.exp':
-        scaled = c.add('v_mul_f32', label='Argument scale to base two')
-        value = c.add('v_exp_f32', scaled, kind='sfu', label='SFU base-two exponent')
-    elif opcode == 'math.log':
-        log2 = c.add('v_log_f32', kind='sfu', label='SFU base-two logarithm')
-        value = c.add('v_mul_f32', log2, label='Result scale from base two')
-    else:
-        raise ValueError('Unproved base-change circuit')
-    return c.result(value, 'source scale and SFU chain for '+opcode)
-
-
 def ieee_fdiv32(hardware,count,waves):
     """LLVM LowerFDIV32's IEEE scale/refine/fixup DAG, without ISA reads.
 

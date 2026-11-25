@@ -91,19 +91,3 @@ class RegisterPointwise(TestCase):
         state = Schedule().run([*inputs,*wave.nodes])
         self.assertLess(max(state.values[('wave-value',2,0)].values()), 90.)
         self.assertEqual(max(state.values[2].values()), 120.)
-
-    def test_base_change_uses_the_sfu_on_the_correct_side_of_the_scale(self):
-        from types import SimpleNamespace as NS
-        from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-        from cost_model_mix.models.ttgir.ttgir_lowering import base_changed_transcendental
-        def primitive(op, kind, width, waves, notes):
-            res = kind.upper()
-            return Plan(latency=3., demand={res:2.}, lookups=[{'primitive':op,'price':{'resource':res,'interval':2.},
-                                                          'inferred_instructions_per_wave':1.}])
-        hw=NS(primitive=primitive)
-        exp=base_changed_transcendental(hw,2,1,'math.exp')
-        log=base_changed_transcendental(hw,2,1,'math.log')
-        self.assertEqual([(v.resource,v.parents) for v in exp.component_circuit.instructions], [('VALU',()),('SFU',(0,))])
-        self.assertEqual([(v.resource,v.parents) for v in log.component_circuit.instructions], [('SFU',()),('VALU',(0,))])
-        self.assertEqual(exp.demand,log.demand)
-        self.assertFalse(exp.fixed_wave_math or log.fixed_wave_math)
