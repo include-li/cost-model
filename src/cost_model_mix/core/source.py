@@ -32,6 +32,7 @@ from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies
 from .source_wave_memory import prepare_wave_load, prepare_wave_store
 from .source_epilogue import schedule_store_preparation
+from .source_register_pointwise import POINTWISE_REGISTERS, expose_register_pointwise
 from .source_relative_reads import PrivateReadFrame, repeat_token
 from .source_cache_replay import Wire
 from .source_l2_feed import buffer_l2_feed_ticks
@@ -860,7 +861,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                                operand_frontiers and
                                (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or square or repack or
                                 keep_wave_proof or paired or weighted or packet_store or
-                                plan.register_reduce_suffix is not None)):
+                                op.opcode in POINTWISE_REGISTERS or plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
                 work.source_lowering = (op, part)
@@ -989,6 +990,8 @@ def score_stage(model, record, instance, grid):
             nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work, local_services)
             nodes = expose_frontiers(hw, nodes, evidence.setdefault('operand_frontiers', []), replay_work, local_services)
             nodes = expose_register_views(hw, nodes, evidence.setdefault('register_view_frontiers', []), local_services)
+            nodes = expose_register_pointwise(hw, nodes, evidence.setdefault('register_pointwise_frontiers', []),
+                                               replay_work, local_services)
         if program.warps > 1:
             nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
             evidence['implicit_lds_publication'] = sites
