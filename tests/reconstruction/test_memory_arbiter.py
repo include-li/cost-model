@@ -1,4 +1,5 @@
 """Aggregate HBM admission keeps in-CU order and physical work accounting."""
+from dataclasses import replace
 import unittest
 
 from cost_model_mix.core.memory_arbiter import FairMemoryQueue, ConcurrentIngress
@@ -76,3 +77,35 @@ class ConcurrentIngressTests(unittest.TestCase):
         self.assertEqual(p['device_port_work'], {'MEMORY_HBM': 16.})
         self.assertEqual(p['scheduled_ctas'], 4)
         self.assertIn('concurrent', p['hbm_ingress'])
+
+    def test_private_raw_read_joins_actual_byte_completion_and_idle_raw(self):
+        from cost_model_mix.core.dispatch import WavePlacement
+        from cost_model_mix.core.source_cache_replay import Wire
+        from cost_model_mix.core.source_read_reuse import ReadScope
+        from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER
+
+        wire = Wire(64, 100., read_key='private', read_scope=ReadScope.CTA,
+                    report_kind=PLAIN_BUFFER, l2_reply_ticks=30., cold_delivery_ticks=30.)
+        read = Work(100., {'VMEM': 1., 'MEMORY_HBM': 12.}, outputs=(1,), reads=True, wire=wire)
+        kwargs = dict(placement=WavePlacement(4, 1, 1.), read_capacity=4096,
+                      l2_rate=1./64., fair_hbm_ingress=True)
+
+        early, _ = replay_streaming_device([([read], 1.)], 4, 4, 1, **kwargs)
+        self.assertEqual(early, 100.)  # 48 byte ticks + 30 does not lower idle RAW
+        slow, p = replay_streaming_device([([read], 1.)], 8, 8, 1, **kwargs)
+        self.assertEqual(slow, 126.)  # 96 byte ticks + 30 is now critical
+        self.assertEqual(p['overlapped_cold_read_responses'], 8)
+        self.assertEqual(p['device_port_work'], {'MEMORY_HBM': 96.})
+        self.assertEqual(p['l2_response_retimed_reads'], 0)  # no implicit cross-CTA cache hit
+
+        unproved = replace(read, wire=replace(wire, cold_delivery_ticks=None))
+        old, _ = replay_streaming_device([([unproved], 1.)], 8, 8, 1, **kwargs)
+        self.assertEqual(old, 184.)
+        opaque = replace(read, wire=replace(wire, report_kind=''))
+        self.assertEqual(replay_streaming_device([([opaque], 1.)], 8, 8, 1, **kwargs)[0], old)
+
+        hit = replace(read, inputs=(1,), outputs=(2,))
+        second, p = replay_streaming_device([([read, hit], 1.)], 4, 4, 1, **kwargs)
+        self.assertEqual(second, 133.)  # completed first raw at t=100, then four L2 admissions
+        self.assertEqual(p['device_port_work'], {'MEMORY_HBM': 48., 'MEMORY_L2': 4.})
+        self.assertEqual(p['l2_response_retimed_reads'], 4)

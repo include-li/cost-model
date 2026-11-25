@@ -1137,9 +1137,9 @@ def bind_wire_graphs(timelines, graphs):
                 if isinstance(uses, ClockInputs):
                     timed.append(index)
                 elif any(lag < wire.tail for _, lag in uses[index]):
-                    # Moving a dependency clock earlier is only safe if
-                    # every use is a response edge or later.
-                    wire = replace(wire, l2_reply_ticks=None)
+                    # Moving a keyed dependency earlier (warm or cold) is
+                    # only safe if every use is a response edge or later.
+                    wire = replace(wire, l2_reply_ticks=None, cold_delivery_ticks=None)
             if wire.read_key is not None:
                 token = identities.setdefault(wire.read_key, len(identities))
                 group = wire.private_group_key
@@ -1158,7 +1158,7 @@ def bind_wire_graphs(timelines, graphs):
             for index, lag in minima.items():
                 wire = events[index]
                 if lag < wire.tail:
-                    events[index] = replace(wire, l2_reply_ticks=None)
+                    events[index] = replace(wire, l2_reply_ticks=None, cold_delivery_ticks=None)
         wire_graphs.append(events)
     covers = private_read_covers(projected)
     if covers:
@@ -1279,6 +1279,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         finish += time * repeats
         for key in ('scheduled_ctas', 'scheduled_events', 'forwarded_load_bytes', 'reload_considered',
                      'reload_within_window', 'mixed_request_hbm_order_ticks', 'stationary_read_l2_bytes', 'private_read_l2_bytes',
+                     'overlapped_cold_read_responses',
                      'l2_response_retimed_reads', 'replica_read_fill_events', 'replica_read_footprint_bytes_saved',
                      'replica_private_read_l2_bytes', 'replica_private_cover_l2_bytes',
                      'distinct_residency_l2_bytes', 'projected_private_read_l2_bytes',
@@ -1416,6 +1417,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     stationary_bytes = private_bytes = replica_private_bytes = private_cover_bytes = 0
     distinct_residency_bytes = projected_private_bytes = 0
     retimed_reads = 0
+    overlapped_cold_reads = 0
     buffer_feed_free = buffer_feed_work = 0.
     buffer_feed_groups = 0
     replica_fill_events = replica_footprint_saved = 0
@@ -1533,9 +1535,21 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             ready = max(enqueued, transport_done - (amount - extra))
             port_work['MEMORY_HBM'] += amount
             if request.read_token is not None:
+                wire = request.wire
+                delivery = wire.cold_delivery_ticks
+                if (replicas == 1 and request.private and wire.l2_reply_ticks is not None
+                        and delivery is not None and delivery + amount <= wire.tail):
+                    # All uses of this vertex are response edges. Keep the
+                    # isolated cold RAW from issue, but join the real byte
+                    # completion with a qualified delivery envelope instead
+                    # of restarting the entire cold turnaround at byte service.
+                    joined = max(enqueued, transport_done + delivery - wire.tail)
+                    if joined < ready:
+                        ready = joined
+                        overlapped_cold_reads += 1
                 read_id = (cta, request.read_token)
                 private_reads[cta].add(read_id)
-                tail = max(0., ready + request.wire.tail - transport_done)
+                tail = max(0., ready + wire.tail - transport_done)
                 readonly.admit(read_id, transport_done, stamp, tail, False)
         elif request is not None:
             origin = request.port
@@ -1735,6 +1749,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     proof['device_port_work'] = dict(port_work)
     if hbm is not None:
         proof['hbm_ingress'] = 'concurrent equal CU-head share of the measured aggregate byte port'
+        if overlapped_cold_reads:
+            proof['overlapped_cold_read_responses'] = overlapped_cold_reads
         proof['contract'] = 'private/cohort-local reads; shared byte service without a bank map'
     elif fair_hbm is not None:
         proof['hbm_ingress'] = ('per-CU virtual finish at the measured aggregate byte port' if replicas == 1 else

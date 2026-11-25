@@ -121,18 +121,6 @@ def measured_wave_l2_reply(hw, op, packet, spans, issuing):
     return local_packet_reply_envelope(hw, packet, issuing)
 
 
-def wave_cold_delivery(hw, op, packet, spans, issuing, transport_ticks):
-    """Keep cold idle RAW and a separately queued fill plus delivery.
-
-    We cannot divide a warm RAW point into lookup/return subparts. Use the
-    whole warm point on delivery. When the port is idle, both clocks must
-    reproduce the matched cold point.
-    """
-    delivery = measured_wave_l2_reply(hw, op, packet, spans, issuing)
-    cold = packet.get('transfer_latency', packet['plan'].latency)
-    return delivery if delivery is not None and delivery + transport_ticks <= cold else None
-
-
 def buffer_replies(hw, op, plan):
     """Bind offset variation in the live frame, not a translated cached plan.
 
