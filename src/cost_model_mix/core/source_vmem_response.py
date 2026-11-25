@@ -96,12 +96,12 @@ def buffer_reply(hw, op, packet, raw, *, proved_offsets):
 
 
 
-def oob_reply_envelope(hw, packet, issuing):
+def local_packet_reply_envelope(hw, packet, issuing):
     """Use an independently matched warm RAW envelope of the same opcode.
 
-    OOB decode publishes zero without an external line, not an instant
-    VGPR write. We do not infer an OOB latency or waive prior VMEM results;
-    the matched warm clock is the conservative local response scenario.
+    This is a local response scenario, not a hit probability or an OOB
+    latency measurement. The caller must separately prove no new backing
+    fill for this packet, and preserve any earlier data and wave reports.
     """
     rows = [row for row in packet['plan'].lookups if row['kind'] == 'vmem_load']
     if (len(rows) != 1 or rows[0]['issued_waves'] != issuing

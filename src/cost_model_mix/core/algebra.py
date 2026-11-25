@@ -111,6 +111,7 @@ class Work:
     queued_lds_read: bool = False  # proved read-only wave packet (explicit memory or fenced transient scratch)
     ticket_store_bank_guard: bool = False  # no independent LDS service credit against earlier atomic work
     oob_buffer_report: bool = False  # no-sampler VMEM issue/reply with no backing bytes
+    wave_vmem_reply: bool = False   # wave-specific cache reply/result joins hold its prior VMEM reports
     cache_fill_then_reuse: bool = False  # mixed immutable cohort; L2 repeat delivery follows first HBM fill
 
 

@@ -8,7 +8,7 @@ from .algebra import Work, proved_expansion
 from .memory import Region
 from .source_cache_replay import Wire
 from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
-from .source_vmem_response import oob_reply_envelope, wave_cold_delivery
+from .source_vmem_response import local_packet_reply_envelope, wave_cold_delivery
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,8 +89,14 @@ def prepare_wave_load(hw, work, op, plan, alignment):
     amounts, depends, _ = result
     split, totals = claims
     latency = packet.get('transfer_latency', packet['plan'].latency)
-    masked_latency = oob_reply_envelope(hw, packet, len(issuing)) if masked else None
-    if masked and masked_latency is None:
+    duplicate = set()
+    if wire.bytes <= getattr(hw, 'buffer_cohort_capacity', 0):
+        # Only a full earlier byte owner in this bounded CTA qualifies;
+        # zero assigned lines at one ABI phase alone is not a hit proof.
+        duplicate = {w for w in actors if not amounts[w] and
+                     any(proof.spans[p] == proof.spans[w] for p in depends[w])}
+    local_latency = local_packet_reply_envelope(hw, packet, len(issuing)) if masked or duplicate else None
+    if masked and local_latency is None:
         return None  # keep actual enqueue work, but don't guess a zero-return clock
     hbm = work.services['MEMORY_HBM']
     # Keep old calibration for VGPR completion, even when sharing a fill.
@@ -117,7 +123,7 @@ def prepare_wave_load(hw, work, op, plan, alignment):
         services = {'VMEM': work.services['VMEM'] * issue/totals['VMEM']}
         occupancy = {'VMEM': issue}
         if w in masked:
-            parts.append(Work(masked_latency, services, inputs, wave_value, source=work.source,
+            parts.append(Work(local_latency, services, inputs, wave_value, source=work.source,
                               issue=occupancy, counter=work.counter, logical_wave=w,
                               wave_services=(('VMEM', w, issue),), oob_buffer_report=True))
             continue
@@ -147,12 +153,19 @@ def prepare_wave_load(hw, work, op, plan, alignment):
                              l2_line_bound=projected.line_bound() if projected is not None else 0,
                              l2_feed_ticks=wire.l2_feed_ticks/len(actors) if key is not None else 0.)
         fill = (('vmem-wave-response', op.uid, w),) if depends[w] else wave_value
-        parts.append(Work(latency, services, inputs, fill, memory=work.memory, reads=True, source=work.source,
+        local = w in duplicate and local_latency is not None
+        parts.append(Work(local_latency if local else latency, services, inputs, fill,
+                          memory=work.memory, reads=True, source=work.source,
                           issue=occupancy, completion=completion, counter=work.counter, logical_wave=w,
-                          wave_services=(('VMEM', w, issue),), wire=fill_wire, backing_charges=charge))
+                          wave_services=(('VMEM', w, issue),), wire=fill_wire, backing_charges=charge,
+                          wave_vmem_reply=local))
         ready[w] = fill[0]
         if depends[w]:
-            parts.append(Work(0., inputs=(*fill, *(ready[a] for a in depends[w])), outputs=wave_value))
+            # A local response is not the data-ready result until every
+            # earlier contributing line has arrived. Publish that clock
+            # to the wave's report order too, not only to SSA consumers.
+            parts.append(Work(0., inputs=(*fill, *(ready[a] for a in depends[w])), outputs=wave_value,
+                              logical_wave=w, wave_vmem_reply=True))
     parts.append(Work(0., inputs=tuple(outputs.values()), outputs=work.outputs))
     missing = tuple(('wave-value', logical_value, w) for w in range(hw.p.warps) if w not in issuing)
     if missing:
