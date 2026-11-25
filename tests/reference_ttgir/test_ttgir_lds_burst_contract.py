@@ -68,6 +68,14 @@ class SharedConversionBurstTests(unittest.TestCase):
         with mock.patch('cost_model_mix.models.ttgir.ttgir_hardware.shared_exchange_map',return_value=Exchange()):
             return h.conversion(next(o for o in p.operations if o.opcode=='ttg.convert_layout'))
 
+    def test_only_final_single_packet_after_publication_binds_wave_results(self):
+        single = self.conversion([(0, 1, 0)])
+        self.assertEqual([phase.layout_scratch_wave_read for phase in single.ordered_phases],
+                         [False, False, True])
+        for groups in ([(0, 1, 0), (1, 1, 0)], [(0, 1, 0), (1, 1, 1)]):
+            self.assertFalse(any(phase.layout_scratch_wave_read
+                                 for phase in self.conversion(groups).ordered_phases))
+
     def test_homogeneous_direction_is_one_measured_burst_not_drained_singles(self):
         p=self.conversion([(r,1,0) for r in range(16)])
         requests=[r for r in p.lookups if r['kind'].startswith('lds_')]

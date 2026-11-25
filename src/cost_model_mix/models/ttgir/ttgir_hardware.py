@@ -88,6 +88,7 @@ class Plan:
     mixed_shuffle_pipeline: tuple = ()  # before shuffle, DS, wait issue, dependent selection
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
     scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
+    layout_scratch_wave_read: bool = False  # Single homogeneous destination packet after publication
     atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
     ticket_store: object = None  # bound counter lifetime and unique 32-bit LDS word indices
     oob_buffer_report: bool = False  # full packet(s), raw-buffer enqueue; no backing access
@@ -926,6 +927,15 @@ class HardwareInference:
                                    directions[is_store][repetition]))
                 if is_store and not wave_shared:
                     phase(self.primitive('s_barrier', 'barrier'))
+        if (self.p.target == 'hip:gfx936' and self.p.wave_size == 64 and self.p.warps > 1
+                and not wave_shared and exchange.repetition_count == 1):
+            reads = directions[False][0]
+            if (len(reads) == 1 and reads[0][1] == 1
+                    and reads[0][0].owners == tuple(range(self.p.warps))):
+                # The destination's physical wave loads its own registers
+                # from the published tile. No per-register replay or
+                # inferred owner filtering of redundant scratch requests.
+                out.ordered_phases[-1].layout_scratch_wave_read = True
         if (getattr(self.cal, 'packet_geometry', False) and self.p.target == 'hip:gfx936' and
                 self.p.warps == 1 and wave_shared and source.element == dest.element == 'bf16' and
                 len(out.ordered_phases) == 2 and exchange.repetition_count == 1):

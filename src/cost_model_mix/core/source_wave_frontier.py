@@ -72,11 +72,20 @@ def _scalar_lds_read(hw, op, work):
             and work.issue is not None and 'LDS_MEMORY' in work.issue)
 
 
-def _published_scalar_reduce(op, work):
-    """Only the final, fenced read of implicit reduction scratch is eligible."""
-    return (op.opcode == 'tt.reduce' and work.source_lowering is not None
-            and getattr(work.source_lowering[1], 'scalar_reduction_broadcast', False) and work.scratch_end
-            and work.outputs == tuple(v.uid for v in op.results)
+def _published_scratch_read(op, work, fence):
+    """Final measured LDS read whose destination result belongs to its wave."""
+    if work.source_lowering is None:
+        return False
+    plan = work.source_lowering[1]
+    if op.opcode == 'tt.reduce':
+        proved = getattr(plan, 'scalar_reduction_broadcast', False)
+    elif op.opcode == 'ttg.convert_layout':
+        proved = (getattr(plan, 'layout_scratch_wave_read', False) and isinstance(fence, Work)
+                  and fence.barrier and fence.barrier_scope == 'lds_publication'
+                  and ('lgkm', 0) in fence.waits and fence.outputs == work.inputs)
+    else:
+        return False
+    return (proved and work.scratch_end and work.outputs == tuple(v.uid for v in op.results)
             and len(work.inputs) == 1 and isinstance(work.inputs[0], tuple)
             and work.inputs[0][:2] == ('source-phase', op.uid)
             and not (work.memory or work.shared_allocations or work.writes or work.reads)
@@ -313,7 +322,9 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
     time_shared = waves > simds
     operations = {op.uid: op for op in hw.p.operations}
     if (not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce', 'tt.atomic_rmw') for op in operations.values())
-            and not any(w.wave_memory_release is not None for w in walk(nodes))):
+            and not any(w.wave_memory_release is not None or
+                        (w.scratch_end and w.source_lowering is not None and
+                         getattr(w.source_lowering[1], 'layout_scratch_wave_read', False)) for w in walk(nodes))):
         return nodes
     # Whole completion can stand for identical per-wave requests at cnt(0).
     # A partial wait would require distinct outstanding queues, which this
@@ -435,7 +446,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             fixed_state = bool(recipe and getattr(plan, 'fixed_wave_math', False))
             if fixed_state and not getattr(hw, 'source_wave_dispatch', False):
                 recipe = ()
-            published = _published_scalar_reduce(op, work)
+            published = _published_scratch_read(op, work, out[-2] if len(out) > 1 else None)
             if not (time_shared or recipe or follows_atomic or published or follows_reduction or follows_load):
                 continue
             read = published or _scalar_lds_read(hw, op, work)

@@ -876,7 +876,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
                 work.source_lowering = (op, part)
-            if part.scalar_reduction_broadcast and work.scratch_end:
+            if (part.scalar_reduction_broadcast or part.layout_scratch_wave_read) and work.scratch_end:
                 work.source_lowering = (op, part)
             nodes.append(work)
         if summarize:
