@@ -1326,11 +1326,7 @@ class HardwareInference:
         if code.startswith('math.'):
             key = {'math.exp2':'v_exp_f32','math.exp':'v_exp_f32','math.log2':'v_log_f32','math.log':'v_log_f32','math.rsqrt':'v_rsq_f32','math.sqrt':'v_sqrt_f32','math.sin':'v_sin_f32','math.cos':'v_cos_f32'}.get(code)
             if key:
-                if code in ('math.exp','math.log'):
-                    if self.p.target == 'hip:gfx936' and typ.element == 'f32':
-                        from .ttgir_lowering import base_changed_transcendental
-                        return base_changed_transcendental(self,count,waves,code)
-                    out.add(self.primitive('v_mul_f32','valu',count,waves=waves))
+                if code in ('math.exp','math.log'): out.add(self.primitive('v_mul_f32','valu',count,waves=waves))
                 out.add(self.primitive(key,'sfu',count,waves=waves)); return out
             return self.primitive('v_and_b32' if code == 'math.absf' else 'v_ceil_f32','valu',count,waves=waves)
         if code in ('arith.divsi','arith.divui','arith.remsi','arith.remui'):

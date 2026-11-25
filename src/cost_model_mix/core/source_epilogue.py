@@ -15,18 +15,11 @@ _PURE = frozenset((
 ))
 
 
-def _register_only(node, op):
-    return bool(op and (op.opcode in _PURE or op.opcode.startswith(('arith.', 'math.'))) and node.outputs and not (
+def _pure(node, op):
+    return bool(op and op.opcode in _PURE and node.outputs and not (
         node.memory or node.reads or node.writes or node.gate or node.barrier or node.waits or
         node.request or node.in_order or node.scratch_begin or node.scratch_end or node.wire or
-        any(port not in ('VALU', 'SALU', 'SFU') for port in node.services)))
-
-
-def _pure(node, op):
-    # A fixed MODE/division or opaque multi-port arithmetic bundle does
-    # not move. It also does not act as a source memory fence; an unrelated
-    # preparation may pass the *entire* bundle without using its state.
-    return _register_only(node, op) and op.opcode in _PURE and 'SFU' not in node.services
+        any(port not in ('VALU', 'SALU') for port in node.services)))
 
 
 def schedule_store_preparation(hw, nodes, estimate, resident, evidence):
@@ -61,7 +54,7 @@ def schedule_store_preparation(hw, nodes, estimate, resident, evidence):
         elif op.opcode == 'ttg.convert_layout':
             if node.wire or node.shared_allocations or node.in_order:
                 break
-        elif op.opcode != 'tt.return' and not _register_only(node, op):
+        elif op.opcode != 'tt.return' and not _pure(node, op):
             break
         suffix = i
     if not stores:
