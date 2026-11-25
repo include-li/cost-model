@@ -125,7 +125,7 @@ class MaskedLoadTimeline(unittest.TestCase):
         self.assertFalse(masked_load_issue_waves(hw, op, 2, bound, compiled))
         self.assertFalse(masked_load_issue_waves(hw, op, 2, bound[:-1], compiled))
 
-    @patch('cost_model_mix.core.source_wave_memory.oob_reply_envelope', return_value=55.)
+    @patch('cost_model_mix.core.source_wave_memory.local_packet_reply_envelope', return_value=55.)
     def test_masked_reply_has_no_foreign_wave_or_backing_link(self, envelope):
         hw, op, work, plan = fixture()
         hw.p.warps = 3
@@ -159,3 +159,21 @@ class MaskedLoadTimeline(unittest.TestCase):
         sibling, _ = replay([([late(1), masked, use], 1.)], 1, 1, placement=p)
         self.assertEqual(same, 160.)
         self.assertEqual(sibling, 120.)
+
+    @patch('cost_model_mix.core.source_wave_memory.local_packet_reply_envelope', return_value=55.)
+    def test_same_cta_duplicate_retains_send_and_actual_fill_join(self, envelope):
+        hw, op, work, plan = fixture()
+        hw.buffer_cohort_capacity = 8192
+        q = plan.issue_packets[0]
+        q['wave_line_spans'] = WaveLines((), (((0,64),), ((0,64),)), (1,1), 64)
+        work = replace(work, wire=Wire(64,204.), backing_charges=(BackingCharge('MEMORY_HBM',64),))
+        release = prepare_wave_load(hw, work, op, plan, 64)
+        pieces = release.admit(work, ()).nodes
+        local, joined = [n for n in pieces if n.wave_vmem_reply]
+        self.assertEqual(local.latency, 55.)
+        self.assertFalse(local.backing_charges)
+        self.assertIn(('wave-value',1,0), joined.inputs)
+        self.assertIn(('vmem-wave-response',3,1), joined.inputs)
+        self.assertEqual(joined.outputs, (('wave-value',1,1),))
+        self.assertEqual(sum(n.wire.bytes for n in pieces if n.wire),64)
+        envelope.assert_called_once_with(hw, q, 2)

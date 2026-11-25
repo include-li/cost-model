@@ -117,7 +117,8 @@ class Timeline(Schedule):
         self.vmem_reply_clock = {}
         self.vmem_unmatched_clock = {}
         self.wave_vmem_returns = ({} if placement and placement.waves > 1 and any(
-            isinstance(w, Work) and w.oob_buffer_report and w.logical_wave is not None for w in walk(nodes)) else None)
+            isinstance(w, Work) and (w.oob_buffer_report or w.wave_vmem_reply)
+            and w.logical_wave is not None for w in walk(nodes)) else None)
         self.active_report = False
         self.active_unmatched = False
         self.placement = placement
@@ -273,7 +274,7 @@ class Timeline(Schedule):
         elif self.active_unmatched:
             self.vmem_unmatched_clock = self.checkpoint(self.join_clocks(self.vmem_unmatched_clock, finish))
         if self.wave_vmem_returns is not None and (work.counter == 'vmem' or work.request == 'vmem'
-                or work.services.get('VMEM', 0.)):
+                or work.services.get('VMEM', 0.) or work.wave_vmem_reply):
             # Buffer results are observed in-order within a reporting wave.
             # Drain other possibly mixed events conservatively *on that
             # wave*, not across every HBM producer in the CTA.
@@ -282,7 +283,7 @@ class Timeline(Schedule):
             for wave in waves:
                 order = self.checkpoint(self.join_clocks(self.wave_vmem_returns.get(wave, {}), finish))
                 self.wave_vmem_returns[wave] = order
-                if work.oob_buffer_report:
+                if work.oob_buffer_report or work.wave_vmem_reply:
                     finish = order
         return finish
 
