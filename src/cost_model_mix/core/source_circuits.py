@@ -13,6 +13,7 @@ from .algebra import Work, proved_expansion
 # predicted speed. For wide values, a packet can carry a burst of identical
 # instructions; a consumer waits for that burst, not for the other packets.
 _INSTRUCTION_PACKET_BUDGET = 48
+WAVE_CIRCUIT_BUDGET = 128
 
 
 @lru_cache(maxsize=256)
@@ -186,7 +187,7 @@ def wave_local_circuit(work, uid, circuit, waves, previous):
     # level. The launch budget still decides whether to use this detail.
     if (fallback is None or fallback.kind != 'component_circuit' or len(work.outputs) != 1
             or any(type(v) is not int for v in (*work.inputs, *work.outputs))
-            or not 1 < waves <= 16 or not circuit or len(circuit.instructions) * circuit.count * waves > 128):
+            or not 1 < waves <= 16 or not circuit or len(circuit.instructions) * circuit.count * waves > WAVE_CIRCUIT_BUDGET):
         return None
     amounts = uniform_wave_issue(work, waves)
     if amounts is None:
