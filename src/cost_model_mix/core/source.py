@@ -489,6 +489,15 @@ def replay_work(hw, op, plan, inputs, outputs):
             work.ticket_store_bank_guard = True
     if plan.component_circuit is not None:
         work.device_expansion = expose_component_circuit(work, op.uid, plan.component_circuit)
+    if plan.mixed_shuffle_pipeline and getattr(hw, 'source_operand_frontiers', False):
+        prepare, transfer, wait, finish = plan.mixed_shuffle_pipeline
+        pre = ('shuffle-preselect', op.uid)
+        issued, returned, waited = (('shuffle-' + phase, op.uid) for phase in ('issued', 'return', 'wait-issued'))
+        setup = replay_work(hw, op, prepare, inputs, (pre,))
+        shuffle = replace(replay_work(hw, op, transfer, (pre,), (returned,)), issue_results=(issued,))
+        wait_issue = replay_work(hw, op, wait, (issued,), (waited,))
+        select = replay_work(hw, op, finish, (returned, waited), outputs)
+        work.device_expansion = proved_expansion(work, (setup, shuffle, wait_issue, select), 'shuffle_lgkm_pipeline')
     if plan.independent_shuffle_index and getattr(hw, 'source_operand_frontiers', False):
         # The lane byte index comes from the ABI thread ID, not the payload.
         # Keep it as an independent input of the real DS request.
