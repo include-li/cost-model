@@ -974,6 +974,7 @@ def score_stage(model, record, instance, grid):
         hw.streaming_packet_view = launch_blocks > resident * units
         hw.strided_feed = strided_feed
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
+        hw.source_wave_dispatch = bool(placement.wave_dispatch_quantum)
         hw.scalar_controls = prove_scalar_controls(hw) if hw.source_operand_frontiers else None
         hw.integer_packets = prove_integer_packets(hw) if hw.source_operand_frontiers else None
         plateaus = getattr(model.cal, 'cache_knees', {}).get('platform_ends', ())

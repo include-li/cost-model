@@ -215,6 +215,7 @@ class WaveExpansion:
     read: bool
     shuffle: int
     transient_read: bool = False
+    fixed_state: bool = False
 
     kind = 'wave_local'
     lds_results = ()
@@ -246,7 +247,8 @@ class WaveExpansion:
             for k, (latency, port, amount, service) in enumerate(self.stages):
                 result = (('wave-collective-step', work.outputs[0], wave, k),) if k + 1 < len(self.stages) else outputs
                 yield Work(latency, {port: service}, args, result, source=work.source,
-                           issue={port: amount}, logical_wave=wave, wave_services=((port, wave, amount),))
+                           issue={port: amount}, logical_wave=wave, wave_services=((port, wave, amount),),
+                           wave_state_release=self.fixed_state and k + 1 == len(self.stages))
                 args = result
         else:
             yield replace(work, services=self.services, inputs=args, issue=self.wave_issue, outputs=outputs,
@@ -428,7 +430,11 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     out[-1] = replace(work, device_expansion=store)
                     evidence.append((work.source, 1, True))
                 continue
-            recipe = getattr(work.source_lowering[1], 'wave_steps', ()) if work.source_lowering else ()
+            plan = work.source_lowering[1] if work.source_lowering else None
+            recipe = getattr(plan, 'wave_steps', ())
+            fixed_state = bool(recipe and getattr(plan, 'fixed_wave_math', False))
+            if fixed_state and not getattr(hw, 'source_wave_dispatch', False):
+                recipe = ()
             published = _published_scalar_reduce(op, work)
             if not (time_shared or recipe or follows_atomic or published or follows_reduction or follows_load):
                 continue
@@ -448,7 +454,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 continue
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
             recipe = WaveExpansion(work, waves, frozenset(previous), per_wave, issue, wave_issue,
-                                   completion, stages, read, last_shuffle, transient_read=published)
+                                   completion, stages, read, last_shuffle, transient_read=published,
+                                   fixed_state=fixed_state and bool(stages))
             if recipe.certified():
                 expansion = recipe
             else:

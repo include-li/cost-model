@@ -59,6 +59,41 @@ class ScalarCircuit:
         primitive=self.hw.primitive(key,kind,1,waves=self.waves,notes=label)
         uid=len(self.nodes);self.nodes.append((primitive,tuple(p for p in parents if p is not None),label));return uid
 
+    def wave_resource_phases(self):
+        """A conservative source-order partition of a single component.
+
+        Independence is across logical waves, not across stateful
+        components. Within one wave each phase waits for the complete
+        previous phase, including any predicate required by a later
+        instruction. Only the issue service of the current family is held.
+        """
+        if self.count != 1 or not self.waves:
+            return ()
+        phases = []
+        port, issued, returned, service, results = None, 0., 0., 0., {}
+        for index, (plan, parents, _) in enumerate(self.nodes):
+            if plan.unknown or len(plan.demand) != 1:
+                return ()
+            family, total = next(iter(plan.demand.items()))
+            span = total / self.waves
+            if family not in ('VALU', 'SFU') or not 0. < span < math.inf:
+                return ()
+            if family != port:
+                if port is not None:
+                    phases.append((returned, port, service))
+                port, issued, returned, service, results = family, 0., 0., 0., {}
+            start = max(issued, max((results.get(p, 0.) for p in parents), default=0.))
+            issued = start + span
+            service += span
+            finish = start + max(plan.latency, span)
+            results[index] = finish
+            returned = max(returned, finish)
+        if port is not None:
+            phases.append((returned, port, service))
+        # Another resource must actually be free between phases. Keep the
+        # established aggregate for homogeneous or more fragmented recipes.
+        return tuple(phases) if 1 < len(phases) <= 3 else ()
+
     def result(self,last,mechanism,source=SOURCE,commit=COMMIT):
         from .ttgir_hardware import Plan
         out=Plan();finishes={};clocks=defaultdict(float);children=defaultdict(list)
@@ -141,9 +176,17 @@ def ieee_fdiv32(hardware,count,waves):
     final_residual=c.add('v_fma_f32',denominator,corrected,numerator)
     scaled=c.add('v_div_fmas_f32',final_residual,refined,corrected,numerator,kind='sfu')
     fixed=c.add('v_div_fixup_f32',scaled,kind='sfu')
-    return c.result(fixed,'IEEE FP32 division',
+    out = c.result(fixed,'IEEE FP32 division',
         source='llvm/lib/Target/AMDGPU/SIISelLowering.cpp:SITargetLowering::LowerFDIV32',
         commit='f6ded0be897e2878612dd903f7e8bb85448269e5')
+    contract = getattr(hardware.cal, 'contract', None)
+    if (contract is not None and hardware.p.target == 'hip:gfx936'
+            and waves == hardware.p.warps > contract.simd_per_cu):
+        # Keep VCC and the precise divide's state within its wave. Reuse
+        # the existing wave-sequenced reservation path rather than creating
+        # a per-instruction, per-component expansion for this lowering.
+        out.wave_steps = c.wave_resource_phases()
+    return out
 
 
 def bf16_narrow(hardware,count,waves):
