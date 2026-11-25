@@ -48,7 +48,7 @@ from .source_store_frontier import expose_store_packets
 from .source_smem_packets import combine_entry_smem
 from .source_reduce_frontier import expose_register_reductions, paired_widen_add, scaled_weight_product
 from .source_packed_arithmetic import loop_pairs, packed_arithmetic
-from .source_prefetch import layout_prefetch_body, retime_loop_entries
+from .source_prefetch import layout_prefetch_body, retime_entry_addresses, retime_loop_entries
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
 from .source_loop_control import retained_for_control
@@ -676,6 +676,11 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
         operations = region.operations
     if getattr(hw, 'source_operand_frontiers', False):
         operations = order_integer_quotients(hw, operations)
+        address_motion = getattr(hw, 'entry_address_motion', None)
+        if address_motion is not None:
+            operations, late = retime_entry_addresses(hw, operations, *address_motion)
+            if late:
+                evidence['late_address_lines'] = late
         operations, entries = retime_loop_entries(hw, operations)
         if entries:
             evidence.setdefault('loop_entry_layouts', []).extend(entries)
@@ -975,6 +980,8 @@ def score_stage(model, record, instance, grid):
         hw.strided_feed = strided_feed
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
         hw.source_wave_dispatch = bool(placement.wave_dispatch_quantum)
+        hw.entry_address_motion = ((estimate, min(resident, blocks))
+                                   if hw.source_operand_frontiers and not program.pressure_recipe else None)
         hw.scalar_controls = prove_scalar_controls(hw) if hw.source_operand_frontiers else None
         hw.integer_packets = prove_integer_packets(hw) if hw.source_operand_frontiers else None
         plateaus = getattr(model.cal, 'cache_knees', {}).get('platform_ends', ())

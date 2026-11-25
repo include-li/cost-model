@@ -76,3 +76,59 @@ class LoopEntryPrefetch(unittest.TestCase):
                 {'double_use':True},{'wider_input':True}]:
             old, result = self.plan(**spec)
             self.assertEqual(result,(old,()))
+
+
+class EntryAddressPrefetch(unittest.TestCase):
+    def plan(self, *, crossed=None, escapes=False, no_slack=False, last_input=False, earlier_address_use=False):
+        from collections import Counter
+        from unittest.mock import patch
+        from cost_model_mix.core.source_prefetch import retime_entry_addresses
+
+        index = Box(shape=(64,), element='i32', pointer=False)
+        scalar = Box(shape=(), element='i32', pointer=False)
+        ds = Box(uid=50, typ=scalar)
+        initial = Box(uid=51, typ=index)
+        after = Box(uid=52, typ=index)
+        mask = Box(uid=53, typ=index)
+        ptr = Box(uid=54, typ=Box(address_space=1))
+        def node(uid, code, args=(), outputs=()):
+            return Box(uid=uid, opcode=code, operands=args, results=outputs, block='entry',
+                       regions=(), source_line=uid)
+        ops = [node(1, 'arith.constant', outputs=(ds,)),
+               node(2, 'tt.make_range', outputs=(initial,)),
+               node(3, 'tt.make_range', outputs=(after,)),
+               node(4, 'arith.cmpi', (after, ds if not last_input else initial), (mask,)),
+               node(5, 'hcug.buffer_load', (ptr, initial))]
+        if crossed:
+            ops.append(node(6, crossed))
+        if earlier_address_use:
+            ops.append(node(8, 'hcug.buffer_load', (ptr, after)))
+        ops.append(node(7, 'hcug.buffer_load', (ptr, after, mask)))
+        ct = Counter(v.uid for op in ops for v in op.operands)
+        if escapes:
+            ct[mask.uid] += 1
+        hw = Box(p=None, uses=ct, plan=lambda _: Box(temporary_registers=(0,0)),
+                 cal=Box(contract=Box(balanced_occupancy=lambda _: 1 if no_slack else 4)))
+        with patch('cost_model_mix.models.ttgir.ttgir_hardware.register_words', return_value=2):
+            return ops, retime_entry_addresses(hw, ops, {'vgpr':15}, 2)
+
+    def test_only_late_address_slice_moves_after_first_memory(self):
+        old,(ordered, lines) = self.plan()
+        self.assertEqual([n.uid for n in old], [1,2,3,4,5,7])
+        self.assertEqual([n.uid for n in ordered], [1,2,5,3,4,7])
+        self.assertEqual(lines, (3,4))
+
+    def test_move_to_distinct_consumers_or_to_before_the_conversion(self):
+        _, (ordered, lines) = self.plan(earlier_address_use=True)
+        self.assertEqual([n.uid for n in ordered], [1,2,5,3,8,4,7])
+        self.assertEqual(lines, (3,4))
+        _, (ordered, lines) = self.plan(crossed='ttg.convert_layout')
+        self.assertEqual([n.uid for n in ordered], [1,2,5,3,4,6,7])
+        self.assertEqual(lines, (3,4))
+
+    def test_memory_scope_use_and_pressure_fallback(self):
+        for flags in ({'crossed':'gpu.barrier'}, {'escapes':True},
+                      {'no_slack':True}, {'last_input':True}):
+            with self.subTest(flags=flags):
+                old, result = self.plan(**flags)
+                self.assertEqual(result, (old, ()))
