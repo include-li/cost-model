@@ -56,6 +56,82 @@ def _extend(hw, cast, reader, replay_work, normalized):
     return (*steps, modified, tuple(raw for _, raw in groups)) if steps is not None else None
 
 
+def paired_widen_add(op):
+    """Cheap source filter for a same-layout add of two widened BF16 loads."""
+    if op.opcode != 'arith.addf' or len(op.operands) != 2 or len(op.results) != 1:
+        return False
+    if op.operands[0].uid == op.operands[1].uid or not op.results[0].typ.shape:
+        return False
+    for value in op.operands:
+        cast = value.producer
+        if (value.typ != op.results[0].typ or value.typ.element != 'f32' or cast is None
+                or cast.opcode != 'arith.extf' or len(cast.operands) != 1):
+            return False
+        source = cast.operands[0]
+        if (source.typ.element != 'bf16' or source.producer is None
+                or source.producer.opcode not in ('tt.load', 'hcug.buffer_load')):
+            return False
+    return True
+
+
+def _binary_frontier(hw, work, definitions, aliases, evidence, replay_work, normalized):
+    """An add group only waits on the corresponding packet from each arm."""
+    op, plan = work.source_lowering
+    if (work.device_expansion is not None or len(plan.lookups) != 1
+            or plan.lookups[0]['primitive'] != 'v_add_f32' or plan.unknown):
+        return
+    casts, groupings, loaded = [], [], []
+    for uid in work.inputs:
+        cast = definitions.get(uid)
+        if (cast is None or len(cast.inputs) != 1 or id(cast) in aliases
+                or cast.device_expansion is not None or hw.uses[uid] != 1):
+            return
+        load = definitions.get(cast.inputs[0])
+        if (load is None or load.device_expansion is None or load.device_expansion.kind != 'vmem_requests'
+                or id(load) in aliases or (loaded and load is loaded[0])):
+            return
+        frontier = register_packet_frontier(hw, load, normalized)
+        if frontier is None or frontier[0] is not None or not 2 <= len(frontier[1]) <= 4:
+            return
+        groups = dict(frontier[1])
+        if len(groups) != len(frontier[1]) or (groupings and groups.keys() != groupings[0].keys()):
+            return
+        built = _widen(hw, cast, tuple(groups.items()), replay_work)
+        if built is None:
+            return
+        parts, packets = built
+        expansion = proved_expansion(cast, parts, 'register_widen', frontier_inputs=groups.values())
+        if expansion is None:
+            return
+        casts.append((cast, expansion, packets))
+        groupings.append(groups)
+        loaded.append(load)
+    if len(casts) != 2:
+        return
+
+    register_count = sum(map(len, groupings[0]))
+    row, = plan.lookups
+    if row['issued_waves'] != hw.p.warps or row['inferred_instructions_per_wave'] != register_count:
+        return
+    left, right = (part[2] for part in casts)
+    steps, inputs = [], []
+    for group in groupings[0]:
+        sub = hw.primitive('v_add_f32', 'valu', len(group))
+        if sub.unknown:
+            return
+        ins = (left[group[0]], right[group[0]])
+        inputs.extend(ins)
+        steps.append(replay_work(hw, op, sub, ins, (('binary-registers', op.uid, group[0]),)))
+    steps.append(Work(0., inputs=tuple(step.outputs[0] for step in steps), outputs=work.outputs, source=work.source))
+    expansion = proved_expansion(work, steps, 'register_binary', frontier_inputs=inputs)
+    if expansion is not None:
+        for cast, widened, _ in casts:
+            aliases[id(cast)] = replace(cast, device_expansion=widened)
+        aliases[id(work)] = replace(work, device_expansion=expansion)
+        evidence.append({'binary_line': work.source, 'load_lines': [item.source for item in loaded],
+                         'widen_packets_per_arm': len(groupings[0])})
+
+
 def _square(hw, work, widened, replay_work):
     """A single, exactly priced v_mul_f32 per live local register."""
     op, plan = work.source_lowering
@@ -174,6 +250,8 @@ def expose_register_reductions(hw, nodes, evidence, replay_work, normalized):
                     op.opcode in ('hcug.buffer_load', 'tt.load') and n.device_expansion is not None or
                     op.opcode == 'ttg.convert_layout' and plan.lds_packet_stream is not None)):
                 definitions[n.outputs[0]] = n
+            if op.opcode == 'arith.addf' and paired_widen_add(op):
+                _binary_frontier(hw, n, definitions, aliases, evidence, replay_work, normalized)
             if op.opcode != 'tt.reduce' or len(n.inputs) != 1 or plan.register_reduce_suffix is None:
                 continue
             convert = definitions.get(n.inputs[0])
