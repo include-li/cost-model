@@ -139,6 +139,20 @@ class ReplayBoundary(unittest.TestCase):
         self.assertNotIn('exact_pending_fill_waits', small)
         self.assertEqual(small['device_port_work'], {'MEMORY_HBM': 8.})
 
+    def test_pending_matched_reply_overlaps_wait_but_not_delivery(self):
+        wire = Wire(64, 8., read_key=('global:weights', (((), 0, 64),)),
+                    read_scope=ReadScope.LAUNCH, immutable_l2_bytes=64, report_kind=PLAIN_BUFFER,
+                    l2_reply_ticks=6.)
+        work = Work(8., {'VMEM': 1., 'MEMORY_HBM': 4.}, reads=True, outputs=('data',),
+                    counter='vmem', wire=wire)
+        elapsed, proof = replay_streaming_device([([work], 1.)], 2, 1, 2,
+                                                placement=WavePlacement(4, 1, 2.),
+                                                read_capacity=256, l2_rate=1. / 64)
+        self.assertEqual(proof['exact_pending_fill_waits'], 1)
+        self.assertEqual(proof['pending_reply_overlap_ticks'], 5.)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 4., 'MEMORY_L2': 1.})
+        self.assertEqual(elapsed, 9.)  # cannot retire before t=8 + one real port tick
+
     def test_mixed_cohort_repeat_delivery_uses_fill_gate_without_double_raw(self):
         wire = Wire(128, 8., port_bytes=(('MEMORY_HBM', 64), ('MEMORY_L2', 64)))
         work = Work(8., {'MEMORY_HBM': 4., 'MEMORY_L2': 5.}, reads=True, outputs=('data',), wire=wire)
