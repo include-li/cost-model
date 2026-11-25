@@ -65,6 +65,29 @@ class WaveMemory(unittest.TestCase):
         self.assertTrue(all(n.memory == work.memory and n.reads for n in (mem0, mem1)))
         self.assertEqual(work_totals([work]), work_totals(parts))
 
+    def test_cached_plane_translation_cannot_reuse_an_unrelated_fill(self):
+        from cost_model_mix.core.source_read_reuse import ReadScope
+        from cost_model_mix.models.ttgir.geometry_reuse import clone_summary
+        from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+
+        hw, op, work, synthetic = fixture()
+        hw.immutable_read_scopes = {op.uid: ReadScope.CTA}
+        packet, = synthetic.issue_packets
+        plan = Plan(memory_base='a', issue_packets=[dict(packet, plan=Plan(latency=200.),
+                                                        address_setup=Plan(latency=4.))])
+        work = replace(work, wire=replace(work.wire, read_key='complete parent', read_scope=ReadScope.CTA))
+        def keys(node, p):
+            release = prepare_wave_load(hw, node, op, p, 16)
+            return {part.wire.read_key for part in release.parts if part.wire and part.wire.read_key is not None}
+
+        before = keys(work, plan)
+        newer = clone_summary(plan, 5120)
+        shifted_work = replace(work, memory=Region('global:a', (((), 5120, 5248),), True))
+        after = keys(shifted_work, newer)
+        self.assertEqual(before, {('global:a', (((), 0, 64),))})
+        self.assertEqual(after, {('global:a', (((), 5120, 5184),))})
+        self.assertTrue(before.isdisjoint(after))
+
     def test_small_workgroup_propagates_the_refinement_and_can_withdraw_it(self):
         hw, op, work, plan = fixture()
         grouped = WorkExpansion('vmem_requests', (Work(2., inputs=(2,), outputs=('packet',)),
