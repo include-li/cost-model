@@ -3,15 +3,15 @@ from dataclasses import replace
 from types import SimpleNamespace as NS
 import unittest
 
-from cost_model_mix.core.algebra import Work, WorkExpansion, work_totals
+from cost_model_mix.core.algebra import Schedule, Work, WorkExpansion, work_totals
 from cost_model_mix.core.memory import Region
 from cost_model_mix.core.source_cache_replay import Wire
 from cost_model_mix.core.source_device_packets import packet_variants
 from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
-from cost_model_mix.core.source_wave_memory import prepare_wave_load
+from cost_model_mix.core.source_wave_memory import prepare_wave_load, prepare_wave_store
 from cost_model_mix.models.memory_service import BackingCharge
 from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.ttgir_wave_lines import WaveLines, bind_wave_lines, wave_admissions
+from cost_model_mix.models.ttgir.ttgir_wave_lines import WaveLines, bind_wave_lines, wave_admissions, wave_store_groups
 
 
 def fixture():
@@ -67,7 +67,7 @@ class WaveMemory(unittest.TestCase):
                                                    Work(3., inputs=('packet',), outputs=(1,))))
         work = replace(work, device_expansion=grouped)
         release = prepare_wave_load(hw, work, op, plan, 16)
-        load = replace(work, wave_load_release=release)
+        load = replace(work, wave_memory_release=release)
         value = NS(uid=4, typ=op.results[0].typ)
         consume = NS(uid=4, opcode='arith.addf', operands=op.results, results=(value,))
         hw.p.operations += (consume,)
@@ -78,3 +78,30 @@ class WaveMemory(unittest.TestCase):
         expanded, fallback, _, _ = packet_variants([(nodes, 1.)])
         self.assertIn(('wave-value', 1, 0), {v for n in expanded[0][0] for v in n.inputs})
         self.assertEqual(fallback[0][0], [*grouped.nodes, nodes[1]])
+
+    def test_store_shared_line_waits_for_all_contributors(self):
+        hw, op, work, plan = fixture()
+        work = replace(work, reads=False, writes=True, outputs=())
+        op.opcode = 'hcug.buffer_store'
+        release = prepare_wave_store(hw, work, op, plan)
+        self.assertIsNotNone(release)
+        parts = release.admit(work, (2,)).nodes
+        drains = {n.inputs: n.wire.bytes for n in parts if n.wire is not None}
+        i0, i1 = [('store-wave-issued', op.uid, w) for w in range(2)]
+        self.assertEqual(drains, {(i0,): 64, (i0, i1): 64, (i1,): 64})
+        self.assertEqual(work_totals([work]), work_totals(parts))
+        self.assertEqual([n.memory for n in parts if n.writes], [work.memory, work.memory])
+        # Holding one wave's VGPR live-in must block only that wave and
+        # shared lines, while an overlapping reader still sees whole store.
+        old_read = Work(75., memory=work.memory, reads=True)
+        later_input = Work(100., outputs=(('wave-value', 2, 1),))
+        subsequent = Work(0., outputs=('observed',), memory=work.memory, reads=True)
+        cal = Schedule(trace_events=True)
+        cal.run([old_read, later_input, *parts, subsequent])
+        events = [x for x in cal.execution_events if x.resource == 'VMEM']
+        self.assertEqual([x.start for x in events], [75., 100.])
+        self.assertGreaterEqual(max(cal.values['observed'].values()), 300.)
+
+    def test_overlapping_byte_writers_are_not_independent(self):
+        proof = WaveLines((), (((0, 32),), ((16, 64),)), (1, 1), 16)
+        self.assertIsNone(wave_store_groups(proof, 128))

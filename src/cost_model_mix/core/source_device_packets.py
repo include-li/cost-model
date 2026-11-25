@@ -170,7 +170,7 @@ def expose_packets(domains, *, include_waves=True, deferred=False):
                 continue
             expansion = node.device_expansion
             if expansion is not None and expansion.kind == 'wave_local' and not include_waves:
-                release = node.wave_load_release
+                release = node.wave_memory_release
                 expansion = release.fallback if release is not None else None
             if expansion is None:
                 out.append(node)
