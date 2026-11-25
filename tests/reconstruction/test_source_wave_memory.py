@@ -2,8 +2,11 @@
 from dataclasses import replace
 from types import SimpleNamespace as NS
 import unittest
+from unittest.mock import patch
 
 from cost_model_mix.core.algebra import Schedule, Work, WorkExpansion, work_totals
+from cost_model_mix.core.calendar import replay
+from cost_model_mix.core.dispatch import WavePlacement
 from cost_model_mix.core.memory import Region
 from cost_model_mix.core.source_cache_replay import Wire
 from cost_model_mix.core.source_device_packets import packet_variants
@@ -11,6 +14,7 @@ from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
 from cost_model_mix.core.source_wave_memory import prepare_wave_load, prepare_wave_store
 from cost_model_mix.models.memory_service import BackingCharge
 from cost_model_mix.models.ttgir.geometry import Expr
+from cost_model_mix.models.ttgir.ttgir_buffer_oob import masked_load_issue_waves
 from cost_model_mix.models.ttgir.ttgir_wave_lines import WaveLines, bind_wave_lines, wave_admissions, wave_store_groups
 
 
@@ -108,3 +112,50 @@ class WaveMemory(unittest.TestCase):
     def test_overlapping_byte_writers_are_not_independent(self):
         proof = WaveLines((), (((0, 32),), ((16, 64),)), (1, 1), 16)
         self.assertIsNone(wave_store_groups(proof, 128))
+
+
+class MaskedLoadTimeline(unittest.TestCase):
+    def test_exact_runtime_mask_but_no_compile_time_elimination(self):
+        hw = NS(p=NS(warps=3,wave_size=64,target='hip:gfx936'))
+        op = NS(opcode='hcug.buffer_load', operands=(None, None, None), attrs={})
+        bound = ['known_true']*64 + ['known_false']*128
+        compiled = ['unresolved']*128 + ['known_false']*64
+        self.assertEqual(masked_load_issue_waves(hw, op, 2, bound, compiled), (1,))
+        bound[67] = 'unresolved'
+        self.assertFalse(masked_load_issue_waves(hw, op, 2, bound, compiled))
+        self.assertFalse(masked_load_issue_waves(hw, op, 2, bound[:-1], compiled))
+
+    @patch('cost_model_mix.core.source_wave_memory.oob_reply_envelope', return_value=55.)
+    def test_masked_reply_has_no_foreign_wave_or_backing_link(self, envelope):
+        hw, op, work, plan = fixture()
+        hw.p.warps = 3
+        q = plan.issue_packets[0]
+        q['wave_line_spans'] = WaveLines((), (((0,64),), ((64,128),), ()), (1,1,0), 16)
+        q['oob_load_issue_waves'] = (2,)
+        work = replace(work, services={'VMEM':3.,'VALU':4.5,'MEMORY_HBM':12.},
+                       wave_services=(*work.wave_services,('VMEM',2,2.),('VALU',2,3.)))
+        release = prepare_wave_load(hw, work, op, plan, 16)
+        self.assertIsNotNone(release)
+        pieces = release.admit(work, ()).nodes
+        zero, = [p for p in pieces if p.oob_buffer_report]
+        self.assertEqual(zero.inputs, (('vmem-wave-address',3,2),))
+        self.assertEqual(zero.outputs, (('wave-value',1,2),))
+        self.assertFalse(zero.reads or zero.memory or zero.backing_charges)
+        self.assertEqual(zero.latency, 55.)
+        self.assertEqual(sum(p.wire.bytes for p in pieces if p.wire), 192)
+        self.assertEqual(work_totals([work]), work_totals(pieces))
+        envelope.assert_called_once_with(hw, q, 3)
+
+    def test_only_older_vmem_on_the_same_wave_orders_zero_result(self):
+        def late(wave):
+            return Work(120., {'VMEM':2.}, issue={'VMEM':2.}, counter='vmem',
+                        logical_wave=wave, wave_services=(('VMEM',wave,2.),))
+        masked = Work(30., {'VMEM':2.}, outputs=('zero',), issue={'VMEM':2.}, counter='vmem',
+                      logical_wave=0, wave_services=(('VMEM',0,2.),), oob_buffer_report=True)
+        use = Work(40., {'VALU':1.}, inputs=('zero',), logical_wave=0,
+                   wave_services=(('VALU',0,1.),))
+        p = WavePlacement(4,2,2.)
+        same, _ = replay([([late(0), masked, use], 1.)], 1, 1, placement=p)
+        sibling, _ = replay([([late(1), masked, use], 1.)], 1, 1, placement=p)
+        self.assertEqual(same, 160.)
+        self.assertEqual(sibling, 120.)

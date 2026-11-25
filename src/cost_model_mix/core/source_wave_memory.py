@@ -8,7 +8,7 @@ from .algebra import Work, proved_expansion
 from .memory import Region
 from .source_cache_replay import Wire
 from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
-from .source_vmem_response import wave_cold_delivery
+from .source_vmem_response import oob_reply_envelope, wave_cold_delivery
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,9 +52,9 @@ def prepare_wave_load(hw, work, op, plan, alignment):
     """Preserve the folded issue, memory, alias, and result contracts.
 
     A wave with shared cache lines admits its own VMEM request independently.
-    Only the result joins the line owner's return. An OOB-only sibling of
-    an emitted packet retains a whole-group completion bound: no early
-    result or new request rate is inferred from missing backing bytes.
+    Only the result joins the line owner's return. A proved OOB-only
+    issuer has its own zero reply and contributes no physical bytes.
+    Unproved missing waves keep the whole-group completion fallback.
     """
     wire = work.wire
     if (wire is None or wire.kind not in ('', 'buffer_load') or wire.port_bytes or
@@ -77,7 +77,11 @@ def prepare_wave_load(hw, work, op, plan, alignment):
         return None
     actors = {w for w, span in enumerate(proof.spans) if span}
     setup = packet.get('address_setup')
-    claims = _split_claims(work, actors, setup is not None)
+    masked = frozenset(packet.get('oob_load_issue_waves', ()))
+    if not masked.isdisjoint(actors) or any(not 0 <= w < hw.p.warps for w in masked):
+        return None
+    issuing = actors | masked
+    claims = _split_claims(work, issuing, setup is not None)
     result = wave_admissions(proof, wire.bytes)
     if (claims is None or result is None or not work.backing_charges or
             any(x.port != 'MEMORY_HBM' or x.conditional for x in work.backing_charges)):
@@ -85,6 +89,9 @@ def prepare_wave_load(hw, work, op, plan, alignment):
     amounts, depends, _ = result
     split, totals = claims
     latency = packet.get('transfer_latency', packet['plan'].latency)
+    masked_latency = oob_reply_envelope(hw, packet, len(issuing)) if masked else None
+    if masked and masked_latency is None:
+        return None  # keep actual enqueue work, but don't guess a zero-return clock
     hbm = work.services['MEMORY_HBM']
     # Keep old calibration for VGPR completion, even when sharing a fill.
     # These children are exact task arrivals, not a distinct L2 RAW probe.
@@ -95,7 +102,7 @@ def prepare_wave_load(hw, work, op, plan, alignment):
     binding = hw.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(plan.memory_base.lstrip('%'), {})
     delta = binding.get('offset', 0) * width
     logical_value = work.outputs[0]
-    for w in sorted(actors):
+    for w in sorted(issuing):
         wave_value = (('wave-value', logical_value, w),)
         outputs[w] = wave_value[0]
         inputs = work.inputs
@@ -109,6 +116,11 @@ def prepare_wave_load(hw, work, op, plan, alignment):
         issue = split['VMEM'][w]
         services = {'VMEM': work.services['VMEM'] * issue/totals['VMEM']}
         occupancy = {'VMEM': issue}
+        if w in masked:
+            parts.append(Work(masked_latency, services, inputs, wave_value, source=work.source,
+                              issue=occupancy, counter=work.counter, logical_wave=w,
+                              wave_services=(('VMEM', w, issue),), oob_buffer_report=True))
+            continue
         charged = amounts[w]
         fill_wire, charge, completion = None, (), {}
         if charged:
@@ -125,7 +137,7 @@ def prepare_wave_load(hw, work, op, plan, alignment):
                    if wire.read_key is not None and not depends[w] else None)
             projected = (frame.project(op, region, hw.eval.pid, alignment, capacity_only=True)
                          if frame is not None and wire.l2_line_bound else None)
-            delivery = (wave_cold_delivery(hw, op, packet, proof.spans[w], len(actors), completion['MEMORY_HBM'])
+            delivery = (wave_cold_delivery(hw, op, packet, proof.spans[w], len(issuing), completion['MEMORY_HBM'])
                         if key is None and 'width' in packet else None)
             fill_wire = Wire(charged, max(latency, completion['MEMORY_HBM']), read_key=key,
                              cold_delivery_ticks=delivery,
@@ -142,7 +154,7 @@ def prepare_wave_load(hw, work, op, plan, alignment):
         if depends[w]:
             parts.append(Work(0., inputs=(*fill, *(ready[a] for a in depends[w])), outputs=wave_value))
     parts.append(Work(0., inputs=tuple(outputs.values()), outputs=work.outputs))
-    missing = tuple(('wave-value', logical_value, w) for w in range(hw.p.warps) if w not in actors)
+    missing = tuple(('wave-value', logical_value, w) for w in range(hw.p.warps) if w not in issuing)
     if missing:
         parts.append(Work(0., inputs=work.outputs, outputs=missing))
     # Validate eagerly once, even when the wave clock detail will exceed the

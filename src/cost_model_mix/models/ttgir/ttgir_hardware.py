@@ -597,6 +597,11 @@ class HardwareInference:
                 from .ttgir_masks import evidence
                 geom['mask_evidence']=evidence(mask_states,compile_mask_states)
                 geom['unknown_control']=geom['mask_evidence']['bound_context_counts']['unresolved']>0
+                if bind_raw_waves and raw_buffer_admission is not None and not geom['unknown_control']:
+                    from .ttgir_buffer_oob import masked_load_issue_waves
+                    masked = masked_load_issue_waves(self, op, width, mask_states, compile_mask_states)
+                    if masked:
+                        geom['oob_load_issue_waves'] = masked
                 if is_lds:
                     geom['lds_lane_offsets'] = lds_lanes
                     if self.eval.analysis_policy.get('runtime_data_estimates'):
@@ -639,7 +644,7 @@ class HardwareInference:
                 out.geometry.append(geom)
                 continue
             phase_tail = 0.
-            issue_only_waves, store_owner_select = (), False
+            issue_only_waves, store_owner_select = geom.get('oob_load_issue_waves', ()), False
             if physical_packets and op.opcode == 'hcug.buffer_store':
                 from .ttgir_buffer_oob import store_issue_waves
                 issue_only_waves, store_owner_select = store_issue_waves(self, op, ll, reg, geom)
@@ -758,6 +763,8 @@ class HardwareInference:
             if bind_raw_waves and not geom['unknown_control'] and geom['address_ranges_complete']:
                 from .ttgir_wave_lines import bind_wave_lines
                 packet['wave_line_spans'] = bind_wave_lines(offsets, active, width, geom['waves'], argument.alignment)
+                if geom.get('oob_load_issue_waves'):
+                    packet['oob_load_issue_waves'] = geom['oob_load_issue_waves']
             out.issue_packets.append(packet)
         if not is_lds and not atomic:
             direction = 'store' if store else 'load'

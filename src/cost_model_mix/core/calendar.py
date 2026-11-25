@@ -116,6 +116,8 @@ class Timeline(Schedule):
             for w in walk(nodes))
         self.vmem_reply_clock = {}
         self.vmem_unmatched_clock = {}
+        self.wave_vmem_returns = ({} if placement and placement.waves > 1 and any(
+            isinstance(w, Work) and w.oob_buffer_report and w.logical_wave is not None for w in walk(nodes)) else None)
         self.active_report = False
         self.active_unmatched = False
         self.placement = placement
@@ -270,6 +272,18 @@ class Timeline(Schedule):
             self.vmem_reply_clock = finish
         elif self.active_unmatched:
             self.vmem_unmatched_clock = self.checkpoint(self.join_clocks(self.vmem_unmatched_clock, finish))
+        if self.wave_vmem_returns is not None and (work.counter == 'vmem' or work.request == 'vmem'
+                or work.services.get('VMEM', 0.)):
+            # Buffer results are observed in-order within a reporting wave.
+            # Drain other possibly mixed events conservatively *on that
+            # wave*, not across every HBM producer in the CTA.
+            waves = ((work.logical_wave,) if work.logical_wave is not None else
+                     tuple(w for p,w,n in work.wave_services if p == 'VMEM' and n > 0.) or range(self.placement.waves))
+            for wave in waves:
+                order = self.checkpoint(self.join_clocks(self.wave_vmem_returns.get(wave, {}), finish))
+                self.wave_vmem_returns[wave] = order
+                if work.oob_buffer_report:
+                    finish = order
         return finish
 
     def issue_floor(self, issue):
@@ -343,6 +357,8 @@ class Timeline(Schedule):
         services = work_totals([node])
         incoming, _ = live_in([node])
         ready = self.join_clocks(self.pc, self.control, *(self.values[v] for v in incoming if v in self.values))
+        if self.wave_vmem_returns is not None:
+            ready = self.join_clocks(ready, *self.wave_vmem_returns.values())
         admitted = self.reserve(ready, services)
         scope.control = admitted
         scope.run_node(node)
@@ -352,6 +368,8 @@ class Timeline(Schedule):
         self.__dict__.update(scope.__dict__)
         self.whole_issue = dict(self.ports)
         self.wave_issue.clear()
+        if self.wave_vmem_returns is not None:
+            self.wave_vmem_returns = dict.fromkeys(range(self.placement.waves), self.finish)
 
     def emit_loop(self, node):
         # Snapshot incoming/yielded clocks before binding any argument. For
