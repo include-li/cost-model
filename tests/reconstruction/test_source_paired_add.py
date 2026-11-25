@@ -3,7 +3,7 @@ import unittest
 
 from cost_model_mix.core.algebra import Schedule, Work, WorkExpansion, work_totals
 from cost_model_mix.core.source_device_packets import expose_packets
-from cost_model_mix.core.source_packed_add import packed_add
+from cost_model_mix.core.source_packed_arithmetic import loop_pairs, packed_arithmetic
 from cost_model_mix.core.source_reduce_frontier import expose_register_reductions, paired_widen_add
 from cost_model_mix.models.ttgir.calibration import Price
 from cost_model_mix.models.ttgir.memory_access import PacketQuota
@@ -29,8 +29,8 @@ class Prices:
     device = {}
 
     def price(self, inst, **_):
-        if inst.opcode == 'v_pk_add_f32':
-            return Price(3., 5., 'VALU', 'lane_local/lane_summary.csv:v_pk_add_f32')
+        if inst.opcode in ('v_pk_add_f32', 'v_pk_mul_f32'):
+            return Price(3., 5., 'VALU', 'lane_local/lane_summary.csv:' + inst.opcode)
         return Price(1., 1., 'VALU', 'fixture')
 
 
@@ -69,12 +69,45 @@ class TwoArmPackets(unittest.TestCase):
         code = {'primitive': 'buffer_load_dwordx2', 'kind': 'vmem_load', 'issued_waves': 2,
                 'inferred_instructions_per_wave': 1}
         vector = Plan(issue_packets=[{'register_group': 0, 'vector_elements': 4, 'plan': Plan(lookups=[code])}])
-        packed = packed_add(hw, op, scalar, {load.uid: vector for load in load_rows})
+        packed = packed_arithmetic(hw, op, scalar, {load.uid: vector for load in load_rows})
         self.assertEqual(packed.lookups[0]['primitive'], 'v_pk_add_f32')
         self.assertEqual(packed.lookups[0]['inferred_instructions_per_wave'], 2)
-        self.assertIs(packed_add(hw, op, scalar, {load_rows[0].uid: vector}), scalar)
+        self.assertIs(packed_arithmetic(hw, op, scalar, {load_rows[0].uid: vector}), scalar)
         code['issued_waves'] = 1
-        self.assertIs(packed_add(hw, op, scalar, {load.uid: vector for load in load_rows}), scalar)
+        self.assertIs(packed_arithmetic(hw, op, scalar, {load.uid: vector for load in load_rows}), scalar)
+
+    def test_packed_chain_preserves_exact_loop_carried_pair(self):
+        p = Reader(PROGRAM.replace(
+            '    %sum = arith.addf %wa, %wb : tensor<512xf32, #b>',
+            """    %c0 = arith.constant 0 : i32
+    %c8 = arith.constant 8 : i32
+    %c1 = arith.constant 1 : i32
+    %init = arith.constant dense<0.000000e+00> : tensor<512xf32, #b>
+    %last = scf.for %iv = %c0 to %c8 step %c1 iter_args(%acc = %init) -> (tensor<512xf32, #b>) : i32 {
+      %product = arith.mulf %wa, %wb : tensor<512xf32, #b>
+      %sum = arith.addf %acc, %product : tensor<512xf32, #b>
+      scf.yield %sum : tensor<512xf32, #b>
+    }""")).read()
+        hw = HardwareInference(p, Prices())
+        loads = [op for op in p.operations if op.opcode == 'hcug.buffer_load']
+        loop = next(op for op in p.operations if op.opcode == 'scf.for')
+        mul, add, terminal = loop.regions[0].operations
+        pairs = loop_pairs(loop, terminal)
+        self.assertEqual(pairs, {add.results[0].uid: loop.loop_arguments[0].uid})
+        code = {'primitive': 'buffer_load_dwordx2', 'kind': 'vmem_load', 'issued_waves': 2,
+                'inferred_instructions_per_wave': 1}
+        vector = Plan(issue_packets=[{'register_group': 0, 'vector_elements': 4, 'plan': Plan(lookups=[code])}])
+        plans = {load.uid: vector for load in loads}
+        carry = set()
+        mul_scalar = hw.primitive('v_mul_f32', 'valu', 4)
+        add_scalar = hw.primitive('v_add_f32', 'valu', 4)
+        self.assertIs(packed_arithmetic(hw, add, add_scalar, plans, carry, pairs), add_scalar)
+        prod = packed_arithmetic(hw, mul, mul_scalar, plans, carry)
+        self.assertEqual(prod.lookups[0]['primitive'], 'v_pk_mul_f32')
+        self.assertIs(packed_arithmetic(hw, add, add_scalar, plans, carry), add_scalar)
+        packed = packed_arithmetic(hw, add, add_scalar, plans, carry, pairs)
+        self.assertEqual(packed.lookups[0]['primitive'], 'v_pk_add_f32')
+        self.assertTrue(packed.geometry[-1]['packed_fp32']['loop_carried_pair'])
 
     def test_same_groups_release_each_widen_early_and_preserve_work(self):
         hw, nodes = fixture()

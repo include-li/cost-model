@@ -506,6 +506,10 @@ class HardwareInference:
         cache,cache_proof = self.cache_scene(base) if not is_lds else ('L2',{})
         from ..memory_service import PacketTraffic, Traffic, active_compute_units, attach, packet_factors, packet_frontier
         physical_packets = getattr(self.cal, "packet_geometry", False) and not is_lds and not atomic
+        from .memory_access import default_cache
+        raw_buffer_admission = (getattr(self.cal, 'raw_buffer_load_admission', None)
+                                if op.opcode == 'hcug.buffer_load' and self.p.target == 'hip:gfx936'
+                                and self.p.wave_size == 64 and default_cache(op) else None)
         matched_packets = True
         packets = PacketTraffic() if physical_packets else None
         wave_ready = [0.] * waves
@@ -647,7 +651,6 @@ class HardwareInference:
             elif physical_packets:
                 condition = None
                 if kind == 'vmem_load' and width in (1, 2):
-                    from .memory_access import default_cache
                     if default_cache(op):
                         # HCU raw-buffer lowering supplies a vector byte
                         # offset and zero soffset. Require actual divergence
@@ -660,7 +663,8 @@ class HardwareInference:
                             condition = ('default', ('vgpr64', 'sgpr_vgpr'))
                 part = self.primitive(primitive,kind,1,width,issued,cache=cache,memory_condition=condition)
                 factors = packet_factors(self.cal, width=width, store=store, waves=geom['waves'], cache=cache,
-                                         path='buffer' if primitive.startswith('buffer') else 'global')
+                                         path='buffer' if primitive.startswith('buffer') else 'global',
+                                         admission=raw_buffer_admission)
                 issued_cost = part.issue_demand.get('VMEM', 0.) / issued
                 if issued_cost:
                     issue = issued_cost * sum(factors.values())
