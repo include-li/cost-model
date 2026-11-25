@@ -72,3 +72,34 @@ class ScalarReductionPublication(unittest.TestCase):
         for sequence in ([unwaited, read, math], [bad_phase, read, math],
                          [fence, read, math, Work(0., waits=(('lgkm', 1),))]):
             self.assertIsNone(expose_wave_frontiers(hw, sequence, [], 4)[1].device_expansion)
+
+    def test_layout_scratch_store_consumes_own_wave_and_preserves_publication(self):
+        vec = SimpleNamespace(shape=(128,), layout='#x')
+        value = SimpleNamespace(uid=1, typ=vec)
+        producer = SimpleNamespace(uid=4, opcode='arith.addi', results=(value,), operands=())
+        convert = SimpleNamespace(uid=6, opcode='ttg.convert_layout', operands=(value,), results=())
+        hw = SimpleNamespace(p=SimpleNamespace(warps=2, operations=(producer, convert)))
+        clock = Work(5., {'VALU':4.}, outputs=(1,), issue={'VALU':2.}, source_operation=4,
+                     wave_services=(('VALU',0,2.),('VALU',1,2.)))
+        phase = ('source-phase', 6, 0)
+        store = Work(10., {'LGKM':4., 'LDS_MEMORY':16.}, (1,), (phase,),
+                     request='lgkm', lds_completion_tail=3., scratch_begin=True, source_operation=6,
+                     source_lowering=(convert, Plan(layout_scratch_wave_store=True)),
+                     issue={'LGKM':2., 'LDS_MEMORY':16.}, completion={'LDS_MEMORY':16.},
+                     wave_services=(('LGKM',0,2.),('LGKM',1,2.)))
+        fence = Work(4., inputs=(phase,), barrier=True, waits=(('lgkm',0),), barrier_scope='lds_publication')
+        _, expanded, retained = expose_wave_frontiers(hw, [clock, store, fence], [], 1)
+        parts = expanded.device_expansion.nodes
+        self.assertIs(retained, fence)
+        self.assertEqual(work_totals(parts), work_totals([store]))
+        self.assertEqual([w.logical_wave for w in parts if w.queued_lds_store], [0, 1])
+        self.assertEqual([w.request for w in parts], ['', '', 'lgkm'])
+        self.assertEqual([w.inputs for w in parts[:-1]], [(('wave-value', 1, 0),), (('wave-value', 1, 1),)])
+        self.assertEqual(parts[-1].inputs, parts[0].outputs + parts[1].outputs)
+        self.assertEqual(fence.inputs, parts[-1].outputs)
+
+        for sequence in ([clock, store], [clock, store, replace(fence, inputs=())],
+                         [clock, store, replace(fence, waits=(('lgkm',1),))],
+                         [replace(clock, source_operation=None), store, fence]):
+            with self.subTest(sequence=sequence):
+                self.assertIsNone(expose_wave_frontiers(hw, sequence, [], 1)[1].device_expansion)
