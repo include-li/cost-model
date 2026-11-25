@@ -67,3 +67,27 @@ class RegisterPointwise(TestCase):
         self.assertEqual(ready(('wave-value',2,0)), 17.)
         self.assertEqual(ready(('wave-value',2,1)), 157.)
         self.assertEqual(ready(2), 157.)
+
+    def test_lane_shuffle_keeps_independent_index_and_joins_original_lgkm_report(self):
+        from dataclasses import replace
+        from cost_model_mix.core.algebra import proved_expansion
+        from cost_model_mix.core.source_circuits import wave_local_shuffle
+        from cost_model_mix.core.source_device_packets import expose_packets
+        index = Work(4., {'VALU':2.}, outputs=('byte-index',), issue={'VALU':1.},
+                     wave_services=(('VALU',0,1.),('VALU',1,1.)))
+        ds = Work(30., {'LGKM':2.}, inputs=(1,'byte-index'), outputs=(2,), request='lgkm',
+                  issue={'LGKM':1.}, wave_services=(('LGKM',0,1.),('LGKM',1,1.)))
+        parent = Work(34., {'VALU':2.,'LGKM':2.}, (1,), (2,), request='lgkm',
+                      issue={'VALU':1.,'LGKM':1.},wave_services=(*index.wave_services,*ds.wave_services))
+        full = replace(parent, device_expansion=proved_expansion(parent, [index,ds], 'shuffle_byte_index'))
+        wave = wave_local_shuffle(full, 4, 2, {1})
+        self.assertIsNotNone(wave)
+        self.assertEqual(work_totals(wave.nodes),work_totals([parent]))
+        self.assertEqual([w.request for w in wave.nodes], ['','','','','lgkm'])
+        self.assertEqual(live_in(wave.nodes)[0], {('wave-value',1,0),('wave-value',1,1)})
+        admitted, _ = expose_packets([([replace(parent,device_expansion=wave)],1.)], include_waves=False)
+        self.assertEqual(tuple(admitted[0][0]), (index,ds))
+        inputs = [Work(1.,outputs=(('wave-value',1,0),)), Work(90.,outputs=(('wave-value',1,1),))]
+        state = Schedule().run([*inputs,*wave.nodes])
+        self.assertLess(max(state.values[('wave-value',2,0)].values()), 90.)
+        self.assertEqual(max(state.values[2].values()), 120.)
