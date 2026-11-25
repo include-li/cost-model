@@ -80,6 +80,7 @@ class Plan:
     register_reduce_suffix: object = None
     component_circuit: object = None
     fixed_wave_math: bool = False  # bundle owns wave-local VCC/MODE; not split across its components
+    independent_shuffle_index: tuple = ()  # index Plan, data-transfer Plan
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
     scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
     atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
@@ -838,7 +839,13 @@ class HardwareInference:
             out.geometry.append({'wave_exchange_decomposition':decomposition})
             if decomposition['algorithm'] != 'warp_shared':
                 shuffles = decomposition['shuffle_words_per_lane']; selects = decomposition['select_words_per_lane']
-                out.add(self.primitive('ds_bpermute_b32','shuffle',shuffles,4,notes='Source-pinned '+decomposition['algorithm']+' shuffle count after removing broadcasts and packing.'))
+                transfer = self.primitive('ds_bpermute_b32','shuffle',shuffles,4,notes='Source-pinned '+decomposition['algorithm']+' shuffle count after removing broadcasts and packing.')
+                from .ttgir_workitem_index import shuffle_lane_byte_setup
+                setup = shuffle_lane_byte_setup(self, decomposition)
+                if setup is not None:
+                    out.add(setup)
+                    out.independent_shuffle_index = setup, transfer
+                out.add(transfer)
                 if selects:
                     out.add(self.primitive('v_perm_b32' if dest.bits<32 else 'v_cndmask_b32','conversion' if dest.bits<32 else 'valu',selects,notes='Source-pinned mixed lane/register bit-swap selections.'))
                 return out
@@ -1251,8 +1258,9 @@ class HardwareInference:
             # materialized once instead of emitting a whole elementwise ALU.
             if code not in ('tt.make_range','tt.get_program_id','tt.get_num_programs') and self._demanded_literal(op.results[0],self.layout(typ)):
                 return out
-            if typ.pointer or typ.element.startswith('i'): count = min(count,self.physical_groups(op.results[0]))
-            else: count = min(count,self.compiler_component_groups(op.results[0]))
+            if code != 'tt.make_range':
+                if typ.pointer or typ.element.startswith('i'): count = min(count,self.physical_groups(op.results[0]))
+                else: count = min(count,self.compiler_component_groups(op.results[0]))
         scalar_integer = not typ.shape and (typ.element.startswith('i') or typ.pointer) and self.scalar_uniform(op.results[0])
 
         if code == 'arith.cmpi' and len(op.operands) == 2 and op.operands[0].typ.element == 'i32':
@@ -1277,8 +1285,13 @@ class HardwareInference:
             uniform=self.scalar_uniform(op.operands[0])
             return self.primitive('s_cselect_b32' if uniform else 'v_cndmask_b32','salu' if uniform else 'valu',count,waves=waves,
                                   notes='Materialize a lane mask as integer 0/1 (zero extension) or 0/-1 (sign extension), rather than assume a free alias.')
+        if code == 'tt.get_program_id' and self.p.target == 'hip:gfx936' and getattr(self.p, 'num_ctas', None) == 1:
+            return Plan(reason='HCU single-CTA program ID is an ABI workgroup-id SGPR live-in.')
         if code in ('tt.get_program_id','tt.get_num_programs'): return self.primitive('s_mov_b32','salu',1,waves=self.p.warps,notes='Per-wave dispatch-value materialization estimate, not a single workgroup execution.')
-        if code == 'tt.make_range': return self.primitive('v_mbcnt_lo_u32_b32','valu',1)
+        if code == 'tt.make_range':
+            from .ttgir_workitem_index import workitem_range
+            plan = workitem_range(self, op, count, waves)
+            return plan if plan is not None else self.primitive('v_mbcnt_lo_u32_b32','valu',1)
         if (code == 'tt.extern_elementwise' and self.p.target == 'hip:gfx936'
                 and op.attrs.get('pure') is True and op.attrs.get('symbol') == '__ocml_exp_f32'
                 and len(op.operands) == len(op.results) == 1
@@ -1462,7 +1475,7 @@ class HardwareInference:
         elif value.producer is None: result = value.initial is None or self.scalar_uniform(value.initial,seen)
         else:
             op = value.producer
-            result = op.opcode in ('arith.constant','tt.get_program_id','tt.get_num_programs') or (op.opcode.startswith('arith.') and op.opcode not in ('arith.fptoui','arith.fptosi','arith.bitcast') and all(self.scalar_uniform(v,seen) for v in op.operands))
+            result = op.opcode in ('arith.constant','tt.get_program_id','tt.get_num_programs') or ((op.opcode.startswith('arith.') or op.opcode == 'tt.addptr') and op.opcode not in ('arith.fptoui','arith.fptosi','arith.bitcast') and all(self.scalar_uniform(v,seen) for v in op.operands))
         self.uniform_cache[value.uid] = result
         return result
 
