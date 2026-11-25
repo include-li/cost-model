@@ -46,6 +46,14 @@
 
 v72 完整验收 **2/5**，原 v69 **3/5**；因此 `6e51622` 恢复 v69 的模型源与测试。v72 1,216 项 CPU 检查全过，1,349 次 TTGIR、0 次 ISA，冻结后核验了 53,960 个计时样本；同 8 worker 五池评分合计 1,433.36 秒（v69 1,438.97 秒，−0.39%），不代表准确率通过。[完整验收](../validation/cost-reconstruction-acc-reduction-v72-20261125/evaluation/summary.json) · [逐池差](../validation/cost-reconstruction-acc-reduction-v72-20261125/evaluation/baseline-delta.json) · [定点](../validation/cost-reconstruction-acc-reduction-v72-20261125/mechanism/result.jsonl) · [HC 对照消融](../validation/cost-reconstruction-acc-reduction-v72-20261125/mechanism/ablate-hc-head-result.jsonl)。
 
+## v76：保留真实发射，让已完成的包继续计算和写回
+
+1. **空包不等于没有指令。** 固定 HCU `BufferLoadOpConversion` 按编译期向量宽生成 raw-buffer load；`BufferEmitter::fillCommonArgs` 选越界字节地址，未关闭 EXEC。gfx936 单 wave 的整个包若在绑定上下文中已知全假、编译期仍未知且返回默认零，保留偏移选择、VMEM 发射与同类回复次序，没有真实地址访问、HBM/L2 字节或缓存命中；OOB RAW 不冒充独立实测定价。空包仍提供对应的物理寄存器组，才能在尾部接续局部平方和归约。单 wave ABI 上界循环保留回跳，并且只用发出次序约束下一轮。`mhc_pre` 的结果不依赖增加 L2 容量、提高事件预算或引入 st64 配对校准。
+2. **输入两路匹配时逐包展宽和相加。** 两路同 layout BF16 向量读的寄存器包必须覆盖完整且一一相配；分别证实的就绪时钟才可以代替整个输入。两值成对来自 dword 或更宽的读、无矩阵块时，使用 HCU LLVM `VectorCombine` 支持的 `v_pk_add_f32` 路径及现有独立 lane-local 定价，不用候选机器码。单包也同样有成对定价资格，未给多包拍脑袋优惠。
+3. **归约后，先完成的输出包不必等其它包发出写回。** 权重按可证寄存器组展宽、相乘、RTNE 收窄，仍等待整份已缩放的 F32 输入。只对数据组与写包匹配且地址范围可证互不重叠的 raw-buffer store 释放分包发射；初始别名依赖与所有包退役后的整体写效果仍保留，不加减一个字节。交叉 wave 标量 FP32 部分归约的 stride 4/8 DPP 只补 `Utility.cpp` 两个互补 ROW 更新的旧目标寄存器与真实依赖，不恢复 v72 的全局向量宽改动或所有 scratch EXEC 扩张。
+
+`bd50a97`（v76）在智源以同一源码快照和 8 worker 串行完成原五个冻结池：1,220 项 CPU 检查、1,349 次 TTGIR/0 次 ISA，按 53,960 个冻结样本复核。**实际选中 5/5 在 3% 内**：RMS +2.28%（v69 +8.28%），MHC +0.00%（v69 +18.81%），HC +0.17%、Q/KV +1.34%、TopK +1.11% 均保留原选中项。原有 TopK 三个原子缺价没有变化。五池评分合计 1,444.65 秒，较 v69 +0.39%、较 v59 +2.04%；单池较 v69 最大增幅 +1.14%。早期 Q/KV 增量仍在（50.25 s vs v59 21.75 s），不能说该单池相对 v59 无增量。没有新增 GPU 测量，也没有推广成其它 50 池的验证结论。[完整验收](../validation/cost-reconstruction-acc-reduction-v76-20261125/evaluation/summary.json) · [逐池时间与选中对比](../validation/cost-reconstruction-acc-reduction-v76-20261125/evaluation/baseline-delta.json)。
+
 ## 验证口径
 
 固定五个完整池、1,349 个 layout。只跑 `ttgir-only --compact-ttgir`；评分结束后再由独立评估器打开原计时结果。真实选中的布局均值必须不大于同池最快均值的 1.03 倍，不能以同分集合含有近优代替。对照 2026-11-24 的相同八 worker 冻结活动，逐池及整体检查分析耗时；事件预算保持原值，不把程序上限提高来换精度。
