@@ -13,3 +13,11 @@
 智源 v111 `3ab84cfe9c4e`：1,282 项 CPU 检查通过，651/651 个有效 TTGIR 分数，0 次 ISA 评分；预测先冻结，再复核 26,040 个原样本。壁钟 374.50 秒（v110 374.89 秒）。三个最终选择未变，仍 **1/3**。`801e389e` 从 2952.724 增至 2993.189 ticks，纠正了工作量，但并没有解决 Silu 排名。`621a7a16` 和两个 Qwen 第一档的分数不变。
 
 同一轮对已冻结预测之外的计时归档做了分组：按同 GPU、全部 call 的精确汇编与 ABI 哈希。Qwen 224 个候选有 223 组，只有第一档两项是混合达标组；另有 12 项各有不同的归档实现，冻结均值进入 3%。Silu 196 个候选的归档组都是单项，其中 25 项进入 3%；归档哈希不同不证明性能差异，亦不保证单项的重复测量。分析没有改变计时口径、队列次序或候选决胜规则。详见 [v111 验收](../validation/cost-reconstruction-fused-store-v111-20261126/evaluation/summary.json) 和 [归档分组审计](../validation/cost-reconstruction-fused-store-v111-20261126/executable-groups-v110.json)。
+
+## v114：发布之后，各 wave 可分别取到自己的输出
+
+`lowerLdStShared` 的目的侧调用使用实际 lane/warp 地址映射。写完成后的 CTA barrier 仍是跨 wave 发布的必要条件；通过该 barrier 后，加载指令返回的是执行该读的 wave 的 VGPR，而不是直接写其他 wave 的寄存器。因此，发布不是要求所有读者同时拿到结果。
+
+只对具备原实测 LDS 服务/返回价格、一个 repetition、每 wave 一条同型读包的最终转换读，且图上实际出现匹配的 `lgkmcnt(0)` 发布边时，复用既有的 wave 返回模型。各 wave 的 SSA 消费者可等自己的返回；所有读仍占原 LGKM/LDS 请求预算，共同的完成点仍留给 full LGKM 和下次 scratch 复用。不改变真实 barrier，不猜测 partial LGKM，不过滤重复读者。多个 register 包或无法证明统一发出的阶段保留聚合计价。
+
+v114 智源 `8e24ec2f849c`：1,287 项 CPU 检查，651/651 有效 TTGIR、0 ISA，三池 374.23 秒。Silu 8-wave `621a7a16` 2779.60→2740.91 ticks，16-wave `801e389e` 2999.92→2919.76，4-wave 首选仍为 1849.14。三个实际选择未变，仍 **1/3**。[v114 完整评价](../validation/cost-reconstruction-fused-store-v114-20261126/evaluation/summary.json)

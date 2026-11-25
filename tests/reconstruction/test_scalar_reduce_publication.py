@@ -51,3 +51,24 @@ class ScalarReductionPublication(unittest.TestCase):
         self.assertIsNone(no_scratch[1].device_expansion)
         partial = expose_wave_frontiers(hw, [fence,read,math,Work(0.,waits=(('lgkm',1),))], [], 4)
         self.assertIsNone(partial[1].device_expansion)
+
+    def test_layout_scratch_read_needs_actual_publication_not_just_a_plan(self):
+        hw, fence, read, math = self.fixture()
+        op, _ = read.source_lowering
+        op = SimpleNamespace(uid=op.uid, opcode='ttg.convert_layout', operands=op.operands, results=op.results)
+        hw.p.operations = (op, hw.p.operations[-1])
+        read = replace(read, source_lowering=(op, Plan(layout_scratch_wave_read=True)))
+        _, expanded, consumer = expose_wave_frontiers(hw, [fence, read, math], [], 4)
+        parts = expanded.device_expansion.nodes
+        self.assertEqual(work_totals(parts), work_totals([read]))
+        self.assertEqual([w.logical_wave for w in parts if w.queued_lds_read], [0, 1])
+        self.assertEqual([w.request for w in parts], ['', '', 'lgkm'])
+        self.assertEqual(parts[-1].inputs, (('wave-value', 1, 0), ('wave-value', 1, 1)))
+        self.assertTrue(parts[-1].scratch_end)
+        self.assertEqual(consumer.device_expansion.nodes[0].inputs, (('wave-value', 1, 0),))
+
+        unwaited = replace(fence, waits=())
+        bad_phase = replace(fence, outputs=(('source-phase', op.uid, 4),))
+        for sequence in ([unwaited, read, math], [bad_phase, read, math],
+                         [fence, read, math, Work(0., waits=(('lgkm', 1),))]):
+            self.assertIsNone(expose_wave_frontiers(hw, sequence, [], 4)[1].device_expansion)
