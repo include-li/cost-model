@@ -29,6 +29,7 @@ from .source_membar import (large_conversion_at_zero, local_barriers, only_trans
 from .source_device_packets import attach_memory_packets, expand_memory, packet_proof, single_masked_reply_quota
 from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies
+from .source_wave_memory import prepare_wave_load
 from .source_relative_reads import PrivateReadFrame, repeat_token
 from .source_cache_replay import Wire
 from .source_l2_feed import buffer_l2_feed_ticks
@@ -513,6 +514,10 @@ def replay_work(hw, op, plan, inputs, outputs):
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:
             work.stream_feed = matched_read(hw, scene, op, plan)
+    if (op.opcode == 'hcug.buffer_load' and plan.issue_packets and wire is not None
+            and plan.issue_packets[0].get('wave_line_spans') is not None
+            and getattr(hw, 'source_operand_frontiers', False)):
+        work.wave_load_release = prepare_wave_load(hw, work, op, plan, alignment)
     return work
 
 
@@ -818,6 +823,8 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
             incoming = inputs if index == 0 else (('source-phase', op.uid, index - 1),)
             outgoing = outputs if index + 1 == len(parts) else (('source-phase', op.uid, index),)
             work = replay_work(hw, op, part, incoming, outgoing)
+            if work.wave_load_release is not None:
+                evidence['wave_raw_loads_bound'] = evidence.get('wave_raw_loads_bound', 0) + 1
             if scratch is not None:
                 work.scratch_begin = index == 0
                 work.scratch_end = index == scratch
@@ -988,7 +995,7 @@ def score_stage(model, record, instance, grid):
     result = {'score': cost, **memory_proof, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
               'phases': combined, 'calendar': replay_proof, 'loops': [loop for row in reports for loop in row['loops']]}
-    for kind in ('wave_local_packets', 'wave_local_edges', 'entry_smem_removed_address_instructions'):
+    for kind in ('wave_local_packets', 'wave_local_edges', 'entry_smem_removed_address_instructions', 'wave_raw_loads_bound'):
         if any(kind in row for row in reports):
             result[kind] = sum(row.get(kind, 0) for row in reports)
     # The source summary is not an ordering certificate after an

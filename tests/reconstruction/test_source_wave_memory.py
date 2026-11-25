@@ -1,0 +1,80 @@
+"""Raw-buffer wave admissions conserve bytes, aliases and whole SSA."""
+from dataclasses import replace
+from types import SimpleNamespace as NS
+import unittest
+
+from cost_model_mix.core.algebra import Work, WorkExpansion, work_totals
+from cost_model_mix.core.memory import Region
+from cost_model_mix.core.source_cache_replay import Wire
+from cost_model_mix.core.source_device_packets import packet_variants
+from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
+from cost_model_mix.core.source_wave_memory import prepare_wave_load
+from cost_model_mix.models.memory_service import BackingCharge
+from cost_model_mix.models.ttgir.geometry import Expr
+from cost_model_mix.models.ttgir.ttgir_wave_lines import WaveLines, bind_wave_lines, wave_admissions
+
+
+def fixture():
+    wave_proof = WaveLines((), (((0, 64),), ((64, 128),)), (1, 1), 16)
+    typ = NS(bytes=4, shape=(128,), layout='#plain')
+    arg = NS(typ=typ, uid=2)
+    op = NS(results=(NS(typ=typ, uid=1),), operands=(arg,), uid=3, opcode='hcug.buffer_load')
+    hw = NS(p=NS(warps=2, operations=(op,)), instance={})
+    packet = dict(wave_line_spans=wave_proof, plan=NS(latency=200.), address_setup=NS(latency=4.),
+                  transfer_latency=200.)
+    plan = NS(issue_packets=[packet], memory_base='a')
+    work = Work(204., {'VMEM': 2., 'VALU': 3., 'MEMORY_HBM': 12.}, (2,), (1,),
+                memory=Region('global:a', (((), 0, 128),), True), reads=True, wire=Wire(192, 204.),
+                backing_charges=(BackingCharge('MEMORY_HBM', 192),), source_operation=3,
+                wave_services=(('VMEM', 0, 2.), ('VMEM', 1, 2.), ('VALU', 0, 3.), ('VALU', 1, 3.)))
+    return hw, op, work, plan
+
+
+class WaveMemory(unittest.TestCase):
+    def test_worst_common_phase_charges_shared_line_once(self):
+        proof = WaveLines((), (((0, 64),), ((64, 128),), ((0, 64),), ()), (1, 1, 1, 0), 16)
+        admitted, depends, bounds = wave_admissions(proof, 192)
+        self.assertEqual(admitted, (128, 64, 0, 0))
+        self.assertEqual(depends, ((), (0,), (0,), ()))
+        self.assertEqual(bounds, (128, 128, 128, 0))
+        self.assertIsNone(wave_admissions(proof, 128))
+
+    def test_enumerated_addresses_keep_uniform_symbolic_origin(self):
+        offsets = [Expr(i, (('pid', 512),)) for i in range(0, 512, 4)]
+        geometry = [{'unknown_lanes': 0, 'active_lanes': 64, 'lines': 4}] * 2
+        shape = bind_wave_lines(offsets, [True]*128, 4, geometry, 16)
+        self.assertEqual(shape.spans, (((0, 256),), ((256, 512),)))
+        self.assertIsNone(bind_wave_lines(offsets[:-1] + [Expr(508)], [True]*128, 4, geometry, 16))
+
+    def test_start_and_response_are_distinct_and_alias_effect_is_retained(self):
+        hw, op, work, plan = fixture()
+        release = prepare_wave_load(hw, work, op, plan, 16)
+        self.assertIsNotNone(release)
+        parts = release.admit(work, (2,)).nodes
+        addr0, mem0, addr1, mem1, returned1, whole = parts
+        self.assertEqual(addr0.inputs, (('wave-value', 2, 0),))
+        self.assertEqual(addr1.inputs, (('wave-value', 2, 1),))
+        self.assertEqual(mem1.inputs, addr1.outputs)
+        self.assertEqual(returned1.inputs, (mem1.outputs[0], mem0.outputs[0]))
+        self.assertEqual(whole.outputs, work.outputs)
+        self.assertEqual([n.wire.bytes for n in (mem0, mem1)], [128, 64])
+        self.assertTrue(all(n.memory == work.memory and n.reads for n in (mem0, mem1)))
+        self.assertEqual(work_totals([work]), work_totals(parts))
+
+    def test_small_workgroup_propagates_the_refinement_and_can_withdraw_it(self):
+        hw, op, work, plan = fixture()
+        grouped = WorkExpansion('vmem_requests', (Work(2., inputs=(2,), outputs=('packet',)),
+                                                   Work(3., inputs=('packet',), outputs=(1,))))
+        work = replace(work, device_expansion=grouped)
+        release = prepare_wave_load(hw, work, op, plan, 16)
+        load = replace(work, wave_load_release=release)
+        value = NS(uid=4, typ=op.results[0].typ)
+        consume = NS(uid=4, opcode='arith.addf', operands=op.results, results=(value,))
+        hw.p.operations += (consume,)
+        compute = Work(4., {'VALU': 2.}, (1,), (4,), source_operation=4,
+                       issue={'VALU': 2.}, wave_services=(('VALU', 0, 1.), ('VALU', 1, 1.)))
+        nodes = expose_wave_frontiers(hw, [load, compute], [], 4)
+        self.assertEqual([n.device_expansion.kind for n in nodes], ['wave_local', 'wave_local'])
+        expanded, fallback, _, _ = packet_variants([(nodes, 1.)])
+        self.assertIn(('wave-value', 1, 0), {v for n in expanded[0][0] for v in n.inputs})
+        self.assertEqual(fallback[0][0], [*grouped.nodes, nodes[1]])

@@ -1,0 +1,100 @@
+"""Exact wave footprints of a qualified raw VMEM register packet."""
+from dataclasses import dataclass
+from functools import lru_cache
+from math import gcd
+
+
+_LINE = 64
+
+
+@dataclass(frozen=True, slots=True)
+class WaveLines:
+    terms: tuple
+    spans: tuple  # half-open byte spans, ordered by physical wave
+    request_lines: tuple  # original relative-geometry request counts
+    alignment: int  # alignment of the raw descriptor (not its ABI storage)
+
+
+def bind_wave_lines(offsets, active, width, waves, alignment):
+    """Compress exact enabled addresses without guessing an EXEC bit or phase."""
+    alignment = gcd(max(1, alignment), _LINE)
+    if not 2 <= len(waves) <= 16 or alignment < 8:
+        return None
+    if len(offsets) != len(waves) * 64 or len(active) != len(offsets):
+        return None
+    terms = None
+    spans = []
+    for wave, info in enumerate(waves):
+        if info['unknown_lanes'] or info.get('unknown_control_lanes'):
+            return None
+        lanes = range(wave * 64, (wave + 1) * 64)
+        enabled = []
+        for lane in lanes:
+            if not active[lane]:
+                continue
+            offset = offsets[lane]
+            if offset is None or type(offset.const) is not int or offset.const < 0:
+                return None
+            if terms is None:
+                terms = tuple(offset.terms)
+            if terms != offset.terms:
+                return None
+            enabled.append(offset.const)
+        if len(enabled) != info['active_lanes']:
+            return None
+        intervals = []
+        for lo in sorted(set(enabled)):
+            hi = lo + width
+            if intervals and intervals[-1][1] >= lo:
+                lo, last = intervals.pop()
+                hi = max(last, hi)
+            intervals.append((lo, hi))
+        spans.append(tuple(intervals))
+    if sum(bool(row) for row in spans) < 2:
+        return None
+    return WaveLines(terms, tuple(spans), tuple(w['lines'] for w in waves), alignment)
+
+
+def wave_admissions(proof, charged_bytes):
+    # A translated row has the same topology after a multiple of 64B.
+    lo = min(span[0][0] for span in proof.spans if span) // _LINE * _LINE
+    spans = tuple(tuple((a-lo, b-lo) for a,b in row) for row in proof.spans)
+    return _admissions(spans, proof.request_lines, proof.alignment, charged_bytes)
+
+
+@lru_cache(maxsize=2048)
+def _admissions(spans, requests, alignment, charged_bytes):
+    """One conserved byte envelope, and conservative sharing dependencies.
+
+    When the original price is a line union, assign a line to its first
+    requesting wave at the common maximum-footprint phase. A neighbour that
+    may share it in *any* legal phase still waits for that owner's read.
+    Non-union pricing keeps each physical wave's original request charge.
+    A scheduling-origin assumption never changes total priced bytes.
+    """
+    max_union = 0
+    admitted = None
+    bounds = [0] * len(spans)
+    depends = [set() for _ in spans]
+    for residue in range(0, _LINE, alignment):
+        owners = {}
+        bytes_by_wave = [0] * len(spans)
+        for w, row in enumerate(spans):
+            lines = {line for lo, hi in row for line in range((lo+residue)//_LINE, (hi-1+residue)//_LINE + 1)}
+            bounds[w] = max(bounds[w], _LINE * len(lines))
+            for line in lines:
+                first = owners.get(line)
+                if first is None:
+                    owners[line] = w
+                    bytes_by_wave[w] += _LINE
+                else:
+                    depends[w].add(first)
+        footprint = _LINE * len(owners)
+        if footprint > max_union:
+            max_union, admitted = footprint, tuple(bytes_by_wave)
+    if charged_bytes == max_union and admitted is not None:
+        aliases = tuple(tuple(sorted(row)) for row in depends)
+        return admitted, aliases, tuple(bounds)
+    if charged_bytes == _LINE * sum(requests) and charged_bytes >= max_union:
+        return tuple(_LINE * n for n in requests), ((),) * len(spans), tuple(bounds)
+    return None

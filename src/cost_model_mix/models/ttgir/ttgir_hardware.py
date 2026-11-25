@@ -516,6 +516,9 @@ class HardwareInference:
         packets = PacketTraffic() if physical_packets else None
         wave_ready = [0.] * waves
         argument=self.arguments.get(base)
+        bind_raw_waves = (raw_buffer_admission is not None and getattr(self, 'source_operand_frontiers', False)
+                          and 2 <= waves <= 16 and ll.unique_extent('register') <= vector and argument is not None
+                          and math.gcd(argument.alignment, 64) >= 8)
         traffic=Traffic(store,getattr(argument,'alignment',1))
         suf = 'b128' if width == 16 else 'b64' if width == 8 else 'b32' if width >= 4 else ('b16' if store else 'u16') if width == 2 else ('b8' if store else 'u8')
         if is_lds:
@@ -748,6 +751,9 @@ class HardwareInference:
             if physical_packets:
                 packet.update(width=width, footprint_growth=footprint_delta,
                               packet_line_bytes=64*sum(row['lines'] for row in geom['waves']))
+            if bind_raw_waves and not geom['unknown_control'] and geom['address_ranges_complete']:
+                from .ttgir_wave_lines import bind_wave_lines
+                packet['wave_line_spans'] = bind_wave_lines(offsets, active, width, geom['waves'], argument.alignment)
             out.issue_packets.append(packet)
         if not is_lds and not atomic:
             direction = 'store' if store else 'load'

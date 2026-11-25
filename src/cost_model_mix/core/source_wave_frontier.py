@@ -309,7 +309,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
     waves = hw.p.warps
     time_shared = waves > simds
     operations = {op.uid: op for op in hw.p.operations}
-    if not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce', 'tt.atomic_rmw') for op in operations.values()):
+    if (not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce', 'tt.atomic_rmw') for op in operations.values())
+            and not any(w.wave_load_release is not None for w in walk(nodes))):
         return nodes
     # Whole completion can stand for identical per-wave requests at cnt(0).
     # A partial wait would require distinct outstanding queues, which this
@@ -319,7 +320,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                    and any(w.atomic_wave_release is not None and not w.atomic_wave_release.returned for w in walk(nodes)))
 
     def scope(body, captured=()):
-        bound, atomic_results, reduction_results = set(), set(), set()
+        bound, atomic_results, reduction_results, load_results = set(), set(), set(), set()
         captured=set(captured)
         out = []
         for work in body:
@@ -339,6 +340,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 bound.clear()
                 atomic_results.clear()
                 reduction_results.clear()
+                load_results.clear()
                 captured.clear()
                 continue
             if isinstance(work, Flow):
@@ -346,6 +348,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 bound.clear()
                 atomic_results.clear()
                 reduction_results.clear()
+                load_results.clear()
                 captured.clear()
                 continue
             out.append(work)
@@ -353,15 +356,26 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 bound.clear()
                 atomic_results.clear()
                 reduction_results.clear()
+                load_results.clear()
                 captured.clear()
                 continue
             previous = set(work.inputs) & bound
             follows_atomic = not atomic_results.isdisjoint(work.inputs)
             follows_reduction = not reduction_results.isdisjoint(work.inputs)
+            follows_load = not load_results.isdisjoint(work.inputs)
             bound.difference_update(work.outputs)
             atomic_results.difference_update(work.outputs)
             reduction_results.difference_update(work.outputs)
+            load_results.difference_update(work.outputs)
             op = operations.get(work.source_operation)
+            if work.wave_load_release is not None and op is not None:
+                expansion = work.wave_load_release.admit(work, previous)
+                if expansion is not None:
+                    out[-1] = replace(work, device_expansion=expansion)
+                    bound.update(work.outputs)
+                    load_results.update(work.outputs)
+                    evidence.append((work.source, waves, bool(previous)))
+                    continue
             if (op is None or work.device_expansion is not None or work.lds_results
                     or work.request not in ('', 'lgkm') or (work.request == 'lgkm' and partial_lgkm)):
                 continue
@@ -393,7 +407,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 continue
             recipe = getattr(work.source_lowering[1], 'wave_steps', ()) if work.source_lowering else ()
             published = _published_scalar_reduce(op, work)
-            if not (time_shared or recipe or follows_atomic or published or follows_reduction):
+            if not (time_shared or recipe or follows_atomic or published or follows_reduction or follows_load):
                 continue
             read = published or _scalar_lds_read(hw, op, work)
             if not read and (work.memory or work.reads or work.writes or work.shared_allocations
@@ -407,7 +421,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             wave_issue = issue if not read else dict(issue, LDS_MEMORY=work.issue['LDS_MEMORY'] / waves)
             completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if read else None
             stages = collective_steps(work, waves, issue, recipe) if recipe else None
-            if not (time_shared or stages or follows_atomic or published or follows_reduction):
+            if not (time_shared or stages or follows_atomic or published or follows_reduction or follows_load):
                 continue
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
             recipe = WaveExpansion(work, waves, frozenset(previous), per_wave, issue, wave_issue,
@@ -424,6 +438,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     atomic_results.update(work.outputs)
                 if published or follows_reduction:
                     reduction_results.update(work.outputs)
+                if follows_load:
+                    load_results.update(work.outputs)
                 evidence.append((work.source, waves, bool(previous)))
         return out
 
