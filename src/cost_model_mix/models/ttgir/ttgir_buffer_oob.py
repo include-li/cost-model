@@ -1,4 +1,4 @@
-"""A runtime-empty raw-buffer read still has a wave instruction."""
+"""Raw HCU buffer offset predicates do not change EXEC."""
 
 from .memory_access import default_cache
 
@@ -31,3 +31,23 @@ def retained_oob_load(hw, op, geometry, opcode, width):
         return None
     raw.latency = issue
     return raw, setup
+
+
+def store_issue_waves(hw, op, layout, register, geometry):
+    """Return extra issue-only waves and whether HCU needs an offset select.
+
+    BufferStoreOpConversion removes a redundant *register* group at compile
+    time, but lane/warp ownership predicates feed BufferEmitter's OOB select.
+    No transfer is attributable to such lanes. Expose extra wave admissions
+    only for an emitted group with at least one proved feasible write; a
+    wholly dead group requires a separate compiler-liveness proof.
+    """
+    p = hw.p
+    if (p.target != 'hip:gfx936' or p.wave_size != 64 or op.opcode != 'hcug.buffer_store'
+            or not default_cache(op) or not layout.canonical_owner(register)):
+        return (), False
+    waves = geometry['waves']
+    if len(waves) != p.warps or not any(w['active_lanes'] for w in waves):
+        return (), False
+    redundant = bool(layout.free_bits('lane') or layout.free_bits('warp'))
+    return tuple(w for w, row in enumerate(waves) if not row['active_lanes']), redundant

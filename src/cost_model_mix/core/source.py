@@ -39,6 +39,8 @@ from .source_read_reuse import ReadScope, immutable_footprint_bound, immutable_l
 from .source_operand_frontier import expose_frontiers
 from .source_view_frontier import expose_register_views
 from .source_wave_frontier import expose_wave_frontiers
+from .source_store_frontier import expose_store_packets
+from .source_smem_packets import combine_entry_smem
 from .source_reduce_frontier import expose_register_reductions, paired_widen_add, scaled_weight_product
 from .source_packed_arithmetic import loop_pairs, packed_arithmetic
 from .source_prefetch import layout_prefetch_body, retime_loop_entries
@@ -794,9 +796,8 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
         square = (op.opcode == 'arith.mulf' and len(inputs) == 2 and inputs[0] == inputs[1]
                   and op.operands[0].typ.element == 'f32')
         weighted = operand_frontiers and op.opcode == 'arith.mulf' and scaled_weight_product(op) is not None
-        weighted_store = (operand_frontiers and op.opcode == 'hcug.buffer_store' and
-                          op.operands[0].producer is not None and op.operands[0].producer.opcode == 'arith.truncf' and
-                          packet_proof(plan) is not None)
+        packet_store = (operand_frontiers and op.opcode == 'hcug.buffer_store' and
+                        2 <= len(plan.issue_packets) <= 4 and packet_proof(plan) is not None)
         repack = (hw.p.warps == 1 and op.opcode == 'tt.reshape' and len(inputs) == 1
                   and op.operands[0].typ.element == 'f32')
         # A collective's internal publication phase must not retroactively
@@ -815,7 +816,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
             if index == 0 and (plan.lds_packet_stream is not None or
                                operand_frontiers and
                                (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or square or repack or
-                                keep_wave_proof or paired or weighted or weighted_store or
+                                keep_wave_proof or paired or weighted or packet_store or
                                 plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
@@ -933,6 +934,8 @@ def score_stage(model, record, instance, grid):
         evidence = _facts(evidence_enabled())
         nodes = materialization_pressure(hw, extract(hw, program.root, evidence), evidence)
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
+            nodes = combine_entry_smem(hw, nodes, evidence, replay_work)
+        if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
             nodes = share_lds_read_bases(hw, nodes, evidence.setdefault('lds_immediate_reads', []), replay_work)
             nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work, local_services)
             nodes = expose_frontiers(hw, nodes, evidence.setdefault('operand_frontiers', []), replay_work, local_services)
@@ -944,6 +947,8 @@ def score_stage(model, record, instance, grid):
             nodes = pack_scalar_lds_reads(hw, nodes, evidence.setdefault('lds_scalar_read_packets', []), replay_work)
             wave_packets = []
             nodes = expose_wave_frontiers(hw, nodes, wave_packets, physical.simd_per_cu)
+            nodes = expose_store_packets(hw, nodes, evidence.setdefault('store_packet_frontiers', []),
+                                         replay_work, local_services)
             if wave_packets:
                 evidence['wave_local_packets'] = len(wave_packets)
                 evidence['wave_local_edges'] = sum(chained for _, _, chained in wave_packets)
@@ -994,7 +999,7 @@ def score_stage(model, record, instance, grid):
         for opcode,count in row['instructions'].items():instructions[opcode]+=count*row['cardinality']/math.prod(grid)
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
-    for kind in ('register_reduction_frontiers', 'operand_frontiers', 'register_view_frontiers',
+    for kind in ('register_reduction_frontiers', 'operand_frontiers', 'register_view_frontiers', 'store_packet_frontiers', 'entry_smem_packets',
                  'read_line_bursts', 'buffer_cohort_fills', 'local_read_returns', 'loop_entry_layouts', 'lds_immediate_reads', 'lds_scalar_read_packets'):
         proofs = [dict(site, domain_point=row['domain_point']) for row in reports for site in row.get(kind, ())]
         if proofs:
