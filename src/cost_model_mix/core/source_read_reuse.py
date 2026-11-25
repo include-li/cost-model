@@ -9,6 +9,7 @@ from enum import Flag, auto
 from ..models.static_memory import written_bases
 from ..models.ttgir.memory_access import default_cache
 from ..models.ttgir.ttgir_ir import selected_value
+from .control import affine_step
 from .memory import CACHE_LINE_BYTES, Region, cache_line_coverage
 
 
@@ -38,23 +39,36 @@ def immutable_load_scopes(program, instance, *, control_pids=(), grid=(1, 1, 1))
     if any(name not in bindings or not bindings[name].get('storage') for name in written):
         return {}
     modified_storage = {bindings[name]['storage'] for name in written}
-    inductions = {op.induction.uid: op.bounds for op in program.operations
-                  if op.opcode == 'scf.for' and op.induction is not None}
+    inductions, carries = {}, {}
+    for op in program.operations:
+        if op.opcode != 'scf.for' or op.induction is None:
+            continue
+        inductions[op.induction.uid] = op.bounds
+        body = op.regions[-1]
+        terminal = body.operations[-1] if body.operations else None
+        if terminal is not None and terminal.opcode == 'scf.yield' and len(terminal.operands) == len(op.loop_arguments):
+            for argument, yielded in zip(op.loop_arguments, terminal.operands):
+                if (argument.initial is not None and argument.typ == yielded.typ
+                        and argument.typ.element.startswith('i') and not argument.typ.pointer):
+                    carries[argument.uid] = yielded
     args = {arg.uid for arg in program.arguments}
     memo = {}
     evaluator = None
     fixed = dict(control_pids)
     dimensions = tuple(grid) + (1,) * (3 - len(grid))
-    if fixed:
-        from ..models.grid_domain import coordinates
-        from ..models.ttgir.ttgir_ir import Evaluator
-        pid = tuple(fixed.get(axis, 0 if dimensions[axis] == 1 else symbol)
-                    for axis, symbol in enumerate(coordinates(None, grid)))
-        evaluator = Evaluator(program, instance.get('sizes', {}), pid, dimensions)
+    def scope_evaluator():
+        nonlocal evaluator
+        if evaluator is None:
+            from ..models.grid_domain import coordinates
+            from ..models.ttgir.ttgir_ir import Evaluator
+            pid = tuple(fixed.get(axis, 0 if dimensions[axis] == 1 else symbol)
+                        for axis, symbol in enumerate(coordinates(None, grid)))
+            evaluator = Evaluator(program, instance.get('sizes', {}), pid, dimensions)
+        return evaluator
 
     def selected(value):
         # Never use the numeric representative PID or read a tensor payload.
-        return selected_value(value, evaluator) if evaluator is not None else None
+        return selected_value(value, scope_evaluator()) if fixed else None
 
     def combined(values):
         scope = ReadScope.LAUNCH
@@ -77,6 +91,19 @@ def immutable_load_scopes(program, instance, *, control_pids=(), grid=(1, 1, 1))
             bounds = combined(inductions[value.uid])
             if bounds is not None:
                 scope = bounds | ReadScope.ITERATION
+        elif value.uid in carries:
+            yielded = carries[value.uid]
+            initial_scope = variation(value.initial)
+            update = yielded.producer
+            # The offset evaluator already uses this same recurrence proof.
+            # Additionally require all non-carried inputs to be invariant:
+            # an unbound induction, another carry, or a data-dependent step
+            # cannot be evaluated using its first iteration as evidence.
+            if initial_scope is not None and (yielded is value or update is not None and all(
+                    operand is value or variation(operand) == ReadScope.LAUNCH for operand in update.operands)):
+                step = affine_step(scope_evaluator(), value, yielded)
+                if step is not None:
+                    scope = initial_scope | (ReadScope.ITERATION if step else ReadScope.LAUNCH)
         elif producer is not None:
             if producer.opcode == 'tt.get_program_id':
                 axis = producer.attrs.get('dimension', 0)

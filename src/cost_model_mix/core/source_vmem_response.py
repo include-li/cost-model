@@ -147,6 +147,11 @@ def buffer_replies(hw, op, plan):
                     return True
         return False
 
-    return tuple(_reply_price(hw, row, packet.get('transfer_latency', packet['plan'].latency))
-                 if row is not None and all(differs(packet['register_group'], w) for w in range(hw.p.warps)) else ('', None)
-                 for packet, row in zip(plan.issue_packets, rows))
+    def priced(packet, row):
+        if row is None or not all(differs(packet['register_group'], w) for w in range(hw.p.warps)):
+            return '', None
+        raw = packet.get('calibrated_raw', packet.get('transfer_latency', packet['plan'].latency))
+        report, hot = _reply_price(hw, row, raw)
+        return report, (hot + packet.get('phase_completion_delta', 0.)) if hot is not None else None
+
+    return tuple(priced(packet, row) for packet, row in zip(plan.issue_packets, rows))

@@ -33,7 +33,7 @@ from .source_relative_reads import PrivateReadFrame, repeat_token
 from .source_cache_replay import Wire
 from .source_l2_feed import buffer_l2_feed_ticks
 from .source_circuits import expose_component_circuit
-from .source_access import bound_packets, price_paired_lines
+from .source_access import bound_packets, price_buffer_cohort, price_paired_lines
 from .source_local_reads import CausalReadWindow, LocalReadWindow, read_words
 from .source_read_reuse import ReadScope, immutable_footprint_bound, immutable_load_scopes, read_key
 from .source_operand_frontier import expose_frontiers
@@ -203,6 +203,7 @@ class Inference(HardwareInference):
         self.causal_read_window = None
         self.prime_stores = None
         self.paired_reads = False
+        self.buffer_cohort_capacity = 0
         self.private_read_frame = None
 
     def runtime_context(self, bindings, evaluation_epoch):
@@ -268,6 +269,8 @@ class Inference(HardwareInference):
             typ, _, _, _, _ = self._memory_spec(op)
             region = from_geometry(base, plan.geometry, self.instance, element_bytes=typ.bytes)
             plan = replace(plan, bound_region=(typ.bytes, region))
+            if self.buffer_cohort_capacity:
+                plan = price_buffer_cohort(self, op, plan, region, typ.bytes)
             witness, paired = bound_packets(self, op, plan, local_return=local, paired_reads=self.paired_reads,
                                             prime_stores=self.prime_stores, storage=region.storage)
             if witness is not None:
@@ -823,6 +826,8 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                 evidence['instructions'][row['primitive']]+=multiplier*row.get('inferred_instructions_per_wave',0.)*row.get('issued_waves',1.)
                 evidence['primitives'].add(row['primitive'])
             for row in plan.geometry:
+                if 'buffer_cohort_fill' in row:
+                    evidence.setdefault('buffer_cohort_fills', []).append(dict(row['buffer_cohort_fill'], line=op.source_line))
                 if 'read_line_burst' in row:
                     evidence.setdefault('read_line_bursts', []).append(dict(row['read_line_burst'], line=op.source_line))
                 if 'local_read_return' in row:
@@ -912,6 +917,8 @@ def score_stage(model, record, instance, grid):
         plateaus = getattr(model.cal, 'cache_knees', {}).get('platform_ends', ())
         if hw.source_operand_frontiers and launch_blocks <= units and plateaus:
             hw.local_read_window = LocalReadWindow(plateaus[0])
+            if resident_reads:
+                hw.buffer_cohort_capacity = plateaus[0]
         if hw.source_operand_frontiers:
             if resident_reads and program.pressure_recipe is None:
                 hw.causal_read_window = CausalReadWindow()
@@ -986,7 +993,7 @@ def score_stage(model, record, instance, grid):
     result['inferred_dynamic_instructions_per_CTA']=dict(instructions)
     result['conditional_controls']=[item for row in reports for item in row['conditional_controls']]
     for kind in ('register_reduction_frontiers', 'operand_frontiers', 'register_view_frontiers',
-                 'read_line_bursts', 'local_read_returns', 'loop_entry_layouts', 'lds_immediate_reads', 'lds_scalar_read_packets'):
+                 'read_line_bursts', 'buffer_cohort_fills', 'local_read_returns', 'loop_entry_layouts', 'lds_immediate_reads', 'lds_scalar_read_packets'):
         proofs = [dict(site, domain_point=row['domain_point']) for row in reports for site in row.get(kind, ())]
         if proofs:
             result[kind] = proofs
