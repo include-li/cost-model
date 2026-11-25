@@ -121,3 +121,108 @@ def retime_loop_entries(hw, operations):
     operations, late = _sink_conversions(hw, operations, targets, expose_prefetch=True)
     return operations, tuple({'loop_line': op.source_line, 'conversion_lines': [cvt.source_line for cvt in late[op.uid]]}
                              for op, _ in targets if op.uid in late)
+
+
+_ADDRESS_ARITHMETIC = frozenset((
+    'arith.addi', 'arith.subi', 'arith.muli', 'arith.andi', 'arith.ori', 'arith.xori',
+    'arith.cmpi', 'arith.shli', 'arith.shrui', 'arith.shrsi', 'arith.extui', 'arith.extsi',
+    'arith.trunci', 'arith.index_cast', 'tt.splat', 'tt.make_range', 'tt.broadcast',
+    'tt.expand_dims', 'tt.reshape', 'tt.trans',
+))
+
+
+def _address_value(op):
+    return (op.opcode in _ADDRESS_ARITHMETIC and len(op.results) == 1
+            and op.results[0].typ.element.startswith('i') and not op.results[0].typ.pointer)
+
+
+def _address_operand(op, number):
+    if global_load(op):
+        return number < (3 if op.opcode == 'hcug.buffer_load' else 2)
+    if op.opcode == 'hcug.buffer_store':
+        return number in (1, 2, 3)
+    return (op.opcode == 'tt.store' and number in (0, 2) and op.operands
+            and op.operands[0].typ.address_space == 1)
+
+
+def retime_entry_addresses(hw, operations, estimate, resident):
+    """Do not make an early global read wait for a separate address DAG.
+
+    Find integer address/mask-only chains before the first read; sink a
+    late-only tensor chain to its first consumer in the same straight-line
+    segment. No data arithmetic or memory order moves. Unseen uses, a
+    control/scratch boundary, or inadequate pressure slack keep the old plan.
+    """
+    from collections import defaultdict
+    from ..models.ttgir.ttgir_hardware import register_words
+    from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
+
+    if not operations:
+        return operations, ()
+    block = operations[0].block
+    end = next((i for i, op in enumerate(operations) if op.block != block or motion_boundary(op)
+                or op.opcode in LIFETIME or op.opcode.startswith(('ttg.local_', 'tle.'))
+                or 'atomic' in op.opcode), len(operations))
+    # A convert can introduce a publication not yet explicit in TTGIR.
+    # We may prove its later address consumers in the same straight-line
+    # block, but no motion takes an instruction *across* the conversion.
+    fence = next((i for i in range(end) if operations[i].opcode == 'ttg.convert_layout'), end)
+    first = next((i for i in range(fence) if global_load(operations[i])), fence)
+    if first == fence or not any(_address_value(op) and op.results[0].typ.shape for op in operations[:first]):
+        return operations, ()
+    uses = defaultdict(list)
+    definitions = {}
+    for i, op in enumerate(operations[:end]):
+        definitions.update((v.uid, i) for v in op.results)
+        for number, value in enumerate(op.operands):
+            uses[value.uid].append((i, number))
+
+    typed = set()
+    moved = {}
+    for i in range(end - 1, -1, -1):
+        op = operations[i]
+        if not _address_value(op):
+            continue
+        value, = op.results
+        consumers = uses[value.uid]
+        if (not consumers or len(consumers) != hw.uses[value.uid]
+                or any(j <= i or (j not in typed and not _address_operand(operations[j], number))
+                       for j, number in consumers)):
+            continue
+        typed.add(i)
+        if i < first and value.typ.shape:
+            destination = min(fence, min(moved.get(j, j) for j, _ in consumers))
+            if destination > first:
+                moved[i] = destination
+    if not moved:
+        return operations, ()
+
+    # Follow the whole exclusive branch without forcing a shared input
+    # tensor to survive longer. Bound even the sum of moved results and
+    # temporaries (not a guessed post-schedule liveness peak).
+    extra = 0
+    for i, destination in moved.items():
+        op = operations[i]
+        for value in op.operands:
+            producer = definitions.get(value.uid)
+            constant = producer is not None and operations[producer].opcode == 'arith.constant'
+            if producer in moved:
+                if moved[producer] > destination:
+                    return operations, ()
+                # Each moved result is in the extra-word budget even if
+                # it survives until a different destination in the branch.
+                continue
+            if not constant and not any(j >= destination and j not in moved for j, _ in uses[value.uid]):
+                return operations, ()
+        temps = hw.plan(op).temporary_registers
+        extra += max(1, register_words(hw.p, op.results[0].typ)) + (temps[-1] if temps else 0)
+    vgpr = max(estimate['vgpr'], estimate.get('vgpr_upper', estimate['vgpr'])) + extra
+    if (vgpr > GFX936_PACKED_VGPR_ADDRESSABLE
+            or hw.cal.contract.balanced_occupancy(dict(estimate, vgpr=vgpr)) < resident):
+        return operations, ()
+
+    slots = defaultdict(list)
+    for i, destination in sorted(moved.items()):
+        slots[destination].append(operations[i])
+    result = tuple(item for i, op in enumerate(operations) if i not in moved for item in (*slots[i], op))
+    return result, tuple(operations[i].source_line for i in sorted(moved))
