@@ -98,15 +98,19 @@ class SharedExchangeMap:
             groups.setdefault(key,[]).append(register)
         return [(min(registers),vector,repetition) for (repetition,offset),registers in groups.items()]
 
-    def geometry(self,layout,register,vector,waves,store=False):
+    def geometry(self, layout, register, vector, waves):
+        """Per-thread requests of the generated scratch load *or* store.
+
+        ConvertLayoutOpToLLVM removes redundant register values, then
+        lowerLdStShared passes an unconditional predicate to HCU on both
+        directions. Unlike a global buffer store, a scratch store does not
+        filter noncanonical lanes or waves that write identical values.
+        """
         rows=[]
         for warp in range(waves):
             for lane in range(64):
                 coordinate=layout.apply(register,lane,warp);offset,repeat=self.address(layout,coordinate)
                 valid=all(value<extent for value,extent in zip(coordinate,layout.shape))
-                # Redundant writes can be suppressed; read broadcasts remain
-                # requests and are handled by measured phase-map bank rules.
-                if store:valid=valid and layout.canonical_owner(register,lane,warp)
                 rows.append({'active':valid,'unknown':False,'constant':offset,'bank_terms':[],'symbol_group':''})
         return {'lds_lane_offsets':rows,'width':vector*max(1,self.bitwidth//8),'source':'TTGIR LinearLayout composed with pinned generic shared-swizzle map'}
 

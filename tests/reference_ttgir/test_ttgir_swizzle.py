@@ -25,10 +25,27 @@ class GenericSharedMapTests(unittest.TestCase):
             self.assertIsNotNone(owner);self.assertEqual(m.address(a,logical),m.address(b,b.apply(*owner)))
     def test_source_and_destination_geometry_are_real_offsets(self):
         a,b=self.pair();m=shared_exchange_map(a,b,32)
-        g=m.geometry(a,0,m.direction_vector(a),2,True)
+        g=m.geometry(a,0,m.direction_vector(a),2)
         self.assertEqual(len(g['lds_lane_offsets']),128)
         self.assertTrue(all(row['constant']%4==0 for row in g['lds_lane_offsets']))
         self.assertFalse(any(row['unknown'] for row in g['lds_lane_offsets']))
+    def test_scratch_requests_keep_duplicate_lanes_and_waves(self):
+        r = LayoutRegistry(
+            '#a = #ttg.linear<{register = [], lane = [[1,0],[0,1],[0,2],[0,4],[0,8],[0,0]], '
+            'warp = [[2,0],[0,0]], block = []}>\n'
+            '#b = #ttg.linear<{register = [], lane = [[2,0],[0,1],[0,2],[0,4],[0,8],[0,0]], '
+            'warp = [[1,0],[0,0]], block = []}>')
+        a, b = (r.linear((4, 16), key) for key in ('#a', '#b'))
+        m = shared_exchange_map(a, b, 16)
+        for layout in (a, b):
+            with self.subTest(layout=layout):
+                g = m.geometry(layout, 0, 1, 4)['lds_lane_offsets']
+                self.assertEqual(sum(row['active'] for row in g), 256)
+                self.assertEqual(len({row['constant'] for row in g}), 64)
+                self.assertEqual(g[:128], g[128:])
+                self.assertEqual(sum(layout.canonical_owner(0, lane, wave)
+                                     for lane in range(64) for wave in range(4)), 64)
+
     def test_repeated_register_subspace_reuses_scratch(self):
         r=LayoutRegistry();a=r.linear((256,256),self.blocked([2,2],[8,8],[2,2],[1,0]));b=r.linear((256,256),self.blocked([2,2],[8,8],[2,2],[0,1]))
         m=shared_exchange_map(a,b,32)
