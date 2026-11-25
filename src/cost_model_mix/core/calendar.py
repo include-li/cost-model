@@ -186,7 +186,10 @@ class Timeline(Schedule):
             # different native event kind or an unbound aggregate.
             occupancy = work.services if work.issue is None else work.issue
             exact_waves = tuple(sorted(w for p, w, amount in work.wave_services if p == 'VMEM' and amount > 0.))
-            qualified = (work.reads and not work.writes and work.logical_wave is None
+            oob = (work.oob_buffer_report and self.placement.waves == 1 and not work.reads and
+                   not work.writes and self.active_wire is None and set(work.services) <= {'VMEM', 'VALU'}
+                   and occupancy.get('VMEM', 0.) > 0.)
+            qualified = oob or (work.reads and not work.writes and work.logical_wave is None
                          and self.active_wire is not None
                          and self.active_wire.report_kind == PLAIN_BUFFER
                          and not self.active_wire.port_bytes and set(work.services) == {'VMEM', 'MEMORY_HBM'}
@@ -194,7 +197,8 @@ class Timeline(Schedule):
                          and (self.placement.waves == 1 or exact_waves == tuple(range(self.placement.waves)))
                          and self.active_wire.tail == max(work.latency, (work.completion or {}).get('MEMORY_HBM',0.)))
             self.active_report = qualified and (self.vmem_order_known or (
-                self.active_wire.read_key is not None and self.active_wire.l2_reply_ticks is not None))
+                self.active_wire is not None and self.active_wire.read_key is not None
+                and self.active_wire.l2_reply_ticks is not None))
             self.active_unmatched = self.track_unmatched_vmem and not self.active_report
             if not qualified:
                 self.vmem_order_known = False
@@ -216,7 +220,7 @@ class Timeline(Schedule):
             self.active_lanes = {}
 
     def issue_completion_latency(self, work):
-        if self.active_report and self.active_wire.l2_reply_ticks is not None:
+        if self.active_report and self.active_wire is not None and self.active_wire.l2_reply_ticks is not None:
             # The physical-request vertex still supplies the full cold RAW
             # when there is no hit. Do not also anchor that RAW at issue:
             # that would defeat a valid hot response even with no queue.

@@ -51,6 +51,8 @@ def _narrow_reply(calibration, opcode):
     return tuple(prices)
 
 def _whole_raw_row(hw, packet):
+    if packet.get('retained_oob'):
+        return None  # no address-space traffic or cache latency for this report
     priced = [r for r in packet['plan'].lookups if r.get('kind') == 'vmem_load']
     if (len(priced) != 1 or not priced[0]['primitive'].startswith('buffer_load_')
             or priced[0].get('issued_waves') != hw.p.warps or priced[0].get('inferred_instructions_per_wave') != 1):
