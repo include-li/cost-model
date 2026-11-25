@@ -166,6 +166,57 @@ def _line_union(spans, alignment):
     return 64 * count
 
 
+
+def mixed_register_cohort(plan, packet_bytes, first, alignment, delta):
+    """Assign HBM first touches and L2 repeats of a bounded register cohort.
+
+    Work on one affine translation at a time. Choose a *common* maximum
+    footprint phase for the byte bill, while retaining potential shared
+    lines of every supported ABI phase for dependency safety.
+    """
+    packets = plan.issue_packets
+    if not 2 <= len(packets) <= 4 or alignment < 8:
+        return None
+    rows = {row['register_group']:row for row in plan.geometry if 'register_group' in row and 'waves' in row}
+    supports, upper, terms = [], [], None
+    for packet in packets:
+        reg = packet['register_group']
+        row = rows.get(reg, {})
+        if (row.get('unknown_control') or not row.get('address_ranges_complete')
+                or not row.get('address_ranges') or not packet_bytes.get(reg) or packet.get('retained_oob')):
+            return None
+        support = []
+        for span in row['address_ranges']:
+            translation = tuple(tuple(i) for i in span['terms'])
+            if terms is not None and translation != terms:
+                return None
+            terms = translation
+            support.append((span['lower']+delta, span['upper']+delta))
+        supports.append(support)
+        upper.append(packet_bytes[reg])
+    maximum, owned = 0, None
+    dependencies = [set() for group in supports]
+    for phase in range(0, 64, alignment):
+        map_ = {}
+        assigned = [0] * len(supports)
+        for group, regions in enumerate(supports):
+            for lo, hi in regions:
+                for line in range((lo + phase)//64, (hi - 1 + phase)//64 + 1):
+                    if line not in map_:
+                        map_[line] = group
+                        assigned[group] += 64
+                    elif map_[line] != group:
+                        dependencies[group].add(map_[line])
+        total = 64 * len(map_)
+        if total > maximum:
+            maximum, owned = total, assigned
+    if maximum != first or owned is None:
+        return None
+    repeated = [n - billed for n, billed in zip(upper, owned)]
+    if any(n < 0 or n and not d for n,d in zip(repeated, dependencies)):
+        return None
+    return tuple((cold, hot, tuple(sorted(deps))) for cold, hot, deps in zip(owned, repeated, dependencies))
+
 def price_buffer_cohort(hw, op, plan, region, width):
     """Default raw VMEM: separate wave requests from lower-cache fills.
 
@@ -214,6 +265,8 @@ def price_buffer_cohort(hw, op, plan, region, width):
         return plan
     old = plan
     plan = _replace_backing(hw, plan, (('HBM', first), ('L2', intake - first)), next(iter(requests)))
+    if first < intake:
+        plan.mixed_cohort_quota = mixed_register_cohort(old, packet_bytes, first, gcd(formal_alignment, delta), delta)
     if first == intake and old.packet_quota is not None:
         from ..models.ttgir.memory_access import PacketQuota
         quotas = tuple(packet_bytes.get(row['register_group'], 0) for row in plan.issue_packets)
