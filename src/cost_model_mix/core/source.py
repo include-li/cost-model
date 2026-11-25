@@ -31,6 +31,7 @@ from .source_device_packets import attach_memory_packets, expand_memory, packet_
 from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies
 from .source_wave_memory import prepare_wave_load, prepare_wave_store
+from .source_epilogue import schedule_store_preparation
 from .source_relative_reads import PrivateReadFrame, repeat_token
 from .source_cache_replay import Wire
 from .source_l2_feed import buffer_l2_feed_ticks
@@ -963,6 +964,8 @@ def score_stage(model, record, instance, grid):
         hw.eval.tensor_shapes = instance.get('tensor_shapes', {})
         evidence = _facts(evidence_enabled())
         nodes = materialization_pressure(hw, extract(hw, program.root, evidence), evidence)
+        if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
+            nodes = schedule_store_preparation(hw, nodes, estimate, resident, evidence)
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
             nodes = combine_entry_smem(hw, nodes, evidence, replay_work)
         if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
