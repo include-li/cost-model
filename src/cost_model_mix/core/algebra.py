@@ -108,7 +108,6 @@ class Work:
     queued_lds_store: bool = False  # alias admission/retirement are explicit in the enclosing expansion
     queued_lds_read: bool = False  # proved read-only wave packet (explicit memory or fenced transient scratch)
     ticket_store_bank_guard: bool = False  # no independent LDS service credit against earlier atomic work
-    outputs_on_issue: bool = False  # synthetic next-phase tokens, never a data/counter return
 
 
 @dataclass(frozen=True)
@@ -396,12 +395,8 @@ class Schedule:
                     work.source, key, work.issue_scope or 'simd_issue', start_time,
                     start_time + amount, finish_time, work.counter))
         finish = self.reported_completion(work, finish)
-        # A wave-local scratch store can publish an *enqueue* frontier to
-        # the following read. Bank service and LGKM retirement still use
-        # the original clocks; only the internal phase token changes.
-        output = shift(start, max(issue.values(), default=0.)) if work.outputs_on_issue else finish
         for value in work.outputs:
-            self.values[value] = output
+            self.values[value] = finish
         for value, issue_raw, service_raw in work.lds_results:
             # An extra result can be consumed early, but neither the whole
             # allocation effect nor the LGKM fence is shortened.

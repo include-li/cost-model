@@ -83,7 +83,6 @@ class Plan:
     scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
     atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
     ticket_store: object = None  # bound counter lifetime and unique 32-bit LDS word indices
-    wave_lds_store_queue: bool = False  # private same-wave scratch store -> next phase issue
 
     def add(self,other,serial=True):
         self.latency = self.latency+other.latency if serial else max(self.latency,other.latency)
@@ -832,19 +831,10 @@ class HardwareInference:
                 if is_store and not wave_shared:
                     phase(self.primitive('s_barrier', 'barrier'))
         if (getattr(self.cal, 'packet_geometry', False) and self.p.target == 'hip:gfx936' and
-                self.p.wave_size == 64 and self.p.warps == 1 and wave_shared and
+                self.p.warps == 1 and wave_shared and source.element == dest.element == 'bf16' and
                 len(out.ordered_phases) == 2 and exchange.repetition_count == 1):
-            store, load = out.ordered_phases
-            # HCU emits a wave scheduling barrier, not an LGKM drain, here.
-            # Require both phases to have an actual ordered LDS bank port;
-            # do not bypass completion in unpriced or cross-wave cases.
-            if all(not part.unknown and part.counter == 'lgkm' and part.demand.get('LDS_MEMORY', 0.) > 0.
-                   for part in (store, load)):
-                store.wave_lds_store_queue = True
-                out.geometry.append({'scratch_publication': 'single-wave ordered LDS enqueue; no store drain'})
-            if source.element == dest.element == 'bf16':
-                from .ttgir_local_lds import conversion_read_stream
-                load.lds_packet_stream = conversion_read_stream(b, exchange, dest.bytes, directions[False][0])
+            from .ttgir_local_lds import conversion_read_stream
+            out.ordered_phases[-1].lds_packet_stream = conversion_read_stream(b, exchange, dest.bytes, directions[False][0])
         out.geometry.extend(phase_evidence)
         out.geometry.append({'shared_exchange_map':exchange.as_dict(),'shared_conversion_scratch_bytes':out.scratch_bytes,
                              'register_repetitions':exchange.repetition_count,'common_shared_vector_elements':1<<len(exchange.vector),'warp_synchronous':wave_shared,
@@ -944,7 +934,6 @@ class HardwareInference:
         if warp_bits:
             from .ttgir_reduce_shared import ReductionScratch
             scratch = ReductionScratch(self, op, axis, warp_reduce)
-            exec_control = scratch.scalar_exec_control(full_wave, combiner)
             prefix = out
             out = Plan(scratch_bytes=scratch.elements * sum(v.typ.bytes for v in op.operands))
 
@@ -953,12 +942,12 @@ class HardwareInference:
                 out.ordered_phases.append(plan)
 
             phase(prefix)
-            phase(scratch.initial_store(exec_control=exec_control))
+            phase(scratch.initial_store())
             phase(self.primitive('s_barrier', 'barrier'))
             # Only the scratch load/store is guarded by participating lanes;
             # pure arithmetic is inlined even when a wave has no scratch IO.
             for round_index in range(scratch.rounds):
-                phase(scratch.partial('lds_load', round_index, exec_control=exec_control))
+                phase(scratch.partial('lds_load', round_index))
                 combine = Plan()
                 for bit in reversed(range(warp_bits)):
                     stride = 1 << bit
@@ -966,18 +955,12 @@ class HardwareInference:
                     fuse = legal and stride <= 2
                     eligible_steps += int(fuse)
                     if components == 1:
-                        if exec_control and stride > 2:
-                            # A bank-masked ROW pair retains the old VGPR for
-                            # non-target banks, while the same unshuffled
-                            # value remains live for the second ROW and add.
-                            combine.add(self.primitive('v_mov_b32', 'valu', 1,
-                                        notes='Separate bank-preserving DPP needs an old-destination VGPR.'))
                         combine.add(self.dpp_combine(combiner, 1, updates, fuse))
                     else:
                         combine.add(self.primitive('v_mov_b32_dpp', 'shuffle', components * updates, 4))
                         combine.add(self.reduction_combiner(combiner))
                 phase(combine)
-                phase(scratch.partial('lds_store', round_index, exec_control=exec_control))
+                phase(scratch.partial('lds_store', round_index))
             phase(self.primitive('s_barrier', 'barrier'))
             phase(scratch.broadcast_load())
         # This is an intrinsic decomposition of the same reduction. Whether

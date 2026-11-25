@@ -39,11 +39,10 @@ from .source_read_reuse import ReadScope, immutable_footprint_bound, immutable_l
 from .source_operand_frontier import expose_frontiers
 from .source_view_frontier import expose_register_views
 from .source_wave_frontier import expose_wave_frontiers
-from .source_reduce_frontier import expose_register_reductions, paired_widen_add
+from .source_reduce_frontier import expose_register_reductions
 from .source_prefetch import layout_prefetch_body, retime_loop_entries
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
-from .source_loop_control import retained_for_control
 from .control import condition, flow, loop_bindings, incoming_values, prepare_loop_bindings
 from .source_grid import AccessWindow, resident_capacity
 
@@ -419,7 +418,6 @@ def replay_work(hw, op, plan, inputs, outputs):
                 barrier_scope='lds_publication' if publication else '', source_operation=op.uid,
                 wire=wire, cold_raw=plan.cold_raw, backing_charges=plan.backing_charges,
                 wave_services=wave_services(plan, hw.p.warps),
-                outputs_on_issue=plan.wave_lds_store_queue,
                 relaxed_lds_atomic=(getattr(hw, 'tle_membar', False) and explicit_shared and atomic
                                     and op.opcode == 'tt.atomic_rmw' and op.attrs.get('atomic_order') == 'relaxed'
                                     and op.attrs.get('atomic_scope') == 'cta'),
@@ -609,9 +607,6 @@ def extract(hw, region, evidence, multiplier=1):
                 continue
             iteration_body, latch_conversions = (layout_prefetch_body(hw, op, body, terminal)
                                                   if count > 1 else (body, ()))
-            runtime_control = retained_for_control(hw,op,count,iteration_body,replay_work)
-            if runtime_control is not None:
-                nodes.extend(runtime_control.entry)
             binding_recipe = prepare_loop_bindings(hw.p, op, hw.eval, int(count), proof)
             steps = binding_recipe.steps
             if any(step is None for step in steps.values()) and count != 1:
@@ -649,8 +644,6 @@ def extract(hw, region, evidence, multiplier=1):
                             cycle.extend(Work(0.,inputs=(arg.uid,),outputs=(alias.uid,)) for arg,alias in zip(op.loop_arguments,child_region.arguments))
                             cycle.extend(extract(child,child_region,evidence,multiplier*repetitions))
                     else:cycle.extend(extract(child,iteration_body,evidence,multiplier*repetitions))
-                    if runtime_control is not None:
-                        cycle.extend(runtime_control.latch)
                 bindings_ready=tuple((arg,result if previous else initial,yielded,result) for arg,initial,yielded,result in carries)
                 nodes.append(Loop(cycle, repetitions, bindings_ready, op.source_line,
                                   token if parent_frame is not None else None));previous=True
@@ -662,7 +655,6 @@ def extract(hw, region, evidence, multiplier=1):
                 nodes.extend(Work(0.,inputs=(result.uid,),outputs=(arg.uid,)) for arg,result in zip(op.regions[0].arguments,op.results))
                 nodes.extend(extract(child,op.regions[0],evidence,multiplier))
             evidence['loops'].append({'line': op.source_line, 'count': count, 'latch_layout_lines':latch_conversions,
-                                      'retained_wave_pc':runtime_control is not None,
                                       'geometry': 'proved affine/residue classes' if groups[0][0][0] is not None else 'common affine iteration with bounded unknown carries',
                                       'geometry_classes':sum(len(indices) for indices,_ in groups)})
             continue
@@ -731,7 +723,7 @@ def extract(hw, region, evidence, multiplier=1):
             if index == 0 and (plan.lds_packet_stream is not None or
                                getattr(hw, 'source_operand_frontiers', False) and
                                (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or square or repack or
-                                keep_wave_proof or (hw.p.target == 'hip:gfx936' and paired_widen_add(op)) or
+                                keep_wave_proof or
                                 plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):

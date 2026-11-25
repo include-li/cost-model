@@ -18,61 +18,6 @@ class ReductionScratch:
         self.rounds=max(1,self.elements//self.threads)
         self.partial_waves=min(hardware.p.warps,math.ceil(self.elements/64))
 
-    def scalar_exec_control(self, full_wave, combiner):
-        """Only a proved full-wave FP32 fold into one b32 slot per wave."""
-        p = self.hw.p
-        return (getattr(self.hw.cal, 'packet_geometry', False)
-                and p.target == 'hip:gfx936' and p.wave_size == 64 and full_wave
-                and len(self.typ.shape) == 1 and self.typ.element == 'f32'
-                and len(self.op.operands) == len(self.op.results) == len(combiner) == 1
-                and not self.op.results[0].typ.shape and combiner[0].opcode == 'arith.addf'
-                and self.elements == self.warp_reduce == p.warps and 1 < self.elements < p.wave_size)
-
-    def _exec_guard(self, access, phase):
-        """MaskedOpsToLLVM: control executes even in waves skipping the DS.
-
-        Work-item predicates can be prepared before their guarded data is
-        ready; charge their issue work, but not a separate dependent tail.
-        EXEC is restored after the memory instruction is issued, not after
-        its counter retires. The original LDS clock still feeds the next
-        dependent phase and the CTA publication barrier.
-        """
-        from .ttgir_hardware import Plan
-        if access.unknown or not access.lookups:
-            return access
-        hw = self.hw
-        why = 'gfx936 scalar reduction scratch ' + phase + ': '
-
-        def step(opcode, kind, note):
-            return hw.primitive(opcode, kind, notes=why + note)
-
-        setup = Plan()
-        if phase == 'partial_read':
-            setup.add(step('v_cmp_gt_u32', 'valu', 'threadId < scratch elements.'))
-            setup.add(step('v_mov_b32', 'valu', 'Zero default for lanes outside the masked load.'))
-        elif phase == 'partial_write':
-            setup.add(step('v_and_b32', 'valu', 'Lane within the power-of-two partial fold.'))
-            setup.add(step('v_cmp_eq_u32', 'valu', 'Group leader predicate.'))
-            setup.add(step('s_and_b64', 'salu', 'Intersect leader and scratch coverage masks.'))
-        else:
-            setup.add(step('v_cmp_eq_u32', 'valu', 'Lane-zero warp partial writer.'))
-
-        enter = Plan().add(step('s_and_saveexec_b64', 'salu', 'Save EXEC and enter the DS mask.'))
-        enter.add(step('s_cbranch_execz', 'control', 'Skip the DS on empty EXEC.'))
-        if phase == 'warp_partials':
-            enter.add(step('v_mov_b32', 'valu', 'Move the full-wave ReadlaneOp result to DS vector data.'))
-        restore = step('s_or_b64', 'salu', 'Restore EXEC at the masked-region merge.')
-        if setup.unknown or enter.unknown or restore.unknown:
-            return access
-        result = Plan().add(setup, serial=False).add(enter, serial=False)
-        result.add(access, serial=False).add(restore, serial=False)
-        issue = max((ticks for (family, _), ticks in access.wave_demand.items() if family == 'LGKM'), default=0.)
-        result.latency = max(setup.latency, enter.latency + max(access.latency, issue + restore.latency))
-        result.geometry.append({'scalar_reduction_exec': phase, 'control_waves': hw.p.warps,
-                                'ds_waves': hw.p.warps if phase == 'warp_partials' else self.partial_waves})
-        result._issue_scope_ready = True
-        return result
-
     def offset(self,coordinate,width):
         stride=1;offset=0
         for d in self.order:offset+=coordinate[d]*stride;stride*=self.shape[d]
@@ -128,7 +73,7 @@ class ReductionScratch:
         plan._issue_scope_ready=True
         plan.geometry.append(geometry);return plan
 
-    def initial_store(self, *, exec_control=False):
+    def initial_store(self):
         from .ttgir_lds_requests import independent_phase
         requests=[];groups={}
         for register in range(self.layout.extent('register')):
@@ -136,14 +81,12 @@ class ReductionScratch:
             groups.setdefault(tuple(coordinate),register)
         for register in groups.values():
             for plane in self.op.operands:requests.append(self.phase(plane.typ,'lds_store','warp_partials',register))
-        part = independent_phase(self.hw,requests)
-        return self._exec_guard(part, 'warp_partials') if exec_control else part
+        return independent_phase(self.hw,requests)
 
-    def partial(self,kind,round_index, *, exec_control=False):
+    def partial(self,kind,round_index):
         from .ttgir_lds_requests import independent_phase
         phase='partial_write' if kind=='lds_store' else 'partial_read'
-        part = independent_phase(self.hw,[self.phase(plane.typ,kind,phase,round_index=round_index) for plane in self.op.operands])
-        return self._exec_guard(part, phase) if exec_control else part
+        return independent_phase(self.hw,[self.phase(plane.typ,kind,phase,round_index=round_index) for plane in self.op.operands])
 
     def broadcast_load(self):
         from .ttgir_lds_requests import independent_phase
