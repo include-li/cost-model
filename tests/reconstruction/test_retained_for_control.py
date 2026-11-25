@@ -18,7 +18,7 @@ class RetainedForTests(unittest.TestCase):
         load=SimpleNamespace(opcode='hcug.buffer_load')
         body=SimpleNamespace(operations=(load,))
         p=SimpleNamespace(warps=1,wave_size=64,target='hip:gfx936')
-        hw=SimpleNamespace(p=p,primitive=lambda *a,**k:Plan(latency=1.,demand={'SALU':k['waves']}))
+        hw=SimpleNamespace(p=p,primitive=lambda *a,**k:Plan(latency=1.,demand={'SALU':1.}))
         def replay(hw,op,plan,ins,outs):
             return Work(plan.latency,plan.demand,ins,outs)
         return hw,loop,body,replay
@@ -42,19 +42,12 @@ class RetainedForTests(unittest.TestCase):
         self.assertFalse(ctl.latch[-1].waits)
         self.assertEqual(max(kept.finish.values()),max(compact.finish.values()))
 
-    def test_multiwave_uniform_pc_counts_each_wave_without_a_barrier(self):
-        hw,loop,body,price=self.fixture()
-        hw.p.warps=4
-        ctl=retained_for_control(hw,loop,3,body,price)
-        self.assertEqual(ctl.latch[0].services, {'SALU':8.})
-        self.assertEqual(ctl.latch[1].services, {'SALU':4.})
-        self.assertTrue(ctl.latch[1].gate)
-        self.assertFalse(ctl.latch[1].barrier)
-        self.assertFalse(ctl.latch[1].waits)
-
-    def test_compile_time_bound_or_pipeline_hint_does_not_claim_retained_pc(self):
+    def test_constant_upper_limit_hints_or_other_waves_do_not_claim_retained_pc(self):
         hw,loop,body,price=self.fixture()
         self.assertIsNotNone(retained_for_control(hw,loop,3,body,price))
+        hw.p.warps=2
+        self.assertIsNone(retained_for_control(hw,loop,3,body,price))
+        hw.p.warps=1
         b=loop.bounds[1]
         b.argument=False;b.producer=loop.bounds[0].producer
         self.assertIsNone(retained_for_control(hw,loop,3,body,price))

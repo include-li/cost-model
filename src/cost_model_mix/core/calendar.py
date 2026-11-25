@@ -1187,7 +1187,6 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         finish += time * repeats
         for key in ('scheduled_ctas', 'scheduled_events', 'forwarded_load_bytes', 'reload_considered',
                      'reload_within_window', 'mixed_request_hbm_order_ticks', 'stationary_read_l2_bytes', 'private_read_l2_bytes',
-                     'exact_pending_fill_waits', 'pending_reply_overlap_ticks',
                      'l2_response_retimed_reads', 'replica_read_fill_events', 'replica_read_footprint_bytes_saved',
                      'replica_private_read_l2_bytes', 'replica_private_cover_l2_bytes',
                      'distinct_residency_l2_bytes', 'projected_private_read_l2_bytes',
@@ -1328,7 +1327,6 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     buffer_feed_groups = 0
     replica_fill_events = replica_footprint_saved = 0
     pending_fill_waits = 0
-    pending_reply_overlap = 0.
     port_work = defaultdict(float)
     serialized_hbm_order = 0.
     forwarded=attempts=qualified=0
@@ -1344,7 +1342,6 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     device = {}
     waiting = defaultdict(deque)
     failed_read_route = set()
-    pending_dwell = {}  # event -> time spent waiting on a known uncompleted cache fill
     wake_id = count()
     launched = 0
     end = 0.
@@ -1425,8 +1422,6 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                         # a hot reply before the line or a free second load.
                         if wake and waiting[wake]:
                             wake_at(max(device.get(wake[1], 0.), ready), wake)
-                        if wire.l2_reply_ticks is not None:
-                            pending_dwell[event_key] = pending - ready
                         heapq.heappush(calendar, (pending, cta, index, ''))
                         pending_fill_waits += replicas
                         continue
@@ -1471,17 +1466,6 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                 buffer_feed_free = ready + feed
                 buffer_feed_work += feed
                 buffer_feed_groups += replicas
-            dwell = pending_dwell.pop(event_key, 0.) if pending_dwell and read_id is not None else 0.
-            if hot and dwell:
-                # The waiting instruction already issued. Do not restart
-                # the entire calibrated warm path after the cold fill. This
-                # join overlaps only the warm excess above delivery service:
-                # the fill release, the full L2 port, and earlier readiness
-                # of this specific request are still required.
-                single = l2_rate * wire.bytes
-                overlapped = min(dwell, max(0., wire.l2_reply_ticks - single))
-                join_delay -= overlapped
-                pending_reply_overlap += overlapped
             if warmed_response:
                 retimed_reads += replicas
             physical = amount
@@ -1602,7 +1586,6 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                      projected_private_read_l2_bytes=projected_private_bytes)
     if pending_fill_waits:
         proof['exact_pending_fill_waits'] = pending_fill_waits
-        proof['pending_reply_overlap_ticks'] = pending_reply_overlap
     if common:
         proof.update(resident_common_lines_reserved_bytes=read_capacity - other_capacity,
                      distinct_residency_l2_bytes=distinct_residency_bytes)
