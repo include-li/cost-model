@@ -73,6 +73,7 @@ class Plan:
     ordered_phases: list = field(default_factory=list)
     backing_charges: tuple = ()  # immutable priced byte counts; diagnostics are consumers only
     packet_quota: object = None  # address-independent PacketQuota
+    mixed_cohort_quota: tuple | None = None  # first/repeated bytes plus earlier producer indices
     access_packets: object = None  # bound after template instantiation, never cached
     bound_region: object = None  # (ABI element width, absolute region) in the live source frame
     cold_raw: float | None = None  # pre-credit RAW tail, for transactional withdrawal

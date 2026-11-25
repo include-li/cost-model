@@ -138,6 +138,74 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), 
     return proved_expansion(work, packets, 'vmem_requests')
 
 
+
+def expand_mixed_cohort(work, op, plan, charges, *, wave_claims=(), address_setup=()):
+    """Publish each register packet after its own receive and shared fills.
+
+    No second cold latency is chained after a sibling's fill: the consuming
+    request can enqueue earlier. Separate repeated-line transport starts
+    only after both the enqueue and the exact prior line contributors.
+    """
+    quotas = plan.mixed_cohort_quota
+    wire = work.wire
+    if (not quotas or wire is None or not wire.port_bytes or not work.cache_fill_then_reuse
+            or not work.reads or work.writes or work.cold_raw is not None or work.barrier
+            or len(quotas) != len(charges) or len(quotas) != len(plan.issue_packets)
+            or any(c.conditional for c in work.backing_charges)):
+        return None
+    billed = dict(wire.port_bytes)
+    if billed != {'MEMORY_HBM':sum(q[0] for q in quotas), 'MEMORY_L2':sum(q[1] for q in quotas)}:
+        return None
+    result = []
+    fills, outputs = [], []
+    for i, ((demand, issue), (first, repeat, order)) in enumerate(zip(charges, quotas)):
+        packet = plan.issue_packets[i]
+        lanes = wave_claims[i] if wave_claims else ()
+        prep = address_setup[i] if address_setup else None
+        raw, incoming = packet['plan'].latency, work.inputs
+        if prep is not None:
+            demand = _remaining_port_work(demand, prep.services)
+            issue = _remaining_port_work(issue, prep.issue)
+            scoped = {(family, wave): amount for family,wave,amount in lanes}
+            setup = {(family, wave): amount for family,wave,amount in prep.wave_services if (family,wave) in scoped}
+            scoped = _remaining_port_work(scoped, setup)
+            if demand is None or issue is None or scoped is None:
+                return None
+            raw, incoming = packet['transfer_latency'], prep.outputs
+            lanes = tuple((family,wave,amount) for (family,wave),amount in scoped.items())
+            result.append(prep)
+        demand, issue = dict(demand), dict(issue)
+        hbm_port = 'MEMORY_HBM'
+        cost = work.services[hbm_port]*first/billed[hbm_port] if first else 0.
+        packet_wire, bill, completion = None, (), {}
+        if cost:
+            demand[hbm_port] = issue[hbm_port] = cost
+            completion = {hbm_port:cost}
+            bill = (BackingCharge(hbm_port, first),)
+            packet_wire = Wire(first, max(cost, raw))
+        inflight = ('cohort-enqueued', op.uid, i)
+        receive = ('cohort-reply', op.uid, i)
+        fills.append(receive)
+        result.append(Work(raw, demand, incoming, (receive,), memory=work.memory, reads=True,
+                           issue=issue, source=work.source, counter=work.counter,
+                           issue_results=(inflight,), completion=completion, wave_services=lanes,
+                           wire=packet_wire, backing_charges=bill))
+        waits = [fills[j] for j in order]
+        if repeat:
+            port = 'MEMORY_L2'
+            cost = work.services[port]*repeat/billed[port]
+            deliver = ('cohort-l2-delivery', op.uid, i)
+            result.append(Work(0., {port:cost}, (inflight, *waits), (deliver,), source=work.source,
+                               issue={port:cost}, completion={port:cost}, wire=Wire(repeat, cost),
+                               backing_charges=(BackingCharge(port, repeat),)))
+            waits = [deliver]
+        out = ('cohort-result', op.uid, i)
+        result.append(Work(0., inputs=(receive,*waits), outputs=(out,), source=work.source))
+        outputs.append(out)
+    result.append(Work(0., inputs=tuple(outputs), outputs=work.outputs, source=work.source,
+                       memory=work.memory, reads=True))
+    return proved_expansion(work, result, 'mixed_register_cohort')
+
 def attach_memory_packets(work, expansion):
     """A grouped completion cannot attest to its earlier packet arrivals."""
     wire = work.wire

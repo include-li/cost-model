@@ -27,7 +27,7 @@ from .source_scalar_controls import prove_scalar_controls
 from .source_integer_packets import prove_integer_packets
 from .source_membar import (large_conversion_at_zero, local_barriers, only_transient_lds,
                            plain_explicit_lds_ceiling, scratch_last_phase)
-from .source_device_packets import attach_memory_packets, expand_memory, packet_proof, single_masked_reply_quota
+from .source_device_packets import attach_memory_packets, expand_memory, expand_mixed_cohort, packet_proof, single_masked_reply_quota
 from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies
 from .source_wave_memory import prepare_wave_load, prepare_wave_store
@@ -508,7 +508,8 @@ def replay_work(hw, op, plan, inputs, outputs):
         work.device_expansion = proved_expansion(work, (address, shuffle), 'shuffle_byte_index')
     if (getattr(hw, 'source_operand_frontiers', False) and not explicit_shared
             and op.opcode in ('tt.load', 'hcug.buffer_load')
-            and (packet_proof(plan) is not None or single_masked_reply_quota(work, plan, replies) is not None)):
+            and (plan.mixed_cohort_quota is not None or packet_proof(plan) is not None
+                 or single_masked_reply_quota(work, plan, replies) is not None)):
         charges = [(local_services(hw, packet['plan'], hw.service_waves, False),
                     local_services(hw, packet['plan'], hw.p.warps, True)) for packet in plan.issue_packets]
         owners = tuple(wave_services(packet['plan'], hw.p.warps) for packet in plan.issue_packets)
@@ -517,10 +518,13 @@ def replay_work(hw, op, plan, inputs, outputs):
                      for i, packet in enumerate(plan.issue_packets))
         read_rows = packet_read_geometry(hw, op, plan) if work.wire and (work.wire.read_key is not None
                                                                        or work.wire.l2_line_bound) else ()
-        expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
-                                  read_keys=tuple(k for k, _, _ in read_rows) if work.wire and work.wire.read_key is not None else (),
-                                  replies=replies, private_projections=tuple(p for _, p, _ in read_rows),
-                                  l2_line_bounds=tuple(b for _, _, b in read_rows), l2_feed_ticks=feed_ticks)
+        if plan.mixed_cohort_quota is not None:
+            expansion = expand_mixed_cohort(work, op, plan, charges, wave_claims=owners, address_setup=prep)
+        else:
+            expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
+                                      read_keys=tuple(k for k, _, _ in read_rows) if work.wire and work.wire.read_key is not None else (),
+                                      replies=replies, private_projections=tuple(p for _, p, _ in read_rows),
+                                      l2_line_bounds=tuple(b for _, _, b in read_rows), l2_feed_ticks=feed_ticks)
         work = attach_memory_packets(work, expansion)
         scene = getattr(hw, 'strided_feed', None)
         if scene is not None and work.device_expansion:
