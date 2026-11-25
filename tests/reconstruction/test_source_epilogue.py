@@ -69,3 +69,17 @@ class StorePreparation(TestCase):
         self.assertEqual(output,[*nodes[:3],begin,prepare,publish,received,nodes[3],nodes[5]])
         self.assertEqual(evidence['epilogue_store_preparation']['publication_windows'],1)
         self.assertEqual(work_totals(body),work_totals(output))
+
+    @patch('cost_model_mix.core.source_epilogue.register_words', return_value=4)
+    def test_opaque_register_math_is_not_a_caller_memory_fence(self, unused):
+        hw, nodes, estimate = fixture()
+        div = NS(uid=8, opcode='arith.divf')
+        hw.p.root.operations.append(div)
+        math = Work(90., {'SFU':4.,'VALU':2.}, (3,), (8,), source_operation=8)
+        body = [*nodes[:3], math,*nodes[3:]]
+        pure = schedule_store_preparation(hw, body, estimate, 2, {})
+        self.assertEqual(pure, [nodes[0],nodes[4],*nodes[1:3],math,nodes[3],nodes[5]])
+        # A real fence (as opposed to opaque register arithmetic) still
+        # prevents the whole epilogue motion across it.
+        body = [*nodes[:3],replace(math,gate=True),*nodes[3:]]
+        self.assertIs(schedule_store_preparation(hw, body, estimate, 2, {}),body)
