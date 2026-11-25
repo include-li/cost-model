@@ -30,6 +30,24 @@ class WaveLocalFrontier(unittest.TestCase):
         grouped = [replace(node, logical_wave=None) for node in nodes]
         self.assertEqual(replay([(grouped, 1.)], 1, 1, placement=placement)[0], 58.)
 
+    def test_wave_private_fp_control_does_not_join_a_sibling_bundle(self):
+        typ = SimpleNamespace(shape=(128,), layout='#blocked')
+        op = SimpleNamespace(uid=8, opcode='arith.divf', operands=(),
+                             results=(SimpleNamespace(uid=8, typ=typ),))
+        prices = {'VALU': 4., 'SFU': 6.}
+        claims = tuple((family, wave, amount/2) for family, amount in prices.items() for wave in range(2))
+        plan = SimpleNamespace(fixed_wave_math=True)
+        divide = Work(20., prices, outputs=(8,), issue=prices, wave_services=claims,
+                      source_operation=8, source_lowering=(op, plan))
+        hw = SimpleNamespace(p=SimpleNamespace(warps=2, operations=(op,)))
+        parts = expose_wave_frontiers(hw, [divide], [], 1)[0].device_expansion.nodes
+        self.assertEqual([n.logical_wave for n in parts], [0, 1, None])
+        self.assertEqual([n.latency for n in parts], [20., 20., 0.])
+        self.assertEqual(work_totals(parts), work_totals([divide]))
+        self.assertEqual(parts[-1].inputs, parts[0].outputs + parts[1].outputs)
+        unproved = replace(divide, source_lowering=(op, SimpleNamespace(fixed_wave_math=False)))
+        self.assertIsNone(expose_wave_frontiers(hw, [unproved], [], 1)[0].device_expansion)
+
     def test_broadcast_proof_preserves_the_wave_coordinate(self):
         src = LinearLayout((2, 1), ((), ((1, 0),), ((0, 0),), ()))
         dst = LinearLayout((2, 4), ((), ((1, 0),), ((0, 2),), ()))

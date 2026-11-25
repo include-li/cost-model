@@ -217,7 +217,7 @@ def used_packets(proof, detail, retained):
 
 def device_stream(domains, blocks, compute_units, resident, *,
                   reuse_capacity=0, read_capacity=0, l2_rate=0., placement=None,
-                  variants=None, preparation=None, totals=None):
+                  variants=None, preparation=None, totals=None, fair_hbm_ingress=False):
     """Replay whole-device service even when no CTA needs a refill slot."""
     grouped = []
     proofs = False
@@ -238,5 +238,6 @@ def device_stream(domains, blocks, compute_units, resident, *,
                                               expose_loops=True, allow_cohorts=True, placement=placement,
                                               coarse_domains=grouped if count else None,
                                               without_wave_values=reduced, preparation=preparation,
-                                              totals=totals if count or expanded is grouped else None)
+                                              totals=totals if count or expanded is grouped else None,
+                                              fair_hbm_ingress=fair_hbm_ingress)
     return score, dict(evidence, **used_packets(evidence, packets, retained))

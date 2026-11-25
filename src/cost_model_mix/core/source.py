@@ -792,7 +792,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
         if getattr(hw.p,'pressure_recipe',None) is not None and scalar_narrow_load(op,plan):
             hw.scalar_pressure_loads.add(op.results[0].uid)
         keep_wave_proof = bool(plan.wave_steps) or (hw.p.warps > hw.cal.contract.simd_per_cu and
-                          op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout'))
+                          (op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout') or plan.fixed_wave_math))
         square = (op.opcode == 'arith.mulf' and len(inputs) == 2 and inputs[0] == inputs[1]
                   and op.operands[0].typ.element == 'f32')
         weighted = operand_frontiers and op.opcode == 'arith.mulf' and scaled_weight_product(op) is not None
@@ -962,7 +962,8 @@ def score_stage(model, record, instance, grid):
     pressure = any(row.get('projected_pressure') for row in reports)
     domains, cost, replay_proof, memory_proof = price_launch(
         model.cal, domains, grid, units, resident, None if pressure else windows,
-        allow_feed=strided_feed is not None and not pressure, placement=placement)
+        allow_feed=strided_feed is not None and not pressure, placement=placement,
+        fair_hbm_ingress=program.target == 'hip:gfx936')
     control_contract = ('fixed-case per-loop maximum and symbolic address envelope' if use_envelope else
                         'feasible-path upper envelope' if any(row['conditional_controls'] for row in reports) else
                         'statically bound control')
@@ -979,7 +980,7 @@ def score_stage(model, record, instance, grid):
     result = {'score': cost, **memory_proof, 'artifact_hashes': program.hashes, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
               'phases': combined, 'calendar': replay_proof, 'loops': [loop for row in reports for loop in row['loops']]}
-    for kind in ('wave_local_packets', 'wave_local_edges'):
+    for kind in ('wave_local_packets', 'wave_local_edges', 'entry_smem_removed_address_instructions'):
         if any(kind in row for row in reports):
             result[kind] = sum(row.get(kind, 0) for row in reports)
     # The source summary is not an ordering certificate after an

@@ -9,7 +9,8 @@ from .source_grid import compose, resident_capacity
 from .source_stream_feed import apply_feed
 
 
-def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=True, placement=None):
+def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=True, placement=None,
+                 fair_hbm_ingress=False):
     """Return the effective domain work, cost, and the two clock witnesses.
 
     A capacity bound is not a heat or arrival-order proof. Every launch
@@ -29,7 +30,7 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
                                       reuse_capacity=capacity, read_capacity=read_capacity,
                                       l2_rate=reference[1] if reference else 0.,
                                       placement=placement, variants=adjusted_packets,
-                                      preparation=preparation, totals=adjusted_totals)
+                                      preparation=preparation, totals=adjusted_totals, fair_hbm_ingress=fair_hbm_ingress)
     # A failed device replay does not authorize the adjusted feed price.
     if duration is not None or feed is None:
         domains, variants, totals = adjusted, adjusted_packets, adjusted_totals
