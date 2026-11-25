@@ -729,7 +729,7 @@ class HardwareInference:
                                      'device_packet_quotas':quotas,'device_packet_contract':packet_contract})
         if cohort_capable:
             if not atomic_requests:return out
-            from .runtime_atomics import bind_nonreturn_enqueue, direct_local_index, estimate_cohort, returning_wave_proof
+            from .runtime_atomics import atomic_wave_proof, bind_nonreturn_enqueue, direct_local_index, estimate_cohort
             shapes={counts for _,counts in atomic_requests}
             issued=atomic_requests[0][0];count=len(atomic_requests)
             same_word = (support is not None and support['unique'] == 1 and support['scene'] == 'shared_wave_addresses'
@@ -756,7 +756,7 @@ class HardwareInference:
                 'atomic_burst_contract':{**cohort.proof,'address_support':support}})
             out.reason=cohort.proof['contract']
             bind_nonreturn_enqueue(self, out, primitive, atomic_requests)
-            out.atomic_wave_release = returning_wave_proof(self, op, primitive, cohort, atomic_requests, same_word)
+            out.atomic_wave_release = atomic_wave_proof(self, op, primitive, cohort, atomic_requests, same_word)
             return out
         out.latency = maximum_latency
         if (ticket is not None and out.issue_packets and primitive == 'ds_write_b32' and vector == 1 and width == 4

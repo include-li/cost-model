@@ -9,7 +9,7 @@ from collections import Counter
 import math
 from .ttgir_ir import Pointer
 from .runtime_estimates import runtime_dependent,coordinate_axes
-from .ttgir_atomic_contracts import AtomicCohort, same_word_release
+from .ttgir_atomic_contracts import AtomicCohort, no_return_release, same_word_release
 
 
 def runtime_routing(hw,op,typ,pointers,mask):
@@ -162,7 +162,7 @@ def summarized_atomic(hw,op,typ,pointers,mask,sample,registers,coordinate,in_bou
     bind_nonreturn_enqueue(hw, out, primitive, requests)
     same_word = (direct_local_index(pointers, sample) is not None and
                  cohort.proof['routing_domain_evidence']['source'] == 'SSA coordinate-uniform atomic address')
-    out.atomic_wave_release = returning_wave_proof(hw, op, primitive, cohort, requests, same_word)
+    out.atomic_wave_release = atomic_wave_proof(hw, op, primitive, cohort, requests, same_word)
     return out
 
 
@@ -193,9 +193,13 @@ def bind_nonreturn_enqueue(hw, plan, primitive, requests):
                                              'wave_request_counts':tuple(sorted(claims.items()))}})
 
 
-def returning_wave_proof(hw, op, primitive, cohort, requests, same_word):
+def atomic_wave_proof(hw, op, primitive, cohort, requests, same_word):
     """Bind both finite static and runtime-mask cohorts to the same clock rule."""
-    if (same_word and hw.p.target == 'hip:gfx936' and hw.p.wave_size == 64 and primitive == 'ds_add_rtn_u32'
-            and op.attrs.get('atomic_order') == 'relaxed' and op.attrs.get('atomic_scope') == 'cta'):
+    if (hw.p.target != 'hip:gfx936' or hw.p.wave_size != 64
+            or op.attrs.get('atomic_order') != 'relaxed' or op.attrs.get('atomic_scope') != 'cta'):
+        return None
+    if same_word and primitive=='ds_add_rtn_u32':
         return same_word_release(hw.cal, cohort, requests, hw.p.warps)
+    if primitive=='ds_add_u32':
+        return no_return_release(hw.cal, cohort, requests, hw.p.warps)
     return None

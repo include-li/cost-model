@@ -5,7 +5,8 @@ from types import SimpleNamespace
 
 from cost_model_mix.core.algebra import Flow, Loop, Schedule, Work, walk
 from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_membar import local_barriers, only_transient_lds, scratch_last_phase
+from cost_model_mix.core.source_membar import (large_conversion_at_zero, local_barriers, only_transient_lds,
+                                               plain_explicit_lds_ceiling, scratch_last_phase)
 from cost_model_mix.models.ttgir.ttgir_ir import Reader
 
 
@@ -15,6 +16,29 @@ def access(buffer, store, line):
 
 
 class SourceLocalMembar(unittest.TestCase):
+    def test_large_workgroup_scratch_precedes_even_live_small_explicit_buffer(self):
+        text='''#s = #ttg.swizzled_shared<{vec = 1, perPhase = 1, maxPhase = 1, order = [0]}>
+module {
+ tt.func public @k() {
+  %hist = ttg.local_alloc : () -> !ttg.memdesc<16xi32, #s, #smem, mutable>
+  tt.return
+ }
+}'''
+        program=Reader(text).read()
+        self.assertFalse(only_transient_lds(program))
+        self.assertEqual(plain_explicit_lds_ceiling(program),64)
+        op=SimpleNamespace(opcode='ttg.convert_layout')
+        one=dict(shared_exchange_map={},register_repetitions=1,warp_synchronous=False)
+        layout=dict(ownership_conversion={'kind':'workgroup'})
+        p=SimpleNamespace(scratch_bytes=512,geometry=[layout,one])
+        self.assertTrue(large_conversion_at_zero(op,p,64))
+        self.assertFalse(large_conversion_at_zero(op,p,512))
+        self.assertFalse(large_conversion_at_zero(op,p,None))
+        one['register_repetitions']=2
+        self.assertFalse(large_conversion_at_zero(op,p,64))
+        self.assertIsNone(plain_explicit_lds_ceiling(Reader(text.replace('swizzled_shared','padded_shared')).read()))
+        self.assertIsNone(plain_explicit_lds_ceiling(Reader(text.replace('tt.return','ttg.async_commit_group\n tt.return')).read()))
+
     def test_header_merges_backedge_and_inserted_sites_are_static(self):
         loop = Loop([access('shared:42', False, 2), access('shared:42', True, 3)], 4)
         nodes, sites = local_barriers([loop], 19.)

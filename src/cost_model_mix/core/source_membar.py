@@ -7,6 +7,7 @@ single-operation lifetimes. Both use the same path/loop joins. General
 allocation overlap and async-memory filters require more lowering facts.
 """
 from dataclasses import dataclass, replace
+import math
 
 from .algebra import Flow, Loop, Work
 
@@ -53,6 +54,51 @@ def only_transient_lds(program):
                                              'ttg.local_', 'ttg.async_', 'hcug.async_'))
                         or any(shared(v) for v in (*op.operands, *op.results))
                         for op in program.operations))
+
+
+def plain_explicit_lds_ceiling(program):
+    """Size bound for every ordinary explicit LDS allocation in one function.
+
+    Allocation.cpp sorts by decreasing bytes. Large ordinary scratch
+    nodes are singleton op intervals, so noninterfering scratch already
+    takes offset zero before overlapping smaller explicit buffers can be
+    assigned. First-fit coloring then keeps the earlier scratch at zero.
+    Do not use this argument in async regions or for function/call-owned
+    buffers, or for an encoding with an unmodeled physical allocation size.
+    """
+    if any(v.typ.storage=='shared' or v.typ.address_space==3 for v in program.arguments):
+        return None
+    max_size=0
+    for op in program.operations:
+        if op.opcode.startswith(('tt.call','func.call','ttg.warp_specialize','ttg.async_','hcug.async_',
+                                  'ttg.mbarrier','gpu.launch','ttng.','ttg.partition')):
+            return None
+        if op.opcode!='ttg.local_alloc':
+            continue
+        if len(op.results)!=1:
+            return None
+        ty=op.results[0].typ
+        if (ty.storage!='shared' or 'swizzled_shared' not in program.layouts.raw(ty.layout)
+                or ty.bits<8 or ty.bits%8 or not ty.allocation_shape
+                or any(type(n) is not int or n<=0 for n in ty.allocation_shape)):
+            return None
+        max_size=max(max_size, math.prod(ty.allocation_shape)*ty.bytes)
+    return max_size or None
+
+
+def large_conversion_at_zero(op, plan, explicit_ceiling):
+    """Only use size order for modeled one-tile, workgroup conversions.
+
+    Equal or smaller scratch has no allocation priority guarantee. Even in
+    the accepted case we infer no offset for the explicit objects, and no
+    readiness, lifetime or FIFO rule for a different scratch lowering.
+    """
+    if (not explicit_ceiling or op.opcode!='ttg.convert_layout' or plan.scratch_bytes<=explicit_ceiling):
+        return False
+    rows=plan.geometry
+    return (any(row.get('ownership_conversion',{}).get('kind')=='workgroup' for row in rows)
+            and any('shared_exchange_map' in row and row.get('register_repetitions')==1
+                    and row.get('warp_synchronous') is False for row in rows))
 
 
 def scratch_last_phase(op, phases, plan):
