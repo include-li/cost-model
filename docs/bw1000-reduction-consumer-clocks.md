@@ -36,6 +36,16 @@
 
 无返回的 relaxed workgroup 原子另可在每 wave 恰一条、完整 owner、已有 wave SSA 时按 wave 提交；原 bank/issue 工作量与发布依赖均保留。单 wave 的孤立时延以发射为起点，测得的组 drain tail 以 bank 服务为起点，两下界取最大，不把二者叠加。只允许确定支配循环且不重定义的外层 token，不跨动态 latch 推测值或导出各 wave 的原子返回。四段有效拆分的对照中，单独增加该粒度并没有改变分差；主要变化来自新证实的临时区等待。
 
+### 存档实验：运行时回跳、部分归约 EXEC 与单 wave 临时区
+
+`0ced2af`（v72）只做 TTGIR 推导。ABI 已绑定 trip count 不等于编译器删除 `scf.for` 回跳；运行时 scalar 分支排在旧指令**发出**之后，并不等所有 VMEM/LGKM 返回。对完整 wave 的标量 FP32 折叠，`ReduceOpToLLVM::accumulatePartialReductions` 与 `MaskedOpsToLLVM` 的掩码覆盖不同：首阶段每个 wave 写一个部分值，第二阶段只访问包含这些部分值的 wave；其它 wave 虽然不发 DS，仍走 EXEC 控制。纯加法归约不因为省掉部分 DS 就跳过后续 DPP。独立 CPU 检查分别验证了这些边，未新增 GPU 测试。
+
+`ConvertLayoutOpToLLVM` 的单 wave barrier 在冻结反汇编中没有把写完和读的发射强制串成两段。实验以最后一批 LDS 写**发出**开启下一读，仍通过 LDS bank 服务顺序约束数据可见性；LGKM 计数器和等待继续用实际完成时钟。`LayoutUtils::largestVectorisation` 和 `LinearLayout::divideLeft` 还要求：向量化低位须由独占寄存器列提供，不能同时被 lane/warp 地址异或。`mhc_pre` 的一处 BF16 转换因此由不合法的两个 b128 读估计改为八个 b32 端点，并能逐包进行 BF16 展宽和归约。冻结 LLVM IR 有八个 b32 端点，机器把它们合并为四个 `ds_read2st64_b32`（写也成对）；现有标称 dual 价格没有证明匹配该偏移/地址形态，实验未把反汇编或其价格导入评分。
+
+`fused_add_rms_norm` 的两路独立 BF16 读若真的有相同物理寄存器包划分，展宽与加法只等待对应包；不改变访存、指令工作量或整个 SSA 输出。样例的 4-wave 近优方案与原 8-wave 选中项相差由 57.62 减为 10.81 ticks，未翻转。`mhc_pre` 的最快项也没有翻转。`hc_head_fused_kernel` 的两条 2-wave 对照：仅到 v71（含 EXEC 规则）时原赢家仍领先约 10,371 ticks；v72 的变换与逐包规则加入后原赢家持平、另一条下降约 48,615 ticks，整池实际选中项从 +0.17% 退到 +6.17%。这不是 v71 整池验收，也不能把差异全部推给单条指令。
+
+v72 完整验收 **2/5**，原 v69 **3/5**；因此 `6e51622` 恢复 v69 的模型源与测试。v72 1,216 项 CPU 检查全过，1,349 次 TTGIR、0 次 ISA，冻结后核验了 53,960 个计时样本；同 8 worker 五池评分合计 1,433.36 秒（v69 1,438.97 秒，−0.39%），不代表准确率通过。[完整验收](../validation/cost-reconstruction-acc-reduction-v72-20261125/evaluation/summary.json) · [逐池差](../validation/cost-reconstruction-acc-reduction-v72-20261125/evaluation/baseline-delta.json) · [定点](../validation/cost-reconstruction-acc-reduction-v72-20261125/mechanism/result.jsonl) · [HC 对照消融](../validation/cost-reconstruction-acc-reduction-v72-20261125/mechanism/ablate-hc-head-result.jsonl)。
+
 ## 验证口径
 
 固定五个完整池、1,349 个 layout。只跑 `ttgir-only --compact-ttgir`；评分结束后再由独立评估器打开原计时结果。真实选中的布局均值必须不大于同池最快均值的 1.03 倍，不能以同分集合含有近优代替。对照 2026-11-24 的相同八 worker 冻结活动，逐池及整体检查分析耗时；事件预算保持原值，不把程序上限提高来换精度。
