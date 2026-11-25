@@ -15,6 +15,7 @@ from cost_model_mix.core.source_cache_replay import Wire
 from cost_model_mix.core.source_launch import price_launch
 from cost_model_mix.core.source_local_reads import CausalReadWindow
 from cost_model_mix.core.source_read_reuse import ReadScope
+from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER
 from cost_model_mix.execution import execution_scope
 from cost_model_mix.models.ttgir.calibration import Price
 from cost_model_mix.models.ttgir.memory_access import default_cache
@@ -122,6 +123,30 @@ class ReplayBoundary(unittest.TestCase):
         _, distinct_iterations = replay_streaming_device([([loop], 1.)], 1, 1, 1,
                                                          expose_loops=True, **kw)
         self.assertEqual(distinct_iterations['stationary_read_l2_bytes'], 0)
+
+    def test_pending_exact_raw_buffer_read_waits_for_shared_fill_and_still_uses_l2(self):
+        wire = Wire(64, 8., read_key=('global:weights', (((), 0, 64),)),
+                    read_scope=ReadScope.LAUNCH, immutable_l2_bytes=64, report_kind=PLAIN_BUFFER)
+        work = Work(8., {'MEMORY_HBM': 4.}, reads=True, outputs=('data',), wire=wire)
+        elapsed, proof = replay_streaming_device([([work], 1.)], 2, 1, 2,
+                                                read_capacity=256, l2_rate=1. / 64)
+        self.assertEqual(proof['exact_pending_fill_waits'], 1)
+        self.assertEqual(proof['stationary_read_l2_bytes'], 64)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 4., 'MEMORY_L2': 1.})
+        self.assertEqual(elapsed, 16.)  # fill at t=8, then unchanged unmeasured RAW
+        _, small = replay_streaming_device([([work], 1.)], 2, 1, 2,
+                                           read_capacity=64, l2_rate=1. / 64)
+        self.assertNotIn('exact_pending_fill_waits', small)
+        self.assertEqual(small['device_port_work'], {'MEMORY_HBM': 8.})
+
+    def test_mixed_cohort_repeat_delivery_uses_fill_gate_without_double_raw(self):
+        wire = Wire(128, 8., port_bytes=(('MEMORY_HBM', 64), ('MEMORY_L2', 64)))
+        work = Work(8., {'MEMORY_HBM': 4., 'MEMORY_L2': 5.}, reads=True, outputs=('data',), wire=wire)
+        before, bp = replay_streaming_device([([work], 1.)], 1, 1, 1)
+        after, ap = replay_streaming_device([([replace(work, cache_fill_then_reuse=True)], 1.)], 1, 1, 1)
+        self.assertEqual(before, 8.)
+        self.assertEqual(after, 13.)  # cold RAW at 8, then exactly 5 port ticks
+        self.assertEqual(bp['device_port_work'], ap['device_port_work'])
 
     def test_loop_invariant_private_read_retains_its_own_cta_fill(self):
         load = Work(8., {'MEMORY_HBM': 4.}, inputs=('prev',), outputs=('next',), reads=True,
