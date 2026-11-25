@@ -893,8 +893,10 @@ def score_stage(model, record, instance, grid):
     blocks = math.ceil(launch_blocks / units)
     active_cus = min(units, launch_blocks)
     effective_waves = program.warps * min(resident, launch_blocks / active_cus)
+    from ..models.primitive_tables import scalar_issue_quantum
     placement = WavePlacement(physical.simd_per_cu, program.warps,
-                              physical.issue_capacity('VALU', effective_waves))
+                              physical.issue_capacity('VALU', effective_waves),
+                              scalar_issue_quantum(model.cal) if program.target == 'hip:gfx936' else 0.)
     strided_feed = rectangle_for_launch(model.cal, program, instance, tuple(grid)) if launch_blocks > resident * units else None
     window = AccessWindow(program, instance, grid)
     windows = window.prove()

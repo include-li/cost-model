@@ -38,6 +38,7 @@ class WavePlacement:
     simds: int
     waves: int
     fluid_capacity: float
+    wave_dispatch_quantum: float = 0.  # wave-local admission, not another shared SIMD service
 
     def slot_offset(self, slot):
         return slot * self.waves % self.simds

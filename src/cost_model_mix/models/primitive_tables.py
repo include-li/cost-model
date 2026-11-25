@@ -11,14 +11,17 @@ import re
 from statistics import median
 
 
+def scalar_issue_quantum(cal):
+    # Wave64 vector service takes four SIMD16 quarters. Use the measured
+    # vector quantum to keep the scalar dispatch bound in timer ticks.
+    quarters = cal.device['wave_size'] // 16
+    if quarters <= 0:
+        raise ValueError('Invalid target scalar/vector issue contract')
+    return cal.generic_valu.interval / quarters
+
+
 def scalar_price(cal,price_type,wait=False):
-    # gfx936/CDNA3 executes a Wave64 vector instruction in four SIMD16 issue
-    # quarters. The scalar issue slot does not execute four lane quarters.
-    # Normalize this architectural ratio with an independently measured vector
-    # issue quantum rather than assuming a timer tick equals a core cycle.
-    quarters=cal.device['wave_size']//16
-    if quarters<=0:raise ValueError('Invalid target scalar/vector issue contract')
-    quantum=cal.generic_valu.interval/quarters
+    quantum=scalar_issue_quantum(cal)
     return price_type(0. if wait else quantum,quantum,'CONTROL' if wait else 'SALU',
         cal.generic_valu.source+' / gfx936 Wave64 SIMD16 scalar-issue ratio',
         'hardware_ratio_from_measured_issue',
