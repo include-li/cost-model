@@ -40,7 +40,7 @@ from .source_operand_frontier import expose_frontiers
 from .source_view_frontier import expose_register_views
 from .source_wave_frontier import expose_wave_frontiers
 from .source_reduce_frontier import expose_register_reductions, paired_widen_add, scaled_weight_product
-from .source_packed_add import packed_add
+from .source_packed_arithmetic import loop_pairs, packed_arithmetic
 from .source_prefetch import layout_prefetch_body, retime_loop_entries
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
@@ -583,8 +583,8 @@ def materialization_pressure(hw, nodes, evidence):
     return out
 
 
-def extract(hw, region, evidence, multiplier=1):
-    packed_loads = {}
+def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
+    packed_loads, packed_values = {}, set()
     from ..execution import selection_only
     summarize = not selection_only()
     nodes = []
@@ -693,6 +693,7 @@ def extract(hw, region, evidence, multiplier=1):
                     groups = [(list(range(count)), 1)]
             groups=groups if groups is not None else [([None],int(count))]
             previous=False
+            recurrence_pairs = loop_pairs(op, terminal)
             for indices,repetitions in groups:
                 cycle=[]
                 token = repeat_token(op, indices[0])
@@ -713,7 +714,9 @@ def extract(hw, region, evidence, multiplier=1):
                         for child_region in op.regions:
                             cycle.extend(Work(0.,inputs=(arg.uid,),outputs=(alias.uid,)) for arg,alias in zip(op.loop_arguments,child_region.arguments))
                             cycle.extend(extract(child,child_region,evidence,multiplier*repetitions))
-                    else:cycle.extend(extract(child,iteration_body,evidence,multiplier*repetitions))
+                    else:
+                        cycle.extend(extract(child, iteration_body, evidence, multiplier * repetitions,
+                                             packed_recurrences=recurrence_pairs))
                     if runtime_control is not None:
                         cycle.extend(runtime_control.latch)
                 bindings_ready=tuple((arg,result if previous else initial,yielded,result) for arg,initial,yielded,result in carries)
@@ -766,8 +769,8 @@ def extract(hw, region, evidence, multiplier=1):
         plan = hw.bound_plan(op)
         operand_frontiers = getattr(hw, 'source_operand_frontiers', False)
         paired = operand_frontiers and op.opcode == 'arith.addf' and paired_widen_add(op)
-        if paired:
-            plan = packed_add(hw, op, plan, packed_loads)
+        if operand_frontiers and op.opcode in ('arith.addf', 'arith.mulf'):
+            plan = packed_arithmetic(hw, op, plan, packed_loads, packed_values, packed_recurrences)
         elif (operand_frontiers and op.opcode == 'hcug.buffer_load' and plan.issue_packets
               and op.results[0].typ.element == 'bf16'):
             packed_loads[op.uid] = plan

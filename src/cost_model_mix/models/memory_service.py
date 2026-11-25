@@ -164,11 +164,18 @@ def full_width_packets(waves, wave_size, width, issued):
         for wave in active)
 
 
-def packet_factors(calibration, *, width, store, waves, cache, path):
+def packet_factors(calibration, *, width, store, waves, cache, path, admission=None):
     """Price each participating wave before aggregating its physical request."""
-    return {wave: calibration.topology(width, store, row['active_lanes'], row['lines'], cache=cache,
-                                       phase32_lines=row.get('phase32_lines', row['lines']), path=path)['factor']
-            for wave, row in enumerate(waves) if row['active_lanes'] > 0}
+    factors = {}
+    for wave, row in enumerate(waves):
+        lanes, lines = row['active_lanes'], row['lines']
+        if not lanes:
+            continue
+        phases = row.get('phase32_lines', lines)
+        factors[wave] = (admission(width, lanes, lines, cache, phases) if admission is not None else
+                         calibration.topology(width, store, lanes, lines, cache=cache,
+                                              phase32_lines=phases, path=path)['factor'])
+    return factors
 
 
 def packet_frontier(ready, owners, latency, issue_demand):

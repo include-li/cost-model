@@ -47,6 +47,16 @@ class Hardware:
         if self.layer == 'isa':
             kwargs['atomic_unique_addresses'] = atomic_unique_addresses
         price = cls.price(self, inst, **kwargs)
+        if (self.layer == 'ttgir' and inst.opcode == 'v_pk_mul_f32' and price is not None
+                and not price.source.endswith('lane_local/lane_summary.csv:v_pk_mul_f32')):
+            # No opcode-specific packed multiply probe is in the frozen
+            # table. Same FP32 packed issue family; use the larger of the
+            # calibrated packed-add and one scalar FP32 multiply endpoints.
+            add, mul = self.lane('v_pk_add_f32'), self.lane('v_mul_f32')
+            if add.source.endswith('lane_local/lane_summary.csv:v_pk_add_f32'):
+                return Price(max(add.latency, mul.latency), max(add.interval, mul.interval), 'VALU',
+                             add.source + ':packed_fp32_multiply', evidence='mechanism_derived',
+                             notes='Packed VOP3P FP32 issue witness, not measured multiply latency.')
         if inst.kind in ('lds_load', 'lds_store'):
             return _lds_service_scope(price)
         return price
@@ -186,6 +196,22 @@ class Hardware:
         return {'factor': factor, 'source': source, 'requested_lines': lines,
                 'requested_phase32_lines': phase, 'path': path,
                 'evidence': 'measured_exact_geometry' if exact and refs else 'serialized_transaction_cohorts'}
+
+    def raw_buffer_load_admission(self, width, active_lanes, lines, cache, phase32_lines):
+        """Front-of-wave enqueue only; line service and RAW live elsewhere.
+
+        The measured 16-instruction raw-buffer batches keep essentially the
+        same enqueue span when phase transactions increase. Their drained
+        span does not stay constant. Do not serialize hypothetical aligned
+        instructions on the SIMD's issue FIFO to price an unmeasured line
+        geometry. The packet still incurs the original transfer and return
+        costs in the TTGIR device and dependency calendars.
+        """
+        evidence = self.topology(width, False, active_lanes, lines, cache,
+                                 phase32_lines=phase32_lines, path='buffer')
+        if evidence['evidence'] == 'measured_exact_geometry':
+            return evidence['factor']
+        return 1. if active_lanes else 0.
 
     def barrier(self, waves):
         price = supplement.barrier_price(self, Price, waves)
