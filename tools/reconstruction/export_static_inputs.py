@@ -155,7 +155,7 @@ def main():
     parser.add_argument('--harness-root',type=Path,default=Path('/work/layout-all-candidates-gpu123-20261117'))
     parser.add_argument('--pools',type=Path,default=Path('/work/full-layout-e2e-20261113/cost-reconstruction-pools55'))
     parser.add_argument('--operators',nargs='+')
-    args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=False)
+    args=parser.parse_args();args.output=args.output.resolve();args.output.mkdir(parents=True,exist_ok=False)
     producer_path=args.output/'producer.py';producer_path.write_bytes(Path(__file__).read_bytes())
     helper_path=args.output/'source_initializer_trace.py';helper_path.write_bytes(Path(__file__).with_name('source_initializer_trace.py').read_bytes())
     producer={'path':str(producer_path),'sha256':digest(producer_path),

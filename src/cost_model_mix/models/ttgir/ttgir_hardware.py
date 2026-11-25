@@ -1212,6 +1212,15 @@ class HardwareInference:
                                   notes='Materialize a lane mask as integer 0/1 (zero extension) or 0/-1 (sign extension), rather than assume a free alias.')
         if code in ('tt.get_program_id','tt.get_num_programs'): return self.primitive('s_mov_b32','salu',1,waves=self.p.warps,notes='Per-wave dispatch-value materialization estimate, not a single workgroup execution.')
         if code == 'tt.make_range': return self.primitive('v_mbcnt_lo_u32_b32','valu',1)
+        if (code == 'tt.extern_elementwise' and self.p.target == 'hip:gfx936'
+                and op.attrs.get('pure') is True and op.attrs.get('symbol') == '__ocml_exp_f32'
+                and len(op.operands) == len(op.results) == 1
+                and op.operands[0].typ.element == typ.element == 'f32'
+                and op.operands[0].typ.shape == typ.shape):
+            note = 'TTGIR proxy for pure __ocml_exp_f32; OCML internal paths are not modeled.'
+            out.add(self.primitive('v_mul_f32', 'valu', count, waves=waves, notes=note))
+            out.add(self.primitive('v_exp_f32', 'sfu', count, waves=waves, notes=note))
+            return out
         if code.startswith('math.'):
             key = {'math.exp2':'v_exp_f32','math.exp':'v_exp_f32','math.log2':'v_log_f32','math.log':'v_log_f32','math.rsqrt':'v_rsq_f32','math.sqrt':'v_sqrt_f32','math.sin':'v_sin_f32','math.cos':'v_cos_f32'}.get(code)
             if key:
@@ -1348,7 +1357,7 @@ class HardwareInference:
                         'eliminable_resource_work':{'VALU':removable},'eliminable_dependency_tail':plan.eliminable_latency}})
                 break
         from .ttgir_issue_scope import assign_work,ensure_scope
-        if plan.demand and op.results and op.results[0].typ.shape and (op.opcode.startswith(('arith.','math.')) or op.opcode in ('tt.fp_to_fp','tt.clampf','tt.addptr','tle.local_pointers','tt.make_range')):
+        if plan.demand and op.results and op.results[0].typ.shape and (op.opcode.startswith(('arith.','math.')) or op.opcode in ('tt.fp_to_fp','tt.clampf','tt.addptr','tle.local_pointers','tt.make_range','tt.extern_elementwise')):
             value=op.results[0]
             groups=self.issue_arithmetic_groups.get(op.uid)
             if groups is None:groups=self.demand.register_groups(value,self.layout(value.typ),self.p.warps)

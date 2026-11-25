@@ -12,7 +12,7 @@ from ..models.ttgir.geometry import Expr
 from ..models.ttgir.memory_access import MEMORY_OPS, default_cache
 from ..models.ttgir.runtime_estimates import prepare_dependencies, runtime_dependent
 from ..models.ttgir.ttgir_pressure import width_adjusted_trace
-from ..models.grid_domain import domain_points, coordinates, iteration_classes, DomainError
+from ..models.grid_domain import domain_points, coordinates, iteration_classes, DomainError, MAX_DOMAIN_CLASSES
 from ..plan_inputs import Unscorable
 from ..models.static_memory import bind as bind_static_memory,uniform_trip_count
 from . import VERSION
@@ -43,10 +43,18 @@ from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
 from .control import condition, flow, loop_bindings, incoming_values, prepare_loop_bindings
 from .source_grid import AccessWindow, resident_capacity
+from ..models.ttgir.ttgir_integer_loops import resolve as fixed_integer_loop
 
 
 POLICY = dict(runtime_data_estimates=True, sample_loop_geometry=True,
               nonlinear_runtime_value_atoms=True, allow_unknown_iteration_fallback=False)
+
+
+def _region_operations(region):
+    for op in region.operations:
+        yield op
+        for child in op.regions:
+            yield from _region_operations(child)
 
 
 def check_control(program, instance, grid):
@@ -62,9 +70,16 @@ def check_control(program, instance, grid):
     cache=getattr(program,'control_checks',None)
     if cache is None:cache={};program.control_checks=cache
     key=identity((instance,grid))
-    if key in cache:return
+    if key in cache:return cache[key]
     evaluator = Evaluator(program, instance.get('sizes', {}), coordinates(None, grid or (1,)), grid or (1,),static_memory=bind_static_memory(instance))
+    # Only the exhaustive fallback populates this certificate. Each entry
+    # carries the greatest reached count and the common induction origin/step.
+    envelope = {}
+    collect = False
+    nested_series = False
+
     def walk(region, ev):
+        nonlocal nested_series
         if len(region.blocks)>1:
             _,_,_,reachable,_,_=flow(region,ev)
             operations=[op for block in region.blocks if block in reachable for op in region.blocks[block]]
@@ -83,9 +98,28 @@ def check_control(program, instance, grid):
                 if count is None and any(runtime_dependent(value) for value in dependencies):
                     raise Unscorable('Loop count depends on runtime tensor contents',
                                      'runtime_data_dependent_control', {'line': op.source_line, 'operation': op.opcode})
+                if collect:
+                    bounds = tuple(known(v) for v in proof.get('bounds', ()))
+                    prior = envelope.get(op.uid, ())
+                    if (count is None or op.opcode != 'scf.for' or len(bounds) != 3 or
+                            not all(type(v) is int for v in bounds) or prior is None or
+                            prior and (prior[1][0], prior[1][2]) != (bounds[0], bounds[2])):
+                        envelope[op.uid] = None
+                    elif not prior or count > prior[0]:
+                        envelope[op.uid] = (count, bounds)
                 if count == 0:
                     continue
                 if count is not None:
+                    if any(child_op.opcode in ('scf.for', 'scf.while')
+                           for child in op.regions for child_op in _region_operations(child)):
+                        resolved = fixed_integer_loop(ev, op, count, proof)
+                        if resolved is not None:
+                            if collect:
+                                nested_series = True
+                            for i, bindings in enumerate(resolved.states):
+                                child_ev = ev.fork(bindings, ev.evaluation_epoch+((op.uid, 'control', i),))
+                                for child in op.regions:walk(child,child_ev)
+                            continue
                     bindings,bounds,_=loop_bindings(program,op,ev,count,proof)
                     child_ev=ev.fork(bindings,ev.evaluation_epoch+((op.uid,'control'),))
                     child_ev.symbol_bounds=bounds
@@ -100,8 +134,21 @@ def check_control(program, instance, grid):
                     continue
             for child in op.regions:
                 walk(child, ev)
-    walk(program.root, evaluator)
-    cache[key]=True
+    certificate = None
+    try:
+        walk(program.root, evaluator)
+    except Unscorable as error:
+        if error.code != 'runtime_data_dependent_control' or evaluator.static_memory is None:
+            raise
+        if math.prod(grid or (1,)) > MAX_DOMAIN_CLASSES:
+            raise
+        collect = True
+        for point in range(math.prod(grid or (1,))):
+            walk(program.root, Evaluator(program, instance.get('sizes', {}), coordinates(point, grid or (1,)),
+                                         grid or (1,), static_memory=evaluator.static_memory))
+        certificate = envelope if nested_series and all(row is not None for row in envelope.values()) else {}
+    cache[key]=certificate
+    return certificate
 
 
 class SourceModel(TTGIRProgramModel):
@@ -582,9 +629,15 @@ def extract(hw, region, evidence, multiplier=1):
             if window is not None:
                 window.stop()
         if op.opcode in ('scf.for', 'scf.while'):
-            count, proof = hw.eval.loop_count(op)
-            if count is None:
-                count, proof = uniform_trip_count(hw.eval, op)
+            envelope = getattr(hw, 'fixed_loop_envelope', None)
+            site = None if envelope is None else envelope.get(op.uid)
+            if site is not None:
+                count, bounds = site
+                proof = {'bounds': bounds, 'source': 'maximum reached count for this site across the fixed case'}
+            else:
+                count, proof = hw.eval.loop_count(op)
+                if count is None:
+                    count, proof = uniform_trip_count(hw.eval, op)
             if count is None:
                 raise Unscorable('Loop trip count is not bound by the instance', 'unbound_loop_count', proof)
             hw.clear_read_history()
@@ -606,7 +659,7 @@ def extract(hw, region, evidence, multiplier=1):
             if any(step is None for step in steps.values()) and count != 1:
                 binding_recipe.bind()  # Preserve the original symbolic probe for unknown carries.
             groups=None
-            if op.opcode=='scf.for' and all(step is not None for uid,step in steps.items()
+            if site is None and op.opcode=='scf.for' and all(step is not None for uid,step in steps.items()
                                           if any(v.uid==uid and (v.typ.pointer or v.typ.element.startswith('i')) for v in op.loop_arguments)):
                 try:
                     classes=iteration_classes(hw,op,proof['bounds'],int(count),{uid:step for uid,step in steps.items() if step is not None})
@@ -618,6 +671,12 @@ def extract(hw, region, evidence, multiplier=1):
                             if q:groups.append((list(range(lo,lo+period)),q))
                             if r:groups.append((list(range(lo,lo+r)),1))
                 except DomainError:pass
+            resolved = None
+            if groups is None and any(step is None for step in steps.values()) and any(
+                    child_op.opcode in ('scf.for', 'scf.while') for child_op in _region_operations(body)):
+                resolved = fixed_integer_loop(hw.eval, op, count, proof)
+                if resolved is not None:
+                    groups = [(list(range(count)), 1)]
             groups=groups if groups is not None else [([None],int(count))]
             previous=False
             for indices,repetitions in groups:
@@ -625,7 +684,10 @@ def extract(hw, region, evidence, multiplier=1):
                 token = repeat_token(op, indices[0])
                 parent_frame = getattr(hw, 'private_read_frame', None)
                 for position,index in enumerate(indices):
-                    current,bounds,_=binding_recipe.bind(index)
+                    if resolved is not None:
+                        current,bounds=resolved.states[index],dict(binding_recipe.bounds)
+                    else:
+                        current,bounds,_=binding_recipe.bind(index)
                     child=hw.runtime_context(current,hw.eval.evaluation_epoch+((op.uid,index),))
                     child.eval.symbol_bounds=bounds
                     child.private_read_frame = (parent_frame.loop(op, proof.get('bounds'), index,
@@ -776,8 +838,18 @@ def score_stage(model, record, instance, grid):
     tle_membar = program.target == 'hip:gfx936' and any(op.opcode.startswith('tle.') for op in program.operations)
     combined = []
     reports, domains = [], []
-    for point, weight in domain_points(tuple(grid), program, instance):
+    certificate = check_control(program, instance, grid) if instance.get('constant_arguments') else None
+    points = domain_points(tuple(grid), program, instance)
+    use_envelope = bool(certificate) and points == [(None, 1.)]
+    if certificate is not None and not use_envelope and points == [(None, 1.)]:
+        points = domain_points(tuple(grid), program, instance, finite_fallback=True)
+    for point, weight in points:
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
+        if use_envelope:
+            # Keep the unresolved address geometry symbolic. The bounds are
+            # derived from all launch points and all nested scalar states;
+            # this does not pick the first CTA or guess a runtime trip count.
+            hw.fixed_loop_envelope = certificate
         hw.service_waves=effective_waves
         hw.immutable_read_scopes = read_scopes
         hw.private_read_frame = private_frame
@@ -827,10 +899,11 @@ def score_stage(model, record, instance, grid):
     domains, cost, replay_proof, memory_proof = price_launch(
         model.cal, domains, grid, units, resident, None if pressure else windows,
         allow_feed=strided_feed is not None and not pressure, placement=placement)
+    control_contract = ('fixed-case per-loop maximum and symbolic address envelope' if use_envelope else
+                        'feasible-path upper envelope' if any(row['conditional_controls'] for row in reports) else
+                        'statically bound control')
     if selection_only():
-        return {'score': cost, 'artifact_hashes': program.hashes,
-                'control_cost_contract': ('feasible-path upper envelope' if any(row['conditional_controls'] for row in reports)
-                                          else 'statically bound control')}
+        return {'score': cost, 'artifact_hashes': program.hashes, 'control_cost_contract': control_contract}
     replay_proof['wave_placement'] = 'balanced resident SIMD slots; refills inherit freed slots'
     for nodes, weight in domains:
         for index, row in enumerate(phases(nodes)):
@@ -870,7 +943,10 @@ def score_stage(model, record, instance, grid):
     result['implicit_lds_publication']=[dict(site, domain_point=row['domain_point'])
         for row in reports for site in row.get('implicit_lds_publication', ())]
     result['projected_pressure']=[row['projected_pressure'] for row in reports if 'projected_pressure' in row]
-    result['control_cost_contract']='feasible-path upper envelope' if result['conditional_controls'] else 'statically bound control'
+    result['control_cost_contract'] = control_contract
+    if use_envelope:
+        result['fixed_loop_envelope'] = [dict(line=op.source_line, max_count=certificate[op.uid][0])
+                                         for op in program.operations if op.uid in certificate]
     if evidence_enabled():
         result['facts'] = reports
     return result

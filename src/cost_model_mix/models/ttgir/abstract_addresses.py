@@ -176,6 +176,19 @@ class AddressAnalysis:
         if op is None or op.opcode in ('arith.constant', 'tt.get_program_id', 'tt.get_num_programs', 'ttg.local_alloc'):
             return lambda c: e.evaluate(value, c)
         code = op.opcode
+        if code == 'tt.reduce':
+            from .ttgir_ir import singleton_reduction_axis
+            axis = singleton_reduction_axis(op)
+            if axis is not None:
+                source = self.node(op.operands[value.result_index])
+                return lambda c: source(c[:axis] + (0,) + c[axis:])
+        if code == 'scf.for' and e.static_memory is not None:
+            from .ttgir_integer_loops import resolve, scalar_integer
+            if scalar_integer(value):
+                count, proof = e.loop_count(op)
+                resolved = resolve(e, op, count, proof)
+                if resolved is not None:
+                    return lambda c: resolved.final[value.result_index]
         if code == 'tt.make_range':
             start = op.attrs.get('start', 0)
             return lambda c: start + c[0]
@@ -276,7 +289,9 @@ class AddressAnalysis:
                 if code in ('arith.subi','arith.xori'):return lambda c: 0
                 if code in ('arith.andi','arith.ori'):return self.node(op.operands[0])
             nonlinear=code not in ('arith.addi','arith.subi','arith.muli')
-            if runtime and nonlinear:
+            # The compile-symbolic availability shortcut cannot see a
+            # source-proven load in this concrete execution frame.
+            if runtime and nonlinear and e.static_memory is None:
                 from .predicate_estimates import estimates
                 from types import SimpleNamespace
                 unavailable=estimates(SimpleNamespace(eval=e)).necessarily_unavailable(value)
