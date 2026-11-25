@@ -81,6 +81,7 @@ class Plan:
     component_circuit: object = None
     fixed_wave_math: bool = False  # bundle owns wave-local VCC/MODE; not split across its components
     independent_shuffle_index: tuple = ()  # index Plan, data-transfer Plan
+    mixed_shuffle_pipeline: tuple = ()  # before shuffle, DS, wait issue, dependent selection
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
     scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
     atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
@@ -848,6 +849,24 @@ class HardwareInference:
             if decomposition['algorithm'] != 'warp_shared':
                 shuffles = decomposition['shuffle_words_per_lane']; selects = decomposition['select_words_per_lane']
                 transfer = self.primitive('ds_bpermute_b32','shuffle',shuffles,4,notes='Source-pinned '+decomposition['algorithm']+' shuffle count after removing broadcasts and packing.')
+                mixed = decomposition['mixed_transpositions']
+                lane_identity = decomposition['lane_permutation_identity']
+                if self.p.target == 'hip:gfx936' and len(mixed) == 1 and shuffles and selects and (
+                        not lane_identity or mixed[0][1] in (4, 5)):
+                    # CDNA3 shuffleIdx is bpermute, as is xor32. xor16 is
+                    # the DS swizzle path. The pre/post data selection is
+                    # a real split in HCU transferWithinWarp{Swap,Ship}.
+                    if lane_identity and mixed[0][1] == 4:
+                        transfer = self.primitive('ds_swizzle_b32', 'shuffle', shuffles, 4)
+                    ship = decomposition['algorithm'] == 'ship'
+                    prepare_count = shuffles if ship else selects / 2
+                    select, kind = ('v_perm_b32', 'conversion') if dest.bits < 32 else ('v_cndmask_b32', 'valu')
+                    prepare = self.primitive(select, kind, prepare_count, notes='Register preparation before the real DS shuffle.')
+                    wait = self.primitive('s_waitcnt', 'salu', notes='One decode/issue slot for the internal LGKM consumer.')
+                    finish = self.primitive(select, kind, selects - prepare_count, notes='Dependent v_perm/cndmask on the returned DS word.')
+                    out.add(prepare).add(transfer).add(wait, serial=False).add(finish)
+                    out.mixed_shuffle_pipeline = prepare, transfer, wait, finish
+                    return out
                 from .ttgir_workitem_index import shuffle_lane_byte_setup
                 setup = shuffle_lane_byte_setup(self, decomposition)
                 if setup is not None:

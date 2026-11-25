@@ -92,6 +92,7 @@ class Work:
     source_operation: object = None  # stable TTGIR op for post-lowering pressure insertion
     wire: object = None              # physical device bytes and optional memory effect proof
     source_lowering: object = None  # optional source-only packet proof inputs
+    issue_results: tuple = ()       # tokens released by physical issue, not the register return
     lds_results: tuple = ()         # (SSA token, issue/RAW clock, bank-return clock)
     cold_raw: object = None        # pre-L1 witness latency; restored if private traffic is inserted
     stream_feed: object = None     # TTGIR proof for a complete isolated device read feed
@@ -147,6 +148,10 @@ def proved_expansion(work, parts, kind, *, frontier_inputs=()):
             return None
         produced.update(part.outputs)
         required.update(part.outputs)
+        if produced.intersection(part.issue_results):
+            return None
+        produced.update(part.issue_results)
+        required.update(part.issue_results)
         required.update(token for token, _, _ in part.lds_results)
         if part.reads or part.writes:
             effects.add((part.memory, part.reads, part.writes))
@@ -357,7 +362,12 @@ class Schedule:
         start = join(arrival, *self.issue_clocks(work, issue))
         compute = {key: value for key, value in work.services.items() if not memory_backend(key)}
         start = self.reserve(start, compute)
-        finish = shift(start, max(self.issue_completion_latency(work), max(issue.values(), default=0.)))
+        issue_span = max(issue.values(), default=0.)
+        if work.issue_results:
+            admitted = shift(start, issue_span)
+            for value in work.issue_results:
+                self.values[value] = admitted
+        finish = shift(start, max(self.issue_completion_latency(work), issue_span))
         for key, amount in issue.items():
             self.record_issue(work, key, shift(start, amount))
         lds_start = None
