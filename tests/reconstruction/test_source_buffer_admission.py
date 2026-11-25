@@ -1,8 +1,12 @@
 """Raw-buffer admission and transaction service are separate endpoints."""
 import unittest
+from types import SimpleNamespace
 
 from cost_model_mix.core.hardware import Hardware
-from cost_model_mix.models.memory_service import PacketTraffic, packet_factors
+from cost_model_mix.core.memory import Region
+from cost_model_mix.core.source_access import _line_union, price_buffer_cohort
+from cost_model_mix.models.memory_service import BackingCharge, PacketTraffic, packet_factors
+from cost_model_mix.models.ttgir.ttgir_hardware import Plan
 
 
 class BufferAdmission(unittest.TestCase):
@@ -22,3 +26,47 @@ class BufferAdmission(unittest.TestCase):
         hw = object.__new__(Hardware)
         hw.topology = lambda *a, **k: {'factor': .97, 'evidence': 'measured_exact_geometry'}
         self.assertEqual(hw.raw_buffer_load_admission(4, 64, 64, 'HBM', 64), .97)
+
+    def test_phase_drain_uses_only_equal_line_equal_count_rows(self):
+        hw = object.__new__(Hardware)
+        hw.number = lambda row, key: float(row[key])
+        rows = [{'pattern': 'contiguous', 'phase32_lines_touched': '2', 'instructions': '16',
+                 'total_median': '1310', 'drain_median': '576'},
+                {'pattern': 'permuted', 'phase32_lines_touched': '4', 'instructions': '32',
+                 'total_median': '1310', 'drain_median': '576'},
+                {'pattern': 'permuted', 'phase32_lines_touched': '4', 'instructions': '16',
+                 'total_median': '1372', 'drain_median': '674'}]
+        hw.rows = lambda _, **kw: rows if kw['width_bytes'] == 2 and kw['lines_touched'] == 2 else []
+        self.assertEqual(hw.raw_buffer_phase_tail(2, 2, 4), 62 / 16)
+        self.assertEqual(hw.raw_buffer_phase_tail(2, 2, 2), 0.)
+        self.assertEqual(hw.raw_buffer_phase_tail(4, 2, 4), 0.)
+
+    def test_independent_affine_families_do_not_share_unproved_phase(self):
+        self.assertEqual(_line_union([((), 0, 32), ((), 16, 48)], 64), 64)
+        self.assertEqual(_line_union([((), 0, 32), ((('pid', 128),), 0, 32)], 64), 128)
+        self.assertEqual(_line_union([((('pid', 16),), 0, 40)], 64), 128)
+
+    def test_cohort_line_fill_changes_only_transport(self):
+        def service(count, direction, level, units, primitive):
+            return 'MEMORY_' + level, count / 64, {'physical_channel_lower_ticks': count / 64}
+
+        hw = SimpleNamespace(buffer_cohort_capacity=64, p=SimpleNamespace(warps=4), active_cus=1,
+            instance={'provenance': {'compiler_buffer_bindings': {'input': {'storage': 'device-input'}}}},
+            arguments={'input': SimpleNamespace(alignment=64)},
+            cal=SimpleNamespace(memory_service_contract=SimpleNamespace(bound=service)))
+        op = SimpleNamespace(opcode='hcug.buffer_load', attrs={})
+        geometry = [{'waves': [{'active_lanes': 16}] * 4, 'address_ranges': [{'terms': (), 'lower': 8 * group,
+                     'upper': 8 * (group + 1)}], 'register_group': group, 'unknown_control': True} for group in (0, 1)]
+        plan = Plan(latency=440., demand={'VMEM': 8., 'MEMORY_HBM': 8.}, memory_base='input', reads=True,
+                    lookups=[{'kind': 'vmem_load', 'primitive': 'buffer_load_dword'}], geometry=geometry,
+                    issue_packets=[{'register_group': r} for r in (0, 1)],
+                    backing_charges=(BackingCharge('MEMORY_HBM', 512),))
+        region = Region('global:device-input', (((), 0, 16),), True)
+        priced = price_buffer_cohort(hw, op, plan, region, 4)
+        self.assertEqual(priced.backing_charges, (BackingCharge('MEMORY_HBM', 64), BackingCharge('MEMORY_L2', 64)))
+        self.assertEqual(priced.latency, plan.latency)
+        self.assertEqual(priced.demand['VMEM'], plan.demand['VMEM'])
+        self.assertIs(priced.issue_packets, plan.issue_packets)
+        self.assertIs(price_buffer_cohort(hw, op, plan, Region(region.storage, region.spans, False), 4), plan)
+        hw.buffer_cohort_capacity = 32
+        self.assertIs(price_buffer_cohort(hw, op, plan, region, 4), plan)

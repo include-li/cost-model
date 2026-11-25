@@ -109,6 +109,19 @@ def bound_packets(hw, op, plan, *, local_return, paired_reads, prime_stores, sto
     return witness, primitive if paired else None
 
 
+def _replace_backing(hw, plan, charges, primitive):
+    """Replace transport, not the packet issue, return, or alias clocks."""
+    plan = replace(plan, backing_charges=(), packet_quota=None,
+                   demand={k: v for k, v in plan.demand.items() if not k.startswith('MEMORY_')},
+                   conditional_demand=dict(plan.conditional_demand),
+                   eliminable_demand={k: v for k, v in plan.eliminable_demand.items() if not k.startswith('MEMORY_')},
+                   geometry=[row for row in plan.geometry if 'memory_service_contract' not in row])
+    for level, count in charges:
+        if count:
+            attach(plan, hw.cal, count, 'load', level, hw.active_cus, primitive)
+    return plan
+
+
 def price_paired_lines(hw, plan, primitive):
     """Route first fills and duplicate requests without re-pricing VMEM RAW."""
     witness = plan.access_packets
@@ -120,18 +133,92 @@ def price_paired_lines(hw, plan, primitive):
     first = paired_line_fill(witness.packets, witness.alignment)
     if first is None or not 0 < first < request:
         return plan
-    # Replace rather than accumulate the old HBM charge. Keep the actual
-    # instruction, issue scopes, dependencies and completion unchanged.
-    plan = replace(plan, backing_charges=(),
-                   demand={k: v for k, v in plan.demand.items() if not k.startswith('MEMORY_')},
-                   conditional_demand=dict(plan.conditional_demand),
-                   eliminable_demand={k: v for k, v in plan.eliminable_demand.items() if not k.startswith('MEMORY_')},
-                   geometry=[row for row in plan.geometry if 'memory_service_contract' not in row])
     repeated = int(request - first)
-    attach(plan, hw.cal, first, 'load', 'HBM', hw.active_cus, primitive)
-    attach(plan, hw.cal, repeated, 'load', 'L2', hw.active_cus, primitive)
+    plan = _replace_backing(hw, plan, (('HBM', first), ('L2', repeated)), primitive)
     plan.geometry.append({'read_line_burst': {'line_bytes': 64, 'issued_packets': 4, 'waves': 1,
         'packet_request_bytes': int(request), 'first_fill_bytes': first, 'repeated_request_bytes': repeated,
         'worst_phase_alignment_bytes': witness.alignment,
         'contract': 'measured paired-line burst; no shorter VMEM RAW'}})
+    return plan
+
+
+def _line_union(spans, alignment):
+    """Bound the line union at every base phase, separately per affine family."""
+    from collections import defaultdict
+    by_terms = defaultdict(list)
+    for terms, lo, hi in spans:
+        if type(lo) is not int or type(hi) is not int or hi <= lo or any(type(n) is not int for _, n in terms):
+            return None
+        by_terms[tuple(terms)].append((lo, hi))
+    count = 0
+    for terms, bounds in by_terms.items():
+        step = gcd(64, alignment, *(n for _, n in terms))
+        bounds.sort()
+        maximum = 0
+        for residue in range(0, 64, step):
+            end, size = None, 0
+            for lo, hi in bounds:
+                first, last = (lo + residue) // 64, (hi - 1 + residue) // 64
+                size += max(0, last + 1 - (first if end is None else max(first, end)))
+                end = last + 1 if end is None else max(end, last + 1)
+            maximum = max(maximum, size)
+        count += maximum
+    return 64 * count
+
+
+def price_buffer_cohort(hw, op, plan, region, width):
+    """Default raw VMEM: separate wave requests from lower-cache fills.
+
+    Only the source calendar's one-CTA-per-CU scenario is eligible. A
+    register-packet group uses the same shared cache and its feasible affine
+    lines must fit the independent L1 plateau. Full launch windows prove
+    bounded, immutable backing at L2. We keep every address setup, VMEM
+    instruction and the cold RAW tail, even when line transfers are shared.
+    This is a capacity-bounded cache-cohort model, not a measured hit rate;
+    an unresolved mask is budgeted as all feasible lanes, never assumed true.
+    """
+    local_capacity = hw.buffer_cohort_capacity
+    if (not local_capacity or hw.p.warps <= 1 or op.opcode != 'hcug.buffer_load'
+            or not default_cache(op) or not region.complete or not region.spans
+            or any(c.port != 'MEMORY_HBM' or c.conditional for c in plan.backing_charges)):
+        return plan
+    requests = {row['primitive'] for row in plan.lookups if row['kind'] == 'vmem_load'}
+    if len(requests) != 1 or plan.oob_buffer_report:
+        return plan
+    # ABI views can shift the aligned formal pointer relative to the storage
+    # in the complete Region. Model both bounds in their respective frames.
+    base = plan.memory_base
+    bound = hw.instance['provenance']['compiler_buffer_bindings'].get(base.lstrip('%'), {})
+    if not bound.get('storage'):
+        return plan
+    argument = hw.arguments[base]
+    formal_alignment = argument.alignment
+    delta = bound.get('offset', 0) * width
+    request = sum(c.bytes for c in plan.backing_charges)
+    if request <= 0:
+        return plan
+    packet_bytes = {}
+    for row in plan.geometry:
+        if 'waves' not in row or not any(w['active_lanes'] for w in row['waves']):
+            continue
+        spans = ((tuple(tuple(part) for part in s['terms']), s['lower'], s['upper']) for s in row['address_ranges'])
+        footprint = _line_union(spans, formal_alignment)
+        if not footprint or footprint > local_capacity:
+            return plan
+        packet_bytes[row['register_group']] = footprint
+    intake = sum(packet_bytes.values())
+    if not 0 < intake < request:
+        return plan
+    first = _line_union(region.spans, gcd(formal_alignment, delta))
+    if not first or first > intake:
+        return plan
+    old = plan
+    plan = _replace_backing(hw, plan, (('HBM', first), ('L2', intake - first)), next(iter(requests)))
+    if first == intake and old.packet_quota is not None:
+        from ..models.ttgir.memory_access import PacketQuota
+        quotas = tuple(packet_bytes.get(row['register_group'], 0) for row in plan.issue_packets)
+        plan.packet_quota = PacketQuota.certify(first, quotas, plan.issue_packets, plan.geometry)
+    plan.geometry.append({'buffer_cohort_fill': {'wave_request_bytes': int(request), 'first_fill_bytes': first,
+        'cohort_intake_bytes': intake, 'max_cohort_bytes': max(packet_bytes.values()), 'L1_capacity_bytes': local_capacity,
+        'contract': 'one CTA per CU, all-feasible affine packet union, preserved cold RAW'}})
     return plan

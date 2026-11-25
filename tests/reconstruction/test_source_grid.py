@@ -65,8 +65,34 @@ class SourceGridTests(unittest.TestCase):
         self.assertEqual(list(reads(independent_loop_index, 'B').values()), [ReadScope.ITERATION])
         private = BODY.replace('tt.splat %pos', 'tt.splat %row')
         self.assertEqual(list(reads(private, 'B').values()), [ReadScope.CTA])
-        self.assertFalse(reads(BODY, 'B'))
+        self.assertEqual(list(reads(BODY, 'B').values()), [ReadScope.CTA | ReadScope.ITERATION])
+        shared_carry = BODY.replace('iter_args(%pos = %row)', 'iter_args(%pos = %zero)')
+        self.assertEqual(list(reads(shared_carry, 'B').values()), [ReadScope.ITERATION])
+        invariant = shared_carry.replace('scf.yield %next', 'scf.yield %pos')
+        self.assertEqual(list(reads(invariant, 'B').values()), [ReadScope.LAUNCH])
+        self.assertFalse(reads(BODY.replace('arith.addi %pos, %T', 'arith.addi %pos, %pos'), 'B'))
+        self.assertFalse(reads(shared_carry.replace('arith.addi %pos, %T', 'arith.addi %pos, %i'), 'B'))
+        self.assertFalse(reads(shared_carry, 'A'))
         self.assertFalse(reads(same, 'A'))
+
+    def test_tensor_offset_carry_keeps_shared_iteration_identity_but_not_payload_steps(self):
+        body = '''  %step = arith.constant dense<64> : tensor<64xi32, #b>
+  %last = scf.for %i = %zero to %n step %one iter_args(%pos = %col) -> (tensor<64xi32, #b>) : i32 {
+    %v = hcug.buffer_load %src[%pos] : tensor<64xi32, #b>
+    hcug.buffer_store %v, %dst[%pos] : tensor<64xi32, #b>
+    %next = arith.addi %pos, %step : tensor<64xi32, #b>
+    scf.yield %next : tensor<64xi32, #b>
+  }
+'''
+        instance = {'provenance': {'compiler_buffer_bindings': {'src': {'storage': 'A'},
+                                                                'dst': {'storage': 'B'}}}}
+
+        def scope(text):
+            program = Reader(PRELUDE + text + ' tt.return\n }\n}').read()
+            return list(immutable_load_scopes(program, instance, grid=(256,)).values())
+
+        self.assertEqual(scope(body), [ReadScope.ITERATION])
+        self.assertEqual(scope(body.replace('%pos, %step', '%pos, %v')), [])
 
     def test_plain_global_load_can_share_complete_immutable_spans_across_sites(self):
         body = BODY.replace('    %v = hcug.buffer_load %src[%idx] : tensor<64xi32, #b>',

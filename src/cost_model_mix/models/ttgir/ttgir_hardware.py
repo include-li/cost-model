@@ -629,6 +629,7 @@ class HardwareInference:
                 # for cross-layer binding; do not invent backing traffic.
                 out.geometry.append(geom)
                 continue
+            phase_tail = 0.
             if atomic:
                 if cohort_capable:
                     atomic_requests.append((issued,tuple(w['active_lanes'] for w in geom['waves'])))
@@ -670,6 +671,14 @@ class HardwareInference:
                     issue = issued_cost * sum(factors.values())
                     part.issue_demand['VMEM'] = part.demand['VMEM'] = issue
                 geom['wave_issue_factors'] = factors
+                phase_price = getattr(self.cal, 'raw_buffer_phase_tail', None) if raw_buffer_admission else None
+                if phase_price is not None and not geom['unknown_control'] and geom['address_ranges_complete']:
+                    phase_tail = max((phase_price(width, w['lines'], w['phase32_lines']) for w in geom['waves']
+                                      if w['active_lanes'] == 64 and w['groups'] == 1 and w['offset_min'] % 64 == 0), default=0.)
+                if phase_tail:
+                    geom['phase_drain_extra_ticks'] = phase_tail
+                    base_raw = part.latency
+                    part.latency += phase_tail
                 geom['cache_scene'] = {'level': cache, **cache_proof}
                 matched_packets &= packets.add(geom['waves'],width,issued,unknown=geom['unknown_control'])
             else:
@@ -716,6 +725,8 @@ class HardwareInference:
             part._issue_scope_ready = True
             issued_positions += 1; out.add(part,serial=False); out.geometry.append(geom)
             packet = {'register_group':reg,'vector_elements':vector,'plan':part}
+            if phase_tail:
+                packet.update(phase_completion_delta=phase_tail, calibrated_raw=base_raw)
             if address_setup is not None:
                 packet.update(address_setup=address_setup, transfer_latency=transfer_latency)
             if physical_packets:

@@ -213,6 +213,39 @@ class Hardware:
             return evidence['factor']
         return 1. if active_lanes else 0.
 
+    @lru_cache(maxsize=512)
+    def raw_buffer_phase_tail(self, width, lines, phases):
+        """Bounded per-request drain increment at equal byte footprint.
+
+        A matched 16-instruction L2 batch isolates the remaining scatter
+        phase work after the same count of raw requests is admitted. Use the
+        smaller of total-time and drain differences, amortized over the
+        observed batch. This is not a dependent RAW measurement and is
+        never extrapolated to another width or an unmeasured shape.
+        """
+        if phases <= lines:
+            return 0.
+        rows = self.rows('buffer_global/topology_summary.csv', path='buffer', op='load',
+                         state='L2', width_bytes=width, active_lanes=64, lines_touched=lines,
+                         base_mod_64=0)
+        aligned = [r for r in rows if r['pattern'] == 'contiguous'
+                   and int(r['phase32_lines_touched']) < phases]
+        extra = []
+        for test in rows:
+            if int(test['phase32_lines_touched']) != phases:
+                continue
+            count = int(test['instructions'])
+            if count <= 0:
+                continue
+            for match in aligned:
+                if int(match['instructions']) != count:
+                    continue
+                total, baseline_total = self.number(test, 'total_median'), self.number(match, 'total_median')
+                drain, baseline_drain = self.number(test, 'drain_median'), self.number(match, 'drain_median')
+                if None not in (total, baseline_total, drain, baseline_drain):
+                    extra.append(max(0., min(total - baseline_total, drain - baseline_drain)) / count)
+        return min(extra, default=0.)
+
     def barrier(self, waves):
         price = supplement.barrier_price(self, Price, waves)
         if price is not None:
