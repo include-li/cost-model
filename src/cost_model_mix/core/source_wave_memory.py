@@ -48,7 +48,7 @@ def _split_claims(work, participants, setup, *, allow_issue_only=False):
     return split, totals
 
 
-def prepare_wave_load(hw, work, op, plan, alignment):
+def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
     """Preserve the folded issue, memory, alias, and result contracts.
 
     A wave with shared cache lines admits its own VMEM request independently.
@@ -71,7 +71,10 @@ def prepare_wave_load(hw, work, op, plan, alignment):
     typ = op.results[0].typ
     if any(v.typ.shape and (v.typ.shape, v.typ.layout) != (typ.shape, typ.layout) for v in op.operands):
         return None
-    packet, = plan.issue_packets
+    if packet is None:
+        packet, = plan.issue_packets
+    if site is None:
+        site = op.uid
     proof = packet.get('wave_line_spans')
     if proof is None or len(proof.spans) != hw.p.warps:
         return None
@@ -113,7 +116,7 @@ def prepare_wave_load(hw, work, op, plan, alignment):
         outputs[w] = wave_value[0]
         inputs = work.inputs
         if setup is not None:
-            addr = (('vmem-wave-address', op.uid, w),)
+            addr = (('vmem-wave-address', site, w),)
             amount = split['VALU'][w]
             parts.append(Work(setup.latency, {'VALU': work.services['VALU'] * amount/totals['VALU']},
                               inputs, addr, source=work.source, issue={'VALU': amount}, logical_wave=w,
@@ -152,7 +155,7 @@ def prepare_wave_load(hw, work, op, plan, alignment):
                              private_projection=projected if key is not None and wire.read_scope & ReadScope.CTA else None,
                              l2_line_bound=projected.line_bound() if projected is not None else 0,
                              l2_feed_ticks=wire.l2_feed_ticks/len(actors) if key is not None else 0.)
-        fill = (('vmem-wave-response', op.uid, w),) if depends[w] else wave_value
+        fill = (('vmem-wave-response', site, w),) if depends[w] else wave_value
         local = w in duplicate and local_latency is not None
         parts.append(Work(local_latency if local else latency, services, inputs, fill,
                           memory=work.memory, reads=True, source=work.source,
@@ -174,6 +177,36 @@ def prepare_wave_load(hw, work, op, plan, alignment):
     # device replay budget. The fallback remains the old grouped operation.
     release = WaveMemoryRelease(tuple(parts), hw.p.warps, work.device_expansion)
     return release if release.admit(work, ()) is not None else None
+
+
+def split_register_packet_waves(hw, work, op, plan, alignment):
+    """Use a wave-local clock inside each exact register packet when known.
+
+    The outer packet budget and exported register token are unchanged. Its
+    predicated address stage was already charged, so only fan out the raw
+    VMEM event. In particular, keep bounded L2 replies that a finer split
+    cannot attest and keep the original proof if any total changes.
+    """
+    old = work.device_expansion
+    if (old is None or old.kind != 'vmem_requests' or work.stream_feed
+            or not plan.packet_quota or not 2 <= len(plan.issue_packets) <= 4):
+        return None
+    by_token = {('device-packet', op.uid, i): (i, p) for i,p in enumerate(plan.issue_packets)}
+    parts, changed = [], False
+    for node in old.nodes:
+        binding = by_token.get(node.outputs[0]) if len(node.outputs) == 1 and node.reads else None
+        if binding is not None:
+            i, p = binding
+            if p.get('wave_line_spans') is not None:
+                raw = dict(p)
+                raw.pop('address_setup', None)
+                release = prepare_wave_load(hw, node, op, plan, alignment, packet=raw, site=(op.uid, i))
+                if release is not None:
+                    parts.extend(release.parts)
+                    changed = True
+                    continue
+        parts.append(node)
+    return proved_expansion(work, parts, old.kind) if changed else None
 
 
 def prepare_wave_store(hw, work, op, plan):

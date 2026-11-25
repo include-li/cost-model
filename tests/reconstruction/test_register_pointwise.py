@@ -29,3 +29,18 @@ class RegisterPointwise(TestCase):
         old = Work(9., {'VALU':8.}, inputs=(1,), outputs=(2,), issue={'VALU':8.},
                    wave_services=(('VALU',0,8.),))
         self.assertIsNone(expose_component_circuit(old, 99, circuit, fragments=((3, (1,), 12),)))
+
+    def test_combined_wave_and_register_proof_does_not_merge_operand_clocks(self):
+        from cost_model_mix.core.source_register_pointwise import wave_component_packets
+        circuit = ComponentCircuit((CircuitInstruction('VALU', 2., 3., ()),), 4, 0)
+        old = Work(9., {'VALU':8.}, inputs=(1,), outputs=(2,), issue={'VALU':8.},
+                   wave_services=(('VALU',0,8.),('VALU',1,8.)))
+        groups = ((2, ('input0',), 'first'), (2, ('input1',), 'second'))
+        group = wave_component_packets(old, 20, circuit, groups, 2, {'input0'})
+        self.assertIsNotNone(group)
+        self.assertEqual(live_in(group.nodes)[0], {'input1', ('wave-value','input0',0), ('wave-value','input0',1)})
+        self.assertEqual(work_totals(group.nodes), work_totals([old]))
+        by_wave = {n.logical_wave for n in group.nodes if n.services}
+        self.assertEqual(by_wave, {0,1})
+        self.assertIn(('wave-value','first',0), tuple(v for n in group.nodes for v in n.outputs))
+        self.assertEqual(group.nodes[-1].outputs, (2,))

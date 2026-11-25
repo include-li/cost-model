@@ -69,13 +69,14 @@ def register_packet_frontier(hw, reader, normalized):
     expansion = reader.device_expansion
     if quotas is None or expansion is None or expansion.kind != 'vmem_requests':
         return None
-    packets = tuple(part for part in expansion.nodes if part.reads or part.oob_buffer_report)
-    if len(packets) != len(quotas) or len(packets) != len(plan.issue_packets):
+    if len(quotas) != len(plan.issue_packets):
         return None
+    exported = {v for part in expansion.nodes for v in part.outputs}
     groups = []
-    for i, (packet, part) in enumerate(zip(plan.issue_packets, packets)):
+    for i, packet in enumerate(plan.issue_packets):
         first, width = packet['register_group'], packet['vector_elements']
-        if width <= 0 or part.outputs != (('device-packet', producer.uid, i),):
+        token = ('device-packet', producer.uid, i)
+        if width <= 0 or token not in exported:
             return None
-        groups.append((tuple(range(first, first + width)), part.outputs[0]))
+        groups.append((tuple(range(first, first + width)), token))
     return None, tuple(groups)
