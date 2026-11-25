@@ -175,7 +175,8 @@ class WaveCircuit:
                                       logical_wave=w, wave_services=tuple((p,w,n) for p,_,n in node.wave_services)))
                 ready.update(zip(node.outputs, outputs))
             all_waves.extend(ready[v] for v in self.work.outputs)
-        result.append(Work(0., inputs=tuple(all_waves), outputs=self.work.outputs, source=self.work.source))
+        result.append(Work(0., inputs=tuple(all_waves), outputs=self.work.outputs, source=self.work.source,
+                           request=self.work.request))
         return tuple(result)
 
 
@@ -198,3 +199,31 @@ def wave_local_circuit(work, uid, circuit, waves, previous):
     if expansion is None:
         return None
     return WaveCircuit(work, uid, waves, frozenset(previous), expansion.nodes, fallback)
+
+
+def wave_local_shuffle(work, uid, waves, previous):
+    """Bind an exact pure lane permutation to its own physical wave.
+
+    Byte-lane index preparation does not read the payload. The DS return
+    is wave-private; only the original whole-form LGKM report is joined.
+    Callers must reject partial LGKM thresholds, which need a different
+    report representation, and prove that the conversion is wave-local.
+    """
+    fallback = work.device_expansion
+    if (fallback is None or fallback.kind != 'shuffle_byte_index' or len(work.outputs) != 1
+            or work.request not in ('', 'lgkm') or work.reads or work.writes or work.memory
+            or work.lds_results or work.issue_results or work.backing_charges
+            or not 1 < waves <= 16 or any(type(v) is not int for v in (*work.inputs, *work.outputs))):
+        return None
+    parts = []
+    for node in fallback.nodes:
+        if (node.request not in ('', work.request) or node.memory or node.wire or node.reads or node.writes
+                or node.lds_results or node.issue_results or node.backing_charges):
+            return None
+        amounts = uniform_wave_issue(node, waves)
+        if amounts is None:
+            return None
+        parts.append(replace(node, services={p:d/waves for p,d in node.services.items()},
+                             issue=amounts, request='',
+                             wave_services=tuple((p,0,n) for p,n in amounts.items())))
+    return WaveCircuit(work, uid, waves, frozenset(previous), tuple(parts), fallback)
