@@ -89,6 +89,9 @@ class WaveMemory(unittest.TestCase):
         drains = {n.inputs: n.wire.bytes for n in parts if n.wire is not None}
         i0, i1 = [('store-wave-issued', op.uid, w) for w in range(2)]
         self.assertEqual(drains, {(i0,): 64, (i0, i1): 64, (i1,): 64})
+        self.assertTrue(all(n.latency == 0. for n in parts if n.wire is not None))
+        ack = [n for n in parts if n.outputs and n.outputs[0][0] == 'store-wave-ack']
+        self.assertEqual([(n.inputs, n.latency) for n in ack], [((i0,), 198.), ((i1,), 198.)])
         self.assertEqual(work_totals([work]), work_totals(parts))
         self.assertEqual([n.memory for n in parts if n.writes], [work.memory, work.memory])
         # Holding one wave's VGPR live-in must block only that wave and

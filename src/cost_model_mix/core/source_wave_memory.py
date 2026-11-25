@@ -192,21 +192,28 @@ def prepare_wave_store(hw, work, op, plan):
         parts.append(Work(0., services, (work.inputs[0], *addr_inputs, first), (ready,), source=work.source,
                           issue={'VMEM': demand}, logical_wave=w, counter=work.counter,
                           wave_services=(('VMEM', w, demand),)))
-        if w not in actors:
+        if w in actors:
+            ack = ('store-wave-ack', op.uid, w)
+            # The N=1 drain measures a whole wave, not a channel-line
+            # completion penalty. Keep this clock at the issuer, parallel
+            # to physical line service. Neither alone publishes the store.
+            parts.append(Work(max(0., raw-demand), inputs=(ready,), outputs=(ack,),
+                              source=work.source, counter=work.counter, logical_wave=w))
+            pending.append(ack)
+        else:
             pending.append(ready)  # OOB-only still issues; no write/RAW bytes.
     hbm = work.services['MEMORY_HBM']
     for ticket, (contributors, amount, bound) in enumerate(bill):
         anchor = ('store-wave-lines', op.uid, ticket)
         service = hbm * amount/wire.bytes
-        drain = max(max(0., raw-split['VMEM'][w]) for w in contributors)
         # A known translated store footprint stays a capacity upper bound.
         # Preserve any extra bound (e.g. binding alignment before charging)
         # once, rather than assuming it is zero or copying it to every wave.
         capacity = (max(bound, amount) + (max(0, wire.l2_line_bound-wire.bytes) if not ticket else 0)
                     if wire.l2_line_bound else 0)
-        parts.append(Work(drain, {'MEMORY_HBM': service}, tuple(issued[w] for w in contributors), (anchor,),
+        parts.append(Work(0., {'MEMORY_HBM': service}, tuple(issued[w] for w in contributors), (anchor,),
                           source=work.source, issue={'MEMORY_HBM': service}, completion={'MEMORY_HBM': service},
-                          wire=Wire(amount, max(service, drain), l2_line_bound=capacity),
+                          wire=Wire(amount, service, l2_line_bound=capacity),
                           backing_charges=(BackingCharge('MEMORY_HBM', amount),)))
         pending.append(anchor)
     parts.append(Work(0., inputs=tuple(pending), memory=work.memory, writes=True, source=work.source))
