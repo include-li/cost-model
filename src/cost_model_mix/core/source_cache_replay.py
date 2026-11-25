@@ -184,17 +184,24 @@ class ReadResidency:
 
     Count all interfering traffic including outstanding requests. The capacity
     is the measured L2 plateau; this is a retention scenario, not a measured
-    hit rate or a claim that a pending miss merges with another wave's miss.
+    hit rate. A pending result is a dependency clock, not a resident hit.
     """
     def __init__(self, capacity):
         self.capacity = capacity
         self.fills = {}
 
+    def cover_time(self, key, admitted_bytes, request_bytes):
+        if key is None:
+            return None
+        fill = self.fills.get(key)
+        if fill is None:
+            return None
+        complete, position = fill
+        return complete if admitted_bytes - position + request_bytes <= self.capacity else None
+
     def covers(self, key, ready, admitted_bytes, request_bytes):
-        if key is None or key not in self.fills:
-            return False
-        complete, position = self.fills[key]
-        return complete <= ready and admitted_bytes - position + request_bytes <= self.capacity
+        complete = self.cover_time(key, admitted_bytes, request_bytes)
+        return complete is not None and complete <= ready
 
     def forget(self, keys):
         for key in keys:

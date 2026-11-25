@@ -109,6 +109,7 @@ class Work:
     queued_lds_read: bool = False  # proved read-only wave packet (explicit memory or fenced transient scratch)
     ticket_store_bank_guard: bool = False  # no independent LDS service credit against earlier atomic work
     oob_buffer_report: bool = False  # no-sampler VMEM issue/reply with no backing bytes
+    cache_fill_then_reuse: bool = False  # mixed immutable cohort; L2 repeat delivery follows first HBM fill
 
 
 @dataclass(frozen=True)
@@ -356,13 +357,19 @@ class Schedule:
         for key, amount in issue.items():
             self.record_issue(work, key, shift(start, amount))
         lds_start = None
+        filled = None
         for key, amount in occupancy.items():
             if amount and memory_backend(key):
                 # Admission consumes the issue port above, not an empty
                 # backing channel. Delayed service still delays consumers
                 # and counter waits. The idle latency includes the first
                 # request's service, so do not add both to that request.
+                reuse_delivery = work.cache_fill_then_reuse and key == 'MEMORY_L2'
                 service = self.service_arrival(start, key, work)
+                if reuse_delivery:
+                    if filled is None:
+                        raise ValueError('Cache reuse needs its first-fill release before repeat delivery')
+                    service = join(service, filled)
                 service = self.reserve(service, {key: work.services.get(key, 0.)})
                 service_end = shift(service, amount)
                 if queued_lds_wave(work, key):
@@ -380,7 +387,14 @@ class Schedule:
                 elif key == 'LDS_ATOMIC_SHARED' and work.atomic_drain_tail is not None:
                     finish = join(finish, shift(service,amount+work.atomic_drain_tail))
                 else:
-                    finish = join(finish, shift(service, max(completion, work.latency)))
+                    # Same proved packet cohort: the first cold fill pays
+                    # the RAW once. Repeated L2 delivery starts when those
+                    # lines are available and then pays just its own port.
+                    tail = completion if reuse_delivery else max(completion, work.latency)
+                    arrived = shift(service, tail)
+                    if work.cache_fill_then_reuse and key == 'MEMORY_HBM':
+                        filled = arrived
+                    finish = join(finish, arrived)
                 if self.execution_events is not None:
                     service_time = max(service.values(), default=0.)
                     finish_time = max(finish.values(), default=0.)

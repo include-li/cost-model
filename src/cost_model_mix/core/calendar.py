@@ -1224,6 +1224,7 @@ class DeviceRequest:
     cold: tuple
     hot: tuple | None
     hot_feed: float = 0.
+    join_pending: bool = False
 
     @property
     def can_retime_earlier(self):
@@ -1256,8 +1257,15 @@ def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2
         response = max(single, tail)
         # Match the original arithmetic grouping exactly.
         hot = amount, (amount - single) + (response - wire.tail), response < wire.tail
+    from .source_vmem_response import PLAIN_BUFFER
+    # Only an exact source-bound immutable line identity and default raw
+    # buffer reply class may join an already admitted shared miss. An opaque
+    # site ID, an output/reload, another address scope or an unknown EXEC
+    # cannot enter this scenario. A reported completion is still required.
+    join_pending = bool(token is not None and not private and wire.immutable_l2_bytes > 0
+                        and wire.report_kind == PLAIN_BUFFER)
     return DeviceRequest(port, wire, count, token, private, projected, shared_fill, footprint, other, cold, hot,
-                         wire.l2_feed_ticks * replicas if hot is not None else 0.)
+                         wire.l2_feed_ticks * replicas if hot is not None else 0., join_pending)
 
 
 def device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas):
@@ -1318,6 +1326,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     buffer_feed_free = buffer_feed_work = 0.
     buffer_feed_groups = 0
     replica_fill_events = replica_footprint_saved = 0
+    pending_fill_waits = 0
     port_work = defaultdict(float)
     serialized_hbm_order = 0.
     forwarded=attempts=qualified=0
@@ -1398,9 +1407,24 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             event_key = cta, index
             covered_by_group = covered_by_distinct = False
             if read_id is not None and event_key not in failed_read_route:
-                covered = readonly.covers(read_id, ready, ledger.total, footprint)
+                fill = readonly.cover_time(read_id, ledger.total, footprint)
+                covered = fill is not None and fill <= ready
+                other_fill = None
                 if not covered and other_residency is not None:
-                    covered_by_distinct = other_residency.covers(read_id, ready, other_ledger.total, other_footprint)
+                    other_fill = other_residency.cover_time(read_id, other_ledger.total, other_footprint)
+                    covered_by_distinct = other_fill is not None and other_fill <= ready
+                if request.join_pending and not covered and not covered_by_distinct:
+                    pending = fill if other_fill is None else other_fill if fill is None else min(fill, other_fill)
+                    if pending is not None:
+                        # Wait for the original fill, then recheck capacity
+                        # and compete for an L2 service slot. This models a
+                        # cold miss joining a known in-flight transfer, not
+                        # a hot reply before the line or a free second load.
+                        if wake and waiting[wake]:
+                            wake_at(max(device.get(wake[1], 0.), ready), wake)
+                        heapq.heappush(calendar, (pending, cta, index, ''))
+                        pending_fill_waits += replicas
+                        continue
                 if not covered and not covered_by_distinct and projected_private and wire.private_group_covers:
                     for cover in wire.private_group_covers:
                         ordinary = [readonly.covers((cta, p), ready, ledger.total, footprint) for p in cover]
@@ -1466,8 +1490,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                             distinct_residency_bytes += request_bytes
                     # On an HBM miss, the first physical copy fills the
                     # shared lines. The local SSA group still returns only
-                    # after the last copy. A not-yet-complete fill never
-                    # merges another miss or erases its backing charge.
+                    # after the last copy. A later source-proved request can
+                    # wait on this first fill, but has no early return.
                     if shared_fill:
                         replica_fill_events += not hot
                         replica_footprint_saved += request_bytes - footprint
@@ -1560,6 +1584,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                      replica_private_read_l2_bytes=replica_private_bytes,
                      replica_private_cover_l2_bytes=private_cover_bytes,
                      projected_private_read_l2_bytes=projected_private_bytes)
+    if pending_fill_waits:
+        proof['exact_pending_fill_waits'] = pending_fill_waits
     if common:
         proof.update(resident_common_lines_reserved_bytes=read_capacity - other_capacity,
                      distinct_residency_l2_bytes=distinct_residency_bytes)

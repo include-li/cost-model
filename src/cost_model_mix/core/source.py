@@ -471,6 +471,8 @@ def replay_work(hw, op, plan, inputs, outputs):
                 barrier_scope='lds_publication' if publication else '', source_operation=op.uid,
                 wire=wire, cold_raw=plan.cold_raw, backing_charges=plan.backing_charges,
                 oob_buffer_report=plan.oob_buffer_report,
+                cache_fill_then_reuse=(wire is not None and bool(wire.port_bytes)
+                                       and any('buffer_cohort_fill' in row for row in plan.geometry)),
                 wave_services=wave_services(plan, hw.p.warps),
                 relaxed_lds_atomic=(getattr(hw, 'tle_membar', False) and explicit_shared and atomic
                                     and op.opcode == 'tt.atomic_rmw' and op.attrs.get('atomic_order') == 'relaxed'
