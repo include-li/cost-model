@@ -99,8 +99,11 @@ def immutable_load_scopes(program, instance, *, control_pids=(), grid=(1, 1, 1))
             # Additionally require all non-carried inputs to be invariant:
             # an unbound induction, another carry, or a data-dependent step
             # cannot be evaluated using its first iteration as evidence.
-            if initial_scope is not None and (yielded is value or update is not None and all(
-                    operand is value or variation(operand) == ReadScope.LAUNCH for operand in update.operands)):
+            update_inputs = update.operands if update is not None else ()
+            stable_delta = (len(update_inputs) == 2 and sum(operand is value for operand in update_inputs) == 1
+                            and all(operand is value or variation(operand) == ReadScope.LAUNCH
+                                    for operand in update_inputs))
+            if initial_scope is not None and (yielded is value or stable_delta):
                 step = affine_step(scope_evaluator(), value, yielded)
                 if step is not None:
                     scope = initial_scope | (ReadScope.ITERATION if step else ReadScope.LAUNCH)
