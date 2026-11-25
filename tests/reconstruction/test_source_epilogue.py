@@ -53,3 +53,19 @@ class StorePreparation(TestCase):
         self.assertIs(schedule_store_preparation(hw, dependent, estimate, 2, {}), dependent)
         high = dict(estimate, vgpr=96, vgpr_upper=96)
         self.assertIs(schedule_store_preparation(hw, nodes, high, 2, {}), nodes)
+
+    @patch('cost_model_mix.core.source_epilogue.register_words', return_value=4)
+    def test_second_publication_can_prepare_a_value_from_the_first_exchange(self, unused):
+        hw, nodes, estimate = fixture()
+        second = NS(uid=8, opcode='ttg.convert_layout')
+        hw.p.root.operations.append(second)
+        begin = replace(nodes[0], source_operation=8, inputs=(1,), outputs=('sent8',))
+        publish = replace(nodes[1], source_operation=8, inputs=('sent8',), outputs=('published8',))
+        received = replace(nodes[2], source_operation=8,inputs=('published8',),outputs=(9,))
+        prepare = replace(nodes[4], inputs=(3,))
+        body = [*nodes[:3], begin,publish,received,nodes[3],prepare,nodes[5]]
+        evidence = {}
+        output = schedule_store_preparation(hw,body,estimate,2,evidence)
+        self.assertEqual(output,[*nodes[:3],begin,prepare,publish,received,nodes[3],nodes[5]])
+        self.assertEqual(evidence['epilogue_store_preparation']['publication_windows'],1)
+        self.assertEqual(work_totals(body),work_totals(output))
