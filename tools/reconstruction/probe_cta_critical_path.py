@@ -75,6 +75,15 @@ def attribution(timeline):
                 heapq.heappush(heap, (arrivals[target][0], target))
     if defined[-1] is None:
         return None
+    # These are two lower bounds of exactly the same static plan. A layout
+    # cannot be rescued by retiming it when one issue lane already owes
+    # more work than the comparator's entire modeled makespan.
+    demand = Counter()
+    ideal = []
+    for clock, services in events:
+        ideal.append(max((ideal[parent] + lag for parent,lag in clock.items()), default=0.))
+        for port, ticks in services:
+            demand[str(port)] += ticks
     cost = Counter()
     chain = []
     i = len(events)-1
@@ -94,6 +103,7 @@ def attribution(timeline):
             raise ValueError('Cyclic diagnostic predecessor')
         i = parent
     return {'terminal':defined[-1], 'events':len(events), 'deltas':dict(cost),
+            'uncontended_dependency_ticks':ideal[-1], 'physical_port_ticks':dict(demand),
             'critical_edges':list(reversed(chain)), 'device_queue':timeline.device_queue}
 
 
