@@ -157,6 +157,7 @@ class Program:
     paths: list = field(default_factory=list)
     hashes: dict = field(default_factory=dict)
     warnings: list = field(default_factory=list)
+    num_ctas: int | None = None
 
     def semantic_key(self):
         def region_key(region, names):
@@ -175,7 +176,7 @@ class Program:
                 out.append((op.opcode,operands,result_types,attrs,[region_key(c,local) for c in op.regions]))
             return out
         names = {v.uid:'formal'+str(i) for i,v in enumerate(self.arguments)}
-        return hashlib.sha256(repr((self.warps,self.wave_size,self.target,[(v.typ.as_dict(),v.alignment) for v in self.arguments],region_key(self.root,names))).encode()).hexdigest()
+        return hashlib.sha256(repr((self.warps,self.wave_size,self.target,self.num_ctas,[(v.typ.as_dict(),v.alignment) for v in self.arguments],region_key(self.root,names))).encode()).hexdigest()
 
 
     def loop_semantic_key(self,loop):
@@ -282,7 +283,7 @@ class Reader:
         def attr(name,default):
             m = re.search(r'"?'+re.escape(name)+r'"?\s*=\s*(\d+)',attributes); return int(m.group(1)) if m else default
         target = re.search(r'ttg.target\s*=\s*"([^"\n]+)"',attributes)
-        return Program(self.text,LayoutRegistry(self.text),arguments,root,self.values,self.operations,fm.group(1),attr('ttg.num-warps',1),attr('ttg.threads-per-warp',64),target.group(1) if target else 'hip:gfx936',warnings=self.warnings)
+        return Program(self.text,LayoutRegistry(self.text),arguments,root,self.values,self.operations,fm.group(1),attr('ttg.num-warps',1),attr('ttg.threads-per-warp',64),target.group(1) if target else 'hip:gfx936',warnings=self.warnings,num_ctas=attr('ttg.num-ctas',None))
 
     def region(self,start,outer,loop_bindings=None):
         region = Region(self.uid()); scope = dict(outer); scope.update(loop_bindings or {})

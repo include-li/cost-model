@@ -16,7 +16,7 @@ from ..models.grid_domain import domain_scenes, coordinates, iteration_classes, 
 from ..plan_inputs import Unscorable
 from ..models.static_memory import bind as bind_static_memory,uniform_trip_count
 from . import VERSION
-from .algebra import Work, Loop, Flow, phases, work_totals
+from .algebra import Work, Loop, Flow, phases, proved_expansion, work_totals
 from .dispatch import WavePlacement, wave_services
 from .hardware import Hardware, normalized_services
 from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
@@ -486,6 +486,14 @@ def replay_work(hw, op, plan, inputs, outputs):
             work.ticket_store_bank_guard = True
     if plan.component_circuit is not None:
         work.device_expansion = expose_component_circuit(work, op.uid, plan.component_circuit)
+    if plan.independent_shuffle_index and getattr(hw, 'source_operand_frontiers', False):
+        # The lane byte index comes from the ABI thread ID, not the payload.
+        # Keep it as an independent input of the real DS request.
+        index, transfer = plan.independent_shuffle_index
+        lane_address = ('shuffle-byte-index', op.uid)
+        address = replay_work(hw, op, index, (), (lane_address,))
+        shuffle = replay_work(hw, op, transfer, (*inputs, lane_address), outputs)
+        work.device_expansion = proved_expansion(work, (address, shuffle), 'shuffle_byte_index')
     if (getattr(hw, 'source_operand_frontiers', False) and not explicit_shared
             and op.opcode in ('tt.load', 'hcug.buffer_load')
             and (packet_proof(plan) is not None or single_masked_reply_quota(work, plan, replies) is not None)):
