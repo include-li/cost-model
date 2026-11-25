@@ -163,23 +163,28 @@ def expose_packets(domains, *, include_waves=True, deferred=False):
         for node in nodes:
             if isinstance(node, Loop):
                 out.append(replace(node, body=expand(node.body)))
-            elif isinstance(node, Flow):
+                continue
+            if isinstance(node, Flow):
                 out.append(replace(node, blocks=tuple((name, expand(body), parents)
                                                       for name, body, parents in node.blocks)))
-            elif node.device_expansion is not None and (include_waves or node.device_expansion.kind != 'wave_local'):
-                rewrites += 1
-                expansion = node.device_expansion
-                size = getattr(expansion, 'packet_count', None)
-                extra = (len(expansion.nodes) if size is None else size) - 1
-                count += extra
-                if node.device_expansion.kind == 'wave_local':
-                    wave_count += extra
-                if deferred and size is not None:
-                    out.append(expansion)
-                else:
-                    out.extend(expansion.nodes)
-            else:
+                continue
+            expansion = node.device_expansion
+            if expansion is not None and expansion.kind == 'wave_local' and not include_waves:
+                release = node.wave_load_release
+                expansion = release.fallback if release is not None else None
+            if expansion is None:
                 out.append(node)
+                continue
+            rewrites += 1
+            size = getattr(expansion, 'packet_count', None)
+            extra = (len(expansion.nodes) if size is None else size) - 1
+            count += extra
+            if expansion.kind == 'wave_local':
+                wave_count += extra
+            if deferred and size is not None:
+                out.append(expansion)
+            else:
+                out.extend(expansion.nodes)
         return out
 
     expanded = []
@@ -199,7 +204,7 @@ def packet_variants(domains, *, deferred=False):
     """Keep earlier register and memory proofs if wave detail is withdrawn."""
     expanded, detail = expose_packets(domains, deferred=deferred)
     wave = detail.get('source_wave_packet_events', 0)
-    if 0 < wave < detail['source_packet_events']:
+    if wave:
         reduced, retained = expose_packets(domains, include_waves=False, deferred=deferred)
         if retained['source_packet_events']:
             return expanded, reduced, detail, retained

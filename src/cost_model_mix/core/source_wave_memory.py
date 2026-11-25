@@ -1,0 +1,144 @@
+"""Typed wave readiness for a single source-proved VMEM register packet."""
+from collections import defaultdict
+from dataclasses import dataclass, replace
+
+from ..models.memory_service import BackingCharge
+from ..models.ttgir.ttgir_wave_lines import wave_admissions
+from .algebra import Work, proved_expansion
+from .memory import Region
+from .source_cache_replay import Wire
+from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
+
+
+@dataclass(frozen=True, slots=True)
+class WaveLoadRelease:
+    parts: tuple
+    waves: int
+    fallback: object = None
+
+    def admit(self, work, previous):
+        # A translated load evaluates its EXEC/offset operands on its own
+        # logical wave, never by borrowing another group's VGPR result.
+        substitute = {uid: tuple(('wave-value', uid, w) for w in range(self.waves)) for uid in previous}
+        rebound = []
+        for part in self.parts:
+            inputs = part.inputs
+            if part.logical_wave is not None and substitute:
+                inputs = tuple(substitute[v][part.logical_wave] if v in substitute else v for v in inputs)
+            rebound.append(part if inputs is part.inputs else replace(part, inputs=inputs))
+        return proved_expansion(work, rebound, 'wave_local',
+                                frontier_inputs=(v for tokens in substitute.values() for v in tokens))
+
+
+def _split_claims(work, participants, setup):
+    split = defaultdict(dict)
+    for port, wave, ticks in work.wave_services:
+        if wave in split[port] or ticks <= 0.:
+            return None
+        split[port][wave] = ticks
+    expected = {'VMEM', 'VALU'} if setup else {'VMEM'}
+    if (split.keys() != expected or work.services.keys() != expected | {'MEMORY_HBM'}
+            or any(set(row) != participants for row in split.values())):
+        return None
+    totals = {port: sum(row.values()) for port, row in split.items()}
+    return split, totals
+
+
+def prepare_wave_load(hw, work, op, plan, alignment):
+    """Preserve the folded issue, memory, alias, and result contracts.
+
+    A wave with shared cache lines admits its own VMEM request independently.
+    Only the result joins the line owner's return. An OOB-only sibling of
+    an emitted packet retains a whole-group completion bound: no early
+    result or new request rate is inferred from missing backing bytes.
+    """
+    wire = work.wire
+    if (wire is None or wire.kind not in ('', 'buffer_load') or wire.port_bytes or
+            wire.l2_reply_ticks is not None or wire.reload_of is not None or work.stream_feed or
+            work.barrier or work.gate or work.in_order or work.request or work.waits or work.cold_raw is not None or
+            not work.reads or work.writes or not isinstance(work.memory, Region) or not work.memory.complete or
+            len(work.outputs) != 1 or len(plan.issue_packets) != 1):
+        return None
+    if work.device_expansion is not None and any(p.wire is not None and p.wire.l2_reply_ticks is not None
+                                                 for p in work.device_expansion.nodes):
+        # A validated retimed whole-wave group is a stronger existing
+        # witness. The new cold-wave split must not erase that witness.
+        return None
+    typ = op.results[0].typ
+    if any(v.typ.shape and (v.typ.shape, v.typ.layout) != (typ.shape, typ.layout) for v in op.operands):
+        return None
+    packet, = plan.issue_packets
+    proof = packet.get('wave_line_spans')
+    if proof is None or len(proof.spans) != hw.p.warps:
+        return None
+    actors = {w for w, span in enumerate(proof.spans) if span}
+    setup = packet.get('address_setup')
+    claims = _split_claims(work, actors, setup is not None)
+    result = wave_admissions(proof, wire.bytes)
+    if (claims is None or result is None or not work.backing_charges or
+            any(x.port != 'MEMORY_HBM' or x.conditional for x in work.backing_charges)):
+        return None
+    amounts, depends, _ = result
+    split, totals = claims
+    latency = packet.get('transfer_latency', packet['plan'].latency)
+    hbm = work.services['MEMORY_HBM']
+    # Keep old calibration for VGPR completion, even when sharing a fill.
+    # These children are exact task arrivals, not a distinct L2 RAW probe.
+    parts, ready, outputs = [], {}, {}
+    frame = getattr(hw, 'private_read_frame', None)
+    scopes = getattr(hw, 'immutable_read_scopes', {})
+    width = op.results[0].typ.bytes
+    binding = hw.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(plan.memory_base.lstrip('%'), {})
+    delta = binding.get('offset', 0) * width
+    logical_value = work.outputs[0]
+    for w in sorted(actors):
+        wave_value = (('wave-value', logical_value, w),)
+        outputs[w] = wave_value[0]
+        inputs = work.inputs
+        if setup is not None:
+            addr = (('vmem-wave-address', op.uid, w),)
+            amount = split['VALU'][w]
+            parts.append(Work(setup.latency, {'VALU': work.services['VALU'] * amount/totals['VALU']},
+                              inputs, addr, source=work.source, issue={'VALU': amount}, logical_wave=w,
+                              wave_services=(('VALU', w, amount),)))
+            inputs = addr
+        issue = split['VMEM'][w]
+        services = {'VMEM': work.services['VMEM'] * issue/totals['VMEM']}
+        occupancy = {'VMEM': issue}
+        charged = amounts[w]
+        fill_wire, charge, completion = None, (), {}
+        if charged:
+            completion['MEMORY_HBM'] = hbm * charged/wire.bytes
+            occupancy.update(completion)
+            services.update(completion)
+            charge = (BackingCharge('MEMORY_HBM', charged),)
+            spans = tuple((proof.terms, lo+delta, hi+delta) for lo,hi in proof.spans[w])
+            region = Region(work.memory.storage, spans, True)
+            # A sharing child's own queue return does not establish the
+            # rest of its footprint as resident; only a complete owner can
+            # publish a cache identity on that return.
+            key = (read_key(op, region, (), scopes, alignment=alignment)
+                   if wire.read_key is not None and not depends[w] else None)
+            projected = (frame.project(op, region, hw.eval.pid, alignment, capacity_only=True)
+                         if frame is not None and wire.l2_line_bound else None)
+            fill_wire = Wire(charged, max(latency, completion['MEMORY_HBM']), read_key=key,
+                             read_scope=wire.read_scope,
+                             immutable_l2_bytes=immutable_footprint_bound(key) if key is not None else 0,
+                             private_projection=projected if key is not None and wire.read_scope & ReadScope.CTA else None,
+                             l2_line_bound=projected.line_bound() if projected is not None else 0,
+                             l2_feed_ticks=wire.l2_feed_ticks/len(actors) if key is not None else 0.)
+        fill = (('vmem-wave-response', op.uid, w),) if depends[w] else wave_value
+        parts.append(Work(latency, services, inputs, fill, memory=work.memory, reads=True, source=work.source,
+                          issue=occupancy, completion=completion, counter=work.counter, logical_wave=w,
+                          wave_services=(('VMEM', w, issue),), wire=fill_wire, backing_charges=charge))
+        ready[w] = fill[0]
+        if depends[w]:
+            parts.append(Work(0., inputs=(*fill, *(ready[a] for a in depends[w])), outputs=wave_value))
+    parts.append(Work(0., inputs=tuple(outputs.values()), outputs=work.outputs))
+    missing = tuple(('wave-value', logical_value, w) for w in range(hw.p.warps) if w not in actors)
+    if missing:
+        parts.append(Work(0., inputs=work.outputs, outputs=missing))
+    # Validate eagerly once, even when the wave clock detail will exceed the
+    # device replay budget. The fallback remains the old grouped operation.
+    release = WaveLoadRelease(tuple(parts), hw.p.warps, work.device_expansion)
+    return release if release.admit(work, ()) is not None else None

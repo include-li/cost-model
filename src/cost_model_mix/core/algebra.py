@@ -102,6 +102,7 @@ class Work:
     scratch_end: bool = False    # final LDS read of that operation
     uniform_lds_packet: bool = False  # validated wide load of scalar LDS values
     relaxed_lds_atomic: bool = False  # CTA-scoped TLE atomic; preserve this coherence class
+    wave_load_release: object = None  # exact per-wave raw VMEM readiness and backing quota
     atomic_wave_release: object = None  # bound bank/issue packet contract, not a scalar wait hint
     atomic_drain_tail: float | None = None  # bank queue tail, distinct from this wave's isolated RAW floor
     lds_ticket_packets: tuple = ()  # source store proof and physically priced register/wave requests
