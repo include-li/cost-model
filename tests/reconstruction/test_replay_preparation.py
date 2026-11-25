@@ -161,6 +161,32 @@ class ShapeParity(unittest.TestCase):
                 self.assertEqual(score[3]['pre_response_cold_local_ticks'], 19.)
                 local.assert_called_once_with()
 
+    def test_a_matched_resident_cold_return_uses_the_joint_calendar(self):
+        local = Mock(return_value=19.)
+        cal = SimpleNamespace(cache_knees={})
+        device = dict(mode='streaming_device_ports', scheduled_ctas=4, expanded_iterations=3,
+                      replay_graph_detail='packets_and_waves', overlapped_cold_read_responses=1,
+                      stationary_read_l2_bytes=64, device_port_work={'MEMORY_HBM': 4.})
+        plan = dict(mode='port_events', opaque_control_scopes=0, expanded_iterations=3,
+                    replay_graph_detail='packets_and_waves')
+        domains = [([Work(2., {'MEMORY_HBM': 1.})], 1.)]
+        with patch('cost_model_mix.core.source_launch.prepare_cu_replay', side_effect=lambda *a, **k: (local, dict(plan))), \
+                patch('cost_model_mix.core.source_launch.device_stream', return_value=(13., device)):
+            with execution_scope('fast', selection_only=True):
+                self.assertEqual(price_launch(cal, domains, (4,), 2, 2, None, allow_feed=False)[1], 13.)
+                local.assert_not_called()
+            with execution_scope('evidence'):
+                _, score, _, proof = price_launch(cal, domains, (4,), 2, 2, None, allow_feed=False)
+                self.assertEqual(score, 13.)
+                self.assertEqual(proof['pre_response_cold_local_ticks'], 19.)
+            with execution_scope('fast', selection_only=True):
+                self.assertEqual(price_launch(cal, domains, (4,), 2, 1, None, allow_feed=False)[1], 19.)
+                for key, value in (('mode', 'replicated_device_ports'), ('scheduled_ctas', 2),
+                                   ('replay_graph_detail', 'packets'), ('expanded_iterations', 2),
+                                   ('overlapped_cold_read_responses', 0)):
+                    with self.subTest(key=key), patch.dict(device, {key: value}):
+                        self.assertEqual(price_launch(cal, domains, (4,), 2, 2, None, allow_feed=False)[1], 19.)
+
     def test_replay_reuse_does_not_share_mutable_state(self):
         session = RequestAnalysisSession()
         compute = Mock(return_value=(4., {'counts': {'load': 1}}))

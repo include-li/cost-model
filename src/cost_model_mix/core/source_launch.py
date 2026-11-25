@@ -44,15 +44,21 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         coarse_domains=domains if packets['source_packet_events'] else None, without_wave_values=reduced,
         preparation=preparation)
     local_proof.update(used_packets(local_proof, packets, retained))
-    replace_cold = (duration is not None and device.get('l2_response_retimed_reads')
+    # A certified cold delivery overlap, like a qualified hot reply,
+    # changes a dependency clock. A separate local replay that anchors
+    # the full cold tail after byte service is not a lower bound for it.
+    # For this cold route require one resident window of physical CTAs;
+    # keep the existing conservative envelope for refill/cohort cases.
+    overlapped_cold = device.get('overlapped_cold_read_responses') and blocks_per_cu <= resident
+    replace_cold = (duration is not None and (device.get('l2_response_retimed_reads') or overlapped_cold)
                     and device['mode'] == 'streaming_device_ports' and device['scheduled_ctas'] == blocks
                     and not local_proof.get('opaque_control_scopes')
                     and local_proof.get('mode') in ('single_cta', 'port_events')
                     and local_proof.get('replay_graph_detail') == device.get('replay_graph_detail')
                     and local_proof.get('expanded_iterations') == device.get('expanded_iterations'))
     if replace_cold and selection_only():
-        # The old formula selects duration unconditionally here. A separate
-        # cold calendar would only furnish a diagnostic, not another bound.
+        # The separate cold calendar would only furnish a diagnostic,
+        # not another bound for this matched response route.
         return domains, duration, local_proof, {}
 
     if duration is not None and selection_only():

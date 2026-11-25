@@ -44,7 +44,7 @@ class WorkitemIndexTests(unittest.TestCase):
         self.assertNotEqual(Reader(code % 1).read().semantic_key(), Reader(code % 2).read().semantic_key())
 
     def test_pure_shuffle_byte_index_is_shared_and_excludes_warp_bits(self):
-        def primitive(key, kind, count, notes):
+        def primitive(key, kind, count, **kwargs):
             return Plan(latency=4., demand={'VALU': count*4.}, issue_demand={'VALU': count*4.})
         hw = NS(p=NS(target='hip:gfx936', wave_size=64, warps=4, num_ctas=1), primitive=primitive)
         witness = {'lane_permutation': [1, 0, 2, 3, 4, 5], 'mixed_transpositions': (),
@@ -60,3 +60,24 @@ class WorkitemIndexTests(unittest.TestCase):
             return 4 * ((lane & ~3) | ((lane & 1) << 1) | ((lane & 2) >> 1))
         self.assertEqual([algebra(i) for i in range(256)], [byte_id(i) for i in range(256)])
         self.assertIsNone(shuffle_lane_byte_setup(hw, dict(witness, mixed_transpositions=((0, 1),))))
+
+    def test_lane_extract_to_bit_zero_precedes_one_common_byte_shift(self):
+        seen = []
+        def primitive(key, kind, count, **kwargs):
+            seen.append((key, count))
+            return Plan(latency=4., demand={'VALU': count*4.}, issue_demand={'VALU': count*4.})
+        hw = NS(p=NS(target='hip:gfx936', wave_size=64, warps=4, num_ctas=1), primitive=primitive)
+        def permute(lanes):
+            seen.clear()
+            plan = shuffle_lane_byte_setup(hw, {'lane_permutation': lanes, 'mixed_transpositions': (),
+                                                 'lane_permutation_identity': False})
+            self.assertEqual(seen[-1], ('v_lshlrev_b32', 1))
+            return plan.demand['VALU'], tuple(seen)
+        lower, low_ops = permute([1, 0, 2, 3, 4, 5])
+        higher, high_ops = permute([0, 1, 2, 3, 5, 4])
+        self.assertIn(('v_bfe_u32', 1), low_ops)
+        self.assertNotIn(('v_bfe_u32', 1), high_ops)
+        self.assertIn(('v_or3_b32', 1), low_ops)
+        self.assertIn(('v_or3_b32', 1), high_ops)
+        self.assertNotIn(('v_or_b32', 2), low_ops)
+        self.assertEqual(higher - lower, 4.)
