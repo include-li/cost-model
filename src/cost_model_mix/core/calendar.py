@@ -1341,6 +1341,21 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     private_reads = defaultdict(set)
     device = {}
     waiting = defaultdict(deque)
+    hbm_key = (-1, 'MEMORY_HBM')
+    fair_hbm = None
+    # A copied CU group's last-replica return is not an individual client.
+    # Only actual CU issuers with an exact participating shared-fill identity
+    # use the multi-client ingress scenario; keep FIFO if the dispatch only
+    # has anonymous traffic or the store-prime protocol requires FIFO.
+    if (replicas == 1 and compute_units > 1 and not reuse_capacity
+            and any(r is not None and r.join_pending for row in requests for r in row)):
+        from .memory_arbiter import FairMemoryQueue
+        def origin_of(item):
+            return active[item[0]][0]
+        def work_of(item):
+            cta, index = item
+            return active[cta][2][index].cold[0]
+        fair_hbm = waiting[hbm_key] = FairMemoryQueue(origin_of, work_of)
     failed_read_route = set()
     wake_id = count()
     launched = 0
@@ -1385,11 +1400,13 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             launch(cu, 0., slot)
     while calendar:
         ready, cta, index, wake = heapq.heappop(calendar)
+        fair_wake = False
         if wake:
             queue = waiting[wake]
             if not queue:
                 continue
             cta, index = queue.popleft()
+            fair_wake = fair_hbm is not None and wake == hbm_key
         cu, state, routes = active[cta]
         _, _, services = state.graph
         ports = services[index]
@@ -1420,6 +1437,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                         # and compete for an L2 service slot. This models a
                         # cold miss joining a known in-flight transfer, not
                         # a hot reply before the line or a free second load.
+                        if fair_wake:
+                            fair_hbm.resolve(False)
                         if wake and waiting[wake]:
                             wake_at(max(device.get(wake[1], 0.), ready), wake)
                         heapq.heappush(calendar, (pending, cta, index, ''))
@@ -1445,6 +1464,9 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                     failed_read_route.add(event_key)
                     port = origin
                 if wake and wake[1] != port:
+                    if fair_wake:
+                        fair_hbm.resolve(False)
+                        fair_wake = False
                     if waiting[wake]:
                         wake_at(max(device.get(wake[1], 0.), ready), wake)
                     wake = ''
@@ -1461,7 +1483,11 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                 busy = max(busy, buffer_feed_free)
             key = -1, port
             if queue_for(ready, cta, index, key, busy, wake):
+                if fair_wake:
+                    fair_hbm.resolve(False)
                 continue
+            if fair_wake:
+                fair_hbm.resolve(True)
             if feed:
                 buffer_feed_free = ready + feed
                 buffer_feed_work += feed
@@ -1568,6 +1594,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                     'active_cus': compute_units * replicas, 'scheduled_events': scheduled_events * replicas,
                     'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}
     proof['device_port_work'] = dict(port_work)
+    if fair_hbm is not None:
+        proof['hbm_ingress'] = 'per-CU virtual finish at the measured aggregate byte port'
     if buffer_feed_groups:
         proof.update(buffer_l2_feed_ticks=buffer_feed_work, buffer_l2_feed_groups=buffer_feed_groups)
     if reuse_capacity:
