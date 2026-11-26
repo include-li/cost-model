@@ -36,3 +36,11 @@ v125 的 Qwen 轨迹已证明有 384 次 scalar gate 同一缓存行的热路，
 [实际 trace](../validation/cost-reconstruction-fused-store-v126-20261126/scalar-response-audit.jsonl)：代表的 384 次原先已证明的标量热流量现在均 retime 源依赖；L2 196,608 B、实际 HBM/L2 端口约 3978.51 / 72.40 ticks，未变成免费访存。Qwen 三个代表从 7175.42/7175.85/7352.03 到 6407.47/6407.91/6603.76，池中 224 项改分，但实际赢家仍 `31b8066b`。Silu、MHC 全分数逐位不变。
 
 智源 `d417415fb913`：651/651 有效 TTGIR、0 ISA、1,302 项 CPU 检查通过，379.75 秒（v125 378.89），总 1/3。新增时间证据没有被当作实选提升。[完整验收](../validation/cost-reconstruction-fused-store-v126-20261126/evaluation/summary.json)
+
+## v129：scalar load 的已证逐 wave report
+
+全 CTA 的 scalar report 原由所有 wave 同时放行，即使每个 wave 都是独立发射同形 `GLOBAL`。v129 只在 v126 已绑纯 scalar report、真实 wave 发射者完整、原账恰为每 wave 一个 64 B 行请求时分离 VGPR 返回。每份请求保持自己的物理 VMEM 发射、原冷 RAW 和已有的精确缓存行身份。依然不把同地址的若干在途 `GLOBAL` 请求推定为能合并；未到的填充不是 L2 hit。原有父图留作预算回退，显式等待和较早同 wave 报告不变。
+
+[v129 整卡回放](../validation/cost-reconstruction-fused-store-v129-20261126/scalar-wave-audit.jsonl)保持 128 个 CTA 和同等 `packets_and_waves`：16/8-wave 代表分别 6144/3072 次逐 wave 暖返回，等于旧每 CTA 384 次乘真实 wave 数；端口继续按原物理字节计费。Qwen 156 项改分，首选 `e30cc48f` 6737.07→6733.55，独立近优 `f1a365a3` 7140.45→6914.52；实际仍原选。MHC/Silu 全分数逐位相同。
+
+智源 `886d630528e8`：651/651 TTGIR、0 ISA、1,305 项 CPU 检查通过，386.29 秒（v128 380.98，+1.39%），实际 1/3。[完整结果](../validation/cost-reconstruction-fused-store-v129-20261126/evaluation/summary.json)

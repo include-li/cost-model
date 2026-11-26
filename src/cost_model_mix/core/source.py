@@ -31,7 +31,8 @@ from .source_membar import (large_conversion_at_zero, local_barriers, only_trans
 from .source_device_packets import attach_memory_packets, expand_memory, expand_mixed_cohort, packet_proof, single_masked_reply_quota
 from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies, scalar_global_reply
-from .source_wave_memory import prepare_wave_load, prepare_wave_store, split_register_packet_waves
+from .source_wave_memory import (prepare_scalar_wave_load, prepare_wave_load, prepare_wave_store,
+                                 split_register_packet_waves)
 from .source_epilogue import schedule_store_preparation
 from .source_register_pointwise import POINTWISE_REGISTERS, expose_register_pointwise
 from .source_relative_reads import PrivateReadFrame, repeat_token
@@ -548,6 +549,9 @@ def replay_work(hw, op, plan, inputs, outputs):
                     work.device_expansion = split
         elif op.opcode == 'hcug.buffer_store':
             work.wave_memory_release = prepare_wave_store(hw, work, op, plan)
+    elif (op.opcode == 'tt.load' and wire is not None and wire.l2_reply_ticks is not None
+          and getattr(hw, 'source_operand_frontiers', False)):
+        work.wave_memory_release = prepare_scalar_wave_load(hw, work)
     return work
 
 
