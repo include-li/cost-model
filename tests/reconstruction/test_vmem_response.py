@@ -185,3 +185,52 @@ class VMEMReplyTests(unittest.TestCase):
         same, q = replay([seed,scoped(old,0),matched,consumer],waves=2)
         self.assertEqual(same,1400.)
         self.assertEqual(q['l2_response_retimed_reads'],1)
+
+
+class ScalarGlobalReplyTests(unittest.TestCase):
+    def test_exact_both_mode_envelope_must_match_the_original_cold_price(self):
+        from cost_model_mix.core.source_vmem_response import PLAIN_GLOBAL_SCALAR, scalar_global_reply
+
+        class Calibration:
+            def __init__(self, missing=False):
+                self.gpu3_narrow = {(key, width, mode, cache): True
+                                    for key, width in [('global_load_ushort', 2)]
+                                    for mode in ('vgpr64', 'sgpr_vgpr') for cache in ('HBM', 'L2')
+                                    if not (missing and cache == 'L2' and mode == 'sgpr_vgpr')}
+
+            def vmem(self, opcode, width, level, store, policy, modes):
+                return SimpleNamespace(latency=600. if level == 'HBM' else 270.,
+                    source=f'{GPU3_CONTRACT}:dataset:{opcode}:{"/".join(modes)}:{policy}:cache={level!r}')
+
+        cal = Calibration()
+        hw = SimpleNamespace(p=SimpleNamespace(target='hip:gfx936', wave_size=64, warps=8), cal=cal)
+        scalar = SimpleNamespace(typ=SimpleNamespace(bytes=2, shape=()))
+        pointer = SimpleNamespace(typ=SimpleNamespace(address_space=1, shape=()))
+        load = SimpleNamespace(opcode='tt.load', text='tt.load', operands=(pointer,), results=(scalar,), attrs={})
+        row = dict(primitive='global_load_ushort', kind='vmem_load', issued_waves=8,
+                   inferred_instructions_per_wave=1, price=vars(cal.vmem('global_load_ushort', 2, 'HBM', False,
+                                                                          'default', ('vgpr64', 'sgpr_vgpr'))))
+        plan = SimpleNamespace(issue_packets=[{}], lookups=(row,), latency=600.)
+        self.assertEqual(scalar_global_reply(hw, load, plan), (PLAIN_GLOBAL_SCALAR, 270.))
+        plan.latency = 601.
+        self.assertEqual(scalar_global_reply(hw, load, plan), ('', None))
+        plan.latency = 600.
+        row['issued_waves'] = 7
+        self.assertEqual(scalar_global_reply(hw, load, plan), ('', None))
+        row['issued_waves'] = 8
+        hw.cal = Calibration(missing=True)
+        self.assertEqual(scalar_global_reply(hw, load, plan), ('', None))
+
+    def test_scalar_l2_report_preserves_older_unmatched_vmem_returns(self):
+        from cost_model_mix.core.source_vmem_response import PLAIN_GLOBAL_SCALAR
+
+        cold = read('prior', 'same', report=PLAIN_GLOBAL_SCALAR)
+        earlier = read('opaque', 'different', ('prior',), hot=None, report='')
+        warm = read('warm', 'same', ('prior',), report=PLAIN_GLOBAL_SCALAR)
+        # Arrival alone would make warm return at 120, but the retained
+        # earlier unknown VMEM report can arrive at 200.
+        score, proof = replay([cold, earlier, warm, Work(10., inputs=('warm',))])
+        self.assertEqual(score, 210.)
+        self.assertEqual(proof['l2_response_retimed_reads'], 1)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM':8., 'MEMORY_L2':1.})
+        self.assertEqual(replay([cold, replace(warm, inputs=())])[1]['l2_response_retimed_reads'], 0)

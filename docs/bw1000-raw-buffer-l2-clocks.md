@@ -26,3 +26,13 @@ Silu 的常量半精度输入（`%in3`）有效 lane 都读同一 2 B 窗口，�
 v124 以同一 gfx936 narrow/offen 校准选择原价，保持逐 wave issued sets、地址选择和真实字节；若没有可匹配的本地 RAW，已证 OOB 波仍保留原冷 RAW 时钟，不猜快返回。Silu 8/16-wave 代表的 `%in3` 均兑现逐 wave（64 B；有匹配局部包络时为 256 ticks）。16-wave 总分反而 2923.00→2987.86，因为原来选错的 cold 地址模式偏低；8-wave 代表不变，4-wave 何时先到取决于同时修正的 raw 晚路径，1791.67→1894.49。8-wave 近优和首档模型差距缩小 102.82 ticks，并不代表实选翻转。
 
 智源 `e3ca12e1763a`：651/651 TTGIR、0 ISA、1,298 CPU 检查，通过，379.20 秒（三个实选不变，仍 1/3）。[全池](../validation/cost-reconstruction-fused-store-v124-20261126/evaluation/summary.json) · [原 guard](../validation/cost-reconstruction-fused-store-v123-20261126/silu-in3-issue-proof.jsonl) · [重绑定 proof](../validation/cost-reconstruction-fused-store-v124-20261126/silu-in3-issue-proof.jsonl)。
+
+## v126：只读 scalar global-load 的实测暖 RAW
+
+v125 的 Qwen 轨迹已证明有 384 次 scalar gate 同一缓存行的热路，但只重定向 backing 流量，还按 HBM 的 RAW 端点释放消费者。智源 GPU3 的 `supplement-gpu3-default-smem-partial/measurements.json` 对无缓存修饰的 `global_load_ushort` 提供两个精确寻址场景：`vgpr64` 的 HBM/L2 单请求中位 600/260 ticks，`sgpr_vgpr` 为 598/270；暖档通过独立 L2 hit 归因。没有使用其它设备的延迟。
+
+当 TTGIR 的普通标量 global read 确认无掩码、每 wave 一次、整个 CTA 的覆盖完整，且现有冷价与上述两场景的 600-tick 包络完全一致时，v126 携带 270-tick 的两模式保守暖端点。根据 LLVM `SIInsertWaitcnts::getVmemWaitEventType`，GFX9 的普通 GLOBAL/BUFFER 都为 VMEM 报告；已存在的较早未知事件、同 wave 顺序与完整报告仍保留。不尝试逐 wave scalar RAW、跨 CTA 在途填充合并、态不明的缺测寻址，或者未证明到达的热路。HBM/L2 bytes 和实际返回顺序仍由已有回放确定，不新增命中假设。
+
+[实际 trace](../validation/cost-reconstruction-fused-store-v126-20261126/scalar-response-audit.jsonl)：代表的 384 次原先已证明的标量热流量现在均 retime 源依赖；L2 196,608 B、实际 HBM/L2 端口约 3978.51 / 72.40 ticks，未变成免费访存。Qwen 三个代表从 7175.42/7175.85/7352.03 到 6407.47/6407.91/6603.76，池中 224 项改分，但实际赢家仍 `31b8066b`。Silu、MHC 全分数逐位不变。
+
+智源 `d417415fb913`：651/651 有效 TTGIR、0 ISA、1,302 项 CPU 检查通过，379.75 秒（v125 378.89），总 1/3。新增时间证据没有被当作实选提升。[完整验收](../validation/cost-reconstruction-fused-store-v126-20261126/evaluation/summary.json)

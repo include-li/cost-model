@@ -14,6 +14,8 @@ from ..models.ttgir.wide_reply_calibration import WIDTHS as WIDE_DEFAULT_WIDTHS
 
 
 PLAIN_BUFFER = 'gfx936_buffer_nosampler_default'
+PLAIN_GLOBAL_SCALAR = 'gfx936_global_nosampler_scalar_default'
+ORDERED_RAW_REPORTS = (PLAIN_BUFFER, PLAIN_GLOBAL_SCALAR)
 _NARROW_OFFEN = {'buffer_load_ushort': 2, 'buffer_load_sshort': 2, 'buffer_load_sbyte': 1}
 _WIDE_OFFEN = {opcode:width for width,opcode in WIDE_DEFAULT_WIDTHS.items()}
 
@@ -119,6 +121,54 @@ def measured_wave_l2_reply(hw, op, packet, spans, issuing):
             or not default_cache(op) or not spans or sum(hi-lo for lo,hi in spans) <= packet['width']):
         return None
     return local_packet_reply_envelope(hw, packet, issuing)
+
+
+@lru_cache(maxsize=16)
+def _scalar_global_ushort_pair(calibration):
+    """The independent GPU3 default-cache envelope over both native modes."""
+    opcode, width, modes = 'global_load_ushort', 2, ('vgpr64', 'sgpr_vgpr')
+    table = getattr(calibration, 'gpu3_narrow', {})
+    if any((opcode, width, mode, level) not in table
+           for mode in modes for level in ('HBM', 'L2')):
+        return None
+    pair = []
+    for level in ('HBM', 'L2'):
+        price = calibration.vmem(opcode, width, level, False, 'default', modes)
+        if (not price.source.startswith(GPU3_CONTRACT + ':')
+                or not price.source.endswith(f":{opcode}:{'/'.join(modes)}:default:cache={level!r}")
+                or not isfinite(price.latency)):
+            return None
+        pair.append(price)
+    return tuple(pair) if 0. < pair[1].latency < pair[0].latency else None
+
+
+def scalar_global_reply(hw, op, plan):
+    """A whole-group scalar global load with one calibrated no-sampler report.
+
+    The cache identity and actual arrival are checked separately in replay.
+    TTGIR need not predict the register allocator's address mode: both
+    feasible modes must have matching independently measured endpoints.
+    """
+    from ..models.ttgir.scalar_memory import plain_load
+
+    if (getattr(hw.p, 'target', '') != 'hip:gfx936' or getattr(hw.p, 'wave_size', 0) != 64
+            or not plain_load(op) or op.results[0].typ.bytes != 2
+            or op.operands[0].typ.address_space != 1 or op.operands[0].typ.shape
+            or len(plan.issue_packets) != 1 or len(plan.lookups) != 1):
+        return '', None
+    row, = plan.lookups
+    if (row.get('kind') != 'vmem_load' or row.get('primitive') != 'global_load_ushort'
+            or row.get('issued_waves') != hw.p.warps or row.get('inferred_instructions_per_wave') != 1):
+        return '', None
+    try:
+        pair = _scalar_global_ushort_pair(hw.cal)
+    except (ValueError, TypeError):
+        return '', None
+    price = row['price']
+    if (pair is None or price.get('source') != pair[0].source or price.get('latency') != pair[0].latency
+            or plan.latency != pair[0].latency):
+        return '', None
+    return PLAIN_GLOBAL_SCALAR, pair[1].latency
 
 
 def buffer_replies(hw, op, plan):
