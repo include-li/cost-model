@@ -158,7 +158,7 @@ class Program:
     warnings: list = field(default_factory=list)
     num_ctas: int | None = None
     selected_path: str | None = None
-    resource_estimate: dict | None = None
+    resource_estimate: object | None = None
 
     def semantic_key(self):
         def region_key(region, names):

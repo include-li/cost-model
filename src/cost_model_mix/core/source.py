@@ -181,8 +181,9 @@ class SourceModel(TTGIRProgramModel):
     def kernel(self, record, instance):
         program = self.program(record)
         if program.resource_estimate is None:
-            program.resource_estimate = Inference(program, self.cal).resources()
-        return program, SimpleNamespace(resources=dict(program.resource_estimate), hashes=program.hashes, metadata={})
+            program.resource_estimate = Inference(program, self.cal).analyze_resources()
+        return program, SimpleNamespace(resources=dict(program.resource_estimate.estimate),
+                                        pressure_recipe=program.resource_estimate.pressure_recipe, hashes=program.hashes, metadata={})
 
 
 class Inference(HardwareInference):
@@ -566,13 +567,13 @@ def restore_cold_reads(nodes):
             for work in nodes]
 
 def materialization_pressure(hw, nodes, evidence):
-    recipe=getattr(hw.p,'pressure_recipe',None)
+    recipe=getattr(hw, 'pressure_recipe', None)
     if recipe is None or not all(isinstance(node,Work) for node in nodes):
-        return nodes
+        return nodes, None
     scalar=getattr(hw,'scalar_pressure_loads',())
     events=width_adjusted_trace(hw.p,recipe,scalar,GFX936_PACKED_VGPR_ADDRESSABLE)
     if not events:
-        return nodes
+        return nodes, None
     out=[]
     for uid,batch in groupby(nodes,key=lambda work:work.source_operation):
         group=list(batch); pressure=events.get(uid)
@@ -603,9 +604,9 @@ def materialization_pressure(hw, nodes, evidence):
         if returns:
             row['latency'] = returns[0]['previous_raw_ticks']
             row['geometry'] = [item for item in row['geometry'] if 'local_read_return' not in item]
-    evidence['projected_pressure']={'stores':sum(w for e in events.values() for _,w in (*e.before,*e.after)),
+    pressure_summary = {'stores':sum(w for e in events.values() for _,w in (*e.before,*e.after)),
         'reloads':sum(w for e in events.values() for _,w in e.reloads), 'scalar_memory_results':len(scalar)}
-    return out
+    return out, pressure_summary
 
 
 def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
@@ -822,7 +823,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
             inputs = (plan.integer_alias,)
         if plan.integer_quotient is not None:
             inputs = (*inputs, plan.integer_quotient)
-        if getattr(hw.p,'pressure_recipe',None) is not None and scalar_narrow_load(op,plan):
+        if getattr(hw, 'pressure_recipe', None) is not None and scalar_narrow_load(op,plan):
             hw.scalar_pressure_loads.add(op.results[0].uid)
         keep_wave_proof = bool(plan.wave_steps) or (hw.p.warps > hw.cal.contract.simd_per_cu and
                           (op.opcode in ('tt.reduce', 'tt.scan', 'ttg.convert_layout') or plan.fixed_wave_math))
@@ -935,6 +936,7 @@ def score_stage(model, record, instance, grid):
     tle_membar = program.target == 'hip:gfx936' and any(op.opcode.startswith('tle.') for op in program.operations)
     combined = []
     reports, domains = [], []
+    pressure = False
     certificate = check_control(program, instance, grid) if instance.get('constant_arguments') else None
     scenes = domain_scenes(tuple(grid), program, instance)
     use_envelope = bool(certificate) and scenes == (None,)
@@ -956,6 +958,7 @@ def score_stage(model, record, instance, grid):
             # derived from all launch points and all nested scalar states;
             # this does not pick the first CTA or guess a runtime trip count.
             hw.fixed_loop_envelope = certificate
+        hw.pressure_recipe = kernel.pressure_recipe
         hw.service_waves=effective_waves
         hw.immutable_read_scopes = read_scopes
         hw.private_read_frame = private_frame if needs_private else None
@@ -968,7 +971,7 @@ def score_stage(model, record, instance, grid):
         hw.source_wave_dispatch = bool(placement.wave_dispatch_quantum)
         hw.single_cta_issue_detail = launch_blocks == 1
         hw.entry_address_motion = ((estimate, min(resident, blocks))
-                                   if hw.source_operand_frontiers and not program.pressure_recipe else None)
+                                   if hw.source_operand_frontiers and not kernel.pressure_recipe else None)
         hw.scalar_controls = prove_scalar_controls(hw) if hw.source_operand_frontiers else None
         hw.integer_packets = prove_integer_packets(hw) if hw.source_operand_frontiers else None
         plateaus = getattr(model.cal, 'cache_knees', {}).get('platform_ends', ())
@@ -977,7 +980,7 @@ def score_stage(model, record, instance, grid):
             if resident_reads:
                 hw.buffer_cohort_capacity = plateaus[0]
         if hw.source_operand_frontiers:
-            if resident_reads and program.pressure_recipe is None:
+            if resident_reads and kernel.pressure_recipe is None:
                 hw.causal_read_window = CausalReadWindow()
             if hw.streaming_packet_view:
                 if getattr(model.cal, 'vmem_store_reload_window', 0):
@@ -986,13 +989,17 @@ def score_stage(model, record, instance, grid):
         hw.scalar_pressure_loads = set()
         hw.eval.tensor_shapes = instance.get('tensor_shapes', {})
         evidence = _facts(evidence_enabled())
-        nodes = materialization_pressure(hw, extract(hw, program.root, evidence), evidence)
-        if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
+        nodes, projected = materialization_pressure(hw, extract(hw, program.root, evidence), evidence)
+        if projected is not None:
+            pressure = True
+            evidence['projected_pressure'] = projected
+        refine_ready = hw.source_operand_frontiers and projected is None
+        if refine_ready:
             slot_bound = 1 if launch_blocks == 1 else resident
             nodes = schedule_store_preparation(hw, nodes, estimate, slot_bound, evidence)
-        if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
+        if refine_ready:
             nodes = combine_entry_smem(hw, nodes, evidence, replay_work)
-        if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
+        if refine_ready:
             nodes = share_lds_read_bases(hw, nodes, evidence.setdefault('lds_immediate_reads', []), replay_work)
             nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work, local_services)
             nodes = expose_frontiers(hw, nodes, evidence.setdefault('operand_frontiers', []), replay_work, local_services)
@@ -1002,7 +1009,7 @@ def score_stage(model, record, instance, grid):
         if program.warps > 1:
             nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
             evidence['implicit_lds_publication'] = sites
-        if hw.source_operand_frontiers and not evidence.get('projected_pressure'):
+        if refine_ready:
             nodes = pack_scalar_lds_reads(hw, nodes, evidence.setdefault('lds_scalar_read_packets', []), replay_work)
             wave_packets = []
             nodes = expose_wave_frontiers(hw, nodes, wave_packets, physical.simd_per_cu)
@@ -1018,7 +1025,6 @@ def score_stage(model, record, instance, grid):
                                 domain_point=point, cardinality=round(weight * math.prod(grid))))
         else:
             reports.append(evidence)
-    pressure = any(row.get('projected_pressure') for row in reports)
     domains, cost, replay_proof, memory_proof = price_launch(
         model.cal, domains, grid, units, resident, None if pressure else windows,
         allow_feed=strided_feed is not None and not pressure, placement=placement,
