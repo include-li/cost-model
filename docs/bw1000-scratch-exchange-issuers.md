@@ -27,3 +27,11 @@ v114 智源 `8e24ec2f849c`：1,287 项 CPU 检查，651/651 有效 TTGIR、0 ISA
 对于 HCU 发出的一次同型、全 wave 覆盖的转换暂存写，source VGPR 来自本 wave；不存在写入前先等待其他 wave 的 SSA 依赖。仅在源寄存器已有逐 wave 就绪证明、其后的真实 `lgkmcnt(0)` 发布确实消费整个写 phase 时，分别发射各 wave 写；保留实际发出者、完整 bank 服务、全写 completion 和原来的发布屏障。无需假定重复地址只有一个写者。缺少 wave-ready 证明或有 partial LGKM 等待时回退。
 
 v122 智源 `d178fc8e2c03`：651/651 TTGIR、0 ISA、1,296 项 CPU 检查、377.18 秒；三个实选不变，仍 1/3。Silu 8-wave 近优 `621a7a16` 首个写 phase 使用新路径，2491.83→2474.73 ticks；4/16-wave 代表没变。[全池](../validation/cost-reconstruction-fused-store-v122-20261126/evaluation/summary.json) · [graph 证明观察](../validation/cost-reconstruction-fused-store-v122-20261126/silu-wave-provenance.jsonl)
+
+## v123：发布点前可有独立寄存器准备，发布后不改 VGPR owner
+
+v122 的逐 wave 写只认紧邻的发布。Silu 16-wave 的第一个写后存在已证明的 epilogue 地址准备，第二个写前是实际 scratch 复用屏障。搜索同一写 phase 的发布时，可跨不使用该 phase 的纯寄存器准备，遇到其它访存、控制或不匹配的发布仍回退。全 CTA 发布会改变后续控制时钟，并不是重新分配此前 SSA 寄存器。保留同 wave 的已就绪 token，消除不必要的全 CTA 数据汇合；每个消费者**同时**等其 wave 的值及真实发布，原 counter/fence 和内存服务不变。普通控制、循环／CFG 边界、部分计数等不继承该证明。
+
+[Silu 实际 graph 对照](../validation/cost-reconstruction-fused-store-v123-20261126/silu-wave-provenance.jsonl)：8-wave 代表已分写 phase 由 1 到 4；16-wave 的两个写 phase 都能采用逐 wave 就绪。8-wave 分数 2474.73 ticks 不变，16-wave 2923.87→2923.00；其它受影响 Silu 候选下降最多 23.46 ticks。收益小，说明剩余差距不能主要归于等待其它 wave 的 LDS 入写。
+
+v123 智源 `16cb78c2a7dd`：651/651 TTGIR、0 ISA、1,296 项 CPU 检查通过，382.81 秒（v121 378.60）；三个选择不变，仍 1/3。[完整池](../validation/cost-reconstruction-fused-store-v123-20261126/evaluation/summary.json)

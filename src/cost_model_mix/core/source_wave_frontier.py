@@ -13,6 +13,7 @@ from .source_ticket_packets import expand_ticket_scatter
 from .source_circuits import wave_local_circuit, wave_local_shuffle
 from .source_lds_address import literal_lds_read_address
 from .source_view_frontier import view_registers
+from .source_epilogue import _pure as pure_epilogue_prep
 
 
 def _same_wave_view(hw, op):
@@ -85,15 +86,25 @@ def _scratch_fence(fence):
             and fence.barrier_scope == 'lds_publication' and ('lgkm', 0) in fence.waits)
 
 
-def _published_scratch_store(op, work, fence):
+def _published_scratch_store(op, work, body, position, operations):
     """Prove phase zero writes registers from the issuing wave, not from peers."""
-    return (work.scratch_begin and work.source_lowering is not None
-            and op.opcode == 'ttg.convert_layout'
-            and getattr(work.source_lowering[1], 'layout_scratch_wave_store', False)
-            and work.inputs == tuple(v.uid for v in op.operands)
-            and work.outputs == (('source-phase', op.uid, 0),)
-            and _scratch_fence(fence) and fence.inputs == work.outputs
-            and _implicit_scratch_packet(work))
+    if (work.source_lowering is None or op.opcode != 'ttg.convert_layout'
+            or not getattr(work.source_lowering[1], 'layout_scratch_wave_store', False)
+            or work.inputs != tuple(v.uid for v in op.operands)
+            or work.outputs != (('source-phase', op.uid, 0),)
+            or not _implicit_scratch_packet(work)):
+        return False
+    # Previously proved epilogue preparation can occupy the space
+    # between the store and its publication. It neither consumes this
+    # synthetic phase nor brings another memory/control operation across.
+    for i in range(position + 1, len(body)):
+        member = body[i]
+        if _scratch_fence(member):
+            return member.inputs == work.outputs
+        if (not isinstance(member, Work) or not pure_epilogue_prep(member, operations.get(member.source_operation))
+                or work.outputs[0] in member.inputs):
+            return False
+    return False
 
 
 def _published_scratch_read(op, work, fence):
@@ -388,7 +399,14 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 continue
             out.append(work)
             if work.barrier or work.gate or work.in_order or work.waits:
-                bound.clear()
+                if _scratch_fence(work):
+                    # A full CTA rendezvous changes the control clock,
+                    # not the owner of an already defined SSA register.
+                    # Each later wave still joins this fence and its own
+                    # ready token; no younger LGKM event crosses it.
+                    bound.difference_update(work.outputs)
+                else:
+                    bound.clear()
                 atomic_results.clear()
                 reduction_results.clear()
                 load_results.clear()
@@ -468,8 +486,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             if fixed_state and not getattr(hw, 'source_wave_dispatch', False):
                 recipe = ()
             published = _published_scratch_read(op, work, out[-2] if len(out) > 1 else None)
-            scratch_store = bool(previous and work.scratch_begin and position + 1 < len(body)
-                                 and _published_scratch_store(op, work, body[position + 1]))
+            scratch_store = bool(previous and work.scratch_begin
+                                 and _published_scratch_store(op, work, body, position, operations))
             if not (time_shared or recipe or follows_atomic or published or scratch_store or follows_reduction or follows_load):
                 continue
             read = published or _scalar_lds_read(hw, op, work)
