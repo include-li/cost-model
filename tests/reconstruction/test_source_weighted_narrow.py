@@ -1,6 +1,7 @@
 """A normalization result joins whole-scale readiness with each weight packet."""
 
 import unittest
+from cost_model_mix.core.source_device_packets import bind_register_results
 
 from cost_model_mix.core.algebra import Schedule, Work, WorkExpansion, work_totals
 from cost_model_mix.core.source_device_packets import expose_packets
@@ -51,7 +52,7 @@ def fixture():
             plan = Plan(packet_quota=PacketQuota(1024, (512, 512)), issue_packets=[
                 {'register_group': first, 'vector_elements': 2} for first in (0, 2)])
             nodes.append(Work(100., outputs=out, reads=True, source=op.source_line, source_lowering=(op, plan),
-                              device_expansion=WorkExpansion('vmem_requests', parts)))
+                              device_expansion=bind_register_results(WorkExpansion('vmem_requests', parts), plan.issue_packets)))
         elif op.opcode in ('arith.extf', 'arith.mulf', 'arith.truncf'):
             plan = (bf16_narrow(hw, 4, hw.p.warps) if op.opcode == 'arith.truncf' else
                     hw.primitive('v_mul_f32' if op.opcode == 'arith.mulf' else 'v_lshlrev_b32', 'valu', 4))

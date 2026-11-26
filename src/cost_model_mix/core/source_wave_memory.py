@@ -277,7 +277,9 @@ def split_register_packet_waves(hw, work, op, plan, alignment):
                     changed = True
                     continue
         parts.append(node)
-    return proved_expansion(work, parts, old.kind) if changed else None
+    if changed and (split := proved_expansion(work, parts, old.kind)) is not None:
+        return replace(old, nodes=split.nodes)
+    return None
 
 
 def bind_wave_memory(hw, work, op, plan, alignment):

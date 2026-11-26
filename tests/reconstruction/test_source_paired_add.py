@@ -1,5 +1,6 @@
 """Same-layout packed VMEM input frontiers for a two-arm BF16 widen/add."""
 import unittest
+from cost_model_mix.core.source_device_packets import bind_register_results
 
 from cost_model_mix.core.algebra import Schedule, Work, WorkExpansion, work_totals
 from cost_model_mix.core.source_device_packets import expose_packets
@@ -54,7 +55,7 @@ def fixture(right_sizes=(2, 2)):
                         issue_packets=[{'register_group': sum(sizes[:i]), 'vector_elements': n}
                                        for i, n in enumerate(sizes)])
             nodes.append(Work(max(times), outputs=outs, reads=True, source=op.source_line,
-                              source_lowering=(op, plan), device_expansion=WorkExpansion('vmem_requests', tuple(packets))))
+                              source_lowering=(op, plan), device_expansion=bind_register_results(WorkExpansion('vmem_requests', tuple(packets)), plan.issue_packets)))
         if op.opcode in ('arith.addf', 'arith.extf'):
             key = 'v_add_f32' if op.opcode == 'arith.addf' else 'v_lshlrev_b32'
             nodes.append(replay(hw, op, hw.primitive(key, 'valu', 4), tuple(v.uid for v in op.operands), outs))
