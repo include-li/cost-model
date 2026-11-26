@@ -18,3 +18,11 @@
 
 - 部分 mask 不等于未知 mask。若某个精确循环尾块在所有 CTA、该类每次迭代下都使能相同的物理 lane，且原下界给出完整实际区间，就按该区间平移，仍不把未启用元素算成已请求。证明只接受 ABI 整数、局部坐标、无 actor 变量的精确绑定与其纯整数计算，不能用代表 CTA 的 mask 推断其他 CTA。数据依赖 mask 或随 PID/迭代重复变化的集合保持无证明。
 - 一个没有匹配计时的旧 VMEM 事件不能给自己拿热返回，但也不应让后来已经证明的权重/残差读取永远使用冷价。后续完整 raw-buffer 的命中返回与旧的完整回包和未匹配事件的整体完成时钟取最大值。不缩短旧事件、不省略时钟约束、不在发射前插入新的等待。在同一 CTA 内没有可能的合格热返回时不建额外时钟链。
+
+## v124：有效地址相同，不代表 HCU 发出的 vaddr 相同
+
+Silu 的常量半精度输入（`%in3`）有效 lane 都读同一 2 B 窗口，整条指令仅一个 64 B backing 行；只比较有效地址时，原模型误以为不能见证 `offen`。`BufferOpsEmitter::fillCommonArgs` 的实际操作数是 `select(pred, byte_offset, 0x80000000)`。一个真实 wave 中，已证开启的有界有效 byte offset 与已证关闭 lane 的哨兵同时出现，就确证该 operand 非 uniform。忽略不属 kernel shape 的 lane 与未知谓词，绝不把哨兵记成实际读行。这与归档中对应 load 的 `offen` 相符，但归档不参与打分。
+
+v124 以同一 gfx936 narrow/offen 校准选择原价，保持逐 wave issued sets、地址选择和真实字节；若没有可匹配的本地 RAW，已证 OOB 波仍保留原冷 RAW 时钟，不猜快返回。Silu 8/16-wave 代表的 `%in3` 均兑现逐 wave（64 B；有匹配局部包络时为 256 ticks）。16-wave 总分反而 2923.00→2987.86，因为原来选错的 cold 地址模式偏低；8-wave 代表不变，4-wave 何时先到取决于同时修正的 raw 晚路径，1791.67→1894.49。8-wave 近优和首档模型差距缩小 102.82 ticks，并不代表实选翻转。
+
+智源 `e3ca12e1763a`：651/651 TTGIR、0 ISA、1,298 CPU 检查，通过，379.20 秒（三个实选不变，仍 1/3）。[全池](../validation/cost-reconstruction-fused-store-v124-20261126/evaluation/summary.json) · [原 guard](../validation/cost-reconstruction-fused-store-v123-20261126/silu-in3-issue-proof.jsonl) · [重绑定 proof](../validation/cost-reconstruction-fused-store-v124-20261126/silu-in3-issue-proof.jsonl)。
