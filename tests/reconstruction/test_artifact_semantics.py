@@ -48,3 +48,33 @@ class ArtifactSemantics(unittest.TestCase):
                     row = predict(body)
                     self.assertEqual(row['reason_code'], reason, row.get('reason'))
                     self.assertEqual(row['evidence_gaps']['line'], 3)
+
+    def test_bundle_changes_match_a_fresh_predictor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            main, aux = (Path(directory) / name for name in ('main.ttgir', 'aux.mlir'))
+            aux.write_text(HEADER + END)
+            record = {'ttgir': str(main), 'ttgir_stages': [str(aux)]}
+            reused = Predictor(prediction_config())
+
+            def predict():
+                request = request_for(record, main, aux)
+                row = score(reused, request)
+                self.assertEqual(row['status'], 'scored', row.get('reason'))
+                fresh = score(Predictor(prediction_config()), request)
+                self.assertEqual(row['score'], fresh['score'])
+                self.assertEqual(row['stages'], fresh['stages'])
+                return row['stages'][0]
+
+            main.write_text(HEADER + END)
+            self.assertEqual(predict()['score'], 0)
+            main.write_bytes((HEADER + '\n' + STORE + END).replace('\n', '\r\n').encode())
+            stored = predict()
+            self.assertGreater(stored['score'], 0)
+            self.assertEqual(stored['artifact_hashes'], {str(main): digest(main), str(aux): digest(aux)})
+            self.assertEqual(stored['selected_artifact'], str(main))
+            record['ttgir_stages'] = [{'path': str(aux), 'ordinal': 0}, {'path': str(main), 'ordinal': 1}]
+            self.assertEqual(predict(), stored)
+            record['ttgir_stages'] = [str(main), str(aux)]
+            switched = predict()
+            self.assertEqual(switched['selected_artifact'], str(aux))
+            self.assertEqual(switched['score'], 0)

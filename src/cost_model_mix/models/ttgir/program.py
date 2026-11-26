@@ -3,7 +3,7 @@ import json
 
 from .model import TTGIRBaseModel
 from .safety import provenance_sha256, load_json, sha256
-from .ttgir_ir import read_program
+from .ttgir_ir import parse_program, program_artifacts
 from .ttgir_atomic_contracts import ttgir_calibration
 from .expression_reuse import (ExpressionFacts, LogicalFacts, acyclic_fact_graph,
                                expression_key, logical_fact_key)
@@ -13,15 +13,16 @@ class TTGIRProgramModel(TTGIRBaseModel):
     def __init__(self, calibration):
         super().__init__(ttgir_calibration(calibration))
         self.program_cache = {}
-        self.resource_cache = {}
         self.expression_families = {}
         self.logical_families = {}
 
     def program(self,record):
         # No backend hash or cached native prediction participates in this key.
-        key = repr((record.get('ttgir'),record.get('ttgir_stages')))
-        if key not in self.program_cache:
-            program = read_program(record)
+        artifacts = program_artifacts(record)
+        key = tuple(artifacts)
+        program = self.program_cache.get(key)
+        if program is None or any(program.hashes[path] != entry[0] for path, entry in artifacts.items()):
+            program = parse_program(artifacts)
             family_key = expression_key(program)
             family = self.expression_families.get(family_key)
             if family is None:
@@ -32,11 +33,9 @@ class TTGIRProgramModel(TTGIRBaseModel):
             program.expression_facts = family if acyclic_fact_graph(program) else None
             self.program_cache[key] = program
         resolution=getattr(self,'iteration_resolution',None)
-        self.program_cache[key].analysis_policy=dict(getattr(self,'analysis_policy',{}))
-        self.program_cache[key].iteration_permissions=(resolution.permissions.get(id(self.program_cache[key]),{})
-                                                      if resolution is not None else {})
+        program.analysis_policy=dict(getattr(self,'analysis_policy',{}))
+        program.iteration_permissions = resolution.permissions.get(id(program), {}) if resolution is not None else {}
         from .runtime_estimates import prepare_dependencies
-        program=self.program_cache[key]
         prepare_dependencies(program)
         if not hasattr(program,'logical_fact_identity'):program.logical_fact_identity=logical_fact_key(program)
         logical_key=(program.logical_fact_identity,repr(program.analysis_policy))
@@ -44,7 +43,7 @@ class TTGIRProgramModel(TTGIRBaseModel):
             if len(self.logical_families)>=8:self.logical_families.pop(next(iter(self.logical_families)))
             self.logical_families[logical_key]=LogicalFacts()
         program.logical_facts=self.logical_families[logical_key]
-        return self.program_cache[key]
+        return program
 
     def check_caller(self, spec, instance):
         caller_path = spec.get('upper_ir')
