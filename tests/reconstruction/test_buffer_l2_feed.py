@@ -84,13 +84,14 @@ class RawL2Intake(unittest.TestCase):
         op = SimpleNamespace(opcode='hcug.buffer_load', attrs={})
         hw = SimpleNamespace(p=SimpleNamespace(wave_size=64,warps=1,target='hip:gfx936'),
                              cal=SimpleNamespace(buffer_wide_default_reply={16:WideReply(244.,(450.,480.))}))
-        exact = "buffer_global/load_latency.csv:('buffer', [16], 'HBM', 'default', 'offen', 'direct_pointer_chase')"
+        from cost_model_mix.models.ttgir.calibration import VmemMeasurement
+        exact = VmemMeasurement('buffer_load_dwordx4', 16, 'HBM', 'default', 'offen', 'direct_pointer_chase')
         row = dict(primitive='buffer_load_dwordx4',kind='vmem_load',issued_waves=1,inferred_instructions_per_wave=1,
-                   price=dict(evidence='measured',source=exact,latency=466.))
+                   price=dict(evidence='measured',measurement=exact,latency=466.))
         packet = {'plan':SimpleNamespace(lookups=[row])}
         self.assertEqual(buffer_reply(hw,op,packet,466.,proved_offsets=True),(PLAIN_BUFFER,244.))
         self.assertEqual(buffer_reply(hw,op,packet,466.,proved_offsets=False),('',None))
-        row['price']['source']=exact.replace('default','glc')
+        row['price']['measurement']=exact._replace(policy='glc')
         self.assertEqual(buffer_reply(hw,op,packet,466.,proved_offsets=True),(PLAIN_BUFFER,None))
-        row['price'].update(source=exact,latency=500.)
+        row['price'].update(measurement=exact,latency=500.)
         self.assertEqual(buffer_reply(hw,op,packet,500.,proved_offsets=True),(PLAIN_BUFFER,None))

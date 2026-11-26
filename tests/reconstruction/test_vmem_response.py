@@ -8,7 +8,8 @@ from cost_model_mix.core.algebra import Work
 from cost_model_mix.core.calendar import replay_streaming_device
 from cost_model_mix.core.dispatch import WavePlacement
 from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_vmem_response import GPU3_CONTRACT, PLAIN_BUFFER, buffer_reply, buffer_replies
+from cost_model_mix.models.ttgir.calibration import VmemMeasurement
+from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER, buffer_reply, buffer_replies
 
 
 def read(name, key, inputs=(), *, hot=20., report=PLAIN_BUFFER):
@@ -107,7 +108,7 @@ class VMEMReplyTests(unittest.TestCase):
     def test_exact_independent_narrow_response_does_not_borrow_a_width_family(self):
         def outcome(level, opcode='buffer_load_ushort'):
             return SimpleNamespace(evidence='measured', latency=592. if level == 'HBM' else 256.,
-                source=f"{GPU3_CONTRACT}:independent:{opcode}:offen:default:cache={level!r}")
+                measurement=VmemMeasurement(opcode, 2, level, 'default', 'offen', 'single_request_completion'), source='probe')
         class Table:
             def __init__(self, measured):
                 self.gpu3_narrow = {('buffer_load_ushort', 2, 'offen', phase): {}
@@ -132,11 +133,11 @@ class VMEMReplyTests(unittest.TestCase):
         class Table:
             def vmem(self, opcode,width,cache,store,policy,address):
                 self.check=(opcode,width,cache,store,policy,address)
-                return SimpleNamespace(evidence='measured',source="('buffer', [4], 'L2', 'default', 'offen')",latency=22.)
+                return SimpleNamespace(evidence='measured',measurement=VmemMeasurement('buffer_load_dword', 4, 'L2', 'default', 'offen', 'direct_pointer_chase'),latency=22.)
         hw=SimpleNamespace(p=SimpleNamespace(warps=1,wave_size=64,target='hip:gfx936'), cal=Table())
         op=SimpleNamespace(opcode='hcug.buffer_load',attrs={})
         row={'primitive':'buffer_load_dword','kind':'vmem_load','issued_waves':1,'inferred_instructions_per_wave':1,
-             'price':{'evidence':'measured','source':"('buffer', [4], 'HBM', 'default', 'offen')",'latency':100.}}
+             'price':{'evidence':'measured','source':'renamed probe','measurement': VmemMeasurement('buffer_load_dword', 4, 'HBM', 'default', 'offen', 'direct_pointer_chase'),'latency':100.}}
         packet={'plan':SimpleNamespace(lookups=[row])}
         self.assertEqual(buffer_reply(hw,op,packet,100.,proved_offsets=True),(PLAIN_BUFFER,22.))
         self.assertEqual(hw.cal.check,('buffer_load_dword',4,'L2',False,'default','offen'))
@@ -149,7 +150,7 @@ class VMEMReplyTests(unittest.TestCase):
         class Table:
             contract=SimpleNamespace(simd_per_cu=4)
             def vmem(self,*args):
-                return SimpleNamespace(evidence='measured',source="('buffer', [4], 'L2')",latency=22.)
+                return SimpleNamespace(evidence='measured',measurement=VmemMeasurement('buffer_load_dword', 4, 'L2', 'default', 'offen', 'direct_pointer_chase'),latency=22.)
         typ=SimpleNamespace(shape=(64,),bytes=4)
         evaluator=SimpleNamespace()
         op=SimpleNamespace(opcode='hcug.buffer_load',attrs={})
@@ -159,7 +160,7 @@ class VMEMReplyTests(unittest.TestCase):
                            symbolic=SimpleNamespace(compile_facts=facts),layout=lambda _:layout,
                            _memory_spec=lambda _: (typ,('ptr','off'),'mask',False,False))
         row={'primitive':'buffer_load_dword','kind':'vmem_load','issued_waves':1,'inferred_instructions_per_wave':1,
-             'price':{'evidence':'measured','source':"('buffer', [4], 'HBM', 'default', 'offen')",'latency':100.}}
+             'price':{'evidence':'measured','source':'renamed probe','measurement': VmemMeasurement('buffer_load_dword', 4, 'HBM', 'default', 'offen', 'direct_pointer_chase'),'latency':100.}}
         plan=SimpleNamespace(issue_packets=[{'register_group':0,'plan':SimpleNamespace(lookups=[row],latency=100.)}])
         with mock.patch('cost_model_mix.core.source_vmem_response.address_value',
                         side_effect=lambda _,v,c:c[0]*state.stride):
@@ -200,7 +201,7 @@ class ScalarGlobalReplyTests(unittest.TestCase):
 
             def vmem(self, opcode, width, level, store, policy, modes):
                 return SimpleNamespace(latency=600. if level == 'HBM' else 270.,
-                    source=f'{GPU3_CONTRACT}:dataset:{opcode}:{"/".join(modes)}:{policy}:cache={level!r}')
+                    measurement=VmemMeasurement(opcode, width, level, policy, modes, 'single_request_completion'), source='probe')
 
         cal = Calibration()
         hw = SimpleNamespace(p=SimpleNamespace(target='hip:gfx936', wave_size=64, warps=8), cal=cal)

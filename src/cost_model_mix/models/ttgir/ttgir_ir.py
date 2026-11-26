@@ -312,7 +312,7 @@ class Reader:
         def attr(name,default):
             m = re.search(r'"?'+re.escape(name)+r'"?\s*=\s*(\d+)',attributes); return int(m.group(1)) if m else default
         target = re.search(r'ttg.target\s*=\s*"([^"\n]+)"',attributes)
-        return Program(self.text,LayoutRegistry(self.text),arguments,root,self.values,self.operations,fm.group(1),attr('ttg.num-warps',1),attr('ttg.threads-per-warp',64),target.group(1) if target else 'hip:gfx936',warnings=self.warnings,num_ctas=attr('ttg.num-ctas',None))
+        return Program(self.text,LayoutRegistry(self.text),arguments,root,self.values,self.operations,fm.group(1),attr('ttg.num-warps',1),attr('ttg.threads-per-warp',64),('hip:gfx936' if not target or target.group(1) == 'gfx936' else target.group(1)),warnings=self.warnings,num_ctas=attr('ttg.num-ctas',None))
 
     def region(self,start,outer,loop_bindings=None):
         region = Region(self.uid()); scope = dict(outer); scope.update(loop_bindings or {})
@@ -514,7 +514,7 @@ def parse_program(artifacts):
     program.selected_path = path
     program.paths = list(artifacts)
     program.hashes = {path: entry[0] for path, entry in artifacts.items()}
-    if program.wave_size != 64 or 'gfx936' not in program.target:
+    if program.wave_size != 64 or program.target != 'hip:gfx936':
         raise InputError('Only the calibrated BW1000/gfx936 Wave64 target is supported')
     return program
 

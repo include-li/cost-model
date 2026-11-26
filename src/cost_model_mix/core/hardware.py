@@ -3,7 +3,7 @@ import math
 from dataclasses import replace
 from functools import lru_cache
 from statistics import median
-from ..models.ttgir.calibration import Calibration as SourceCalibration, Price
+from ..models.ttgir.calibration import Calibration as SourceCalibration, Price, VmemMeasurement
 from ..models.native.calibration import Calibration as MachineCalibration
 from ..models.memory_service import MemoryService
 from ..models.lds_wave_cohorts import matching_wave_cohort
@@ -123,6 +123,11 @@ class Hardware:
             price = supplement.narrow_price(self, Price, opcode, width, cache, policy, address_mode)
             if price is None:
                 price = gpu3.narrow_price(self, Price, opcode, width, cache, policy, address_mode)
+                if price is not None:
+                    modes = address_mode if isinstance(address_mode, tuple) else (address_mode,)
+                    level = cache if all((opcode, width, mode, cache) in self.gpu3_narrow for mode in modes) else 'HBM'
+                    return replace(price, measurement=VmemMeasurement(opcode, width, level, policy, address_mode,
+                                                                      'single_request_completion'))
             if price is not None:
                 return price
         address_mode = supplement.legacy_address_mode(address_mode)
@@ -168,7 +173,8 @@ class Hardware:
                 if family:notes+='Scalar-subword completion class upper member; not an exact-width measurement. '
                 if completion_cache!=cache:notes+='Same-policy HBM completion upper bound; proved cache traffic is priced separately. '
         return Price(max(latency, issue), issue, 'VMEM', source,
-                     evidence=evidence,notes=notes)
+                     evidence=evidence,notes=notes, measurement=(VmemMeasurement(opcode, width, completion_cache, policy,
+                         address_mode, method) if not store and not family else None))
 
     @lru_cache(maxsize=2048)
     def topology(self, width, store=False, active_lanes=64, lines=None, cache='HBM',
