@@ -8,7 +8,7 @@ import math
 from dataclasses import replace
 
 from ..models.memory_service import BackingCharge
-from .algebra import Flow, Loop, Work, proved_expansion
+from .algebra import Flow, Loop, Work, RegisterPacketExpansion, proved_expansion
 from .calendar import live_in, replay_streaming_device
 from .source_cache_replay import Wire, annotate_reload_pairs
 from .source_read_reuse import ReadScope, immutable_footprint_bound
@@ -135,7 +135,20 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), 
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.
     packets.append(Work(0., inputs=tuple(completion), outputs=work.outputs, source=work.source))
-    return proved_expansion(work, packets, 'vmem_requests')
+    expansion = proved_expansion(work, packets, 'vmem_requests')
+    if expansion is not None and work.reads and plan.packet_quota is not None:
+        return bind_register_results(expansion, plan.issue_packets)
+    return expansion
+
+
+def bind_register_results(expansion, packets):
+    groups = []
+    for packet, token in zip(packets, expansion.nodes[-1].inputs):
+        start, width = packet.get('register_group'), packet.get('vector_elements', 0)
+        if start is None or width <= 0:
+            return expansion
+        groups.append((tuple(range(start, start + width)), token))
+    return RegisterPacketExpansion(expansion.kind, expansion.nodes, tuple(groups))
 
 
 

@@ -122,6 +122,11 @@ class WorkExpansion:
     nodes: tuple[Work, ...]
 
 
+@dataclass(frozen=True)
+class RegisterPacketExpansion(WorkExpansion):
+    register_results: tuple  # (register indices, producer completion token)
+
+
 def queued_lds_wave(work, port):
     return work.logical_wave is not None and (
         (port == 'LDS_ATOMIC_SHARED' and work.relaxed_lds_atomic)
