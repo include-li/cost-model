@@ -98,8 +98,19 @@ class ScalarReductionPublication(unittest.TestCase):
         self.assertEqual(parts[-1].inputs, parts[0].outputs + parts[1].outputs)
         self.assertEqual(fence.inputs, parts[-1].outputs)
 
+        prep_op = SimpleNamespace(uid=7, opcode='arith.addi', operands=(), results=())
+        hw.p.operations += (prep_op,)
+        prep = Work(3., {'VALU':4.}, outputs=(17,), source_operation=7)
+        reuse = replace(fence, inputs=())
+        later = expose_wave_frontiers(hw, [clock, reuse, store, prep, fence], [], 1)
+        self.assertEqual(later[2].device_expansion.nodes, parts)
+        self.assertIs(later[1], reuse)
+        self.assertIs(later[4], fence)
+
         for sequence in ([clock, store], [clock, store, replace(fence, inputs=())],
                          [clock, store, replace(fence, waits=(('lgkm',1),))],
+                         [clock, store, replace(prep, reads=True), fence],
+                         [clock, store, replace(prep, inputs=(phase,)), fence],
                          [replace(clock, source_operation=None), store, fence]):
             with self.subTest(sequence=sequence):
                 self.assertIsNone(expose_wave_frontiers(hw, sequence, [], 1)[1].device_expansion)
