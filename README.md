@@ -1,8 +1,12 @@
 # Graph Replay Layout Cost Model
 
-当前默认核心：`graph-replay-cost.v42`（2026-11-22）。gfx936 / Wave64 的 TTGIR 回放分开处理布局 lowering、地址与就绪证明、SIMD 发射、CU 驻留与设备端口服务。TTGIR 不读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
+生产入口 `Predictor → core.plan.score_plan`，协议版本见结果的 `ranking_version`。gfx936 / Wave64 的 TTGIR 回放分开处理布局 lowering、地址与就绪证明、SIMD 发射、CU 驻留与设备端口服务。TTGIR 不读取 tensor payload 或候选 ISA/LLVM，也不预测 CPU launch 开销。
 
 依赖时钟与 CTA 调度的七池验收进度见 [交接](HANDOFF/README.md)。GPU3 独立校准继续用于原语价格；原六个 LDS 池的 6/6 是 [v34 的冻结结果](docs/bw1000-gpu3-integration-20261122.md)。各版本结果按对应快照报告。[当前结构](docs/design.md)
+
+`code_hash` 标识评分源码，`calibration_identity` 标识读取的硬件数据。v133 等实验名标识冻结验收批次。参考评分器保留在 `scoring.py` 和 `models/ttgir/ttgir_model.py`。
+
+每个 Predictor 由一个调用者串行使用；带超时的调用在进程主线程执行。候选结果按内容身份缓存，最多 64 项，每项最多 1 MiB 序列化数据。TTGIR 解析按有序工件路径和字节摘要复用，最多 64 个 Program，资源证明随 Program 淘汰。stage memo 每次公开调用重置，回放缓存由 execution session 持有。
 
 ## 使用
 

@@ -7,6 +7,7 @@ from ..models.ttgir.ttgir_wave_lines import wave_admissions, wave_store_groups
 from .algebra import Work, proved_expansion
 from .memory import CACHE_LINE_BYTES, Region
 from .source_cache_replay import Wire
+from .source_frontiers import register_group_budget
 from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
 from .source_vmem_response import (PLAIN_BUFFER, PLAIN_GLOBAL_SCALAR, local_packet_reply_envelope,
                                    measured_wave_l2_reply)
@@ -259,9 +260,9 @@ def split_register_packet_waves(hw, work, op, plan, alignment):
     """
     old = work.device_expansion
     if (old is None or old.kind != 'vmem_requests' or work.stream_feed
-            or not plan.packet_quota or not 2 <= len(plan.issue_packets) <= 4):
+            or not plan.packet_quota or not register_group_budget(plan.issue_packets)):
         return None
-    by_token = {('device-packet', op.uid, i): (i, p) for i,p in enumerate(plan.issue_packets)}
+    by_token = dict(zip(old.nodes[-1].inputs, enumerate(plan.issue_packets)))
     parts, changed = [], False
     for node in old.nodes:
         binding = by_token.get(node.outputs[0]) if len(node.outputs) == 1 and node.reads else None
@@ -276,7 +277,9 @@ def split_register_packet_waves(hw, work, op, plan, alignment):
                     changed = True
                     continue
         parts.append(node)
-    return proved_expansion(work, parts, old.kind) if changed else None
+    if changed and (split := proved_expansion(work, parts, old.kind)) is not None:
+        return replace(old, nodes=split.nodes)
+    return None
 
 
 def bind_wave_memory(hw, work, op, plan, alignment):

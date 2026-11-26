@@ -1,4 +1,5 @@
 """Source/ABI validation and comparison identity, independent of the scorer."""
+from .models.ttgir.safety import UnsupportedTarget
 from .storage import read_bound_json as read_json, identity
 from .compiler_graph import stages as compiler_stages
 from .launch_projection import validate_ttgir_launch_projection
@@ -21,11 +22,13 @@ def _caller(model, spec, instance):
             raise Unscorable('multi-stage plan requires genuine caller IR', 'missing_caller')
         return [(records[0], instance, None)], [], [
             'complete supplied single-stage task; task-boundary completeness is an input-preparation obligation',
-            'shape-derived grid if no explicit caller grid']
+            'bare TTGIR uses declared CTA grid or interprets sizes.total_items as CTA count']
     ir = read_json(upper)
     if ir.get('dialect') == 'compiler_operator_graph.v1':
         try:
             return compiler_stages(model, spec, instance)
+        except UnsupportedTarget:
+            raise
         except (ValueError, KeyError, TypeError, OSError) as error:
             raise Unscorable(str(error), 'caller_rejected') from error
     if ir.get('dialect') == 'source_launch_geometry.v1' and hasattr(model, 'program'):
@@ -38,6 +41,8 @@ def _caller(model, spec, instance):
     if ir.get('dialect') == 'compiler_operator_graph.v1':
         try:
             return compiler_stages(model, spec, instance)
+        except UnsupportedTarget:
+            raise
         except (ValueError, KeyError, TypeError, OSError) as error:
             raise Unscorable(str(error), 'caller_rejected') from error
     operations = ir['operations']

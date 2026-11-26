@@ -7,7 +7,7 @@ def compact_prediction(result):
     fields=('layer','status','score','execution_status','explicit_budget_seconds','reason_code','reason',
             'comparability_key','witness_scores','cache_hit','analysis_invoked','analysis_source',
             'model_conditions','scoring_policy','ranking_version','scope','score_kind','unit','assumptions',
-            'not_a_complete_elapsed_time_prediction','mechanism','dpp_eligible','analysis_seconds')
+            'not_a_complete_elapsed_time_prediction','mechanism','dpp_eligible','analysis_seconds', 'stage_replay', 'stage_input_proofs')
     out['candidate_scores']={}
     for layer,rows in result['candidate_scores'].items():
         out['candidate_scores'][layer]={}

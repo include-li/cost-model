@@ -160,6 +160,8 @@ def check_control(program, instance, grid):
             walk(program.root, Evaluator(program, instance.get('sizes', {}), coordinates(point, grid or (1,)),
                                          grid or (1,), static_memory=evaluator.static_memory))
         certificate = envelope if nested_series and all(row is not None for row in envelope.values()) else {}
+    if len(cache) >= 64:
+        cache.pop(next(iter(cache)))
     cache[key]=certificate
     return certificate
 
@@ -171,12 +173,6 @@ class SourceModel(TTGIRProgramModel):
         super().__init__(calibration)
         self.cal = Hardware(self.cal, 'ttgir')
         self.analysis_policy = dict(POLICY)
-
-    def program(self, record):
-        program = super().program(record)
-        program.analysis_policy = dict(POLICY)
-        program.iteration_permissions = {}
-        return program
 
     def kernel(self, record, instance):
         program = self.program(record)
@@ -897,8 +893,9 @@ def score_stage(model, record, instance, grid):
     if grid is None:
         raise Unscorable('Graph replay needs a bound launch grid', 'unbound_grid')
     program = model.program(record)
+    target = {'arch': program.target, 'source': 'default' if program.target_defaulted else 'module'}
     if math.prod(grid) == 0:
-        return {'score': 0., 'zero_grid': True, 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path}
+        return {'target_proof': target, 'score': 0., 'zero_grid': True, 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path}
     program, kernel = model.kernel(record, instance)
     physical = model.cal.contract
     estimate = kernel.resources
@@ -907,6 +904,7 @@ def score_stage(model, record, instance, grid):
         raise Unscorable('An explicit launch/allocation exceeds physical LDS or wave capacity',
                          'resource_capacity_exceeded', estimate)
     resident = physical.balanced_occupancy(estimate)
+    residency = 'estimated_occupancy' if resident else 'single_cta_scenario'
     if resident == 0:
         # A typed SSA peak can exceed physical residency even for lowered
         # programs: splitting/rematerialization, RA spilling, and HCU scratch
@@ -1033,7 +1031,7 @@ def score_stage(model, record, instance, grid):
                         'feasible-path upper envelope' if any(row['conditional_controls'] for row in reports) else
                         'statically bound control')
     if selection_only():
-        return {'score': cost, 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path, 'control_cost_contract': control_contract}
+        return {'score': cost, 'target_proof': target, 'residency_contract': residency, 'replay_choice': memory_proof['replay_choice'], 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path, 'control_cost_contract': control_contract}
     replay_proof['wave_placement'] = 'balanced resident SIMD slots; refills inherit freed slots'
     for nodes, weight in domains:
         for index, row in enumerate(phases(nodes)):
@@ -1042,7 +1040,7 @@ def score_stage(model, record, instance, grid):
             combined[index]['tail'] = max(combined[index]['tail'], row['tail'])
             for key, value in row['services'].items():
                 combined[index]['services'][key] = combined[index]['services'].get(key, 0.) + weight * value
-    result = {'score': cost, **memory_proof, 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path, 'resources': kernel.resources,
+    result = {'score': cost, 'target_proof': target, 'residency_contract': residency, **memory_proof, 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
               'phases': combined, 'calendar': replay_proof, 'loops': [loop for row in reports for loop in row['loops']]}
     for kind in ('wave_local_packets', 'wave_local_edges', 'entry_smem_removed_address_instructions', 'wave_raw_loads_bound', 'wave_raw_stores_bound', 'cold_delivery_waves_bound', 'local_oob_waves_bound'):

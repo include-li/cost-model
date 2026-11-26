@@ -74,6 +74,9 @@ def from_geometry(base, geometry, instance, *, shared=False, element_bytes=1):
     else:
         bindings=instance.get('provenance',{}).get('compiler_buffer_bindings',{})
         binding=bindings.get(base.lstrip('%'),{})
+        if instance.get('unbound_pointer_aliases') and not shared and not binding.get('storage'):
+            # Offsets relative to different unknown bases cannot prove disjointness.
+            return Region('global:?')
         storage=('shared:' if shared else 'global:')+str(binding.get('storage',base or '?'))
         offset=binding.get('offset',0)*element_bytes
     rows=geometry if isinstance(geometry,list) else [geometry] if geometry else []

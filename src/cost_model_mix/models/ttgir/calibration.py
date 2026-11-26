@@ -23,6 +23,18 @@ from collections import defaultdict
 import csv,math,json,re
 from .safety import allowed_path,sha256,InputError
 
+from typing import NamedTuple
+
+
+class VmemMeasurement(NamedTuple):
+    opcode: str
+    width: int
+    cache: str
+    policy: str
+    address_mode: str | tuple
+    method: str
+
+
 @dataclass(frozen=True)
 class Price:
     latency:float
@@ -37,6 +49,7 @@ class Price:
     issue_scope:object=None
     service_scope:object=None
     counter:str=''
+    measurement: VmemMeasurement | None = None
 
     def __post_init__(self):
         if self.issue_scope is None:
@@ -55,8 +68,11 @@ class Price:
         immutable=(type(pairs) is tuple and all(type(row) is tuple and len(row)==2 and
                    all(type(v) in (int,float) for v in row) for row in pairs))
         if all(scalar(v) for v in values[:7]+values[8:]) and immutable:
-            return dict(zip(('latency','interval','resource','source','evidence','notes','service_interval',
+            result = dict(zip(('latency','interval','resource','source','evidence','notes','service_interval',
                              'issue_batch_cycles','service_resource','issue_scope','service_scope','counter'),values))
+            if self.measurement is not None:
+                result['measurement'] = self.measurement
+            return result
         return asdict(self)
 
 class Calibration:
@@ -71,7 +87,8 @@ class Calibration:
 
     def __init__(self,root,device=None):
         self.root=allowed_path(prediction_config({'calibration_root':str(root)})['calibration_root'])
-        if 'microbench' not in str(self.root):raise InputError('Calibration source must be declared primitive data, not operator timings.')
+        if not (self.root/'manifest.json').is_file() and 'microbench' not in str(self.root):
+            raise InputError('Legacy primitive tables require a declared microbenchmark root')
         self.tables={};self.hashes={}
         hardware=reference_root('ttgir')/'calibration/hardware_profile.json'
         self.device=device if device is not None else json.loads(hardware.read_text())

@@ -5,16 +5,25 @@ import math
 from pathlib import Path
 import re
 from .models.static_memory import written_bases
+from .models.ttgir.safety import UnsupportedTarget
 from .storage import read_bound_json as read_json, digest, identity
 DIALECT = 'compiler_operator_graph.v1'
 
 
 def validate_spec(spec, instance, symbol_for):
+    try:
+        return _validate_spec(spec, instance, symbol_for)
+    except UnsupportedTarget as error:
+        return str(error)
+
+
+def _validate_spec(spec, instance, symbol_for):
     """Validate one actual compiler graph, without manufacturing an opponent."""
     try:
         caller=read_json(spec['upper_ir']);records=spec['kernels']
         if caller.get('dialect') != DIALECT:return 'Mixed compiler caller dialects'
-        if caller.get('target') != {'arch':'gfx936','wave_size':64}:return 'Uncalibrated compiler caller target'
+        if caller.get('target') != {'arch':'gfx936','wave_size':64}:
+            raise UnsupportedTarget('Uncalibrated compiler caller target')
         if caller.get('origin') not in ('compiler_region','explicit_aot_graph'):return 'Unknown compiler input origin'
         if caller.get('candidate_gpu_execution') is not False or caller.get('operator_timings_used') is not False:return 'Dynamic candidate/performance evidence is forbidden'
         if caller.get('has_tensor_payloads') is not False:return 'Tensor payloads are not caller metadata'
@@ -71,6 +80,8 @@ def validate_spec(spec, instance, symbol_for):
                     if type(arg['value']) not in (int,float,bool) or not math.isfinite(arg['value']):return 'Invalid control scalar'
                 elif arg['kind']!='null' or binding.get('null_pointer') is not True:return 'Unknown ABI kind'
         return None
+    except UnsupportedTarget:
+        raise
     except (KeyError,TypeError,ValueError,OSError) as error:return 'Invalid compiler operator graph: '+str(error)
 
 
@@ -88,7 +99,7 @@ def _written_storage(program, record, launch):
 def stages(model,spec,instance):
     upper=read_json(spec['upper_ir'])
     symbol_for=(lambda r:model.program(r).symbol) if hasattr(model,'program') else (lambda r:read_json(r['metadata'])['name'])
-    reason=validate_spec(spec,instance,symbol_for)
+    reason=_validate_spec(spec,instance,symbol_for)
     if reason:raise ValueError(reason)
     fixed = upper.get('fixed_effects', [])
     effects = {effect['id']: effect for effect in fixed}

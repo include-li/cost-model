@@ -12,14 +12,27 @@ def score_plan(model, spec, instance, layer):
     if spec.get('error'):
         raise Unscorable(spec['error'], 'missing_artifacts')
     stages, common, assumptions = _caller(model, spec, instance)
+    if layer == 'ttgir' and not spec.get('upper_ir'):
+        record, bound, _ = stages[0]
+        supplied = bound.get('grid')
+        if supplied is not None and (not isinstance(supplied, (list, tuple)) or not 1 <= len(supplied) <= 3
+                                     or any(type(n) is not int or n < 0 for n in supplied)):
+            raise Unscorable('Expected one to three nonnegative CTA counts', 'invalid_grid')
+        stages = [(record, dict(bound, unbound_pointer_aliases=True), supplied)]
+    grid_sources = ['total_items_assumed_ctas' if grid is None else
+                    'caller' if spec.get('upper_ir') else 'declared_ctas' for _, _, grid in stages]
     stages = [(record, bound, grid if grid is not None else
                [bound['sizes']['total_items']] if 'total_items' in bound.get('sizes', {}) else None)
               for record, bound, grid in stages]
     if layer == 'ttgir':
         # Check every call before scoring any stage: a price gap in an earlier
         # kernel must not hide tensor-dependent control in a later kernel.
-        for record, bound, grid in stages:
-            check_control(model.program(record), bound, grid)
+        for index, (record, bound, grid) in enumerate(stages):
+            try:
+                check_control(model.program(record), bound, grid)
+            except Unscorable as error:
+                error.details['failed_stage_index'] = index
+                raise
     rows = []
     compute = source_stage if layer == 'ttgir' else machine_stage
     for index, (record, bound, grid) in enumerate(stages):
@@ -29,6 +42,16 @@ def score_plan(model, spec, instance, layer):
         except Unscorable as error:
             error.details.update(failed_stage_index=index)
             raise
+        if layer == 'ttgir':
+            row = dict(row, input_proof={
+                'grid_source': grid_sources[index] if grid is not None else 'unbound',
+                'grid_ctas': grid,
+                'target': row.get('target_proof'),
+                'storage': ('ABI bindings; unbound pointers may alias' if bound.get('unbound_pointer_aliases')
+                            else 'ABI bindings; distinct unbound parameter names assumed disjoint'),
+                'control': row.get('control_cost_contract', 'statically bound control'),
+                'residency': row.get('residency_contract', 'zero_grid' if row.get('zero_grid') else 'unspecified'),
+            })
         rows.append(row)
     total = math.fsum(row['score'] for row in rows)
     if not math.isfinite(total) or total < 0:
@@ -49,11 +72,14 @@ def score_plan(model, spec, instance, layer):
     if instance.get('source_constant_buffers'):
         common.append({'kind':'source_initializer_contract','identity':identity(instance['source_constant_buffers']),
                        'interpretation':'Read-only source expressions bound to ABI; no tensor payload observation'})
+    controls = {row.get('control_cost_contract', 'statically bound control') for row in rows}
+    control = next((kind for kind in ('fixed-case per-loop maximum and symbolic address envelope',
+                                      'feasible-path upper envelope') if kind in controls), 'statically bound control')
     return {'score': total, 'unit': 'independent primitive timer ticks (ranking cost)',
-            'stages': rows, 'common_terms': common, 'comparability_key': comparison_domain(common),
+            'stages': rows, 'stage_replay': [row.get('replay_choice') for row in rows], 'common_terms': common, 'comparability_key': comparison_domain(common),
             'scope': 'complete serial graph replay', 'ranking_version': VERSION,
-            'control_cost_contract': 'feasible-path upper envelope' if any(
-                row.get('control_cost_contract')=='feasible-path upper envelope' for row in rows) else 'statically bound control',
+            'control_cost_contract': control,
+            'stage_input_proofs': [row['input_proof'] for row in rows if 'input_proof' in row],
             'hardware_parameters': model.cal.device,
             'refinement_key': [row.get('physical_signature') for row in rows] if layer=='ttgir' else None,
             'native_refinement_required': layer == 'ttgir' and any(row.get('native_refinement_required') for row in rows),
