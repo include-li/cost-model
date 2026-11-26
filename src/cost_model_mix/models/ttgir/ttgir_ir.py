@@ -14,7 +14,7 @@ import re
 from .geometry import Expr, expression
 from .linear_layout import LayoutRegistry, balanced, split_top
 from .memory_access import MEMORY_OPS, cache_qualifiers
-from .safety import InputError, allowed_path
+from .safety import InputError, UnsupportedTarget, allowed_path
 from ...storage import artifact_bytes
 
 SSA = r'%[-\w.$]+(?:#\d+)?'
@@ -518,7 +518,7 @@ def parse_program(artifacts):
     program.paths = list(artifacts)
     program.hashes = {path: entry[0] for path, entry in artifacts.items()}
     if program.wave_size != 64 or program.target != 'hip:gfx936':
-        raise InputError('Only the calibrated BW1000/gfx936 Wave64 target is supported')
+        raise UnsupportedTarget('Only the calibrated BW1000/gfx936 Wave64 target is supported')
     return program
 
 
