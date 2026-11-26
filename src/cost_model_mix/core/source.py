@@ -160,6 +160,8 @@ def check_control(program, instance, grid):
             walk(program.root, Evaluator(program, instance.get('sizes', {}), coordinates(point, grid or (1,)),
                                          grid or (1,), static_memory=evaluator.static_memory))
         certificate = envelope if nested_series and all(row is not None for row in envelope.values()) else {}
+    if len(cache) >= 64:
+        cache.pop(next(iter(cache)))
     cache[key]=certificate
     return certificate
 

@@ -1,6 +1,7 @@
 """Native-ranking.v1 API. No two-layout comparator or strategy fallback."""
 from pathlib import Path
 import time
+import pickle
 import difflib, posixpath, struct
 from .storage import read_json, read_bound_json, digest, identity, VerifiedInputs
 from .inputs import InputError, validate_request, read_guard
@@ -185,7 +186,6 @@ class Predictor:
         from .inputs import _walk
         from .execution import output_mode, selection_only
         from contextlib import nullcontext
-        import copy
         if layer not in ('ttgir','isa'):raise ValueError('Unknown inference layer')
         start=time.monotonic();opened=set();stage_memo=None;stage_before={}
         for memo in self.stage_score_memos.values(): memo.evidence_handles.clear()
@@ -246,7 +246,7 @@ class Predictor:
             if not hasattr(self,'candidate_score_cache'):self.candidate_score_cache={}
             if key in self.candidate_score_cache:
                 self._notify_score_event('score_cache_hit',candidate['id'],layer)
-                return dict(copy.deepcopy(self.candidate_score_cache[key]),cache_hit=True,analysis_invoked=False,
+                return dict(pickle.loads(self.candidate_score_cache[key]),cache_hit=True,analysis_invoked=False,
                             analysis_source='candidate-score-cache',analysis_seconds=time.monotonic()-start,opened_files=sorted(opened))
             files=set(closure)|set(self.calibration_files[layer])
             code_read_files = getattr(self, '_code_read_files', None)
@@ -306,8 +306,11 @@ class Predictor:
         self._notify_score_event('score_completed',candidate['id'],layer,status=base['status'],
                                  execution_status=base['execution_status'],reason_code=base.get('reason_code'))
         if cache_result and 'key' in locals() and base.get('execution_status') == 'completed':
-            if not hasattr(self,'candidate_score_cache'):self.candidate_score_cache={}
-            self.candidate_score_cache[key]=copy.deepcopy(base)
+            payload = pickle.dumps(base, protocol=5)
+            if len(payload) <= 1 << 20:
+                if len(self.candidate_score_cache) >= 64:
+                    self.candidate_score_cache.pop(next(iter(self.candidate_score_cache)))
+                self.candidate_score_cache[key] = payload
         return base
 
     def _notify_score_event(self,event,candidate_id,layer,**fields):
