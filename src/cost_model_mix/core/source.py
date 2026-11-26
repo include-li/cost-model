@@ -1033,7 +1033,7 @@ def score_stage(model, record, instance, grid):
                         'feasible-path upper envelope' if any(row['conditional_controls'] for row in reports) else
                         'statically bound control')
     if selection_only():
-        return {'score': cost, 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path, 'control_cost_contract': control_contract}
+        return {'score': cost, 'replay_choice': memory_proof['replay_choice'], 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path, 'control_cost_contract': control_contract}
     replay_proof['wave_placement'] = 'balanced resident SIMD slots; refills inherit freed slots'
     for nodes, weight in domains:
         for index, row in enumerate(phases(nodes)):
