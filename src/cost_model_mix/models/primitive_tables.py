@@ -66,9 +66,10 @@ def atomic_price(cal,price_type,opcode,operands,unique_addresses=None):
 
 def load_tables(root, names, error):
     manifest_path = root/'manifest.json'
-    contract = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    has_manifest = manifest_path.is_file()
+    contract = json.loads(manifest_path.read_text()) if has_manifest else {}
     tables, hashes = {}, {}
-    if contract and (contract.get('schema') != 'zhiyuan-primitive-tables-v1' or
+    if has_manifest and (not isinstance(contract, dict) or contract.get('schema') != 'zhiyuan-primitive-tables-v1' or
                      contract.get('unit') != 'clock64_timer_tick'):
         raise error('Unsupported primitive table contract')
 

@@ -6,7 +6,7 @@ for a missing L2 width or different address form.
 from math import isfinite
 from functools import lru_cache
 
-from ..models.bw1000_gpu3 import NAME as GPU3_CONTRACT
+from ..models.ttgir.calibration import VmemMeasurement
 from ..models.ttgir.abstract_addresses import evaluate as address_value
 from ..models.ttgir.memory_access import default_cache
 from ..models.ttgir.ttgir_ir import Expr
@@ -26,7 +26,8 @@ def _l2_dword(calibration):
         price = calibration.vmem('buffer_load_dword', 4, 'L2', False, 'default', 'offen')
     except ValueError:
         return None
-    if price.evidence != 'measured' or "'L2'" not in price.source or not isfinite(price.latency):
+    if price.evidence != 'measured' or getattr(price, 'measurement', None) != VmemMeasurement(
+            'buffer_load_dword', 4, 'L2', 'default', 'offen', 'direct_pointer_chase') or not isfinite(price.latency):
         return None
     return price.latency
 
@@ -43,11 +44,11 @@ def _narrow_reply(calibration, opcode):
     try:
         for level in ('HBM', 'L2'):
             price = calibration.vmem(opcode, width, level, False, 'default', 'offen')
-            if (price.evidence != 'measured' or not price.source.startswith(GPU3_CONTRACT + ':')
-                    or not price.source.endswith(f":{opcode}:offen:default:cache={level!r}")
+            if (price.evidence != 'measured' or getattr(price, 'measurement', None) != VmemMeasurement(
+                    opcode, width, level, 'default', 'offen', 'single_request_completion')
                     or not isfinite(price.latency)):
                 return None
-            prices.append((price.latency, price.source))
+            prices.append((price.latency, price.measurement))
     except ValueError:
         return None
     return tuple(prices)
@@ -64,20 +65,21 @@ def _whole_raw_row(hw, packet):
 
 def _reply_price(hw, row, raw):
     price, opcode = row['price'], row['primitive']
-    source = price.get('source', '')
-    if price.get('evidence') != 'measured' or price.get('latency') != raw or "'HBM'" not in source:
+    scene = price.get('measurement')
+    if price.get('evidence') != 'measured' or price.get('latency') != raw or scene is None:
         return PLAIN_BUFFER, None
     try:
-        if opcode == 'buffer_load_dword' and "'offen'" in source and "'default'" in source:
+        if opcode == 'buffer_load_dword' and scene == VmemMeasurement(
+                opcode, 4, 'HBM', 'default', 'offen', 'direct_pointer_chase'):
             hot = _l2_dword(hw.cal)
         elif opcode in _NARROW_OFFEN:
             pair = _narrow_reply(hw.cal, opcode)
-            hot = pair[1][0] if pair is not None and pair[0] == (raw, source) else None
+            hot = pair[1][0] if pair is not None and pair[0] == (raw, scene) else None
         elif opcode in _WIDE_OFFEN:
             width = _WIDE_OFFEN[opcode]
-            same_scene = str(('buffer', [width], 'HBM', 'default', 'offen', 'direct_pointer_chase'))
+            same_scene = VmemMeasurement(opcode, width, 'HBM', 'default', 'offen', 'direct_pointer_chase')
             pair = getattr(hw.cal, 'buffer_wide_default_reply', {}).get(width)
-            hot = (pair.warm if pair is not None and source == 'buffer_global/load_latency.csv:'+same_scene
+            hot = (pair.warm if pair is not None and scene == same_scene
                    and pair.backing_range[0] <= raw <= pair.backing_range[1] else None)
         else:
             hot = None
@@ -135,8 +137,8 @@ def _scalar_global_ushort_pair(calibration):
     pair = []
     for level in ('HBM', 'L2'):
         price = calibration.vmem(opcode, width, level, False, 'default', modes)
-        if (not price.source.startswith(GPU3_CONTRACT + ':')
-                or not price.source.endswith(f":{opcode}:{'/'.join(modes)}:default:cache={level!r}")
+        if (getattr(price, 'measurement', None) != VmemMeasurement(
+                opcode, width, level, 'default', modes, 'single_request_completion')
                 or not isfinite(price.latency)):
             return None
         pair.append(price)
@@ -166,7 +168,7 @@ def scalar_global_reply(hw, op, plan):
     except (ValueError, TypeError):
         return '', None
     price = row['price']
-    if (pair is None or price.get('source') != pair[0].source or price.get('latency') != pair[0].latency
+    if (pair is None or price.get('measurement') != pair[0].measurement or price.get('latency') != pair[0].latency
             or plan.latency != pair[0].latency):
         return '', None
     return PLAIN_GLOBAL_SCALAR, pair[1].latency
