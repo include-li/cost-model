@@ -158,7 +158,7 @@ def retime_entry_addresses(hw, operations, estimate, resident):
     from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
 
     if not operations:
-        return operations, ()
+        return operations, (), 0
     block = operations[0].block
     end = next((i for i, op in enumerate(operations) if op.block != block or motion_boundary(op)
                 or op.opcode in LIFETIME or op.opcode.startswith(('ttg.local_', 'tle.'))
@@ -169,7 +169,7 @@ def retime_entry_addresses(hw, operations, estimate, resident):
     fence = next((i for i in range(end) if operations[i].opcode == 'ttg.convert_layout'), end)
     first = next((i for i in range(fence) if global_load(operations[i])), fence)
     if first == fence or not any(_address_value(op) and op.results[0].typ.shape for op in operations[:first]):
-        return operations, ()
+        return operations, (), 0
     uses = defaultdict(list)
     values = {}
     for i, op in enumerate(operations[:end]):
@@ -196,7 +196,7 @@ def retime_entry_addresses(hw, operations, estimate, resident):
             if destination > first:
                 moved[i] = destination
     if not moved:
-        return operations, ()
+        return operations, (), 0
 
     # Compute only the extra live range, using original coordinates for
     # untouched ops and an ordered sub-slot for ops before their target.
@@ -221,7 +221,7 @@ def retime_entry_addresses(hw, operations, estimate, resident):
         start = at(i)
         last = max(at(j) for j, _ in uses[value.uid])
         if any(at(j) < start for j, _ in uses[value.uid]):
-            return operations, ()  # no SSA use may move ahead of its producer
+            return operations, (), 0  # no SSA use may move ahead of its producer
         add_range(start, last, max(1, register_words(hw.p, value.typ)))
         temps = hw.plan(op).temporary_registers
         if temps and temps[-1]:
@@ -241,10 +241,91 @@ def retime_entry_addresses(hw, operations, estimate, resident):
     vgpr = max(estimate['vgpr'], estimate.get('vgpr_upper', estimate['vgpr'])) + extra
     if (vgpr > GFX936_PACKED_VGPR_ADDRESSABLE
             or hw.cal.contract.balanced_occupancy(dict(estimate, vgpr=vgpr)) < resident):
-        return operations, ()
+        return operations, (), 0
 
     slots = defaultdict(list)
     for i, destination in sorted(moved.items()):
         slots[destination].append(operations[i])
     result = tuple(item for i, op in enumerate(operations) if i not in moved for item in (*slots[i], op))
-    return result, tuple(operations[i].source_line for i in sorted(moved))
+    return result, tuple(operations[i].source_line for i in sorted(moved)), extra
+
+
+def retime_entry_scalar_read(hw, operations, estimate, resident, reserved=0):
+    """Expose a launch-scalar read and its address before independent VMEM.
+
+    Model the pinned scalar/global scheduling pattern only within a
+    straight-line, read-only entry. No read can cross a write, local
+    exchange or other side effect here. The scalar address is not derived
+    from the tensor payload. Materializing it early must preserve the
+    original resident window even if the new lifetime fully overlaps.
+    """
+    from ..models.ttgir.memory_access import default_cache
+    from ..models.ttgir.scalar_memory import plain_load
+    from ..models.ttgir.ttgir_hardware import register_words
+    from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
+
+    scopes = getattr(hw, 'immutable_read_scopes', ())
+    if not operations or not scopes:
+        return operations, ()
+    first = read = None
+    index = {}
+    block = operations[0].block
+    roots = ('tt.get_program_id', 'tt.get_num_programs', 'arith.constant')
+    for i, op in enumerate(operations):
+        if op.block != block or motion_boundary(op):
+            break
+        if global_load(op):
+            if not default_cache(op) or op.attrs.get('is_volatile') or op.attrs.get('volatile'):
+                break
+            if first is None:
+                if not op.results or not op.results[0].typ.shape:
+                    break  # scalar already leads this read prefix
+                first = i
+            elif (op.uid in scopes and plain_load(op) and not op.operands[0].typ.shape
+                    and hw.scalar_uniform(op.operands[0])):
+                read = i
+                break
+        elif not (op.opcode in roots or op.opcode in _ADDRESS_ARITHMETIC or op.opcode == 'tt.addptr'
+                  or op.opcode.startswith(('arith.', 'math.'))):
+            break
+        index[op.uid] = i
+    if read is None:
+        return operations, ()
+
+    pending = list(operations[read].operands)
+    anchor = 0
+    address = set()
+    while pending:
+        value = pending.pop()
+        producer = value.producer
+        if producer is None or producer.uid not in index:
+            continue  # block arguments / dominating registers
+        j = index[producer.uid]
+        if j in address:
+            continue
+        if (producer.opcode not in roots and
+                (_address_value(producer) or producer.opcode == 'tt.addptr') and not value.typ.shape):
+            address.add(j)
+            pending.extend(producer.operands)
+        elif j < first:
+            anchor = max(anchor, j + 1)
+        else:
+            return operations, ()  # a tensor read or unmatched address computation
+    if anchor > first:
+        return operations, ()
+    moved = (*sorted(j for j in address if j >= anchor), read)
+    extra = 0
+    for j in moved:
+        op = operations[j]
+        extra += sum(max(1, register_words(hw.p, v.typ)) for v in op.results)
+        if j != read:
+            temps = hw.plan(op).temporary_registers
+            extra += temps[-1] if temps else 0
+    vgpr = max(estimate['vgpr'], estimate.get('vgpr_upper', estimate['vgpr'])) + reserved + extra
+    if (vgpr > GFX936_PACKED_VGPR_ADDRESSABLE
+            or hw.cal.contract.balanced_occupancy(dict(estimate, vgpr=vgpr)) < resident):
+        return operations, ()
+    insert = tuple(operations[j] for j in moved)
+    skip = set(moved)
+    result = (*operations[:anchor], *insert, *(op for j, op in enumerate(operations[anchor:], anchor) if j not in skip))
+    return result, tuple(op.source_line for op in insert)

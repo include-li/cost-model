@@ -48,7 +48,8 @@ from .source_store_frontier import expose_store_packets
 from .source_smem_packets import combine_entry_smem
 from .source_reduce_frontier import expose_register_reductions, paired_widen_add, scaled_weight_product
 from .source_packed_arithmetic import loop_pairs, packed_arithmetic
-from .source_prefetch import layout_prefetch_body, retime_entry_addresses, retime_loop_entries
+from .source_prefetch import (layout_prefetch_body, retime_entry_addresses, retime_entry_scalar_read,
+                              retime_loop_entries)
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
 from .source_loop_control import retained_for_control
@@ -678,9 +679,12 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
         operations = order_integer_quotients(hw, operations)
         address_motion = getattr(hw, 'entry_address_motion', None)
         if address_motion is not None:
-            operations, late = retime_entry_addresses(hw, operations, *address_motion)
+            operations, late, reserved = retime_entry_addresses(hw, operations, *address_motion)
             if late:
                 evidence['late_address_lines'] = late
+            operations, early = retime_entry_scalar_read(hw, operations, *address_motion, reserved=reserved)
+            if early:
+                evidence['early_scalar_read_lines'] = early
         operations, entries = retime_loop_entries(hw, operations)
         if entries:
             evidence.setdefault('loop_entry_layouts', []).extend(entries)

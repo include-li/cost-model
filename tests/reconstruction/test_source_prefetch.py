@@ -114,16 +114,16 @@ class EntryAddressPrefetch(unittest.TestCase):
             return ops, retime_entry_addresses(hw, ops, {'vgpr':15}, 2)
 
     def test_only_late_address_slice_moves_after_first_memory(self):
-        old,(ordered, lines) = self.plan()
+        old,(ordered, lines, _) = self.plan()
         self.assertEqual([n.uid for n in old], [1,2,3,4,5,7])
         self.assertEqual([n.uid for n in ordered], [1,2,5,3,4,7])
         self.assertEqual(lines, (3,4))
 
     def test_move_to_distinct_consumers_or_to_before_the_conversion(self):
-        _, (ordered, lines) = self.plan(earlier_address_use=True)
+        _, (ordered, lines, _) = self.plan(earlier_address_use=True)
         self.assertEqual([n.uid for n in ordered], [1,2,5,3,8,4,7])
         self.assertEqual(lines, (3,4))
-        _, (ordered, lines) = self.plan(crossed='ttg.convert_layout')
+        _, (ordered, lines, _) = self.plan(crossed='ttg.convert_layout')
         self.assertEqual([n.uid for n in ordered], [1,2,5,3,4,6,7])
         self.assertEqual(lines, (3,4))
 
@@ -132,11 +132,54 @@ class EntryAddressPrefetch(unittest.TestCase):
                       {'last_input':True, 'no_slack':True}):
             with self.subTest(flags=flags):
                 old, result = self.plan(**flags)
-                self.assertEqual(result, (old, ()))
+                self.assertEqual(result, (old, (), 0))
 
     def test_an_extended_input_is_charged_and_can_use_available_slots(self):
-        _, (ordered, lines) = self.plan(last_input=True, register_limit=21)
+        _, (ordered, lines, _) = self.plan(last_input=True, register_limit=21)
         self.assertEqual([n.uid for n in ordered], [1,2,5,3,4,7])
         self.assertEqual(lines, (3,4))
         old, blocked = self.plan(last_input=True, register_limit=20)
-        self.assertEqual(blocked, (old, ()))
+        self.assertEqual(blocked, (old, (), 0))
+
+
+class EntryIndependentScalarRead(unittest.TestCase):
+    def plan(self, *, middle=None, dependent=False, bound=True, reserved=0):
+        from unittest.mock import patch
+        from cost_model_mix.core.source_prefetch import retime_entry_scalar_read
+
+        tensor = Box(shape=(64,), element='f16', pointer=False)
+        scalar = Box(shape=(), element='i32', pointer=False, address_space=0)
+        ptr = Box(shape=(), element='pointer', pointer=True, address_space=1)
+        def value(uid, typ):
+            return Box(uid=uid, typ=typ, producer=None)
+        def node(uid, code, args=(), outputs=()):
+            op = Box(uid=uid, opcode=code, operands=args, results=outputs, block='entry', regions=(),
+                     source_line=uid, text=code, attrs={})
+            for v in outputs:
+                v.producer = op
+            return op
+        pid, offset, ptr_value, loaded, data = (value(i,t) for i,t in enumerate((scalar,scalar,ptr,scalar,tensor)))
+        ops = [node(10,'tt.get_program_id',outputs=(pid,)),
+               node(11,'arith.addi',(pid,)), node(12,'hcug.buffer_load',(value(9,ptr),),(data,))]
+        if middle:
+            ops.append(node(13,middle))
+        ops.extend((node(14,'arith.muli',(data if dependent else pid,),(offset,)),
+                    node(15,'tt.addptr',(value(8,ptr),offset),(ptr_value,)),node(16,'tt.load',(ptr_value,),(loaded,))))
+        hw = Box(immutable_read_scopes={16:0} if bound else {}, scalar_uniform=lambda _:True,
+                 p=None,plan=lambda _:Box(temporary_registers=(0,0)),
+                 cal=Box(contract=Box(balanced_occupancy=lambda facts: 4 if facts['vgpr'] <= 21 else 1)))
+        with patch('cost_model_mix.models.ttgir.ttgir_hardware.register_words', return_value=2):
+            return ops, retime_entry_scalar_read(hw, ops, {'vgpr':15}, 2, reserved=reserved)
+
+    def test_independent_scalar_slice_starts_before_tensor_issues(self):
+        old, (ordered, moved) = self.plan()
+        self.assertEqual([op.uid for op in old], [10,11,12,14,15,16])
+        self.assertEqual([op.uid for op in ordered], [10,14,15,16,11,12])
+        self.assertEqual(moved, (14,15,16))
+
+    def test_memory_and_pressure_proofs_are_required(self):
+        for flags in ({'middle':'hcug.buffer_store'}, {'middle':'gpu.barrier'},
+                      {'middle':'ttg.convert_layout'}, {'dependent':True}, {'bound':False}, {'reserved':1}):
+            with self.subTest(flags=flags):
+                old, result = self.plan(**flags)
+                self.assertEqual(result, (old, ()))
