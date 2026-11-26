@@ -15,3 +15,9 @@ LLVM `f6ded0be89` 的 `SITargetLowering::LowerFDIV32`：先分别缩放分子和
 - 冻结结构的事后审计：唯一 4-wave Qwen 近优 `bef93512` 是实际最快，主读写分别为 5 条 dwordx4 和 4 条 dwordx4；两个首档 8-wave 代表都是 dwordx2。4-wave 候选在同一核上代表了另一种真实访存几何，而非首档标签冲突的替代决胜。Silu 的 25 个近优包含 3 个 8-wave、22 个 16-wave；8-wave 代表有 9 次真实 barrier，不能用删同步来补差距。
 
 [汇总](../validation/cost-reconstruction-fused-store-v112-20261126/evaluation/summary.json) · [后验结构对照](../validation/cost-reconstruction-fused-store-v112-20261126/frozen-near-structural-audit.json)
+
+## v127：单 CTA 的同 wave 真实校正 DAG
+
+对已证明的单组件、全 wave、共享 SIMD 以及明确单 CTA 的场景，复用 `LowerFDIV32` 指令依赖而非整段占住 VALU 校正预约。缩放、倒数、FMA 校正及 fixup 都保持原 opcode 与独立 gfx936 原价和依赖；同 wave 私有状态仍要等最后的 fixup 结果才释放，不能跨组件抢占 VCC。已定事件预算外或非单 CTA 仍走生产 phase 方案，不把分数组合特化为某个候选。
+
+智源 `708c98ae64df` 完整 651/651 TTGIR、0 ISA、1,303 项检查，385.08 秒（v126 379.75）；1/3。8-wave `621a7a16` 2474.73→2465.43 ticks，16-wave `801e389e` 基本不变，4-wave 首选不变；MHC/Qwen 全分数不变。[完整结果](../validation/cost-reconstruction-fused-store-v127-20261126/evaluation/summary.json) · [实际 wave circuit](../validation/cost-reconstruction-fused-store-v127-20261126/silu-divide-provenance.jsonl)

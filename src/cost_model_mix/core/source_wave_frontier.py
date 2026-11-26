@@ -509,9 +509,13 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             recipe = WaveExpansion(work, waves, frozenset(previous), per_wave, issue, wave_issue,
                                    completion, stages, read, last_shuffle, transient_read=published,
                                    transient_store=scratch_store, fixed_state=fixed_state and bool(stages))
-            if recipe.certified():
+            expansion = None
+            if fixed_state and stages and getattr(hw, 'single_cta_issue_detail', False):
+                expansion = wave_local_circuit(work, op.uid, getattr(plan, 'wave_private_circuit', None),
+                                               waves, previous, fixed_state=True)
+            if expansion is None and recipe.certified():
                 expansion = recipe
-            else:
+            elif expansion is None:
                 frontiers = (('wave-value', value, wave) for wave in range(waves) for value in previous)
                 expansion = proved_expansion(work, recipe.nodes, 'wave_local', frontier_inputs=frontiers)
             if expansion is not None:

@@ -61,6 +61,38 @@ class WaveLocalFrontier(unittest.TestCase):
         unproved = replace(divide, source_lowering=(op, SimpleNamespace(fixed_wave_math=False)))
         self.assertIsNone(expose_wave_frontiers(hw, [unproved], [], 1)[0].device_expansion)
 
+    def test_single_cta_fixed_state_uses_the_measured_dependency_circuit(self):
+        from cost_model_mix.models.ttgir.ttgir_lowering import CircuitInstruction, ComponentCircuit
+
+        typ = SimpleNamespace(shape=(), layout=None)
+        op = SimpleNamespace(uid=8, opcode='arith.divf', operands=(),
+                             results=(SimpleNamespace(uid=8, typ=typ),))
+        circuit = ComponentCircuit((CircuitInstruction('VALU', 2., 4., ()),
+                                    CircuitInstruction('SFU', 2., 7., (0,)),
+                                    CircuitInstruction('VALU', 2., 4., (1,)),
+                                    CircuitInstruction('VALU', 2., 4., (2,))), 1, 3)
+        plan = SimpleNamespace(fixed_wave_math=True,
+                               wave_steps=((4., 'VALU', 2.), (7., 'SFU', 2.), (8., 'VALU', 4.)),
+                               wave_private_circuit=circuit)
+        prices = {'VALU':12., 'SFU':4.}
+        claims = tuple((port, wave, amount/2) for port, amount in prices.items() for wave in range(2))
+        work = Work(19., prices, outputs=(8,), issue=prices, wave_services=claims,
+                    source_operation=8, source_lowering=(op, plan))
+        hw = SimpleNamespace(p=SimpleNamespace(warps=2, operations=(op,)), source_wave_dispatch=True,
+                             single_cta_issue_detail=True)
+        detail = expose_wave_frontiers(hw, [work], [], 1)[0].device_expansion.nodes
+        self.assertEqual(work_totals(detail), work_totals([work]))
+        self.assertEqual([w.logical_wave for w in detail if w.wave_state_release], [0, 1])
+        self.assertEqual(len(detail), 11) # two four-instruction DAGs, two releases and a join
+        for w in (0, 1):
+            nodes = [node for node in detail if node.logical_wave == w]
+            for a, b in zip(nodes, nodes[1:]):
+                self.assertEqual(b.inputs, a.outputs)
+        hw.single_cta_issue_detail = False
+        coarse = expose_wave_frontiers(hw, [work], [], 1)[0].device_expansion.nodes
+        self.assertEqual(len(coarse), 7)
+        self.assertEqual(work_totals(detail), work_totals(coarse))
+
     def test_stateful_resource_phases_share_ports_without_releasing_wave_state(self):
         typ = SimpleNamespace(shape=(), layout=None)
         op = SimpleNamespace(uid=8, opcode='arith.divf', operands=(),

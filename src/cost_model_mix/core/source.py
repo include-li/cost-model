@@ -991,6 +991,7 @@ def score_stage(model, record, instance, grid):
         hw.strided_feed = strided_feed
         hw.source_operand_frontiers = program.target == 'hip:gfx936' and program.wave_size == 64
         hw.source_wave_dispatch = bool(placement.wave_dispatch_quantum)
+        hw.single_cta_issue_detail = launch_blocks == 1
         hw.entry_address_motion = ((estimate, min(resident, blocks))
                                    if hw.source_operand_frontiers and not program.pressure_recipe else None)
         hw.scalar_controls = prove_scalar_controls(hw) if hw.source_operand_frontiers else None

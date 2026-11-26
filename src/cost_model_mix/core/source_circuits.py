@@ -180,14 +180,21 @@ class WaveCircuit:
         return tuple(result)
 
 
-def wave_local_circuit(work, uid, circuit, waves, previous):
-    """Release non-stateful component DAGs per wave instead of at each CTA-wide step."""
+def wave_local_circuit(work, uid, circuit, waves, previous, *, fixed_state=False):
+    """Bind whole components to private wave clocks and physical issue."""
     fallback = work.device_expansion
-    # Leave expensive or opaque circuits at the already qualified group
-    # level. The launch budget still decides whether to use this detail.
-    if (fallback is None or fallback.kind != 'component_circuit' or len(work.outputs) != 1
-            or any(type(v) is not int for v in (*work.inputs, *work.outputs))
-            or not 1 < waves <= 16 or not circuit or len(circuit.instructions) * circuit.count * waves > 128):
+    # One short fixed-state circuit can be used only by an exclusive CTA
+    # replay. Do not expand neighbouring components that would share VCC.
+    if fixed_state:
+        if fallback is not None or not circuit or circuit.count != 1:
+            return None
+        budget = 192
+    else:
+        if fallback is None or fallback.kind != 'component_circuit':
+            return None
+        budget = 128
+    if (len(work.outputs) != 1 or any(type(v) is not int for v in (*work.inputs, *work.outputs))
+            or not 1 < waves <= 16 or not circuit or len(circuit.instructions) * circuit.count * waves > budget):
         return None
     amounts = uniform_wave_issue(work, waves)
     if amounts is None:
@@ -198,7 +205,12 @@ def wave_local_circuit(work, uid, circuit, waves, previous):
     expansion = expose_component_circuit(local, uid, circuit)
     if expansion is None:
         return None
-    return WaveCircuit(work, uid, waves, frozenset(previous), expansion.nodes, fallback)
+    template = expansion.nodes
+    if fixed_state:
+        # The alias endpoint already waits for DIV_FIXUP; it adds no
+        # service. Keep later operations of the *same* wave behind it.
+        template = (*template[:-1], replace(template[-1], wave_state_release=True))
+    return WaveCircuit(work, uid, waves, frozenset(previous), template, fallback)
 
 
 def wave_local_shuffle(work, uid, waves, previous):
