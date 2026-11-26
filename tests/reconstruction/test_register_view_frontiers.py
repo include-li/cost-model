@@ -20,7 +20,7 @@ class RegisterViewFrontiers(unittest.TestCase):
         reshape = SimpleNamespace(uid=2, opcode='tt.reshape', operands=(a,), results=(b,))
         split = SimpleNamespace(uid=3, opcode='tt.split', operands=(b,), results=(c, d))
         hw = SimpleNamespace(p=SimpleNamespace(operations=(load, reshape, split)), layout=lambda v: v)
-        packets = tuple(Work(ticks, {'VMEM': 1.}, reads=True, outputs=(('device-packet', 1, i),))
+        packets = tuple(Work(ticks, {'VMEM': 1.}, reads=True, outputs=(('load-completion', i),))
                         for i, ticks in enumerate((10., 40.)))
         whole = Work(41., {'VMEM': 2.}, outputs=('packed',), reads=True, source=7)
         plan = SimpleNamespace(lds_packet_stream=None, packet_quota=SimpleNamespace(by_packet=(64, 64)),

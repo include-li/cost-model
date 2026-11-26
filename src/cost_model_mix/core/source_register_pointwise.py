@@ -4,7 +4,7 @@ from dataclasses import replace
 from ..models.ttgir.ttgir_lowering import serial_components
 from .algebra import Flow, Loop, Work, proved_expansion, walk
 from .source_circuits import expose_component_circuit, uniform_wave_issue
-from .source_frontiers import register_packet_frontier
+from .source_frontiers import vmem_register_groups
 from .source_store_frontier import store_frontier
 
 
@@ -18,7 +18,7 @@ def _layout_type(ty):
 
 
 def _packet_partition(hw, ty, pieces):
-    if not ty.shape or not 2 <= len(pieces) <= 4:
+    if not ty.shape:
         return None
     layout = hw.layout(ty)
     if layout.free_bits('register'):
@@ -98,12 +98,12 @@ def expose_register_pointwise(hw, nodes, evidence, replay_work, normalized):
                 continue
             op, plan = node.source_lowering
             if op.opcode == 'hcug.buffer_load' and node.device_expansion is not None and node.device_expansion.kind == 'vmem_requests':
-                ready = register_packet_frontier(hw, node, normalized)
-                if (ready is not None and ready[0] is None and len(node.outputs) == 1
-                        and _packet_partition(hw, op.results[0].typ, ready[1]) is not None):
-                    bound[node.outputs[0]] = dict(ready[1])
+                ready = vmem_register_groups(hw, node, normalized)
+                if (ready is not None
+                        and _packet_partition(hw, op.results[0].typ, ready.items()) is not None):
+                    bound[node.outputs[0]] = ready
                     exports = {v for part in node.device_expansion.nodes for v in part.outputs}
-                    wave_ready.update(token for _,token in ready[1]
+                    wave_ready.update(token for token in ready.values()
                                       if all(('wave-value',token,w) in exports for w in range(hw.p.warps)))
                 continue
             if op.opcode == 'hcug.buffer_store' and node.inputs and node.inputs[0] in bound:
