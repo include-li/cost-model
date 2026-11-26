@@ -80,3 +80,19 @@ def register_packet_frontier(hw, reader, normalized):
             return None
         groups.append((tuple(range(first, first + width)), token))
     return None, tuple(groups)
+
+
+def register_group_budget(groups):
+    """Analysis limit for cross-operation register packet propagation."""
+    return 2 <= len(groups) <= 4
+
+
+def vmem_register_groups(hw, reader, normalized):
+    """Map each proved VMEM register group to its exported ready token."""
+    if reader.device_expansion is None or reader.device_expansion.kind != 'vmem_requests':
+        return None
+    frontier = register_packet_frontier(hw, reader, normalized)
+    if frontier is None or frontier[0] is not None or not register_group_budget(frontier[1]):
+        return None
+    groups = dict(frontier[1])
+    return groups if len(groups) == len(frontier[1]) else None
