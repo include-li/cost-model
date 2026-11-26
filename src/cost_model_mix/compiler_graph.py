@@ -4,6 +4,7 @@ import copy
 import math
 from pathlib import Path
 import re
+from .models.static_memory import written_bases
 from .storage import read_bound_json as read_json, digest, identity
 DIALECT = 'compiler_operator_graph.v1'
 
@@ -73,28 +74,46 @@ def validate_spec(spec, instance, symbol_for):
     except (KeyError,TypeError,ValueError,OSError) as error:return 'Invalid compiler operator graph: '+str(error)
 
 
+def _written_storage(program, record, launch):
+    if program is None:
+        if not record.get('ttgir'):
+            return {'*'}
+        from .models.ttgir.ttgir_ir import Reader
+        program = Reader(Path(record['ttgir']).read_text()).read()
+    bindings = {arg.name.lstrip('%'): binding.get('storage', '*')
+                for arg, binding in zip(program.arguments, launch['compiler_argument_bindings'])}
+    return {bindings.get(base, '*') for base in written_bases(program)}
+
+
 def stages(model,spec,instance):
     upper=read_json(spec['upper_ir'])
     symbol_for=(lambda r:model.program(r).symbol) if hasattr(model,'program') else (lambda r:read_json(r['metadata'])['name'])
     reason=validate_spec(spec,instance,symbol_for)
     if reason:raise ValueError(reason)
-    result=[]
-    for record,launch in zip(spec['kernels'],upper['operations']):
-        bound=bind_ttgir(instance,launch,model.program(record)) if hasattr(model,'program') else bind_isa(instance,launch,record)
-        result.append((record,bound,launch['grid']))
-    if instance.get('source_constant_buffers'):
-        from .models.static_memory import written_bases
-        from .models.ttgir.ttgir_ir import Reader
-        written=set()
-        for record,bound,_ in result:
-            program=model.program(record) if hasattr(model,'program') else Reader(Path(record['ttgir']).read_text()).read()
-            bindings=bound.get('provenance',{}).get('compiler_buffer_bindings',{})
-            for name in written_bases(program):written.add(bindings.get(name,{}).get('storage','*'))
-        for _,bound,_ in result:
-            bindings=bound.get('provenance',{}).get('compiler_buffer_bindings',{})
-            bound['constant_arguments']={name:fact for name,fact in bound.get('constant_arguments',{}).items()
-                if '*' not in written and bindings.get(name,{}).get('storage') not in written}
-    fixed=upper.get('fixed_effects',[])
+    fixed = upper.get('fixed_effects', [])
+    effects = {effect['id']: effect for effect in fixed}
+    storage = {buffer['name']: buffer['storage'] for buffer in upper['buffers']}
+    calls = iter(zip(spec['kernels'], upper['operations']))
+    remaining = instance.get('source_constant_buffers', {})
+    result = []
+    for site in upper['schedule']:
+        if site in effects:
+            written = {storage[name] for name in effects[site]['writes']}
+            remaining = {name: fact for name, fact in remaining.items() if storage[name] not in written}
+            continue
+
+        record, launch = next(calls)  # validate_spec proved the kernel subsequence.
+        program = model.program(record) if hasattr(model, 'program') else None
+        if remaining and all(launch['grid']):
+            # A fact must hold throughout this kernel as well as on entry.
+            # The existing analysis has no intra-kernel store/load ordering proof.
+            written = _written_storage(program, record, launch)
+            remaining = {name: fact for name, fact in remaining.items()
+                         if '*' not in written and storage[name] not in written}
+
+        current = dict(instance, source_constant_buffers=remaining) if instance.get('source_constant_buffers') else instance
+        bound = bind_ttgir(current, launch, program) if program is not None else bind_isa(current, launch, record)
+        result.append((record, bound, launch['grid']))
     terms=[]
     if fixed:
         proof={k:upper[k] for k in ('operator_graph_id','source','producer','schedule','buffers','controls','fixed_effects','prefix')}
