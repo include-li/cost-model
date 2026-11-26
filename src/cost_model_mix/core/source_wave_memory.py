@@ -279,6 +279,25 @@ def split_register_packet_waves(hw, work, op, plan, alignment):
     return proved_expansion(work, parts, old.kind) if changed else None
 
 
+def bind_wave_memory(hw, work, op, plan, alignment):
+    if work.wire is None or not getattr(hw, 'source_operand_frontiers', False):
+        return work
+    packets = plan.issue_packets
+    if op.opcode == 'hcug.buffer_load' and any(
+            p.get('wave_line_spans') is not None or p.get('wave_request_lines') is not None for p in packets):
+        if len(packets) == 1:
+            work.wave_memory_release = prepare_wave_load(hw, work, op, plan, alignment)
+        else:
+            split = split_register_packet_waves(hw, work, op, plan, alignment)
+            if split is not None:
+                work.device_expansion = split
+    elif (op.opcode == 'hcug.buffer_store' and packets and packets[0].get('wave_line_spans') is not None):
+        work.wave_memory_release = prepare_wave_store(hw, work, op, plan)
+    elif op.opcode == 'tt.load' and work.wire.l2_reply_ticks is not None:
+        work.wave_memory_release = prepare_scalar_wave_load(hw, work)
+    return work
+
+
 def prepare_wave_store(hw, work, op, plan):
     """Separate independent wave enqueues from whole-region store visibility."""
     wire = work.wire
