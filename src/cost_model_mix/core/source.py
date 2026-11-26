@@ -28,6 +28,7 @@ from .source_scalar_controls import prove_scalar_controls
 from .source_integer_packets import prove_integer_packets
 from .source_membar import (large_conversion_at_zero, local_barriers, only_transient_lds,
                            plain_explicit_lds_ceiling, scratch_last_phase)
+from .source_frontiers import register_group_budget
 from .source_device_packets import attach_memory_packets, expand_memory, expand_mixed_cohort, packet_proof, single_masked_reply_quota
 from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies, scalar_global_reply
@@ -829,7 +830,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                   and op.operands[0].typ.element == 'f32')
         weighted = operand_frontiers and op.opcode == 'arith.mulf' and scaled_weight_product(op) is not None
         packet_store = (operand_frontiers and op.opcode == 'hcug.buffer_store' and
-                        2 <= len(plan.issue_packets) <= 4 and packet_proof(plan) is not None)
+                        register_group_budget(plan.issue_packets) and packet_proof(plan) is not None)
         repack = (hw.p.warps == 1 and op.opcode == 'tt.reshape' and len(inputs) == 1
                   and op.operands[0].typ.element == 'f32')
         # A collective's internal publication phase must not retroactively

@@ -10,7 +10,7 @@ from dataclasses import replace
 import math
 
 from .algebra import Flow, Loop, Work, proved_expansion
-from .source_frontiers import register_packet_frontier
+from .source_frontiers import register_packet_frontier, vmem_register_groups
 from .source_store_frontier import store_frontier
 
 
@@ -94,11 +94,10 @@ def _binary_frontier(hw, work, definitions, aliases, evidence, replay_work, norm
         if (load is None or load.device_expansion is None or load.device_expansion.kind != 'vmem_requests'
                 or id(load) in aliases or (loaded and load is loaded[0])):
             return
-        frontier = register_packet_frontier(hw, load, normalized)
-        if frontier is None or frontier[0] is not None or not 2 <= len(frontier[1]) <= 4:
+        groups = vmem_register_groups(hw, load, normalized)
+        if groups is None:
             return
-        groups = dict(frontier[1])
-        if len(groups) != len(frontier[1]) or (groupings and groups.keys() != groupings[0].keys()):
+        if groupings and groups.keys() != groupings[0].keys():
             return
         built = _widen(hw, cast, tuple(groups.items()), replay_work)
         if built is None:
@@ -189,10 +188,10 @@ def _narrow_frontier(hw, work, definitions, aliases, evidence, replay_work, norm
     if (reader is None or id(reader) in aliases or widen.block != op.block or
             reader.source_lowering[0].block != op.block or len(mul_plan.lookups) != 1):
         return
-    frontier = register_packet_frontier(hw, reader, normalized)
-    if (frontier is None or frontier[0] is not None or not 2 <= len(frontier[1]) <= 4):
+    ready = vmem_register_groups(hw, reader, normalized)
+    if ready is None:
         return
-    groups = frontier[1]
+    groups = tuple(ready.items())
     row, = mul_plan.lookups
     count = sum(len(group) for group, _ in groups)
     if (row['primitive'] != 'v_mul_f32' or row['issued_waves'] != hw.p.warps or
