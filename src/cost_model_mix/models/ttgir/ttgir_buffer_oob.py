@@ -3,6 +3,24 @@
 from .memory_access import default_cache
 
 
+def masked_vaddr_diverges(offsets, active, states):
+    """One wave supplies both a valid byte offset and the OOB sentinel.
+
+    Test the *emitted* byte offset of BufferEmitter, not just addresses
+    contributing physical cache-line work. Excluded ownership/shape and
+    unresolved masks are not proof that a lane selects the sentinel.
+    """
+    for start in range(0, len(states), 64):
+        stop = start + 64
+        if 'known_false' not in states[start:stop]:
+            continue
+        if any(on and state == 'known_true' and offset is not None and not offset.terms
+               and type(offset.const) is int and 0 <= offset.const < 1 << 31
+               for offset, on, state in zip(offsets[start:stop], active[start:stop], states[start:stop])):
+            return True
+    return False
+
+
 def retained_oob_load(hw, op, geometry, opcode, width):
     """Return an issue-only price and its OOB offset setup, or no proof.
 

@@ -14,7 +14,7 @@ from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
 from cost_model_mix.core.source_wave_memory import prepare_wave_load, prepare_wave_store
 from cost_model_mix.models.memory_service import BackingCharge
 from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.ttgir_buffer_oob import masked_load_issue_waves
+from cost_model_mix.models.ttgir.ttgir_buffer_oob import masked_load_issue_waves, masked_vaddr_diverges
 from cost_model_mix.models.ttgir.ttgir_wave_lines import WaveLines, bind_wave_lines, wave_admissions, wave_store_groups
 
 
@@ -168,6 +168,30 @@ class MaskedLoadTimeline(unittest.TestCase):
         self.assertEqual(sum(p.wire.bytes for p in pieces if p.wire), 192)
         self.assertEqual(work_totals([work]), work_totals(pieces))
         envelope.assert_called_once_with(hw, q, 3)
+
+    def test_equal_addresses_still_diverge_from_the_oob_sentinel(self):
+        offsets = [Expr(8)] * 64
+        active = [True] + [False] * 63
+        mask = ['known_true'] + ['known_false'] * 63
+        self.assertTrue(masked_vaddr_diverges(offsets, active, mask))
+        self.assertFalse(masked_vaddr_diverges(offsets, active, ['known_true'] + ['unresolved'] * 63))
+        self.assertFalse(masked_vaddr_diverges(offsets, active, ['known_true'] + ['excluded_owner_or_shape'] * 63))
+        self.assertFalse(masked_vaddr_diverges([Expr(1 << 31)] * 64, active, mask))
+
+    @patch('cost_model_mix.core.source_wave_memory.local_packet_reply_envelope', return_value=None)
+    def test_unpriced_local_zero_return_keeps_the_old_raw_clock(self, _):
+        hw, op, work, plan = fixture()
+        hw.p.warps = 3
+        q = plan.issue_packets[0]
+        q['wave_line_spans'] = WaveLines((), (((0,64),), ((64,128),), ()), (1,1,0), 16)
+        q['oob_load_issue_waves'] = (2,)
+        work = replace(work, wave_services=(*work.wave_services, ('VMEM',2,2.), ('VALU',2,3.)))
+        release = prepare_wave_load(hw, work, op, plan, 16)
+        parts = release.admit(work, ()).nodes
+        result, = [p for p in parts if p.oob_buffer_report]
+        self.assertEqual(result.latency, q['transfer_latency'])
+        self.assertFalse(result.wire or result.backing_charges)
+        self.assertEqual(work_totals([work]), work_totals(parts))
 
     def test_only_older_vmem_on_the_same_wave_orders_zero_result(self):
         def late(wave):

@@ -99,8 +99,10 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
         duplicate = {w for w in actors if not amounts[w] and
                      any(proof.spans[p] == proof.spans[w] for p in depends[w])}
     local_latency = local_packet_reply_envelope(hw, packet, len(issuing)) if masked or duplicate else None
-    if masked and local_latency is None:
-        return None  # keep actual enqueue work, but don't guess a zero-return clock
+    # The return class can be proved even without a separately matched
+    # local price. In that case use the original cold RAW on each zero
+    # result, not a fabricated fast acknowledgement.
+    oob_latency = latency if local_latency is None else local_latency
     hbm = work.services['MEMORY_HBM']
     # Keep old calibration for VGPR completion, even when sharing a fill.
     # These children are exact task arrivals, not a distinct L2 RAW probe.
@@ -126,7 +128,7 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
         services = {'VMEM': work.services['VMEM'] * issue/totals['VMEM']}
         occupancy = {'VMEM': issue}
         if w in masked:
-            parts.append(Work(local_latency, services, inputs, wave_value, source=work.source,
+            parts.append(Work(oob_latency, services, inputs, wave_value, source=work.source,
                               issue=occupancy, counter=work.counter, logical_wave=w,
                               wave_services=(('VMEM', w, issue),), oob_buffer_report=True))
             continue

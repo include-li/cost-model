@@ -603,6 +603,18 @@ class HardwareInference:
                 from .ttgir_masks import evidence
                 geom['mask_evidence']=evidence(mask_states,compile_mask_states)
                 geom['unknown_control']=geom['mask_evidence']['bound_context_counts']['unresolved']>0
+                if (physical_packets and op.opcode == 'hcug.buffer_load' and width in (1, 2)
+                        and default_cache(op)):
+                    # HCU BufferOpsEmitter selects an OOB sentinel in the
+                    # same vaddr operand. Even equal *valid* addresses can
+                    # prove offen if some lanes select a different value.
+                    if any(len({x for x,on in zip(offsets[i:i+64],active[i:i+64]) if on and x is not None}) > 1
+                           for i in range(0,len(offsets),64)):
+                        geom['raw_buffer_vaddr_proof'] = 'divergent enabled offsets'
+                    elif mask is not None:
+                        from .ttgir_buffer_oob import masked_vaddr_diverges
+                        if masked_vaddr_diverges(offsets, active, mask_states):
+                            geom['raw_buffer_vaddr_proof'] = 'valid offset and OOB sentinel'
                 if bind_raw_waves and raw_buffer_admission is not None and not geom['unknown_control']:
                     from .ttgir_buffer_oob import masked_load_issue_waves
                     masked = masked_load_issue_waves(self, op, width, mask_states, compile_mask_states)
@@ -677,12 +689,7 @@ class HardwareInference:
                 condition = None
                 if kind == 'vmem_load' and width in (1, 2):
                     if default_cache(op):
-                        # HCU raw-buffer lowering supplies a vector byte
-                        # offset and zero soffset. Require actual divergence
-                        # before assuming an offen packet, not an SGPR fold.
-                        if path == 'buffer' and any(
-                                len({x for x,on in zip(offsets[i:i+64],active[i:i+64]) if on and x is not None}) > 1
-                                for i in range(0,len(offsets),64)):
+                        if path == 'buffer' and geom.get('raw_buffer_vaddr_proof'):
                             condition = ('default', 'offen')
                         elif path == 'global':
                             condition = ('default', ('vgpr64', 'sgpr_vgpr'))
