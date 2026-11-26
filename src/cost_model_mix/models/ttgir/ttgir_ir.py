@@ -258,6 +258,24 @@ class Program:
         return key
 
 
+class UnsupportedSyntax(InputError):
+    def __init__(self, line, detail):
+        self.line = line
+        super().__init__(f'TTGIR line {line}: {detail}')
+
+
+REGION_OPS = {'scf.if', 'scf.for', 'scf.while', 'tt.reduce', 'tt.scan'}
+# An additional bare dialect operation (or a generic quoted operation) cannot
+# be consumed by this line-oriented reader. Skip literals and attribute names.
+EXTRA_OP = re.compile(r'"(?:\\.|[^"\\])*"(\s*\()?|(?<![%!#@\w.$-])([a-zA-Z_]\w*(?:\.\w+)+)(?![\w.]|\s*=)')
+
+
+def check_one_operation(tail, line):
+    for token in EXTRA_OP.finditer(tail):
+        if token.group(1) or token.group(2):
+            raise UnsupportedSyntax(line, 'expected one operation per line')
+
+
 class Reader:
     def __init__(self,text):
         self.text = text; self.lines = text.splitlines(); self.counter = 0
@@ -275,10 +293,20 @@ class Reader:
         scope = {}; arguments = []
         for field in split_top(raw[1:-1]):
             m = re.match(r'('+SSA+r')\s*:\s*(.*)',field)
-            if not m: continue
+            if not field: continue
+            if not m: raise UnsupportedSyntax(self.text[:end].count('\n') + 1, 'unread function argument')
             name,ty = m.groups(); alignment = re.search(r'tt.divisibility\s*=\s*(\d+)',ty); v = self.value(name,parse_type(ty),argument=True,alignment=int(alignment.group(1)) if alignment else 1); arguments.append(v); scope[name] = v
-        start = self.text[:end].count('\n')+1
-        root,index,_ = self.region(start,scope)
+        header = re.match(r'\s*(?:attributes\s*\{[^{}]*\}\s*)?\{', self.text[end:])
+        if not header:
+            raise UnsupportedSyntax(self.text[:end].count('\n') + 1, 'unread function body')
+        body = end + header.end()
+        start = self.text.count('\n', 0, body)
+        self.lines[start] = self.text[body:].partition('\n')[0]
+        root,index,closing = self.region(start,scope)
+        for number, line in enumerate(self.lines[index:], index+1):
+            line = line.partition('//')[0].strip()
+            if line and not line.startswith('#') and not re.fullmatch(r'\}+(?:\s+loc\(.*\))?', line):
+                raise UnsupportedSyntax(number, 'unexpected text after function body')
         attributes = self.text[:fm.start()]
         def attr(name,default):
             m = re.search(r'"?'+re.escape(name)+r'"?\s*=\s*(\d+)',attributes); return int(m.group(1)) if m else default
@@ -290,29 +318,40 @@ class Reader:
         block = 'entry'; index = start
         while index < len(self.lines):
             raw = self.lines[index]; text = raw.strip(); line_number = index+1
-            if text.startswith(('} else','} do','})','} loc','}')):
+            if '//' in text:
+                text = re.sub(r'"(?:\\.|[^"\\])*"|//.*', lambda m: '' if m[0].startswith('//') else m[0], text).rstrip()
+            if text.startswith('}'):
                 return region,index,text
             if not text or text.startswith('//'): index += 1; continue
             if text.startswith('^'):
                 m = re.match(r'(\^[\w.$]+)(?:\((.*?)\))?:',text)
-                if m:
-                    block = m.group(1)
-                    for arg in split_top(m.group(2) or ''):
-                        a = re.match(r'('+SSA+r')\s*:\s*(.*)',arg)
-                        if a:
-                            v = self.value(a.group(1),parse_type(a.group(2)),argument=True)
-                            scope[v.name] = v; region.arguments.append(v)
-                            region.block_arguments.setdefault(block,[]).append(v)
-                    region.blocks.setdefault(block,[])
+                if not m or text[m.end():].strip():
+                    raise UnsupportedSyntax(line_number, 'unread block header or inline body')
+                block = m.group(1)
+                for arg in split_top(m.group(2) or ''):
+                    a = re.match(r'('+SSA+r')\s*:\s*(.*)',arg)
+                    if arg and not a: raise UnsupportedSyntax(line_number, 'unread block argument')
+                    if a:
+                        v = self.value(a.group(1),parse_type(a.group(2)),argument=True)
+                        scope[v.name] = v; region.arguments.append(v)
+                        region.block_arguments.setdefault(block,[]).append(v)
+                region.blocks.setdefault(block,[])
                 index += 1; continue
             assignment = re.match(r'(.*?)\s*=\s*(.*)',text) if text.startswith('%') else None
             names,body = (assignment.group(1),assignment.group(2)) if assignment else ('',text)
             m = re.match(r'"?([\w]+(?:\.[\w]+)+)"?',body)
-            if not m: index += 1; continue
+            if not m: raise UnsupportedSyntax(line_number, 'unread operation')
             opcode = m.group(1)
             if opcode == 'tt.func': raise InputError('Multiple GPU functions require explicit call expansion')
-            syntax = re.sub(r'loc\(.*$','',body)
-            header = syntax
+            syntax = body
+            location = re.search(r'\s+loc\(', body)
+            if location:
+                _, end = balanced(body, location.end()-1, '(', ')')
+                if body[end:].strip(): raise UnsupportedSyntax(line_number, 'unexpected text after location')
+                syntax = body[:location.start()]
+            check_one_operation(syntax[m.end():], line_number)
+            if (opcode in REGION_OPS) != syntax.endswith('{') or opcode == 'scf.execute_region':
+                raise UnsupportedSyntax(line_number, f'unsupported region syntax for {opcode}')
             # Region result and loop induction declarations are not operands.
             loop_bindings = {}; bounds = []; induction = None; carried = []
             if opcode == 'scf.for':
@@ -329,13 +368,15 @@ class Reader:
             operands = []
             for name in re.findall(SSA,syntax):
                 if name in loop_bindings: continue
-                if name in scope: operands.append(scope[name])
+                if name not in scope: raise UnsupportedSyntax(line_number, f'unresolved SSA operand {name}')
+                operands.append(scope[name])
             # De-duplication must not alter ordered arithmetic operands.
             results = []
             types = _trailer_types(syntax)
             for group in split_top(names):
                 rm = re.match(r'('+SSA+r')(?:\s*:\s*(\d+))?$',group)
-                if not rm: continue
+                if not group: continue
+                if not rm: raise UnsupportedSyntax(line_number, 'unread result declaration')
                 name,multi = rm.groups(); count = int(multi or 1)
                 for i in range(count):
                     key = name+'#'+str(i) if count > 1 else name
@@ -393,15 +434,23 @@ class Reader:
             if refs:op.location_ref=refs[-1]
             self.operations.append(op); region.operations.append(op); region.blocks.setdefault(block,[]).append(op)
             for v in results: v.producer = op
-            if opcode in ('tt.reduce','tt.scan','scf.if','scf.for','scf.while','scf.execute_region'):
+            if opcode in REGION_OPS:
                 child,close,closing = self.region(index+1,scope,loop_bindings); op.regions.append(child)
                 # Region-combiner types and outputs are printed on the closing line.
                 if opcode in ('tt.reduce','tt.scan'):
+                    if not closing.startswith('})'):
+                        raise UnsupportedSyntax(close+1, 'unread combiner terminator')
+                    check_one_operation(closing.split(' loc(', 1)[0], close+1)
+                    for inner in child.operations:
+                        if not inner.opcode.startswith('arith.') and inner.opcode != opcode+'.return':
+                            raise UnsupportedSyntax(inner.source_line, f'unsupported {opcode} combiner operation {inner.opcode}')
                     output_types = _trailer_types(closing)
                     for i,v in enumerate(results):
                         if output_types: v.typ = output_types[min(i,len(output_types)-1)]
-                if closing.startswith(('} else','} do')):
+                if closing == {'scf.if': '} else {', 'scf.while': '} do {'}.get(opcode):
                     other,close,closing = self.region(close+1,scope,loop_bindings); op.regions.append(other)
+                if opcode.startswith('scf.') and not re.fullmatch(r'\}(?:\s+loc\(.*\))?', closing):
+                    raise UnsupportedSyntax(close+1, f'unread end of {opcode}')
                 refs=re.findall(r'loc\((#loc[\w]*)\)',closing)
                 if refs:op.location_ref=refs[-1]
                 if opcode == 'scf.for':
@@ -416,7 +465,7 @@ class Reader:
             if opcode in ('scf.yield','scf.condition','tt.reduce.return','tt.scan.return','tt.return','cf.br','cf.cond_br'):
                 region.terminators.append(op)
             index += 1
-        return region,index,''
+        raise UnsupportedSyntax(start+1, 'unterminated region')
 
 
 def singleton_reduction_axis(op):

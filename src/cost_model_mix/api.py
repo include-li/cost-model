@@ -13,6 +13,7 @@ from .core.machine import MachineModel
 from .core import plan as graph_replay
 from .plan_inputs import Unscorable
 from .configuration import MODES, validate_prediction_config
+from .models.ttgir.ttgir_ir import UnsupportedSyntax
 from .models.grid_domain import DomainError
 from ._resources import PACKAGE_ROOT, reference_root, prediction_config, code_files
 
@@ -280,6 +281,8 @@ class Predictor:
             self._reset_score_model(layer,base)
         except Unscorable as exc:
             base.update(reason=str(exc),reason_code=exc.code,evidence_gaps=exc.details)
+        except UnsupportedSyntax as exc:
+            base.update(reason=str(exc),reason_code='unsupported_ttgir_syntax',evidence_gaps={'line':exc.line})
         except DomainError as exc:
             base.update(reason=str(exc),reason_code='unproved_launch_domain')
         except InputError as exc:

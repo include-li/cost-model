@@ -151,7 +151,7 @@ class FiniteGeometryTransferTests(unittest.TestCase):
         self.assertNotIn('exact_values_and_epochs_replayed',s.loops[-1])
 
     def test_unknown_count_never_enters_finite_replay(self):
-        p=example();text=p.text.replace('%end = arith.constant 4 : i32','%end = arith.addi %n, %zero : i32').replace('(%p: !tt.ptr<f32>)','(%p: !tt.ptr<f32>, %n: i32)')
+        p=example();text=p.text.replace('%end = arith.constant 4 : i32','%end = arith.addi %n, %begin : i32').replace('(%p: !tt.ptr<f32>)','(%p: !tt.ptr<f32>, %n: i32)')
         p=Reader(text).read();_,s=schedule(p)
         self.assertIsNone(s.loops[-1]['trip_count'])
         self.assertTrue(any(k.startswith('uninstantiated_loop:') for k in s.unknown))
