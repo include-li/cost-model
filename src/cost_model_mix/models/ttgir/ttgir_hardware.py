@@ -88,6 +88,7 @@ class Plan:
     independent_shuffle_index: tuple = ()  # index Plan, data-transfer Plan
     mixed_shuffle_pipeline: tuple = ()  # before shuffle, DS, wait issue, dependent selection
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
+    wave_state_release_step: int | None = None  # phase containing the last wave-private state read
     scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
     layout_scratch_wave_read: bool = False  # Single homogeneous destination packet after publication
     layout_scratch_wave_store: bool = False  # Single homogeneous source packet before publication

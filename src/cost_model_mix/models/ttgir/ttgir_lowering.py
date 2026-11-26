@@ -6,7 +6,7 @@ preserve the conversion's actual NaN/subnormal/rounding mechanisms. They do
 not relabel OCP FP8 as a native FP16 conversion or fit any operator timings.
 """
 from collections import defaultdict,Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import heapq
 import math
 
@@ -29,6 +29,7 @@ class ComponentCircuit:
     instructions: tuple[CircuitInstruction, ...]
     count: int
     result: int
+    state_release: int | None = None
 
 
 def serial_components(plan, count):
@@ -59,7 +60,7 @@ class ScalarCircuit:
         primitive=self.hw.primitive(key,kind,1,waves=self.waves,notes=label)
         uid=len(self.nodes);self.nodes.append((primitive,tuple(p for p in parents if p is not None),label));return uid
 
-    def wave_resource_phases(self):
+    def wave_resource_phases(self, release_after):
         """A conservative source-order partition of a single component.
 
         Independence is across logical waves, not across stateful
@@ -68,16 +69,17 @@ class ScalarCircuit:
         instruction. Only the issue service of the current family is held.
         """
         if self.count != 1 or not self.waves:
-            return ()
+            return (), None
         phases = []
+        release_step = None
         port, issued, returned, service, results = None, 0., 0., 0., {}
         for index, (plan, parents, _) in enumerate(self.nodes):
             if plan.unknown or len(plan.demand) != 1:
-                return ()
+                return (), None
             family, total = next(iter(plan.demand.items()))
             span = total / self.waves
             if family not in ('VALU', 'SFU') or not 0. < span < math.inf:
-                return ()
+                return (), None
             if family != port:
                 if port is not None:
                     phases.append((returned, port, service))
@@ -88,11 +90,19 @@ class ScalarCircuit:
             finish = start + max(plan.latency, span)
             results[index] = finish
             returned = max(returned, finish)
+            if index == release_after:
+                # Do not carry an implicit VCC lifetime into later pure
+                # VGPR instructions merely because the port is the same.
+                release_step = len(phases)
+                phases.append((returned, port, service))
+                port = None
         if port is not None:
             phases.append((returned, port, service))
         # Another resource must actually be free between phases. Keep the
         # established aggregate for homogeneous or more fragmented recipes.
-        return tuple(phases) if 1 < len(phases) <= 3 else ()
+        if len({port for _, port, _ in phases}) > 1 and len(phases) <= 4 and release_step is not None:
+            return tuple(phases), release_step
+        return (), None
 
     def result(self,last,mechanism,source=SOURCE,commit=COMMIT):
         from .ttgir_hardware import Plan
@@ -193,13 +203,17 @@ def ieee_fdiv32(hardware,count,waves):
     out = c.result(fixed,'IEEE FP32 division',
         source='llvm/lib/Target/AMDGPU/SIISelLowering.cpp:SITargetLowering::LowerFDIV32',
         commit='f6ded0be897e2878612dd903f7e8bb85448269e5')
+    # V_DIV_FMAS_F32 is the last consumer of the scaling predicate. The
+    # pinned FIXUP brings only a VGPR dependency; it does not read VCC.
+    if out.wave_private_circuit is not None:
+        out.wave_private_circuit = replace(out.wave_private_circuit, state_release=scaled)
     contract = getattr(hardware.cal, 'contract', None)
     if (contract is not None and hardware.p.target == 'hip:gfx936'
             and waves == hardware.p.warps > contract.simd_per_cu):
         # Keep VCC and the precise divide's state within its wave. Reuse
         # the existing wave-sequenced reservation path rather than creating
         # a per-instruction, per-component expansion for this lowering.
-        out.wave_steps = c.wave_resource_phases()
+        out.wave_steps, out.wave_state_release_step = c.wave_resource_phases(scaled)
     return out
 
 

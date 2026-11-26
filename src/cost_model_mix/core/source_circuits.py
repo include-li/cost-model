@@ -50,7 +50,7 @@ def _issue_order(instructions, sizes, intervals):
     return tuple(order)
 
 
-def expose_component_circuit(work, uid, circuit, *, fragments=()):
+def expose_component_circuit(work, uid, circuit, *, fragments=(), fixed_state=False):
     """Require identical whole-component work in each proved owning wave.
 
     The input and final result retain their original whole-SSA availability.
@@ -108,7 +108,8 @@ def expose_component_circuit(work, uid, circuit, *, fragments=()):
                           (token(part, number),), source=work.source,
                           issue={port: intervals[number] * size}, issue_scope=work.issue_scope,
                           service_scope=work.service_scope,
-                          wave_services=tuple((port, wave, demand) for wave in owners)))
+                          wave_services=tuple((port, wave, demand) for wave in owners),
+                          wave_state_release=fixed_state and number == circuit.state_release))
     result = tuple(token(part, circuit.result) for part in range(count))
     if fragments:
         ready = tuple(result for _, _, result in fragments)
@@ -202,13 +203,13 @@ def wave_local_circuit(work, uid, circuit, waves, previous, *, fixed_state=False
     local = replace(work, services={p:d/waves for p,d in work.services.items()},
                     issue=amounts, wave_services=tuple((p,0,n) for p,n in amounts.items()),
                     device_expansion=None)
-    expansion = expose_component_circuit(local, uid, circuit)
+    expansion = expose_component_circuit(local, uid, circuit, fixed_state=fixed_state)
     if expansion is None:
         return None
     template = expansion.nodes
-    if fixed_state:
-        # The alias endpoint already waits for DIV_FIXUP; it adds no
-        # service. Keep later operations of the *same* wave behind it.
+    if fixed_state and circuit.state_release is None:
+        # An unqualified last-use boundary retains the result fence
+        # with no added service.
         template = (*template[:-1], replace(template[-1], wave_state_release=True))
     return WaveCircuit(work, uid, waves, frozenset(previous), template, fallback)
 

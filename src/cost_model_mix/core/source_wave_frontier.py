@@ -255,6 +255,7 @@ class WaveExpansion:
     transient_read: bool = False
     transient_store: bool = False
     fixed_state: bool = False
+    state_release_step: int | None = None
 
     kind = 'wave_local'
     lds_results = ()
@@ -283,11 +284,12 @@ class WaveExpansion:
         work = self.work
         args, outputs = self.args(wave), self.result(wave)
         if self.stages:
+            release = len(self.stages) - 1 if self.state_release_step is None else self.state_release_step
             for k, (latency, port, amount, service) in enumerate(self.stages):
                 result = (('wave-collective-step', work.outputs[0], wave, k),) if k + 1 < len(self.stages) else outputs
                 yield Work(latency, {port: service}, args, result, source=work.source,
                            issue={port: amount}, logical_wave=wave, wave_services=((port, wave, amount),),
-                           wave_state_release=self.fixed_state and k + 1 == len(self.stages))
+                           wave_state_release=self.fixed_state and k == release)
                 args = result
         else:
             yield replace(work, services=self.services, inputs=args, issue=self.wave_issue, outputs=outputs,
@@ -508,7 +510,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
             recipe = WaveExpansion(work, waves, frozenset(previous), per_wave, issue, wave_issue,
                                    completion, stages, read, last_shuffle, transient_read=published,
-                                   transient_store=scratch_store, fixed_state=fixed_state and bool(stages))
+                                   transient_store=scratch_store, fixed_state=fixed_state and bool(stages),
+                                   state_release_step=getattr(plan, 'wave_state_release_step', None))
             expansion = None
             if fixed_state and stages and getattr(hw, 'single_cta_issue_detail', False):
                 expansion = wave_local_circuit(work, op.uid, getattr(plan, 'wave_private_circuit', None),

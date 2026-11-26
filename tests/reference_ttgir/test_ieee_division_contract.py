@@ -45,7 +45,9 @@ class IEEEDivisionContract(unittest.TestCase):
         plan = ieee_fdiv32(hw, 1, 8)
         self.assertTrue(plan.fixed_wave_math)
         self.assertIsNone(plan.component_circuit)
-        self.assertEqual(tuple(port for _, port, _ in plan.wave_steps), ('VALU', 'SFU', 'VALU'))
+        self.assertEqual(tuple(port for _, port, _ in plan.wave_steps), ('VALU', 'SFU', 'VALU', 'VALU'))
+        self.assertEqual(plan.wave_state_release_step, 2)
+        self.assertEqual(plan.wave_private_circuit.state_release, plan.wave_private_circuit.result - 1)
         self.assertEqual(sum(t for _, port, t in plan.wave_steps if port == 'VALU') * 8,
                          plan.demand['VALU'])
         self.assertEqual(sum(t for _, port, t in plan.wave_steps if port == 'SFU') * 8,
