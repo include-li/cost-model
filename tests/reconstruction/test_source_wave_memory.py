@@ -11,7 +11,7 @@ from cost_model_mix.core.memory import Region
 from cost_model_mix.core.source_cache_replay import Wire
 from cost_model_mix.core.source_device_packets import packet_variants
 from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
-from cost_model_mix.core.source_wave_memory import prepare_wave_load, prepare_wave_store
+from cost_model_mix.core.source_wave_memory import bind_wave_memory, prepare_wave_load, prepare_wave_store
 from cost_model_mix.models.memory_service import BackingCharge
 from cost_model_mix.models.ttgir.geometry import Expr
 from cost_model_mix.models.ttgir.ttgir_buffer_oob import masked_load_issue_waves, masked_vaddr_diverges
@@ -75,7 +75,9 @@ class WaveMemory(unittest.TestCase):
         packet.pop('wave_line_spans')
         packet['wave_request_lines'] = requests
 
-        release = prepare_wave_load(hw, work, op, plan, 16)
+        hw.source_operand_frontiers = True
+        release = bind_wave_memory(hw, work, op, plan, 16).wave_memory_release
+        self.assertIsNotNone(release)
         parts = release.admit(work, (2,)).nodes
         addr0, mem0, addr1, mem1, whole = parts
         self.assertEqual((addr0.inputs, addr1.inputs),
