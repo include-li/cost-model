@@ -5,6 +5,7 @@ from dataclasses import replace
 from ..models.ttgir.memory_access import default_cache
 from .algebra import Flow, Loop, Work, proved_expansion, walk
 from .dispatch import wave_services
+from .source_frontiers import register_group_budget
 from .source_device_packets import expand_memory, packet_proof
 
 
@@ -47,7 +48,7 @@ def store_frontier(hw, work, values, replay_work, normalized, *, unused_write_wi
             wire.private_projection is not None or wire.l2_line_bound or work.cold_raw is not None):
         return None
     quotas = packet_proof(plan)
-    if (quotas is None or not 2 <= len(quotas) <= 4 or any(n <= 0 for n in quotas) or
+    if (quotas is None or not register_group_budget(quotas) or any(n <= 0 for n in quotas) or
             len(quotas) != len(plan.issue_packets) or (values is not None and len(quotas) != len(values))):
         return None
     registers = [(p['register_group'], p['vector_elements']) for p in plan.issue_packets]

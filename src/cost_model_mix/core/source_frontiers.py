@@ -71,12 +71,30 @@ def register_packet_frontier(hw, reader, normalized):
         return None
     if len(quotas) != len(plan.issue_packets):
         return None
-    exported = {v for part in expansion.nodes for v in part.outputs}
+    # The producer joins its packet completions in issue-packet order.
+    tokens = expansion.nodes[-1].inputs
+    if len(tokens) != len(plan.issue_packets):
+        return None
     groups = []
-    for i, packet in enumerate(plan.issue_packets):
+    for packet, token in zip(plan.issue_packets, tokens):
         first, width = packet['register_group'], packet['vector_elements']
-        token = ('device-packet', producer.uid, i)
-        if width <= 0 or token not in exported:
+        if width <= 0:
             return None
         groups.append((tuple(range(first, first + width)), token))
     return None, tuple(groups)
+
+
+def register_group_budget(groups):
+    """Analysis limit for cross-operation register packet propagation."""
+    return 2 <= len(groups) <= 4
+
+
+def vmem_register_groups(hw, reader, normalized):
+    """Map each proved VMEM register group to its exported ready token."""
+    if reader.device_expansion is None or reader.device_expansion.kind != 'vmem_requests':
+        return None
+    frontier = register_packet_frontier(hw, reader, normalized)
+    if frontier is None or frontier[0] is not None or not register_group_budget(frontier[1]):
+        return None
+    groups = dict(frontier[1])
+    return groups if len(groups) == len(frontier[1]) else None
