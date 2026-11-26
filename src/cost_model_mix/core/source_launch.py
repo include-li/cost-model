@@ -56,32 +56,47 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
                     and local_proof.get('mode') in ('single_cta', 'port_events')
                     and local_proof.get('replay_graph_detail') == device.get('replay_graph_detail')
                     and local_proof.get('expanded_iterations') == device.get('expanded_iterations'))
-    if replace_cold and selection_only():
-        # The separate cold calendar would only furnish a diagnostic,
-        # not another bound for this matched response route.
-        return domains, duration, local_proof, {}
-
-    if duration is not None and selection_only():
-        budget = duration
-        if not (device.get('forwarded_load_bytes') or device.get('stationary_read_l2_bytes')):
-            budget = max(duration, compose(cal, domains, grid, 0., None, totals=totals)[0])
-        local = run_local(budget)
-        return domains, budget if local is None else max(budget, local), local_proof, {}
-
-    local = run_local()
-    cost, proof = compose(cal, domains, grid, local, windows, totals=totals)
+    compact = selection_only()
+    _, proof = compose(cal, domains, grid, 0., windows, totals=totals)
+    port = max(proof['grid_memory_service_ticks'].values(), default=0.)
+    credited = duration is not None and (device.get('forwarded_load_bytes') or device.get('stationary_read_l2_bytes'))
+    bounds = {}
+    if duration is not None:
+        bounds['device'] = duration
+    if not credited and not replace_cold:
+        bounds['grid_memory'] = port
+    if compact and replace_cold:
+        local = None
+    elif compact and duration is not None:
+        local = run_local(max(bounds.values()))
+    else:
+        local = run_local()
+    if local is not None and not replace_cold:
+        bounds['local'] = local
+    winner = max(bounds, key=bounds.get)
+    proof['replay_choice'] = {
+        'deciding_clock': winner,
+        'local_mode': local_proof.get('mode'),
+        'local_detail': local_proof.get('replay_graph_detail', 'whole'),
+        'local_fallback': local_proof.get('local_packet_fallback'),
+        'local_cohort_ctas': local_proof.get('replayed_ctas_per_cohort'),
+        'device_mode': device.get('mode', 'independent_port_envelope'),
+        'device_detail': device.get('replay_graph_detail', 'whole') if duration is not None else None,
+        'device_fallback': device.get('device_packet_fallback') or device.get('reason'),
+        'replicas': device.get('identical_cu_replicas', 1),
+        'device_batches': sum(repeats for _, repeats in device.get('cohort_classes', ())) or int(duration is not None),
+    }
+    proof['local_replay_ticks'] = local
     if duration is None:
         proof['source_device_replay'] = dict(device, mode='independent_port_envelope')
-        return domains, cost, local_proof, proof
-    if feed is not None:
-        proof['strided_read_feed'] = feed
-    proof['source_device_replay'] = device
-    proof['source_device_replay_ticks'] = duration
-    if device.get('forwarded_load_bytes') or device.get('stationary_read_l2_bytes'):
-        proof['pre_forwarding_grid_memory_service_ticks'] = proof['grid_memory_service_ticks']
-        proof['grid_memory_service_ticks'] = device['device_port_work']
-        cost = local
-    if replace_cold:
-        proof['pre_response_cold_local_ticks'] = local
-        return domains, duration, local_proof, proof
-    return domains, max(cost, duration), local_proof, proof
+    else:
+        if feed is not None:
+            proof['strided_read_feed'] = feed
+        proof['source_device_replay'] = device
+        proof['source_device_replay_ticks'] = duration
+        if credited:
+            proof['pre_forwarding_grid_memory_service_ticks'] = proof['grid_memory_service_ticks']
+            proof['grid_memory_service_ticks'] = device['device_port_work']
+        if replace_cold:
+            proof['pre_response_cold_local_ticks'] = local
+    return domains, bounds[winner], local_proof, proof

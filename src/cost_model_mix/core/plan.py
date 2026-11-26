@@ -50,7 +50,7 @@ def score_plan(model, spec, instance, layer):
         common.append({'kind':'source_initializer_contract','identity':identity(instance['source_constant_buffers']),
                        'interpretation':'Read-only source expressions bound to ABI; no tensor payload observation'})
     return {'score': total, 'unit': 'independent primitive timer ticks (ranking cost)',
-            'stages': rows, 'common_terms': common, 'comparability_key': comparison_domain(common),
+            'stages': rows, 'stage_replay': [row.get('replay_choice') for row in rows], 'common_terms': common, 'comparability_key': comparison_domain(common),
             'scope': 'complete serial graph replay', 'ranking_version': VERSION,
             'control_cost_contract': 'feasible-path upper envelope' if any(
                 row.get('control_cost_contract')=='feasible-path upper envelope' for row in rows) else 'statically bound control',
