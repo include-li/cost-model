@@ -152,7 +152,7 @@ def fast_prediction(result):
     out = {k: result[k] for k in fields if k in result}
     out['unjudged_layouts'] = result.get('unjudged_layouts', {})
     compact_fields = ('layer', 'status', 'score', 'execution_status', 'reason_code', 'reason',
-                      'comparability_key', 'analysis_seconds', 'cache_hit', 'analysis_invoked', 'control_cost_contract', 'stage_replay')
+                      'comparability_key', 'analysis_seconds', 'cache_hit', 'analysis_invoked', 'control_cost_contract', 'stage_replay', 'stage_input_proofs')
     out['candidate_scores'] = {layer: {cid: {key: row[key] for key in compact_fields if key in row}
                                      for cid, row in rows.items()}
                                for layer, rows in result.get('candidate_scores', {}).items()}
