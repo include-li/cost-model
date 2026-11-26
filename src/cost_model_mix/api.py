@@ -4,7 +4,7 @@ import time
 import difflib, posixpath, struct
 from .storage import read_json, read_bound_json, digest, identity, VerifiedInputs
 from .inputs import InputError, validate_request, read_guard
-from .budget import analysis_budget, AnalysisTimeout
+from .budget import analysis_budget, AnalysisTimeout, BudgetUnavailable
 from .models.ttgir.calibration import Calibration as TTCalibration
 from .models.native.calibration import Calibration as ISACalibration
 from .models.native.model import NativeModel
@@ -13,14 +13,18 @@ from .core.machine import MachineModel
 from .core import plan as graph_replay
 from .plan_inputs import Unscorable
 from .configuration import MODES, validate_prediction_config
-from .models.ttgir.ttgir_ir import UnsupportedSyntax
+from .models.ttgir.ttgir_ir import UnsupportedSyntax, UnsupportedTarget
 from .models.grid_domain import DomainError
 from ._resources import PACKAGE_ROOT, reference_root, prediction_config, code_files
 
 class Predictor:
+    """Single-owner scorer. Serialize requests per instance or isolate workers by process."""
     def __init__(self, config, model_factories=None, score_observer=None):
         config = prediction_config(config)
         validate_prediction_config(config)
+        if 'runtime_analysis' in config:
+            from .analysis_policy import validate_policy
+            config['runtime_analysis'] = validate_policy(config['runtime_analysis'])
         self.score_observer=score_observer; self.score_observer_errors=[]
         self.config=dict(config,selection_strategy='independent-score',independent_score_policy='native-ranking')
         self.models={}; self.calibrations={}; self.calibration_files={}; self.initialization_reads={}
@@ -50,8 +54,7 @@ class Predictor:
                 cal=cal_class(config['calibration_root'],read_json(assets/'calibration/hardware_profile.json'))
                 model=(model_factories or {}).get(layer,model_class)(cal)
                 if 'runtime_analysis' in config:
-                    from .analysis_policy import validate_policy
-                    model.analysis_policy=validate_policy(config['runtime_analysis'])
+                    model.analysis_policy = dict(config['runtime_analysis'])
             self.models[layer]=model; self.calibrations[layer]=cal
             self.initialization_reads[layer]=sorted(opened)
             self.calibration_files[layer]={str(Path(p).resolve()):digest(p) for p in files if str(Path(p).resolve()) in opened}
@@ -276,11 +279,17 @@ class Predictor:
                     nominal = graph_replay.score_plan(model, spec, bound_instance, layer)
                 base.update(nominal, status='scored', witness_scores={})
             opened.update(analysis_opened)
+        except BudgetUnavailable as exc:
+            base.update(execution_status='failed', reason=str(exc), reason_code='budget_unavailable',
+                        failure_scope='candidate')
         except (AnalysisTimeout,TimeoutError) as exc:
             base.update(execution_status='timed_out',reason=str(exc),reason_code='execution_timeout',error_type=type(exc).__name__)
             self._reset_score_model(layer,base)
         except Unscorable as exc:
-            base.update(reason=str(exc),reason_code=exc.code,evidence_gaps=exc.details)
+            base.update(reason=str(exc),reason_code=exc.code,evidence_gaps=exc.details,
+                        failure_scope='stage' if 'failed_stage_index' in exc.details else 'candidate')
+        except UnsupportedTarget as exc:
+            base.update(reason=str(exc), reason_code='unsupported_target', failure_scope='stage')
         except UnsupportedSyntax as exc:
             base.update(reason=str(exc),reason_code='unsupported_ttgir_syntax',evidence_gaps={'line':exc.line})
         except DomainError as exc:

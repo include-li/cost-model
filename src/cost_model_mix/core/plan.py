@@ -27,8 +27,12 @@ def score_plan(model, spec, instance, layer):
     if layer == 'ttgir':
         # Check every call before scoring any stage: a price gap in an earlier
         # kernel must not hide tensor-dependent control in a later kernel.
-        for record, bound, grid in stages:
-            check_control(model.program(record), bound, grid)
+        for index, (record, bound, grid) in enumerate(stages):
+            try:
+                check_control(model.program(record), bound, grid)
+            except Unscorable as error:
+                error.details['failed_stage_index'] = index
+                raise
     rows = []
     compute = source_stage if layer == 'ttgir' else machine_stage
     for index, (record, bound, grid) in enumerate(stages):

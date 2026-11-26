@@ -172,12 +172,6 @@ class SourceModel(TTGIRProgramModel):
         self.cal = Hardware(self.cal, 'ttgir')
         self.analysis_policy = dict(POLICY)
 
-    def program(self, record):
-        program = super().program(record)
-        program.analysis_policy = dict(POLICY)
-        program.iteration_permissions = {}
-        return program
-
     def kernel(self, record, instance):
         program = self.program(record)
         if program.resource_estimate is None:

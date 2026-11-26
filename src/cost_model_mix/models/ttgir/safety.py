@@ -2,7 +2,12 @@ from pathlib import Path
 import hashlib,json
 from .project_paths import resolve_project_path, provenance_path
 FORBIDDEN=(Path('/home/li/dcu/cost_model'),Path('/home/li/dcu/cost_model-v2'))
-class InputError(ValueError):pass
+from ...inputs import InputError
+
+
+class UnsupportedTarget(InputError):
+    pass
+
 def allowed_path(value):
     p=resolve_project_path(value).resolve()
     if any(p==root or p.is_relative_to(root) for root in FORBIDDEN):

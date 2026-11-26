@@ -8,15 +8,21 @@ import signal
 import threading
 
 
+class BudgetUnavailable(ValueError):
+    """The requested execution deadline cannot be installed in this context."""
+
+
 class AnalysisTimeout(BaseException):
     """Execution cancellation that cannot be swallowed as model evidence."""
 
 
 @contextmanager
 def analysis_budget(seconds):
-    if seconds is None or seconds <= 0 or threading.current_thread() is not threading.main_thread():
+    if seconds is None or seconds <= 0:
         yield
         return
+    if threading.current_thread() is not threading.main_thread():
+        raise BudgetUnavailable('Timed prediction requires a process main thread')
     previous = signal.getsignal(signal.SIGALRM)
     previous_timer = signal.getitimer(signal.ITIMER_REAL)
 

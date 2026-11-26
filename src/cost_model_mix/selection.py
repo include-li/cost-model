@@ -19,6 +19,17 @@ def _tiers(ids, scores, resolution=0.):
     return tiers
 
 
+def stops_operator(row, shared_input=False):
+    return (row.get('reason_code') == 'runtime_data_dependent_control'
+            and (row.get('failure_scope') == 'operator' or shared_input))
+
+
+def shared_layer_input(candidates, layer):
+    """The same record, call graph and request instance imply the same control."""
+    specs = [item.get('layers', {}).get(layer) for item in candidates]
+    return bool(specs and specs[0]) and all(spec == specs[0] for spec in specs[1:])
+
+
 def select(request, score, mode='mix', resolution=0., *, score_batch=None):
     if mode not in ('mix', 'ttgir-only', 'isa-only'):
         raise ValueError('Unsupported inference mode')
@@ -35,6 +46,7 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
 
     def run(subset, layer):
         nonlocal stop
+        shared = shared_layer_input(candidates.values(), layer)
         if score_batch is not None:
             rows = score_batch([candidates[cid] for cid in subset], layer)
             if not isinstance(rows, dict) or set(rows) != set(subset):
@@ -43,12 +55,16 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
         else:
             for cid in subset:
                 scores[layer][cid] = score(candidates[cid], layer)
-                if scores[layer][cid].get('reason_code') == 'runtime_data_dependent_control':
+                if stops_operator(scores[layer][cid], shared):
                     break
+        all_blocked = len(scores[layer]) == len(ids) and all(
+            row.get('reason_code') == 'runtime_data_dependent_control' for row in scores[layer].values())
         for cid, row in scores[layer].items():
-            if row.get('reason_code') == 'runtime_data_dependent_control':
+            if all_blocked or stops_operator(row, shared):
                 stop = dict(candidate=cid, layer=layer, reason=row.get('reason'),
-                            reason_code='runtime_data_dependent_control')
+                            reason_code='runtime_data_dependent_control',
+                            basis='all_candidates_analyzed' if all_blocked else
+                                  'identical_layer_inputs' if shared else 'operator_scope')
                 break
 
     def classify(layer):
@@ -125,6 +141,8 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
     unjudged = {cid: dict(stop, layer=layer) if stop else reasons[layer][cid] for cid in unknown}
     counts = {current: {'score_requests': calls[current],
         'live_analyses': sum(bool(row.get('analysis_invoked', not row.get('cache_hit', False))) for row in rows.values()),
+        'not_started': sum(row.get('status') == 'not_requested' for row in rows.values()),
+        'cancelled': sum(row.get('execution_status') == 'cancelled' for row in rows.values()),
         'cache_hits': sum(bool(row.get('cache_hit')) for row in rows.values()),
         'timed_out': sum(row.get('execution_status') == 'timed_out' for row in rows.values()),
         'failed': sum(row.get('execution_status') == 'failed' for row in rows.values())}
