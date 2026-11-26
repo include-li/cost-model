@@ -25,3 +25,13 @@ v117 的 Silu [守卫追踪](../validation/cost-reconstruction-fused-store-v117-
 v119 还联合试验了独立 lane 投影、字节缩放与 pinned LLVM `ThreeOp_i32_Pats<or, or, V_OR3_B32_e64>` 的单发射合并。三池完整、1,294 项检查通过，但 Qwen 近优从同分变成慢实现之后 +4.02 ticks，实际选优不变。没有把这个近似调度的价格变化认作待保留的性能改进：[v119 验证](../validation/cost-reconstruction-fused-store-v119-20261126/evaluation/summary.json) · [独立 lane 补丁](../validation/cost-reconstruction-fused-store-v119-20261126/lane-or3.diff)。v120 只保留压力改进并独立重评；Qwen 两个异码首档仍同分。
 
 v120 智源 `fe66390ba144`：651/651 有效 TTGIR、0 ISA、1,293 项检查通过，389.56 秒（v117 388.17，+0.36%）。三个选择相同，实际仍 **1/3**，没有重测 GPU 样本。[v120 完整结果](../validation/cost-reconstruction-fused-store-v120-20261126/evaluation/summary.json)
+
+## v125：入口标量读可和独立向量地址及访存重叠
+
+Qwen 的源 TTGIR 先出现主向量读，再出现 gate 的 SSA 地址和标量 `tt.load`。早置换、晚置换及宽／窄向量对照的归档都先发射 scalar global load，随后才发射主 buffer load。旧回放仍让这个无数据依赖的标量读取等待主 VMEM；v121 早置换代表的尾 CTA 约 640.7 ticks 才入标量队列，而主读已在约 144.3 入队。
+
+v125 模型化这一合法入口流水，仅当只读划分证明无原子、写、非默认或 volatile 读、控制和局部交换，且能证明后续标量读的地址 wave-uniform、储存不可变、地址切片纯标量并不读早期向量数据时，提早第一条这种读取。仍计实际 VMEM 发射／字节／完成；没有给未实测的标量缓存降价。加一起检查地址沉降已占的字数及标量提早额外压力，不能保持原真实驻留就回退。归档只用于核对 lowering，不参与定价或排列。
+
+[回放见证](../validation/cost-reconstruction-fused-store-v125-20261126/scalar-prefetch-audit.jsonl)中，三个 Qwen 代表的尾 CTA 标量开头入队从之前的约 641–754 ticks 提到 32 ticks；先发标量不会删实际向量发射。129/224 Qwen 候选改分，MHC/Silu 全分数逐位不变。Qwen 实选 `31b8066b`，冻结均值 14.796 / 12.516 µs（+18.22%，此前实选 15.304 µs、+22.28%）。选中项的中位数约 12.80 µs，但验收仍用原均值，未达标。`f1a365a3` 为模型第三，低位晚置换的实际选择仍未完成。
+
+智源 `8f8bc4bce73a`：651/651 有效 TTGIR、0 ISA、1,300 项 CPU 检查通过，378.89 秒；总体仍 1/3。未重跑 GPU 样本。[v125 完整结果](../validation/cost-reconstruction-fused-store-v125-20261126/evaluation/summary.json)
