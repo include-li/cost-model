@@ -94,6 +94,8 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
     A wave with shared cache lines admits its own VMEM request independently.
     Only the result joins the line owner's return. A proved OOB-only
     issuer has its own zero reply and contributes no physical bytes.
+    Request-only evidence can also price a feasible indirect fetch. It keeps
+    the original cold completion and cannot publish/reuse a cache identity.
     Unproved missing waves keep the whole-group completion fallback.
     """
     wire = work.wire
@@ -115,25 +117,42 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
         packet, = plan.issue_packets
     if site is None:
         site = op.uid
-    proof = packet.get('wave_line_spans')
-    if proof is None or len(proof.spans) != hw.p.warps:
-        return None
-    actors = {w for w, span in enumerate(proof.spans) if span}
     setup = packet.get('address_setup')
     masked = frozenset(packet.get('oob_load_issue_waves', ()))
+    proof = packet.get('wave_line_spans')
+    if proof is not None:
+        if len(proof.spans) != hw.p.warps:
+            return None
+        actors = {w for w, span in enumerate(proof.spans) if span}
+        result = wave_admissions(proof, wire.bytes)
+    else:
+        requests = packet.get('wave_request_lines')
+        if (requests is None or len(requests.lines) != hw.p.warps or masked
+                or wire.read_key is not None or wire.private_projection is not None
+                or wire.l2_line_bound or wire.cold_delivery_ticks is not None):
+            return None
+        amounts = requests.admit(wire.bytes)
+        if amounts is None:
+            return None
+        actors = set(range(hw.p.warps))
+        result = amounts, ((),) * hw.p.warps, amounts
     if not masked.isdisjoint(actors) or any(not 0 <= w < hw.p.warps for w in masked):
         return None
     issuing = actors | masked
     claims = _split_claims(work, issuing, setup is not None)
-    result = wave_admissions(proof, wire.bytes)
     if (claims is None or result is None or not work.backing_charges or
             any(x.port != 'MEMORY_HBM' or x.conditional for x in work.backing_charges)):
         return None
     amounts, depends, _ = result
     split, totals = claims
     latency = packet.get('transfer_latency', packet['plan'].latency)
+    phase_tails = packet.get('wave_phase_completion_deltas', ())
+    raw = packet.get('calibrated_raw')
+    if (len(phase_tails) != hw.p.warps or raw is None
+            or raw + max(phase_tails) != latency):
+        phase_tails = ()
     duplicate = set()
-    if wire.bytes <= getattr(hw, 'buffer_cohort_capacity', 0):
+    if proof is not None and wire.bytes <= getattr(hw, 'buffer_cohort_capacity', 0):
         # Only a full earlier byte owner in this bounded CTA qualifies;
         # zero assigned lines at one ABI phase alone is not a hit proof.
         duplicate = {w for w in actors if not amounts[w] and
@@ -172,6 +191,7 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
                               issue=occupancy, counter=work.counter, logical_wave=w,
                               wave_services=(('VMEM', w, issue),), oob_buffer_report=True))
             continue
+        response = raw + phase_tails[w] if phase_tails else latency
         charged = amounts[w]
         fill_wire, charge, completion, warm = None, (), {}, None
         if charged:
@@ -179,24 +199,25 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
             occupancy.update(completion)
             services.update(completion)
             charge = (BackingCharge('MEMORY_HBM', charged),)
-            spans = tuple((proof.terms, lo+delta, hi+delta) for lo,hi in proof.spans[w])
-            region = Region(work.memory.storage, spans, True)
-            # A sharing child's own queue return does not establish the
-            # rest of its footprint as resident; only a complete owner can
-            # publish a cache identity on that return.
-            key = (read_key(op, region, (), scopes, alignment=alignment)
-                   if wire.read_key is not None and not depends[w] else None)
-            projected = (frame.project(op, region, hw.eval.pid, alignment, capacity_only=True)
-                         if frame is not None and wire.l2_line_bound else None)
-            reply = (measured_wave_l2_reply(hw, op, packet, proof.spans[w], len(issuing))
-                     if 'width' in packet else None)
+            key, projected, reply = None, None, None
+            if proof is not None:
+                spans = tuple((proof.terms, lo+delta, hi+delta) for lo,hi in proof.spans[w])
+                region = Region(work.memory.storage, spans, True)
+                # Only a complete, non-sharing owner publishes a cache key.
+                if wire.read_key is not None and not depends[w]:
+                    key = read_key(op, region, (), scopes, alignment=alignment)
+                if frame is not None and wire.l2_line_bound:
+                    projected = frame.project(op, region, hw.eval.pid, alignment, capacity_only=True)
+                if 'width' in packet:
+                    reply = measured_wave_l2_reply(hw, op, packet, proof.spans[w], len(issuing),
+                                                   phase_tail=phase_tails[w] if phase_tails else None)
             # Use the entire matched warm RAW as a conservative delivery
             # envelope, not a fitted portion of the cold measurement. A
             # cache identity does not by itself make the cold leg serial.
-            delivery = (reply if reply is not None and reply + completion['MEMORY_HBM'] <= latency
+            delivery = (reply if reply is not None and reply + completion['MEMORY_HBM'] <= response
                         else None)
             warm = reply if key is not None else None
-            fill_wire = Wire(charged, max(latency, completion['MEMORY_HBM']), read_key=key,
+            fill_wire = Wire(charged, max(response, completion['MEMORY_HBM']), read_key=key,
                              cold_delivery_ticks=delivery, l2_reply_ticks=warm,
                              report_kind=PLAIN_BUFFER if warm is not None else '',
                              read_scope=wire.read_scope,
@@ -206,7 +227,7 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
                              l2_feed_ticks=wire.l2_feed_ticks/len(actors) if key is not None else 0.)
         fill = (('vmem-wave-response', site, w),) if depends[w] else wave_value
         local = w in duplicate and local_latency is not None
-        parts.append(Work(local_latency if local else latency, services, inputs, fill,
+        parts.append(Work(local_latency if local else response, services, inputs, fill,
                           memory=work.memory, reads=True, source=work.source,
                           issue=occupancy, completion=completion, counter=work.counter, logical_wave=w,
                           wave_services=(('VMEM', w, issue),), wire=fill_wire, backing_charges=charge,
@@ -246,7 +267,7 @@ def split_register_packet_waves(hw, work, op, plan, alignment):
         binding = by_token.get(node.outputs[0]) if len(node.outputs) == 1 and node.reads else None
         if binding is not None:
             i, p = binding
-            if p.get('wave_line_spans') is not None:
+            if p.get('wave_line_spans') is not None or p.get('wave_request_lines') is not None:
                 raw = dict(p)
                 raw.pop('address_setup', None)
                 release = prepare_wave_load(hw, node, op, plan, alignment, packet=raw, site=(op.uid, i))

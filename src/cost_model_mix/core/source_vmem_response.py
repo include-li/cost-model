@@ -98,7 +98,7 @@ def buffer_reply(hw, op, packet, raw, *, proved_offsets):
 
 
 
-def local_packet_reply_envelope(hw, packet, issuing):
+def local_packet_reply_envelope(hw, packet, issuing, *, phase_tail=None):
     """Use an independently matched warm RAW envelope of the same opcode.
 
     This is a local response scenario, not a hit probability or an OOB
@@ -112,15 +112,16 @@ def local_packet_reply_envelope(hw, packet, issuing):
     cold = packet.get('transfer_latency', packet['plan'].latency)
     raw = packet.get('calibrated_raw', cold)
     _, warm = _reply_price(hw, rows[0], raw)
-    return warm + packet.get('phase_completion_delta', 0.) if warm is not None else None
+    phase = packet.get('phase_completion_delta', 0.) if phase_tail is None else phase_tail
+    return warm + phase if warm is not None else None
 
 
-def measured_wave_l2_reply(hw, op, packet, spans, issuing):
+def measured_wave_l2_reply(hw, op, packet, spans, issuing, *, phase_tail=None):
     """Match one raw instruction with exact divergent offsets and a warm point."""
     if (op.opcode != 'hcug.buffer_load' or hw.p.target != 'hip:gfx936' or hw.p.wave_size != 64
             or not default_cache(op) or not spans or sum(hi-lo for lo,hi in spans) <= packet['width']):
         return None
-    return local_packet_reply_envelope(hw, packet, issuing)
+    return local_packet_reply_envelope(hw, packet, issuing, phase_tail=phase_tail)
 
 
 @lru_cache(maxsize=16)
