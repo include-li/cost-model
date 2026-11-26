@@ -15,7 +15,9 @@ from cost_model_mix.core.source_wave_memory import prepare_wave_load, prepare_wa
 from cost_model_mix.models.memory_service import BackingCharge
 from cost_model_mix.models.ttgir.geometry import Expr
 from cost_model_mix.models.ttgir.ttgir_buffer_oob import masked_load_issue_waves, masked_vaddr_diverges
-from cost_model_mix.models.ttgir.ttgir_wave_lines import WaveLines, bind_wave_lines, wave_admissions, wave_store_groups
+from cost_model_mix.models.ttgir.ttgir_wave_lines import (
+    WaveLines, WaveRequests, bind_wave_lines, wave_admissions, wave_store_groups,
+)
 
 
 def fixture():
@@ -64,6 +66,47 @@ class WaveMemory(unittest.TestCase):
         self.assertEqual([n.wire.bytes for n in (mem0, mem1)], [128, 64])
         self.assertTrue(all(n.memory == work.memory and n.reads for n in (mem0, mem1)))
         self.assertEqual(work_totals([work]), work_totals(parts))
+
+    def test_indirect_requests_own_their_returns_but_not_residency(self):
+        hw, op, work, plan = fixture()
+        rows = [dict(lines=n, unknown_lanes=0, active_lanes=64) for n in (1, 2)]
+        requests = WaveRequests.from_geometry(rows)
+        packet, = plan.issue_packets
+        packet.pop('wave_line_spans')
+        packet['wave_request_lines'] = requests
+
+        release = prepare_wave_load(hw, work, op, plan, 16)
+        parts = release.admit(work, (2,)).nodes
+        addr0, mem0, addr1, mem1, whole = parts
+        self.assertEqual((addr0.inputs, addr1.inputs),
+                         ((('wave-value', 2, 0),), (('wave-value', 2, 1),)))
+        self.assertEqual((mem0.inputs, mem1.inputs), (addr0.outputs, addr1.outputs))
+        self.assertEqual([m.wire.bytes for m in (mem0, mem1)], [64, 128])
+        self.assertEqual([m.latency for m in (mem0, mem1)], [200., 200.])
+        self.assertTrue(all(m.memory == work.memory and m.wire.read_key is None
+                            and m.wire.l2_reply_ticks is None and m.wire.cold_delivery_ticks is None
+                            for m in (mem0, mem1)))
+        self.assertEqual(whole.inputs, mem0.outputs + mem1.outputs)
+        self.assertEqual(work_totals([work]), work_totals(parts))
+
+        # Do not split a compulsory union, drop a stronger proof, or guess
+        # a line count / OOB reply for a missing address or issuer.
+        self.assertIsNone(requests.admit(128))
+        keyed = replace(work, wire=replace(work.wire, read_key='certified'))
+        self.assertIsNone(prepare_wave_load(hw, keyed, op, plan, 16))
+        self.assertIsNone(WaveRequests.from_geometry([rows[0], dict(rows[1], unknown_lanes=1)]))
+        self.assertIsNone(WaveRequests.from_geometry([rows[0], dict(rows[1], active_lanes=0, lines=0)]))
+
+    def test_measured_phase_drain_belongs_to_its_own_wave(self):
+        hw, op, work, plan = fixture()
+        packet, = plan.issue_packets
+        packet.update(calibrated_raw=190., phase_completion_delta=10.,
+                      wave_phase_completion_deltas=(0., 10.))
+        release = prepare_wave_load(hw, work, op, plan, 16)
+        mem0, mem1 = [node for node in release.parts if node.reads]
+        self.assertEqual((mem0.latency, mem1.latency), (190., 200.))
+        self.assertEqual((mem0.wire.tail, mem1.wire.tail), (190., 200.))
+        self.assertEqual(work_totals([work]), work_totals(release.parts))
 
     def test_cached_plane_translation_cannot_reuse_an_unrelated_fill(self):
         from cost_model_mix.core.source_read_reuse import ReadScope

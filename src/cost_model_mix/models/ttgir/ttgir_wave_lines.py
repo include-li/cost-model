@@ -1,4 +1,4 @@
-"""Exact wave footprints of a qualified raw VMEM register packet."""
+"""Separate wave request charges from exact byte-footprint identities."""
 from dataclasses import dataclass
 from functools import lru_cache
 from math import gcd
@@ -23,6 +23,33 @@ class WaveLines:
         return WaveLines(self.terms,
                          tuple(tuple((lo + delta, hi + delta) for lo, hi in row) for row in self.spans),
                          self.request_lines, self.alignment)
+
+
+@dataclass(frozen=True, slots=True)
+class WaveRequests:
+    """Already priced request-line bounds, not cache identities or EXEC facts."""
+
+    lines: tuple[int, ...]
+
+    @classmethod
+    def from_geometry(cls, waves):
+        if not 2 <= len(waves) <= 16:
+            return None
+        lines = []
+        for wave in waves:
+            count = wave['lines']
+            if (wave['unknown_lanes'] or type(count) is not int or count < 0
+                    or bool(count) != bool(wave['active_lanes'])):
+                return None
+            lines.append(count)
+        # No exact OOB-only issuer is proved by a possible traffic record.
+        return cls(tuple(lines)) if all(lines) else None
+
+    def admit(self, charged_bytes):
+        amounts = tuple(_LINE * n for n in self.lines)
+        # A footprint union or residual/cohort bill cannot be deprojected
+        # from request counts. Never manufacture a split quota for it.
+        return amounts if sum(amounts) == charged_bytes else None
 
 
 def bind_wave_lines(offsets, active, width, waves, alignment):

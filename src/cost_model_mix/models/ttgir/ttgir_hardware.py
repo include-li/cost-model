@@ -531,6 +531,11 @@ class HardwareInference:
                           and 2 <= waves <= 16 and argument is not None
                           and ll.unique_extent('register') <= vector * (1 if store else 4)
                           and math.gcd(argument.alignment, 64) >= 8)
+        bind_request_waves = False
+        if (bind_raw_waves and not store and getattr(self.cal, 'price_feasible_memory', False)
+                and self.eval.analysis_policy.get('runtime_data_estimates')):
+            from .runtime_estimates import runtime_dependent
+            bind_request_waves = runtime_mask or any(runtime_dependent(v) for v in pointer if v is not None)
         traffic=Traffic(store,getattr(argument,'alignment',1))
         suf = 'b128' if width == 16 else 'b64' if width == 8 else 'b32' if width >= 4 else ('b16' if store else 'u16') if width == 2 else ('b8' if store else 'u8')
         if is_lds:
@@ -664,6 +669,7 @@ class HardwareInference:
                 out.geometry.append(geom)
                 continue
             phase_tail = 0.
+            phase_tails = ()
             issue_only_waves, store_owner_select = geom.get('oob_load_issue_waves', ()), False
             if physical_packets and op.opcode == 'hcug.buffer_store':
                 from .ttgir_buffer_oob import store_issue_waves
@@ -712,8 +718,10 @@ class HardwareInference:
                 geom['wave_issue_factors'] = factors
                 phase_price = getattr(self.cal, 'raw_buffer_phase_tail', None) if raw_buffer_admission else None
                 if phase_price is not None and not geom['unknown_control'] and geom['address_ranges_complete']:
-                    phase_tail = max((phase_price(width, w['lines'], w['phase32_lines']) for w in geom['waves']
-                                      if w['active_lanes'] == 64 and w['groups'] == 1 and w['offset_min'] % 64 == 0), default=0.)
+                    phase_tails = tuple(phase_price(width, w['lines'], w['phase32_lines'])
+                                        if w['active_lanes'] == 64 and w['groups'] == 1 and w['offset_min'] % 64 == 0
+                                        else 0. for w in geom['waves'])
+                    phase_tail = max(phase_tails, default=0.)
                 if phase_tail:
                     geom['phase_drain_extra_ticks'] = phase_tail
                     base_raw = part.latency
@@ -769,7 +777,8 @@ class HardwareInference:
             issued_positions += 1; out.add(part,serial=False); out.geometry.append(geom)
             packet = {'register_group':reg,'vector_elements':vector,'plan':part}
             if phase_tail:
-                packet.update(phase_completion_delta=phase_tail, calibrated_raw=base_raw)
+                packet.update(phase_completion_delta=phase_tail, calibrated_raw=base_raw,
+                              wave_phase_completion_deltas=phase_tails)
             if address_setup is not None:
                 packet.update(address_setup=address_setup, transfer_latency=transfer_latency)
             if physical_packets:
@@ -780,6 +789,16 @@ class HardwareInference:
                 packet['wave_line_spans'] = bind_wave_lines(offsets, active, width, geom['waves'], argument.alignment)
                 if geom.get('oob_load_issue_waves'):
                     packet['oob_load_issue_waves'] = geom['oob_load_issue_waves']
+            if (bind_request_waves and packet.get('wave_line_spans') is None
+                    and geom['address_ranges_complete'] and not geom.get('oob_load_issue_waves')
+                    and (not geom['unknown_control'] or 'runtime_mask_bound' in geom)):
+                # Feasible EXEC and different symbolic origins can still
+                # describe which wave owns each *priced* physical request.
+                # They do not prove a cache line match or local/zero reply.
+                from .ttgir_wave_lines import WaveRequests
+                requests = WaveRequests.from_geometry(geom['waves'])
+                if requests is not None:
+                    packet['wave_request_lines'] = requests
             out.issue_packets.append(packet)
         if not is_lds and not atomic:
             direction = 'store' if store else 'load'
