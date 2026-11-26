@@ -245,3 +245,38 @@ class MaskedLoadTimeline(unittest.TestCase):
         names = {v for part in split.nodes for v in part.outputs}
         self.assertTrue(all(('wave-value',s.outputs[0],0) in names and s.outputs[0] in names for s in seeds))
         self.assertEqual(work_totals(split.nodes), work_totals(old.nodes))
+
+
+class ScalarWaveReport(unittest.TestCase):
+    def test_exact_scalar_bill_per_wave_keeps_all_cold_requests(self):
+        from cost_model_mix.core.calendar import replay_streaming_device
+        from cost_model_mix.core.source_read_reuse import ReadScope
+        from cost_model_mix.core.source_vmem_response import PLAIN_GLOBAL_SCALAR
+        from cost_model_mix.core.source_wave_memory import prepare_scalar_wave_load
+
+        hw = NS(p=NS(warps=2))
+        wire = Wire(128, 100., report_kind=PLAIN_GLOBAL_SCALAR, read_key='line',
+                    read_scope=ReadScope.CTA, l2_reply_ticks=20.)
+        root = Work(100., {'VMEM':2., 'MEMORY_HBM':4.}, (0,), (1,),
+                    memory=Region('global:a', (((),0,2),), True), reads=True, wire=wire,
+                    backing_charges=(BackingCharge('MEMORY_HBM',128),),
+                    issue={'VMEM':1., 'MEMORY_HBM':4.}, completion={'MEMORY_HBM':4.},
+                    wave_services=(('VMEM',0,1.), ('VMEM',1,1.)))
+        proof = prepare_scalar_wave_load(hw, root)
+        parts = proof.admit(root, {0}).nodes
+        self.assertEqual([p.outputs[0] for p in parts[:-1]], [('wave-value',1,0), ('wave-value',1,1)])
+        self.assertEqual([p.inputs for p in parts[:-1]], [(('wave-value',0,0),), (('wave-value',0,1),)])
+        self.assertEqual([p.wire.bytes for p in parts[:-1]], [64,64])
+        self.assertEqual(work_totals(parts), work_totals([root]))
+        self.assertEqual(parts[-1].outputs, (1,))
+        self.assertEqual(parts[-1].inputs, tuple(p.outputs[0] for p in parts[:-1]))
+
+        follow = replace(root, inputs=(1,), outputs=(2,))
+        local = proof.admit(root, ()).nodes
+        later = prepare_scalar_wave_load(hw, follow).admit(follow, {1}).nodes
+        _, history = replay_streaming_device([([*local,*later],1.)], 1,1,1,
+                    placement=WavePlacement(4,2,2.), read_capacity=4096, l2_rate=1./64.)
+        self.assertEqual(history['device_port_work'], {'MEMORY_HBM':4., 'MEMORY_L2':2.})
+        self.assertEqual(history['l2_response_retimed_reads'], 2)
+        self.assertIsNone(prepare_scalar_wave_load(hw, replace(root, wire=replace(wire, bytes=64))))
+        self.assertIsNone(prepare_scalar_wave_load(hw, replace(root, wave_services=root.wave_services[:1])))

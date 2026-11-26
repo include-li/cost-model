@@ -19,7 +19,7 @@ from .clock_rows import (BLOCK_BITS, BLOCK_SIZE, ClockInputs, ClockRow, ClockRow
 from .resident_bound import cu_resident_is_bounded
 from .source_read_reuse import ReadScope, immutable_footprint_bound
 from .source_relative_reads import private_read_covers
-from .source_vmem_response import ORDERED_RAW_REPORTS, PLAIN_BUFFER
+from .source_vmem_response import ORDERED_RAW_REPORTS
 from .dispatch_program import ClockProgram, device_port, exclusive_ports, ordered_port_projection
 from ..execution import replay_result
 
@@ -214,8 +214,8 @@ class Timeline(Schedule):
                           and self.active_wire.tail == max(work.latency,(work.completion or {}).get('MEMORY_HBM',0.)))
             qualified = oob or (raw_report and work.logical_wave is None and
                                 (self.placement.waves == 1 or exact_waves == tuple(range(self.placement.waves))))
-            self.active_wave_report = bool(raw_report and self.active_wire.report_kind == PLAIN_BUFFER
-                                           and self.wave_vmem_returns is not None and work.wave_vmem_reply and work.logical_wave is not None
+            self.active_wave_report = bool(raw_report and self.wave_vmem_returns is not None
+                                           and work.wave_vmem_reply and work.logical_wave is not None
                                            and exact_waves == (work.logical_wave,)
                                            and self.active_wire.read_key is not None
                                            and self.active_wire.l2_reply_ticks is not None)

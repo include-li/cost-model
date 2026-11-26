@@ -5,10 +5,11 @@ from dataclasses import dataclass, replace
 from ..models.memory_service import BackingCharge
 from ..models.ttgir.ttgir_wave_lines import wave_admissions, wave_store_groups
 from .algebra import Work, proved_expansion
-from .memory import Region
+from .memory import CACHE_LINE_BYTES, Region
 from .source_cache_replay import Wire
 from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
-from .source_vmem_response import PLAIN_BUFFER, local_packet_reply_envelope, measured_wave_l2_reply
+from .source_vmem_response import (PLAIN_BUFFER, PLAIN_GLOBAL_SCALAR, local_packet_reply_envelope,
+                                   measured_wave_l2_reply)
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +47,45 @@ def _split_claims(work, participants, setup, *, allow_issue_only=False):
         return None
     totals = {port: sum(row.values()) for port, row in split.items()}
     return split, totals
+
+
+def prepare_scalar_wave_load(hw, work):
+    """Split a full-wave scalar report without claiming miss coalescence.
+
+    The original bill is exactly one cache-line request per issuing wave.
+    Each part keeps this request and the same bound read identity. Cold
+    misses still compete for HBM, including simultaneous misses to the
+    same line. Only a proved arrived L2 fill can change the response.
+    """
+    wire, waves = work.wire, hw.p.warps
+    if (not 1 < waves <= 16 or wire is None or wire.report_kind != PLAIN_GLOBAL_SCALAR
+            or wire.l2_reply_ticks is None or wire.read_key is None or wire.port_bytes
+            or wire.bytes != waves * CACHE_LINE_BYTES or wire.private_projection is not None
+            or not work.reads or work.writes or not isinstance(work.memory, Region) or not work.memory.complete
+            or len(work.outputs) != 1 or work.request or work.waits or work.barrier or work.gate or work.in_order
+            or work.backing_charges != (BackingCharge('MEMORY_HBM', wire.bytes),)):
+        return None
+    claims = _split_claims(work, set(range(waves)), setup=False)
+    if claims is None:
+        return None
+    split, totals = claims
+    transport = work.services['MEMORY_HBM'] / waves
+    completion = (work.completion or {}).get('MEMORY_HBM', work.services['MEMORY_HBM']) / waves
+    occupancy = (work.issue or {}).get('MEMORY_HBM', work.services['MEMORY_HBM']) / waves
+    report = replace(wire, bytes=CACHE_LINE_BYTES, tail=max(work.latency, completion))
+    value, = work.outputs
+    parts = []
+    for wave, issue in sorted(split['VMEM'].items()):
+        parts.append(Work(work.latency, {'VMEM':work.services['VMEM'] * issue / totals['VMEM'],
+                                        'MEMORY_HBM':transport}, work.inputs, (('wave-value', value, wave),),
+                          memory=work.memory, reads=True, source=work.source,
+                          issue={'VMEM':issue, 'MEMORY_HBM':occupancy}, completion={'MEMORY_HBM':completion},
+                          issue_scope=work.issue_scope, service_scope=work.service_scope, counter=work.counter,
+                          logical_wave=wave, wave_services=(('VMEM',wave,issue),), wire=report,
+                          backing_charges=(BackingCharge('MEMORY_HBM', CACHE_LINE_BYTES),), wave_vmem_reply=True))
+    parts.append(Work(0., inputs=tuple(p.outputs[0] for p in parts), outputs=work.outputs))
+    release = WaveMemoryRelease(tuple(parts), waves, work.device_expansion)
+    return release if release.admit(work, ()) is not None else None
 
 
 def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
