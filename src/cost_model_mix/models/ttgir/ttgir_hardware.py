@@ -1345,6 +1345,9 @@ class HardwareInference:
             out.add(self.primitive('v_mul_f32', 'valu', count, waves=waves, notes=note))
             out.add(self.primitive('v_exp_f32', 'sfu', count, waves=waves, notes=note))
             return out
+        if code == 'math.exp' and self.p.target == 'hip:gfx936' and typ.element == 'f32':
+            from .ttgir_lowering import fp32_exp
+            return fp32_exp(self, count, waves)
         if code.startswith('math.'):
             key = {'math.exp2':'v_exp_f32','math.exp':'v_exp_f32','math.log2':'v_log_f32','math.log':'v_log_f32','math.rsqrt':'v_rsq_f32','math.sqrt':'v_sqrt_f32','math.sin':'v_sin_f32','math.cos':'v_cos_f32'}.get(code)
             if key:
