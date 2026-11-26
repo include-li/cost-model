@@ -7,7 +7,6 @@ mask alignment and nested-region SSA visible instead of reducing IR to counts.
 """
 from dataclasses import dataclass, field
 from functools import lru_cache
-from pathlib import Path
 import hashlib
 import math
 import re
@@ -15,8 +14,8 @@ import re
 from .geometry import Expr, expression
 from .linear_layout import LayoutRegistry, balanced, split_top
 from .memory_access import MEMORY_OPS, cache_qualifiers
-from .safety import InputError, allowed_path, sha256
-from ...storage import read_text
+from .safety import InputError, allowed_path
+from ...storage import artifact_bytes
 
 SSA = r'%[-\w.$]+(?:#\d+)?'
 
@@ -158,6 +157,8 @@ class Program:
     hashes: dict = field(default_factory=dict)
     warnings: list = field(default_factory=list)
     num_ctas: int | None = None
+    selected_path: str | None = None
+    resource_estimate: dict | None = None
 
     def semantic_key(self):
         def region_key(region, names):
@@ -479,20 +480,40 @@ def singleton_reduction_axis(op):
     return None
 
 
-def read_program(record):
-    """Use an ordered TTGIR process bundle; never inspect any backend file."""
-    stages = record.get('ttgir_stages') or []
-    paths = [s.get('path') if isinstance(s,dict) else s for s in stages]
-    if record.get('ttgir') and record['ttgir'] not in paths: paths.append(record['ttgir'])
+def program_artifacts(record):
+    """Ordered TTGIR snapshots, including a separately supplied final artifact."""
+    paths = [allowed_path(stage['path'] if isinstance(stage, dict) else stage)
+             for stage in record.get('ttgir_stages') or ()]
+    if record.get('ttgir'):
+        primary = allowed_path(record['ttgir'])
+        if primary not in paths:
+            paths.append(primary)
     if not paths: raise InputError('A TTGIR artifact or process bundle is required')
-    selected = None; hashes = {}; resolved = []
-    for path in paths:
-        p = allowed_path(path)
-        if p.suffix not in ('.ttgir','.mlir'): raise InputError('Only TTGIR/MLIR stage files may be opened by the IR model')
-        text = read_text(p); hashes[str(p)] = hashlib.sha256(text.encode()).hexdigest(); resolved.append(str(p))
-        if re.search(r'tt\.func\s+(?:public\s+)?@',text): selected = text
-    if selected is None: raise InputError('TTGIR process bundle contains no GPU function')
-    program = Reader(selected).read(); program.paths = resolved; program.hashes = hashes
+    artifacts = {}
+    # Last occurrence wins, as does the last stage containing a GPU function.
+    for path in reversed(dict.fromkeys(reversed(paths))):
+        if path.suffix not in ('.ttgir', '.mlir'):
+            raise InputError('Only TTGIR/MLIR stage files may be opened by the IR model')
+        artifacts[str(path)] = artifact_bytes(path)
+    return artifacts
+
+
+def read_program(record):
+    return parse_program(program_artifacts(record))
+
+
+def parse_program(artifacts):
+    for path in reversed(artifacts):
+        text = artifacts[path][1].decode()
+        if re.search(r'tt\.func\s+(?:public\s+)?@', text):
+            break
+    else:
+        raise InputError('TTGIR process bundle contains no GPU function')
+    # Match text-mode newline handling while reporting the digest of the file bytes.
+    program = Reader(text.replace('\r\n', '\n').replace('\r', '\n')).read()
+    program.selected_path = path
+    program.paths = list(artifacts)
+    program.hashes = {path: entry[0] for path, entry in artifacts.items()}
     if program.wave_size != 64 or 'gfx936' not in program.target:
         raise InputError('Only the calibrated BW1000/gfx936 Wave64 target is supported')
     return program

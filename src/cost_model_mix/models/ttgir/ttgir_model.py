@@ -624,14 +624,14 @@ class TTGIRModel(TTGIRProgramModel):
             self.analysis_facts = previous
 
     def kernel(self,record,instance):
-        program = self.program(record);key=repr((record.get('ttgir'),record.get('ttgir_stages')))
+        program = self.program(record)
         # The typed-liveness/scratch estimate uses only compile-visible SSA and
         # layout facts. Runtime sizes, pids and the discrete DPP fusion witness
         # do not enter this resource estimate, so repeated instances can share
         # the same proof instead of redoing it at every domain representative.
-        if key not in self.resource_cache:
-            self.resource_cache[key]=HardwareInference(program,self.cal).resources()
-        resources=json.loads(json.dumps(self.resource_cache[key]))
+        if program.resource_estimate is None:
+            program.resource_estimate=HardwareInference(program,self.cal).resources()
+        resources=json.loads(json.dumps(program.resource_estimate))
         return program,SimpleNamespace(resources=resources,metadata={},hashes=program.hashes,paths={})
 
     def regions(self,program,instance,context):

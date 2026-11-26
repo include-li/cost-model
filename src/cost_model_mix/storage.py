@@ -47,6 +47,15 @@ def _verified_entry(path):
     return path, None
 
 
+def artifact_bytes(path):
+    """Return the raw bytes and their digest from the same read."""
+    p, entry = _verified_entry(resource_path(path))
+    if entry is not None and entry[1] is not None:
+        return entry
+    data = p.read_bytes()
+    return hashlib.sha256(data).hexdigest(), data
+
+
 def digest(path):
     p, entry = _verified_entry(resource_path(path))
     if entry is not None:
