@@ -3,8 +3,8 @@
 ## 硬件和 lowering 证据
 
 - 智源实机枚举 [`flagos/HARDWARE.md`](../../../../flagos/HARDWARE.md)记录 gfx936、wave64、80 CU、8 MiB L2、每 CU 64 KiB LDS。资料没有公开芯片内部 HBM bank 映射、在途 miss 合并规则，也不凭机器名认定板卡商业 SKU。定量价格只用项目已存的同设备 [raw-buffer/L2 校准](bw1000-raw-buffer-l2-clocks.md)，不移植 AMD 数值。
-- 父仓同工作树的 HCU `BufferLoadOpConversion` 按 AxisInfo、mask 对齐和每线程寄存器组发出 raw buffer 请求。`BufferEmitter::fillCommonArgs` 将元素偏移乘元素字节数，未经掩码允许的 lane 选 `0x80000000` OOB 偏移，`soffset` 为 0。因此，未知掩码不是已知 OOB，也不意味着所有 wave 拿到同一组有效地址；所依赖的索引和谓词仍必须先就绪。
-- LLVM AMDGPU 的 VMEM 等待语义区分指令发射与结果可用；这只用来核对机制，具体 HCU 延迟及 queue 服务仍取同机既有表。静态诊断参考冻结的 TTGIR、ABI 和后端产物；选优路径不解析 ISA，不读取任何候选的计时或身份作为特征。
+- 父仓同工作树的 HCU [`BufferLoadOpConversion`](../../third_party/hcu/lib/TritonHCUGPUToLLVM/LoadStoreOpToLLVM.cpp#L715) 按 AxisInfo、mask 对齐和每线程寄存器组发出 raw buffer 请求。 [`BufferEmitter::fillCommonArgs`](../../third_party/hcu/lib/TritonHCUGPUToLLVM/BufferOpsEmitter.cpp#L246) 将元素偏移乘元素字节数，未经掩码允许的 lane 选 `0x80000000` OOB 偏移，`soffset` 为 0。因此，未知掩码不是已知 OOB，也不意味着所有 wave 拿到同一组有效地址；所依赖的索引和谓词仍必须先就绪。
+- [LLVM AMDGPU](https://llvm.org/docs/AMDGPUUsage.html) 文档的 VMEM 等待语义用于核对指令发射与结果可用的区别，[海光光合开发者社区](https://developer.hpccube.com/) 入口未提供本轮所需的芯片队列或 bank 细节。HCU 延迟及 queue 服务仍取同机既有校准。静态诊断参考冻结的 TTGIR、ABI 和后端产物；选优路径不解析 ISA，不读取任何候选的计时或身份作为特征。
 
 ## 模型改动
 
@@ -14,6 +14,15 @@
 
 独立地，若旧校准已为一条请求判定了 half-wave drain 增量，细图只在对应 wave 加该增量；粗图仍保留原最大值。冷/热基准价、所有 VMEM 和 HBM 服务不变。未能细化或缺少匹配时继续原包络。
 
-## 固定验收口径
+## 两池验收与同机对照
 
-只在 `pools55-20261117-r2` 中的 `cp_gather_indexer_k_quant_cache`（218）和 `megamoe`（310）上验收。先完成并冻结 TTGIR-only 实际选择，再用原封存 GPU 均值和 `1.03×` 阈值复核；同分档中有快项不等于实际选中。
+2026-11-26，智源 v133 源码 `2caea56`（快照 `f2caecb2d258`）。按 `pools55-20261117-r2` 串行跑两个完整池，池内 8 个 CPU worker。1,307 项 CPU 回归、528/528 有效 TTGIR、0 次 ISA 评分、0 次超时。先冻结实际选择，再独立核对 21,080 个已封存 GPU 样本及两个传输清单；不重测 GPU。GPU 近优按冻结均值 `≤1.03×`，不是模型同分档覆盖率。
+
+| 算子 | 池大小 | 实选 / 最快，µs | TTGIR 实选 | 池内墙钟（v131 → v133） |
+|---|---:|---:|---|---:|
+| `cp_gather_indexer_k_quant_cache` | 218 | 12.068 / 11.912 | +1.31%，近优 | 102.09 → 115.25 s（+12.89%） |
+| `megamoe` | 310 | 2919.770 / 2919.770 | 严格第一 | 46.62 → 46.63 s |
+
+完整活动墙钟 **153.48 → 166.63 s（+8.56%）**，不等于编译或 kernel 时间。v131 在相同冻结池、配置（除快照绝对路径）、校准、设备和 worker 设置下已选中相同 layout，故这次不是把 v131 的 3% 率从 0/2 提到 2/2。`cp_gather_indexer_k_quant_cache` 的 `cu_seqlen → block_table → K cache/scale` 路径所在池有 172 项分数位级变化（141 项绝对差大于 `10⁻⁶` ticks），排序改变但实选未变。`megamoe` 的 `topk_idx → 专家权重` 路径两个调用仍采用保守价格，310 项分数位级一致；不假定专家缓存热或改变最优项。机制改动的池内精度影响仅作上述陈述，不把测试扩写成全 55 池结论。
+
+[逐池数据](../validation/cost-reconstruction-indirect-v133-20261126/evaluation/operators.csv) · [验收汇总](../validation/cost-reconstruction-indirect-v133-20261126/evaluation/summary.json) · [v131 配对复算](../validation/cost-reconstruction-indirect-v133-20261126/evaluation/paired-v131-audit.json) · [源码与归档校验](../validation/cost-reconstruction-indirect-v133-20261126/evidence-receipt.json)
