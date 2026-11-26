@@ -21,7 +21,7 @@ def _caller(model, spec, instance):
             raise Unscorable('multi-stage plan requires genuine caller IR', 'missing_caller')
         return [(records[0], instance, None)], [], [
             'complete supplied single-stage task; task-boundary completeness is an input-preparation obligation',
-            'shape-derived grid if no explicit caller grid']
+            'bare TTGIR uses declared CTA grid or interprets sizes.total_items as CTA count']
     ir = read_json(upper)
     if ir.get('dialect') == 'compiler_operator_graph.v1':
         try:

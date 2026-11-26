@@ -159,6 +159,7 @@ class Program:
     num_ctas: int | None = None
     selected_path: str | None = None
     resource_estimate: object | None = None
+    target_defaulted: bool = False
 
     def semantic_key(self):
         def region_key(region, names):
@@ -311,8 +312,10 @@ class Reader:
         attributes = self.text[:fm.start()]
         def attr(name,default):
             m = re.search(r'"?'+re.escape(name)+r'"?\s*=\s*(\d+)',attributes); return int(m.group(1)) if m else default
-        target = re.search(r'ttg.target\s*=\s*"([^"\n]+)"',attributes)
-        return Program(self.text,LayoutRegistry(self.text),arguments,root,self.values,self.operations,fm.group(1),attr('ttg.num-warps',1),attr('ttg.threads-per-warp',64),('hip:gfx936' if not target or target.group(1) == 'gfx936' else target.group(1)),warnings=self.warnings,num_ctas=attr('ttg.num-ctas',None))
+        target = re.search(r'"?ttg\.target"?\s*=\s*"([^"\n]*)"', attributes)
+        arch = target.group(1) if target else 'hip:gfx936'
+        return Program(self.text,LayoutRegistry(self.text),arguments,root,self.values,self.operations,fm.group(1),attr('ttg.num-warps',1),attr('ttg.threads-per-warp',64),'hip:gfx936' if arch == 'gfx936' else arch, warnings=self.warnings,
+                       num_ctas=attr('ttg.num-ctas',None), target_defaulted=target is None)
 
     def region(self,start,outer,loop_bindings=None):
         region = Region(self.uid()); scope = dict(outer); scope.update(loop_bindings or {})
