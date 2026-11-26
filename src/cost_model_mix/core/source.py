@@ -30,7 +30,7 @@ from .source_membar import (large_conversion_at_zero, local_barriers, only_trans
                            plain_explicit_lds_ceiling, scratch_last_phase)
 from .source_device_packets import attach_memory_packets, expand_memory, expand_mixed_cohort, packet_proof, single_masked_reply_quota
 from .source_ticket_packets import ticket_packets
-from .source_vmem_response import buffer_replies
+from .source_vmem_response import buffer_replies, scalar_global_reply
 from .source_wave_memory import prepare_wave_load, prepare_wave_store, split_register_packet_waves
 from .source_epilogue import schedule_store_preparation
 from .source_register_pointwise import POINTWISE_REGISTERS, expose_register_pointwise
@@ -466,6 +466,11 @@ def replay_work(hw, op, plan, inputs, outputs):
                 packet = plan.issue_packets[0]
                 if 'address_setup' not in packet:
                     report, hot = replies[0]
+                    wire = replace(wire, report_kind=report, l2_reply_ticks=hot)
+            elif (op.opcode == 'tt.load' and wire.read_key is not None and plan.cold_raw is None
+                  and set(services) == {'VMEM', 'MEMORY_HBM'}):
+                report, hot = scalar_global_reply(hw, op, plan)
+                if report:
                     wire = replace(wire, report_kind=report, l2_reply_ticks=hot)
     work = Work(plan.latency, services, inputs, outputs, region if not plan.oob_buffer_report else '',
                 plan.reads and not plan.oob_buffer_report, plan.writes,

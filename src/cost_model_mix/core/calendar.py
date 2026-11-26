@@ -19,7 +19,7 @@ from .clock_rows import (BLOCK_BITS, BLOCK_SIZE, ClockInputs, ClockRow, ClockRow
 from .resident_bound import cu_resident_is_bounded
 from .source_read_reuse import ReadScope, immutable_footprint_bound
 from .source_relative_reads import private_read_covers
-from .source_vmem_response import PLAIN_BUFFER
+from .source_vmem_response import ORDERED_RAW_REPORTS, PLAIN_BUFFER
 from .dispatch_program import ClockProgram, device_port, exclusive_ports, ordered_port_projection
 from ..execution import replay_result
 
@@ -198,23 +198,24 @@ class Timeline(Schedule):
         if (self.vmem_order_known or self.track_unmatched_vmem) and (
                 work.counter == 'vmem' or work.request == 'vmem' or work.services.get('VMEM', 0.)
                 or any(isinstance(p, str) and p.startswith('MEMORY_') for p in work.services)):
-            # LLVM SIInsertWaitcnts classifies ordinary buffer loads as one
-            # ordered no-sampler reply class. Do not assume that across a
-            # different native event kind or an unbound aggregate.
+            # GFX9 SIInsertWaitcnts handles ordinary GLOBAL and BUFFER
+            # loads as no-sampler VMEM reports, unlike images or memory
+            # that can take either shared or global routing. Require a
+            # shaped, measured source witness before refining a reply.
             occupancy = work.services if work.issue is None else work.issue
             exact_waves = tuple(sorted(w for p, w, amount in work.wave_services if p == 'VMEM' and amount > 0.))
             oob = (work.oob_buffer_report and self.placement.waves == 1 and not work.reads and
                    not work.writes and self.active_wire is None and set(work.services) <= {'VMEM', 'VALU'}
                    and occupancy.get('VMEM', 0.) > 0.)
             raw_report = (work.reads and not work.writes and self.active_wire is not None
-                          and self.active_wire.report_kind == PLAIN_BUFFER
+                          and self.active_wire.report_kind in ORDERED_RAW_REPORTS
                           and not self.active_wire.port_bytes and set(work.services) == {'VMEM','MEMORY_HBM'}
                           and occupancy.get('MEMORY_HBM',0.) > 0.
                           and self.active_wire.tail == max(work.latency,(work.completion or {}).get('MEMORY_HBM',0.)))
             qualified = oob or (raw_report and work.logical_wave is None and
                                 (self.placement.waves == 1 or exact_waves == tuple(range(self.placement.waves))))
-            self.active_wave_report = bool(raw_report and self.wave_vmem_returns is not None
-                                           and work.wave_vmem_reply and work.logical_wave is not None
+            self.active_wave_report = bool(raw_report and self.active_wire.report_kind == PLAIN_BUFFER
+                                           and self.wave_vmem_returns is not None and work.wave_vmem_reply and work.logical_wave is not None
                                            and exact_waves == (work.logical_wave,)
                                            and self.active_wire.read_key is not None
                                            and self.active_wire.l2_reply_ticks is not None)
