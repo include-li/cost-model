@@ -1295,7 +1295,7 @@ class HardwareInference:
         return first is not None
 
     def arithmetic(self,op):
-        if not op.results: return Plan()
+        if not op.results: return Plan(unknown={'unmodeled_ttgir_operation:'+op.opcode: 1.})
         typ = op.results[0].typ; count = self.layout(typ).unique_extent('register') if typ.shape else 1
         # A logical TTGIR scalar is replicated into every executing wave.
         # Its lack of a tensor shape is not a once-per-workgroup execution
