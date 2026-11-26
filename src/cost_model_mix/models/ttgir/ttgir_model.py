@@ -630,8 +630,8 @@ class TTGIRModel(TTGIRProgramModel):
         # do not enter this resource estimate, so repeated instances can share
         # the same proof instead of redoing it at every domain representative.
         if program.resource_estimate is None:
-            program.resource_estimate=HardwareInference(program,self.cal).resources()
-        resources=json.loads(json.dumps(program.resource_estimate))
+            program.resource_estimate=HardwareInference(program,self.cal).analyze_resources()
+        resources=json.loads(json.dumps(program.resource_estimate.estimate))
         return program,SimpleNamespace(resources=resources,metadata={},hashes=program.hashes,paths={})
 
     def regions(self,program,instance,context):

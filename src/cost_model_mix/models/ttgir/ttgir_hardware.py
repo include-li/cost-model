@@ -44,6 +44,12 @@ def pessimistic_axis_info(value, attribute):
     return False
 
 
+@dataclass(frozen=True)
+class ResourceAnalysis:
+    estimate: dict
+    pressure_recipe: tuple | None
+
+
 @dataclass
 class Plan:
     latency: float = 0.
@@ -1601,6 +1607,9 @@ class HardwareInference:
         return self.compiler_component_groups(value,ignore_affine_constants=True)
 
     def resources(self):
+        return self.analyze_resources().estimate
+
+    def analyze_resources(self):
         # Map zero-copy views and loop-carried SSA to storage roots. Charging
         # each broadcast/reshape or every loop phi as a new allocation would
         # grossly overstate VGPRs and manufacture spills.
@@ -1692,15 +1701,15 @@ class HardwareInference:
         # fixed reserve and no automatic halfword packing are allocation facts.
         from .ttgir_pressure import can_trace_pressure, pressure_trace
         from ...core.hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
-        self.p.pressure_recipe = (({uid:root(uid) for uid in self.p.values}, packed_words, storage_words,
+        recipe = (({uid:root(uid) for uid in self.p.values}, packed_words, storage_words,
                                    frozenset(op.uid for op in self.p.operations if register_alias(op)))
                                   if peak>GFX936_PACKED_VGPR_ADDRESSABLE and can_trace_pressure(self.p) else None)
-        self.p.pressure_events = (pressure_trace(self.p, root, packed_words, GFX936_PACKED_VGPR_ADDRESSABLE, register_alias)
+        pressure_events = (pressure_trace(self.p, root, packed_words, GFX936_PACKED_VGPR_ADDRESSABLE, register_alias)
                                   if packed_peak > GFX936_PACKED_VGPR_ADDRESSABLE else {})
-        events = self.p.pressure_events.values()
+        events = pressure_events.values()
         writes = sum(words for e in events for _, words in (*e.before, *e.after))
         reloads = sum(words for e in events for _, words in e.reloads)
-        return {'num_waves':self.p.warps,'wavefront_size':self.p.wave_size,'vgpr':max(peak,1),'vgpr_lower':max(packed_peak,1),'vgpr_upper':max(peak,1),'sgpr':0,'private_bytes':0,
+        return ResourceAnalysis({'num_waves':self.p.warps,'wavefront_size':self.p.wave_size,'vgpr':max(peak,1),'vgpr_lower':max(packed_peak,1),'vgpr_upper':max(peak,1),'sgpr':0,'private_bytes':0,
                 'fixed_lds_bytes':0,'shared_bytes':shared_peak,'max_workgroup_size':self.p.warps*self.p.wave_size,
                 'resource_evidence':'TTGIR symbolic typed-liveness/scratch estimate; no backend resource metadata',
                 'resource_estimate_details':{'live_vgpr_words_peak':peak,'live_vgpr_words_peak_range':[packed_peak,peak],'address_exec_reserve_words':0,'reserve_provisional':False,'explicit_shared_peak':explicit_peak,'transient_scratch_peak':scratch_peak,
@@ -1708,4 +1717,4 @@ class HardwareInference:
                                              'allocator_exact':False,
                                              'packed_private_traffic_witness':{'store_words_per_lane':writes,'reload_words_per_lane':reloads,
                                                   'physical_vgpr_namespace':GFX936_PACKED_VGPR_ADDRESSABLE,
-                                                  'contract':'single-block packed data materialization, not observed spill placement'}}}
+                                                  'contract':'single-block packed data materialization, not observed spill placement'}}}, recipe)
