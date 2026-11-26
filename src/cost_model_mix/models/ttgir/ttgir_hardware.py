@@ -82,6 +82,7 @@ class Plan:
     register_reduce_suffix: object = None
     component_circuit: object = None
     fixed_wave_math: bool = False  # bundle owns wave-local VCC/MODE; not split across its components
+    wave_private_circuit: object = None  # one component; requires a private wave release fence
     integer_quotient: int | None = None
     integer_alias: int | None = None
     independent_shuffle_index: tuple = ()  # index Plan, data-transfer Plan
