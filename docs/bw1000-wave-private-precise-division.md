@@ -27,3 +27,9 @@ LLVM `f6ded0be89` 的 `SITargetLowering::LowerFDIV32`：先分别缩放分子和
 HCU `ElementwiseOpToLLVM.cpp::ExpOpConversionApprox` 明确为 `fmul(log2(e), x)` 后调用 `llvm.exp2.f32`。把原有 nominal `v_mul_f32` / `v_exp_f32` 计费接成两顶点 SSA DAG，将 VALU 和 SFU 的预约及其返回分开；不推断 FTZ 或改动既有 denorm 时延假设。同类管线沿用 wave owner、原 work 和内部／外部寄存器就绪证明。没有连带启用旧 v109 的 BF16 corridor、地址对照或未确认的 log 规则。
 
 智源 `75805949e349` 重评全部 651 TTGIR（0 ISA）、通过 1,304 项 CPU 检查，380.98 秒。Qwen 实选从 `31b8066b` 的 14.796 µs 改成 16-wave 无 shuffle `e30cc48f` 的 13.248 µs，仍比同池冻结最快 12.516 µs 慢 **5.85%**，尚未过 3%。MHC 逐位不变且过 3%；Silu 实选未变。Qwen 三代表同一物理 CTA 128、图细节 `packets_and_waves`，都保持 384 次 scalar L2 RAW 改写、640 次冷重叠；排序变化不来自停用 cache 证明或缩减回放范围。[全池](../validation/cost-reconstruction-fused-store-v128-20261126/evaluation/summary.json) · [回放核对](../validation/cost-reconstruction-fused-store-v128-20261126/exp-retime-audit.jsonl)
+
+## v130：未保留扩大到同驻留窗口的试验
+
+将 v127 的同 wave VCC 指令级依赖试探性扩展到单驻留窗口的多 CTA。MHC 与 Silu 全分数相同，但 Qwen 的实际选择由 `e30cc48f`（13.248 µs）退到 `10fc35f4`（15.252 µs）；651/651 TTGIR、0 ISA、1,305 项检查通过，总壁钟 398.04 秒（v129 386.29）。[完整结果](../validation/cost-reconstruction-fused-store-v130-20261126/evaluation/summary.json)
+
+这不是图粗化或少回放导致的现象：[关键点复核](../validation/cost-reconstruction-fused-store-v130-20261126/resident-divide-audit.jsonl)仍为 `packets_and_waves`、128 个物理 CTA，16-wave 仍为 6144 次暖响应和 640 次冷重叠。`e30cc48f` 上升到 7747.79、`f1a365a3` 上升到 7451.96，单 CTA 的检查不能证明扩展在共同驻留时给出更好的选择。生产保留 v129 的独立逐 wave 标量报告，恢复 v127 单 CTA 除法事件范围。[仅供复盘的实验差异](../validation/cost-reconstruction-fused-store-v130-20261126/resident-detail.diff)
