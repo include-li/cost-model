@@ -47,6 +47,9 @@ def register_packet_frontier(hw, reader, normalized):
     (register indices, clock token). VMEM tokens are already in its expansion.
     The caller must prove ownership/coverage at the consumer separately.
     """
+    if len(reader.outputs) == 1 and reader.device_expansion is not None:
+        groups = getattr(reader.device_expansion, 'register_results', ())
+        return (None, groups) if groups else None
     if not reader.source_lowering or len(reader.outputs) != 1:
         return None
     producer, plan = reader.source_lowering
@@ -64,22 +67,7 @@ def register_packet_frontier(hw, reader, normalized):
                 subregs.extend(r | (1 << bit) for r in tuple(subregs))
         return modified, tuple((tuple(reg | r for r in subregs), raw[reg]) for reg in stream.registers)
 
-    from .source_device_packets import packet_proof
-    quotas = packet_proof(plan)
-    expansion = reader.device_expansion
-    if quotas is None or expansion is None or expansion.kind != 'vmem_requests':
-        return None
-    if len(quotas) != len(plan.issue_packets):
-        return None
-    exported = {v for part in expansion.nodes for v in part.outputs}
-    groups = []
-    for i, packet in enumerate(plan.issue_packets):
-        first, width = packet['register_group'], packet['vector_elements']
-        token = ('device-packet', producer.uid, i)
-        if width <= 0 or token not in exported:
-            return None
-        groups.append((tuple(range(first, first + width)), token))
-    return None, tuple(groups)
+    return None
 
 
 def register_group_budget(groups):

@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 import unittest
+from cost_model_mix.core.source_device_packets import bind_register_results
 
 from cost_model_mix.core.algebra import Schedule, Work, proved_expansion, work_totals
 from cost_model_mix.core.source_device_packets import expose_packets
@@ -20,7 +21,7 @@ class RegisterViewFrontiers(unittest.TestCase):
         reshape = SimpleNamespace(uid=2, opcode='tt.reshape', operands=(a,), results=(b,))
         split = SimpleNamespace(uid=3, opcode='tt.split', operands=(b,), results=(c, d))
         hw = SimpleNamespace(p=SimpleNamespace(operations=(load, reshape, split)), layout=lambda v: v)
-        packets = tuple(Work(ticks, {'VMEM': 1.}, reads=True, outputs=(('device-packet', 1, i),))
+        packets = tuple(Work(ticks, {'VMEM': 1.}, reads=True, outputs=(('load-completion', i),))
                         for i, ticks in enumerate((10., 40.)))
         whole = Work(41., {'VMEM': 2.}, outputs=('packed',), reads=True, source=7)
         plan = SimpleNamespace(lds_packet_stream=None, packet_quota=SimpleNamespace(by_packet=(64, 64)),
@@ -28,6 +29,7 @@ class RegisterViewFrontiers(unittest.TestCase):
         whole.device_expansion = proved_expansion(whole, (*packets, Work(0., inputs=tuple(p.outputs[0] for p in packets),
                                                                          outputs=whole.outputs)), 'vmem_requests')
         whole.source_lowering = load, plan
+        whole.device_expansion = bind_register_results(whole.device_expansion, plan.issue_packets)
         nodes = [whole, Work(0., inputs=('packed',), outputs=('view',), source_operation=2),
                  Work(0., inputs=('view',), outputs=('first', 'second'), source_operation=3),
                  Work(8., inputs=('first',), outputs=('consumed',))]

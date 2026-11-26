@@ -31,6 +31,8 @@ class TTGIRProgramModel(TTGIRBaseModel):
                 family = ExpressionFacts(family_key)
                 self.expression_families[family_key] = family
             program.expression_facts = family if acyclic_fact_graph(program) else None
+            if key not in self.program_cache and len(self.program_cache) >= 64:
+                self.program_cache.pop(next(iter(self.program_cache)))
             self.program_cache[key] = program
         resolution=getattr(self,'iteration_resolution',None)
         program.analysis_policy=dict(getattr(self,'analysis_policy',{}))

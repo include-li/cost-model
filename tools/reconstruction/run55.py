@@ -17,6 +17,7 @@ import time
 import traceback
 
 from cost_model_mix.api import Predictor
+from cost_model_mix.selection import shared_layer_input, stops_operator
 from cost_model_mix._resources import prediction_config
 from cost_model_mix.execution import RequestAnalysisSession, execution_scope, fast_prediction
 from cost_model_mix.inputs import validate_request
@@ -85,13 +86,14 @@ def one(entry, output, jobs, input_facts=None, mode='mix', compact_ttgir=False):
             pending = {workers.submit(score, candidate, layer): candidate['id'] for candidate in candidates}
             progress['layers'][layer] = {'requested': len(candidates), 'completed': 0}
             last_update = 0.
+            shared = shared_layer_input(request['candidates'], layer)
             stop = None
             for future in as_completed(pending):
                 cid = pending[future]
                 if future.cancelled():
                     row = {'status': 'unscorable', 'score': None, 'layer': layer,
-                           'execution_status': 'completed', 'analysis_invoked': False,
-                           'reason_code': 'runtime_data_dependent_control',
+                           'execution_status': 'cancelled', 'analysis_invoked': False,
+                           'reason_code': 'operator_stop_cancelled',
                            'reason': 'Operator analysis stopped after a proved runtime control dependency'}
                 else:
                     try:
@@ -101,7 +103,7 @@ def one(entry, output, jobs, input_facts=None, mode='mix', compact_ttgir=False):
                                'execution_status': 'failed', 'analysis_invoked': True,
                                'reason_code': 'worker_failure', 'reason': str(error)}
                 rows[cid] = row
-                if row.get('reason_code') == 'runtime_data_dependent_control' and stop is None:
+                if stops_operator(row, shared) and stop is None:
                     stop = cid
                     for task in pending:
                         task.cancel()

@@ -69,10 +69,16 @@ class SelectionContract(unittest.TestCase):
         self.assertEqual(result['calls']['isa'], 0)
 
     def test_late_runtime_control_discards_earlier_result(self):
-        result = self.choose({'0': good(1), '1': {'status': 'unscorable', 'reason_code': 'runtime_data_dependent_control'}}, {})
+        result = self.choose({'0': good(1), '1': {'status': 'unscorable', 'failure_scope': 'operator', 'reason_code': 'runtime_data_dependent_control'}}, {})
         self.assertIsNone(result['selected_candidate'])
         self.assertEqual(result['calls']['isa'], 0)
         self.assertEqual(len(result['unjudged_layouts']), 3)
+
+    def test_candidate_control_does_not_stop_other_candidates(self):
+        result = self.choose({'0': good(1), '1': {'status': 'unscorable', 'failure_scope': 'stage',
+                              'reason_code': 'runtime_data_dependent_control'}, '2': good(3)}, {'0': good(2)})
+        self.assertEqual(result['selected_candidate'], '0')
+        self.assertNotIn('operator_stop', result)
 
     def test_fast_preserves_every_score_and_failure(self):
         full = self.choose({'0': good(1), '1': good(1), '2': good(2)}, {'1': good(8)})

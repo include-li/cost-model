@@ -57,7 +57,8 @@ class Price:
 class Calibration:
     def __init__(self,root,device=None):
         self.root=allowed_path(prediction_config({'calibration_root':str(root)})['calibration_root'])
-        if 'microbench' not in str(self.root):raise InputError('Calibration source must be declared primitive data, not operator timings.')
+        if not (self.root/'manifest.json').is_file() and 'microbench' not in str(self.root):
+            raise InputError('Legacy primitive tables require a declared microbenchmark root')
         self.tables={};self.hashes={}
         hardware=reference_root('isa')/'calibration/hardware_profile.json'
         self.device=device if device is not None else json.loads(hardware.read_text())
