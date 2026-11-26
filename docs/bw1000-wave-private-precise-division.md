@@ -21,3 +21,9 @@ LLVM `f6ded0be89` 的 `SITargetLowering::LowerFDIV32`：先分别缩放分子和
 对已证明的单组件、全 wave、共享 SIMD 以及明确单 CTA 的场景，复用 `LowerFDIV32` 指令依赖而非整段占住 VALU 校正预约。缩放、倒数、FMA 校正及 fixup 都保持原 opcode 与独立 gfx936 原价和依赖；同 wave 私有状态仍要等最后的 fixup 结果才释放，不能跨组件抢占 VCC。已定事件预算外或非单 CTA 仍走生产 phase 方案，不把分数组合特化为某个候选。
 
 智源 `708c98ae64df` 完整 651/651 TTGIR、0 ISA、1,303 项检查，385.08 秒（v126 379.75）；1/3。8-wave `621a7a16` 2474.73→2465.43 ticks，16-wave `801e389e` 基本不变，4-wave 首选不变；MHC/Qwen 全分数不变。[完整结果](../validation/cost-reconstruction-fused-store-v127-20261126/evaluation/summary.json) · [实际 wave circuit](../validation/cost-reconstruction-fused-store-v127-20261126/silu-divide-provenance.jsonl)
+
+## v128：单独处理 FP32 exp 的 scale→SFU 边
+
+HCU `ElementwiseOpToLLVM.cpp::ExpOpConversionApprox` 明确为 `fmul(log2(e), x)` 后调用 `llvm.exp2.f32`。把原有 nominal `v_mul_f32` / `v_exp_f32` 计费接成两顶点 SSA DAG，将 VALU 和 SFU 的预约及其返回分开；不推断 FTZ 或改动既有 denorm 时延假设。同类管线沿用 wave owner、原 work 和内部／外部寄存器就绪证明。没有连带启用旧 v109 的 BF16 corridor、地址对照或未确认的 log 规则。
+
+智源 `75805949e349` 重评全部 651 TTGIR（0 ISA）、通过 1,304 项 CPU 检查，380.98 秒。Qwen 实选从 `31b8066b` 的 14.796 µs 改成 16-wave 无 shuffle `e30cc48f` 的 13.248 µs，仍比同池冻结最快 12.516 µs 慢 **5.85%**，尚未过 3%。MHC 逐位不变且过 3%；Silu 实选未变。Qwen 三代表同一物理 CTA 128、图细节 `packets_and_waves`，都保持 384 次 scalar L2 RAW 改写、640 次冷重叠；排序变化不来自停用 cache 证明或缩减回放范围。[全池](../validation/cost-reconstruction-fused-store-v128-20261126/evaluation/summary.json) · [回放核对](../validation/cost-reconstruction-fused-store-v128-20261126/exp-retime-audit.jsonl)

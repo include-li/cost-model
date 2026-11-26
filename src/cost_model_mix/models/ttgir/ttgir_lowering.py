@@ -158,6 +158,16 @@ class ScalarCircuit:
         return out
 
 
+def fp32_exp(hardware, count, waves):
+    """HCU's nominal math.exp: fmul(log2(e), x) followed by exp2."""
+    c = ScalarCircuit(hardware, count, waves)
+    exponent = c.add('v_mul_f32', label='Convert the exponent to base two')
+    exp = c.add('v_exp_f32', exponent, kind='sfu', label='Evaluate exp2 of the scaled exponent')
+    # Same primitive costs as the original TTGIR proxy. Denorm handling
+    # is still not inferred from non-TTGIR compiler configuration.
+    return c.result(exp, 'HCU FP32 exp base conversion and SFU result', source=SOURCE+':ExpOpConversionApprox')
+
+
 def ieee_fdiv32(hardware,count,waves):
     """LLVM LowerFDIV32's IEEE scale/refine/fixup DAG, without ISA reads.
 

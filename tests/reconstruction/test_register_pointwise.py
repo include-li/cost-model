@@ -91,3 +91,19 @@ class RegisterPointwise(TestCase):
         state = Schedule().run([*inputs,*wave.nodes])
         self.assertLess(max(state.values[('wave-value',2,0)].values()), 90.)
         self.assertEqual(max(state.values[2].values()), 120.)
+
+    def test_fp32_exp_uses_sfu_only_after_the_base_conversion(self):
+        from types import SimpleNamespace as NS
+        from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+        from cost_model_mix.models.ttgir.ttgir_lowering import fp32_exp
+
+        def primitive(op, kind, count, waves, notes):
+            port = kind.upper()
+            return Plan(latency=3., demand={port: 2.*waves}, lookups=[
+                {'primitive':op, 'price':{'resource':port, 'interval':2.}, 'inferred_instructions_per_wave':1.}])
+
+        plan = fp32_exp(NS(primitive=primitive), 2, 4)
+        self.assertEqual(plan.demand, {'VALU':16., 'SFU':16.})
+        self.assertEqual([(v.resource, v.parents) for v in plan.component_circuit.instructions],
+                         [('VALU',()), ('SFU',(0,))])
+        self.assertFalse(plan.fixed_wave_math)
