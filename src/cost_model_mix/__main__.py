@@ -20,6 +20,7 @@ def main():
             command.add_argument('--request', required=True)
         if name == 'predict':
             command.add_argument('--mode', choices=MODES)
+            command.add_argument('-j', '--jobs', type=int, help='Maximum CPU workers (ttgir-only)')
             command.add_argument('--diagnostics', choices=('full','minimal'), default='full')
             command.add_argument('--output-mode', choices=('fast','evidence'), default='evidence')
             command.add_argument('--ttgir-timeout', type=float, help='Positive TTGIR analysis wall budget in seconds (default 180)')
@@ -44,15 +45,24 @@ def main():
         if getattr(args, 'ttgir_timeout', None) is not None:
             if args.ttgir_timeout <= 0 or not __import__('math').isfinite(args.ttgir_timeout): parser.error('TTGIR timeout must be finite and positive')
             config['prediction'].setdefault('analysis_timeouts_by_layer', {})['ttgir'] = args.ttgir_timeout
-        predictor = Predictor(config['prediction'])
+        if getattr(args, 'jobs', None) is not None:
+            if args.jobs < 1:
+                parser.error('--jobs must be a positive integer')
+            if (args.mode or config['prediction'].get('mode', 'mix')) != 'ttgir-only':
+                parser.error('--jobs requires --mode ttgir-only')
         request = read_json(args.request)
         if args.command == 'predict':
-            prediction = predictor.predict(request, args.mode, diagnostics=args.diagnostics, output_mode=args.output_mode)
+            with Predictor(config['prediction']) as predictor:
+                prediction = predictor.predict(request, args.mode, diagnostics=args.diagnostics,
+                                               output_mode=args.output_mode, jobs=args.jobs)
             write_json(args.output, prediction)
             result = {key: prediction[key] for key in
                       ('request_id', 'mode', 'selection_strategy', 'comparison_count', 'calls',
                        'best_candidate_set', 'selected_candidate', 'selection_layer')}
+            if prediction.get('execution_status') == 'incomplete':
+                result.update(execution_status='incomplete', execution_failure=prediction['execution_failure'])
         else:
+            predictor = Predictor(config['prediction'])
             result, failed = {}, False
             for mode in validate_modes(args.modes):
                 try:
@@ -72,7 +82,8 @@ def main():
         result = run(args.pool, args.config, args.output,
                      validate_modes(args.modes) if args.modes else None)
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return int(args.command == 'run-suite' and not result.get('successful', False))
+    return int(result.get('execution_status') == 'incomplete' or
+               (args.command == 'run-suite' and not result.get('successful', False)))
 
 
 if __name__ == '__main__':

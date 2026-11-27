@@ -196,7 +196,7 @@ class TTGIRCalibrationView:
         self.atomic_contracts=AtomicContracts(json.loads(payload),str(self.asset_path))
         self.hashes={**base.hashes,'ttgir_independent_atomic_887246_v2':self.asset_sha256}
 
-    def __getattr__(self,key):return getattr(self.base,key)
+    def __getattr__(self,key):return getattr(object.__getattribute__(self,'base'),key)
 
     def atomic_burst_contract(self,*args,**kwargs):return self.atomic_contracts.cohort(*args,**kwargs)
 

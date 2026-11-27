@@ -1,24 +1,21 @@
 """Native-ranking.v1 API. No two-layout comparator or strategy fallback."""
 from pathlib import Path
 import time
-import pickle
-import difflib, posixpath, struct
-from .storage import read_json, read_bound_json, digest, identity, VerifiedInputs
+from .storage import read_json, digest, identity
 from .inputs import InputError, validate_request, read_guard
-from .budget import analysis_budget, AnalysisTimeout, BudgetUnavailable
+from .budget import analysis_budget
 from .models.ttgir.calibration import Calibration as TTCalibration
 from .models.native.calibration import Calibration as ISACalibration
 from .models.native.model import NativeModel
 from .core.source import SourceModel
 from .core.machine import MachineModel
-from .core import plan as graph_replay
 from .plan_inputs import Unscorable
-from .configuration import MODES, validate_prediction_config
-from .models.ttgir.ttgir_ir import UnsupportedSyntax, UnsupportedTarget
-from .models.grid_domain import DomainError
+from .configuration import validate_prediction_config
 from ._resources import PACKAGE_ROOT, reference_root, prediction_config, code_files
+from .candidate_scoring import CandidateScoring
 
-class Predictor:
+
+class Predictor(CandidateScoring):
     """Single-owner scorer. Serialize requests per instance or isolate workers by process."""
     def __init__(self, config, model_factories=None, score_observer=None):
         config = prediction_config(config)
@@ -77,32 +74,53 @@ class Predictor:
         self._code_read_files = frozenset(str(p.resolve()) for p in code_files(include_bytecode=True))
         self._canonical_request=None;self._canonical_contracts={}
         self._unique_ttgir_stages=frozenset()
-        from .iterations import IterationResolver
         self.iteration_resolver=None
+        self._ttgir_executor = None
 
 
-    def predict(self, request, mode=None, *, diagnostics="full", output_mode="evidence"):
+    def predict(self, request, mode=None, *, diagnostics="full", output_mode="evidence", jobs=None):
+        """Predict a layout; explicit jobs opt into the ordered TTGIR executor."""
         from .execution import execution_scope, fast_prediction
         effective_mode = getattr(self, 'config', {}).get('mode', 'mix') if mode is None else mode
+        options = {} if jobs is None else {'jobs': jobs}
         with execution_scope(output_mode, selection_only=effective_mode == 'ttgir-only'):
-            result = self._predict(request, mode, diagnostics=diagnostics)
+            result = self._predict(request, mode, diagnostics=diagnostics, **options)
         if output_mode == 'fast':
             result=fast_prediction(result)
             selected=result.get('selected_candidate')
             if selected is not None:result['selected_layout_identity']=next(c['layout_identity'] for c in request['candidates'] if c['id']==selected)
         return result
 
-    def _predict(self, request, mode=None, *, diagnostics="full", score_batch=None):
+    def close(self):
+        executor = getattr(self, '_ttgir_executor', None)
+        if executor is not None:
+            executor.close()
+            self._ttgir_executor = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.close()
+
+    def _predict(self, request, mode=None, *, diagnostics="full", score_batch=None, jobs=None):
         from .selection import select
         start=time.monotonic()
         if diagnostics not in ('full', 'minimal'):
             raise ValueError('diagnostics must be full or minimal')
+        mode=self.config.get('mode','mix') if mode is None else mode
+        managed = jobs is not None and score_batch is None
+        if managed:
+            if type(jobs) is not int or jobs < 1:
+                raise ValueError('jobs must be a positive integer')
+            if mode != 'ttgir-only':
+                raise ValueError('jobs requires ttgir-only mode')
         validate_request(request, verify_hashes=False)
         for memo in getattr(self,'stage_score_memos',{}).values(): memo.clear()
-        mode=self.config.get('mode','mix') if mode is None else mode
         previous=(getattr(self,'_canonical_request',None),getattr(self,'_canonical_contracts',{}),
                   getattr(self,'_unique_ttgir_stages',frozenset()))
-        self._prepare_request(request)
+        if not managed:
+            self._prepare_request(request)
         # The pool deadline is the same outer wall clock the driver already
         # enforces; honouring it inside selection keeps partial ISA evidence
         # and discloses unreached candidates instead of losing the whole pool.
@@ -126,8 +144,31 @@ class Predictor:
                     return self._score_candidate(request,candidate,layer)
             return self._score_candidate(request,candidate,layer)
         try:
-            result=select(request,bounded_score,
-                          mode,self.config.get('numeric_resolution',1e-9), score_batch=score_batch)
+            resolution = self.config.get('numeric_resolution', 1e-9)
+            if managed:
+                from .ttgir_executor import TTGIRExecutor
+                from .execution import output_mode, selection_only
+                if self._ttgir_executor is None:
+                    self._ttgir_executor = TTGIRExecutor()
+                expiry = start + deadline if deadline is not None else None
+                with self._ttgir_executor.open(self, request, jobs, output_mode(), selection_only(), expiry) as rows:
+                    def take(candidate, layer):
+                        cid = candidate['id']
+                        self._notify_score_event('score_requested', cid, layer)
+                        row = rows.take(candidate, layer)
+                        if row.get('analysis_invoked'):
+                            self._notify_score_event('analysis_started', cid, layer)
+                        elif row.get('cache_hit'):
+                            self._notify_score_event('score_cache_hit', cid, layer)
+                        self._notify_score_event('score_completed', cid, layer, status=row['status'],
+                                                 execution_status=row['execution_status'], reason_code=row.get('reason_code'))
+                        return row
+
+                    result = select(request, take, mode, resolution, require_complete=True)
+                    result['parallel_execution'] = dict(requested_jobs=jobs, slots=rows.slots,
+                                                        peak_active=rows.peak, attempts=rows.attempts)
+            else:
+                result=select(request,bounded_score,mode,resolution,score_batch=score_batch)
         finally:
             self._canonical_request,self._canonical_contracts,self._unique_ttgir_stages=previous
         effective=dict(self.config,selection_strategy='independent-score',mode=mode)
@@ -141,30 +182,6 @@ class Predictor:
             result = compact_prediction(result)
             result['analysis_seconds'] = time.monotonic()-start
         return result
-
-    def _prepare_request(self, request):
-        """Index immutable request declarations, NEVER memoize input contents."""
-        self._canonical_request=request
-        self._canonical_contracts={layer:{str(Path(p).resolve()):h for p,h in paths.items()}
-                                   for layer,paths in request.get('read_contract',{}).items()}
-        # An exact memo key contains the record. Unique primary paths cannot
-        # hit a request-local stage memo, regardless of binding or grid.
-        seen, unique = set(), set()
-        for candidate in request.get('candidates', ()):
-            records = candidate.get('layers', {}).get('ttgir', {}).get('kernels')
-            if not isinstance(records, (list, tuple)):
-                continue
-            for record in records:
-                if not isinstance(record, dict):
-                    continue
-                primary = record.get('ttgir')
-                if isinstance(primary, str):
-                    if primary in seen:
-                        unique.discard(primary)
-                    else:
-                        seen.add(primary)
-                        unique.add(primary)
-        self._unique_ttgir_stages = frozenset(unique)
 
     def score_candidate(self, request, candidate, layer, *, output_mode="evidence"):
         """Public timing-free scoring API; apply the same firewall as predict.
@@ -181,177 +198,7 @@ class Predictor:
         with execution_scope(output_mode):
             return self._score_candidate(request,candidate,layer)
 
-    def _score_candidate(self, request, candidate, layer, *, cache_result=True):
-        """Guarded implementation; cache identity has no pool/opponent."""
-        from .inputs import _walk
-        from .execution import output_mode, selection_only
-        from contextlib import nullcontext
-        if layer not in ('ttgir','isa'):raise ValueError('Unknown inference layer')
-        start=time.monotonic();opened=set();stage_memo=None;stage_before={}
-        for memo in self.stage_score_memos.values(): memo.evidence_handles.clear()
-        self._notify_score_event('score_requested',candidate['id'],layer)
-        budget=self.config.get('analysis_timeouts_by_layer',{}).get(layer,self.config.get('analysis_timeout_seconds'))
-        base={'layer':layer,'score':None,'status':'unscorable','execution_status':'completed',
-              'explicit_budget_seconds':budget,'cache_hit':False,
-              'analysis_invoked':False,'analysis_source':'candidate-input-validation'}
-        try:
-            spec=candidate['layers'].get(layer)
-            if not spec or spec.get('error'):raise Unscorable('Missing prepared '+layer+' layer: '+str((spec or {}).get('error','')), 'missing_layer')
-            contract=(self._canonical_contracts.get(layer,{}) if getattr(self,'_canonical_request',None) is request else
-                      {str(Path(p).resolve()):h for p,h in request.get('read_contract',{}).get(layer,{}).items()})
-            closure={};visited=set()
-            verified = VerifiedInputs() if layer == 'ttgir' else None
-            def walk(value):
-                if isinstance(value,dict):
-                    for v in value.values():walk(v)
-                elif isinstance(value,(list,tuple)):
-                    for v in value:walk(v)
-                elif isinstance(value,str):
-                    if value in contract:path=value
-                    else:
-                        if '/' not in value or '\n' in value:return
-                        try:path=str(Path(value).resolve())
-                        except (OSError,ValueError):return
-                    if path in contract and path not in visited:
-                        visited.add(path)
-                        matches = (verified.verify(path, contract[path]) if verified is not None else digest(path)==contract[path])
-                        if not matches:raise Unscorable('Frozen candidate input changed: '+path, 'artifact_hash_mismatch', {'path':path})
-                        closure[path]=contract[path]
-                        if Path(path).suffix=='.json':
-                            data=read_bound_json(path);_walk(data);walk(data)
-            # Traverse only files reachable from THIS candidate. The firewall
-            # denies undeclared primary assets instead of widening the closure.
-            with read_guard(contract,canonical=True) as opened, (verified.activate() if verified is not None else nullcontext()):
-                walk(spec)
-                if request.get('input_facts'):walk(request['input_facts'])
-                for record in spec.get('kernels',[]):
-                    if record.get('amdgcn'):
-                        for name in ('kernel.py','kernel.source'):
-                            walk(str(Path(record['amdgcn']).parent/name))
-            resolution=None
-            resolver=getattr(self,'iteration_resolver',None)
-            if resolver is not None:
-                try:resolution=resolver.resolve(request,candidate)
-                except (Unscorable,InputError,DomainError,KeyError,TypeError,ValueError) as exc:
-                    base['iteration_resolution_gap']=str(exc)
-                for current in self.models.values():current.iteration_resolution=resolution
-                if resolution is not None:base['iteration_resolution']=resolution.evidence()
-            conditions=self._score_model_conditions(layer)
-            if resolution is not None:conditions=dict(conditions,iteration_contract=resolution.identity)
-            calibration_key=getattr(self,'_calibration_fingerprints',{}).get(layer)
-            if calibration_key is None:calibration_key=identity(self.calibration_files[layer])
-            key=identity([layer,spec,request['instance'],closure,self.code_hash,calibration_key,conditions,
-                          output_mode(), selection_only()])
-            base['model_conditions']=conditions
-            if not hasattr(self,'candidate_score_cache'):self.candidate_score_cache={}
-            if key in self.candidate_score_cache:
-                self._notify_score_event('score_cache_hit',candidate['id'],layer)
-                return dict(pickle.loads(self.candidate_score_cache[key]),cache_hit=True,analysis_invoked=False,
-                            analysis_source='candidate-score-cache',analysis_seconds=time.monotonic()-start,opened_files=sorted(opened))
-            files=set(closure)|set(self.calibration_files[layer])
-            code_read_files = getattr(self, '_code_read_files', None)
-            if code_read_files is None:
-                code_read_files = (str(p.resolve()) for p in code_files(include_bytecode=True))
-            files.update(code_read_files)
-            model=self.models[layer]
-            stage_memo=self.stage_score_memos[layer];stage_before=dict(stage_memo.stats)
-            shared_conditions={name:value for name,value in conditions.items() if name!='iteration_contract'}
-            stage_conditions=identity((self.code_hash,self.config_hash,calibration_key,shared_conditions))
-            self._notify_score_event('analysis_started',candidate['id'],layer)
-            with read_guard(files, canonical=True) as analysis_opened, (verified.activate() if verified is not None else nullcontext()):
-                base.update(analysis_invoked=True,analysis_source='single-candidate-model')
-                remaining=max(0.,budget-(time.monotonic()-start)) if budget is not None else None
-                if remaining is not None and remaining<=0:raise AnalysisTimeout('Iteration proof resolution exhausted the candidate analysis budget')
-                unique = (getattr(self, '_unique_ttgir_stages', ())
-                          if getattr(self, '_canonical_request', None) is request and selection_only() and layer == 'ttgir'
-                          else ())
-                with analysis_budget(remaining), stage_memo.activate(model,closure,stage_conditions, unique=unique):
-                    bound_instance=request['instance']
-                    if request.get('input_facts'):
-                        facts=read_bound_json(request['input_facts'])
-                        if (facts.get('schema')!='source-initializer-facts.v1' or facts.get('tensor_payload_read') is not False
-                                or facts.get('gpu_execution') is not False or facts.get('operator_timings_used') is not False
-                                or facts.get('compiler_graph_id')!=request['instance'].get('provenance',{}).get('compiler_graph_id')):
-                            raise InputError('Invalid source-only initializer fact contract')
-                        proof=facts.get('producer',{})
-                        if digest(proof['path'])!=proof['sha256']:raise InputError('Initializer producer source changed')
-                        bound_instance=dict(bound_instance,source_constant_buffers=facts['buffers'])
-                    nominal = graph_replay.score_plan(model, spec, bound_instance, layer)
-                base.update(nominal, status='scored', witness_scores={})
-            opened.update(analysis_opened)
-        except BudgetUnavailable as exc:
-            base.update(execution_status='failed', reason=str(exc), reason_code='budget_unavailable',
-                        failure_scope='candidate')
-        except (AnalysisTimeout,TimeoutError) as exc:
-            base.update(execution_status='timed_out',reason=str(exc),reason_code='execution_timeout',error_type=type(exc).__name__)
-            self._reset_score_model(layer,base)
-        except Unscorable as exc:
-            base.update(reason=str(exc),reason_code=exc.code,evidence_gaps=exc.details,
-                        failure_scope='stage' if 'failed_stage_index' in exc.details else 'candidate')
-        except UnsupportedTarget as exc:
-            base.update(reason=str(exc), reason_code='unsupported_target', failure_scope='stage')
-        except UnsupportedSyntax as exc:
-            base.update(reason=str(exc),reason_code='unsupported_ttgir_syntax',evidence_gaps={'line':exc.line})
-        except DomainError as exc:
-            base.update(reason=str(exc),reason_code='unproved_launch_domain')
-        except InputError as exc:
-            base.update(execution_status='failed',reason=str(exc),reason_code='input_firewall_rejected',error_type=type(exc).__name__)
-        except Exception as exc:
-            base.update(execution_status='failed',reason=str(exc),reason_code='execution_failure',error_type=type(exc).__name__)
-            if base['analysis_invoked']:self._reset_score_model(layer,base)
-        if 'analysis_opened' in locals():opened.update(analysis_opened)
-        if stage_memo is not None:
-            base['stage_reuse']={key:value-stage_before.get(key,0) for key,value in stage_memo.stats.items()}
-        base.update(opened_files=sorted(opened),analysis_seconds=time.monotonic()-start)
-        self._notify_score_event('score_completed',candidate['id'],layer,status=base['status'],
-                                 execution_status=base['execution_status'],reason_code=base.get('reason_code'))
-        if cache_result and 'key' in locals() and base.get('execution_status') == 'completed':
-            payload = pickle.dumps(base, protocol=5)
-            if len(payload) <= 1 << 20:
-                if len(self.candidate_score_cache) >= 64:
-                    self.candidate_score_cache.pop(next(iter(self.candidate_score_cache)))
-                self.candidate_score_cache[key] = payload
-        return base
 
-    def _notify_score_event(self,event,candidate_id,layer,**fields):
-        observer=getattr(self,'score_observer',None)
-        if observer is None:return
-        try:
-            observer(dict(event=event,candidate_id=candidate_id,layer=layer,**fields))
-        except Exception as exc:
-            if not hasattr(self,'score_observer_errors'):self.score_observer_errors=[]
-            self.score_observer_errors.append({'event':event,'candidate_id':candidate_id,
-                'error_type':type(exc).__name__,'message':str(exc)[:400]})
-
-    def _score_model_conditions(self,layer):
-        if not hasattr(self,'score_model_conditions'):self.score_model_conditions={}
-        model=self.models.get(layer)
-        if model is not None:
-            self.score_model_conditions[layer]={
-                'class':type(model).__module__+'.'+type(model).__qualname__,
-                'version':getattr(model,'VERSION',None),
-                'backend_scenario':getattr(model,'backend_scenario',None),
-                'assess_backend':getattr(model,'assess_backend',None)}
-        from .execution import output_mode
-        return dict(self.score_model_conditions.get(layer,{'available':False}), independent_score_policy='native-ranking',
-                    ranking_version=getattr(model, 'VERSION', 'native-ranking.v1'), output_mode=output_mode())
-
-    def _reset_score_model(self,layer,diagnostic):
-        """Do not let a cancelled/failed model contaminate later candidates."""
-        model=self.models.get(layer)
-        try:
-            if model is None:raise RuntimeError('The previous model could not be reconstructed')
-            self.models[layer] = type(model)(self.calibrations[layer])
-            if hasattr(model,'analysis_policy'):self.models[layer].analysis_policy=dict(model.analysis_policy)
-            if isinstance(self.models[layer],NativeModel) and hasattr(model,'ttgir_model'):
-                self.models[layer].ttgir_model=self.models.get('ttgir')
-            elif layer=='ttgir' and isinstance(self.models.get('isa'),NativeModel) and hasattr(self.models['isa'],'ttgir_model'):
-                self.models['isa'].ttgir_model=self.models[layer]
-            from .iterations import IterationResolver
-            self.iteration_resolver=None
-        except Exception as exc:
-            self.models[layer]=None
-            diagnostic['model_reset_error']=str(exc)
-
-def predict(request,config,mode=None,*,diagnostics="full",output_mode="evidence"):
-    return Predictor(config).predict(request,mode,diagnostics=diagnostics,output_mode=output_mode)
+def predict(request,config,mode=None,*,diagnostics="full",output_mode="evidence",jobs=None):
+    with Predictor(config) as predictor:
+        return predictor.predict(request,mode,diagnostics=diagnostics,output_mode=output_mode,jobs=jobs)

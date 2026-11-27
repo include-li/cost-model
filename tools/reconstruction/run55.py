@@ -71,7 +71,6 @@ def one(entry, output, jobs, input_facts=None, mode='mix', compact_ttgir=False):
                 receipt[name]={'sha256':expected,'saved':saved}
             write(closure/'receipt.json',{'artifact':fact['path'],'files':receipt})
             for layer in request['read_contract']:request['read_contract'][layer].update(fact['read_contract'])
-    validate_request(request, verify_hashes=False)
     config = prediction_config()
     config['analysis_timeouts_by_layer'] = {'ttgir': 180, 'isa': 180}
     config['numeric_resolution'] = 0.
@@ -79,47 +78,72 @@ def one(entry, output, jobs, input_facts=None, mode='mix', compact_ttgir=False):
     started = time.monotonic()
     progress = {'operator': entry['operator'], 'candidate_count': len(request['candidates']), 'layers': {}}
     write(output / 'progress.json', progress)
-    with ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context('fork'),
-                             initializer=initialize, initargs=(predictor, request, compact_ttgir)) as workers:
-        def batch(candidates, layer):
-            rows = {}
-            pending = {workers.submit(score, candidate, layer): candidate['id'] for candidate in candidates}
-            progress['layers'][layer] = {'requested': len(candidates), 'completed': 0}
-            last_update = 0.
-            shared = shared_layer_input(request['candidates'], layer)
-            stop = None
-            for future in as_completed(pending):
-                cid = pending[future]
-                if future.cancelled():
-                    row = {'status': 'unscorable', 'score': None, 'layer': layer,
-                           'execution_status': 'cancelled', 'analysis_invoked': False,
-                           'reason_code': 'operator_stop_cancelled',
-                           'reason': 'Operator analysis stopped after a proved runtime control dependency'}
-                else:
-                    try:
-                        row = future.result()
-                    except Exception as error:
-                        row = {'status': 'unscorable', 'score': None, 'layer': layer,
-                               'execution_status': 'failed', 'analysis_invoked': True,
-                               'reason_code': 'worker_failure', 'reason': str(error)}
-                rows[cid] = row
-                if stops_operator(row, shared) and stop is None:
-                    stop = cid
-                    for task in pending:
-                        task.cancel()
-                progress['layers'][layer]['completed'] = len(rows)
-                now = time.monotonic()
-                if now - last_update >= 30 or len(rows) == len(candidates):
-                    progress['wall_seconds'] = now - started
-                    progress['last_candidate'] = cid
-                    progress['last_status'] = row['status']
-                    progress['last_reason'] = row.get('reason_code')
-                    write(output / 'progress.json', progress)
-                    last_update = now
-            return rows
+    if mode == 'ttgir-only':
+        layer_progress = {'requested': len(request['candidates']), 'completed': 0}
+        progress['layers']['ttgir'] = layer_progress
+        last_update = 0.
 
-        with execution_scope('fast'):
-            result = predictor._predict(request, mode=mode, score_batch=batch)
+        def on_score(event):
+            nonlocal last_update
+            if event['event'] != 'score_completed':
+                return
+            layer_progress['completed'] += 1
+            now = time.monotonic()
+            progress.update(wall_seconds=now - started, last_candidate=event['candidate_id'],
+                            last_status=event['status'], last_reason=event['reason_code'])
+            if now - last_update >= 30 or layer_progress['completed'] == layer_progress['requested']:
+                write(output / 'progress.json', progress)
+                last_update = now
+
+        predictor.score_observer = on_score
+        with predictor:
+            with execution_scope('fast', selection_only=compact_ttgir):
+                result = predictor._predict(request, mode=mode, jobs=jobs)
+        progress['wall_seconds'] = time.monotonic() - started
+        write(output / 'progress.json', progress)
+    else:
+        validate_request(request, verify_hashes=False)
+        with ProcessPoolExecutor(max_workers=jobs, mp_context=multiprocessing.get_context('fork'),
+                                 initializer=initialize, initargs=(predictor, request, compact_ttgir)) as workers:
+            def batch(candidates, layer):
+                rows = {}
+                pending = {workers.submit(score, candidate, layer): candidate['id'] for candidate in candidates}
+                progress['layers'][layer] = {'requested': len(candidates), 'completed': 0}
+                last_update = 0.
+                shared = shared_layer_input(request['candidates'], layer)
+                stop = None
+                for future in as_completed(pending):
+                    cid = pending[future]
+                    if future.cancelled():
+                        row = {'status': 'unscorable', 'score': None, 'layer': layer,
+                               'execution_status': 'cancelled', 'analysis_invoked': False,
+                               'reason_code': 'operator_stop_cancelled',
+                               'reason': 'Operator analysis stopped after a proved runtime control dependency'}
+                    else:
+                        try:
+                            row = future.result()
+                        except Exception as error:
+                            row = {'status': 'unscorable', 'score': None, 'layer': layer,
+                                   'execution_status': 'failed', 'analysis_invoked': True,
+                                   'reason_code': 'worker_failure', 'reason': str(error)}
+                    rows[cid] = row
+                    if stops_operator(row, shared) and stop is None:
+                        stop = cid
+                        for task in pending:
+                            task.cancel()
+                    progress['layers'][layer]['completed'] = len(rows)
+                    now = time.monotonic()
+                    if now - last_update >= 30 or len(rows) == len(candidates):
+                        progress['wall_seconds'] = now - started
+                        progress['last_candidate'] = cid
+                        progress['last_status'] = row['status']
+                        progress['last_reason'] = row.get('reason_code')
+                        write(output / 'progress.json', progress)
+                        last_update = now
+                return rows
+
+            with execution_scope('fast'):
+                result = predictor._predict(request, mode=mode, score_batch=batch)
     result['analysis_seconds'] = time.monotonic() - started
     result['workers'] = jobs
     result['compact_ttgir'] = compact_ttgir
@@ -131,11 +155,14 @@ def one(entry, output, jobs, input_facts=None, mode='mix', compact_ttgir=False):
     compact = fast_prediction(result)
     compact.update(workers=jobs, pool_identity=entry['request_sha256'],input_facts_sha256=initializer_sha)
     write(output / 'prediction.json', compact)
-    write(output / 'complete.json', {'status': 'completed', 'seconds': result['analysis_seconds'],
+    incomplete = result.get('execution_status') == 'incomplete'
+    write(output / 'complete.json', {'status': 'incomplete' if incomplete else 'completed',
+                                    'seconds': result['analysis_seconds'],
                                     'selected': result['selected_candidate'], 'calls': result['calls']})
     print(json.dumps({'operator': entry['operator'], 'seconds': result['analysis_seconds'],
                       'selected': result['selected_candidate'], 'calls': result['calls'],
-                      'stop': result.get('operator_stop')}), flush=True)
+                      'stop': result.get('operator_stop'), 'execution_failure': result.get('execution_failure')}), flush=True)
+    return int(incomplete)
 
 
 def main():
@@ -152,15 +179,14 @@ def main():
     args = parser.parse_args()
     if args.compact_ttgir and args.mode != 'ttgir-only':
         parser.error('--compact-ttgir requires --mode ttgir-only')
-    if not 1 <= args.jobs <= 16:
-        raise ValueError('Worker count must respect the private container CPU quota')
+    if args.jobs < 1 or (args.mode != 'ttgir-only' and args.jobs > 16):
+        parser.error('--jobs must be positive (maximum 16 outside ttgir-only)')
     index = json.loads((args.pools / 'index.json').read_text())
     if len(index) != 55 or sum(row['candidates'] for row in index) != 14778:
         raise ValueError('Unexpected frozen pool domain')
     if args.operator:
         entry = next(row for row in index if row['operator'] == args.operator)
-        one(entry, args.output, args.jobs, args.input_facts, args.mode, args.compact_ttgir)
-        return 0
+        return one(entry, args.output, args.jobs, args.input_facts, args.mode, args.compact_ttgir)
     if args.operators:
         wanted=set(args.operators)
         if len(wanted)!=len(args.operators) or not wanted<={row['operator'] for row in index}:

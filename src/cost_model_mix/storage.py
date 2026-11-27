@@ -24,6 +24,14 @@ class VerifiedInputs:
         self.files[p] = actual, data
         return True
 
+    def contents(self, data):
+        return data
+
+    def parsed_json(self, path):
+        if path not in self.json:
+            self.json[path] = read_json(path)
+        return self.json[path]
+
     @contextmanager
     def activate(self):
         token = _verified.set(self)
@@ -51,7 +59,7 @@ def artifact_bytes(path):
     """Return the raw bytes and their digest from the same read."""
     p, entry = _verified_entry(resource_path(path))
     if entry is not None and entry[1] is not None:
-        return entry
+        return entry[0], _verified.get().contents(entry[1])
     data = p.read_bytes()
     return hashlib.sha256(data).hexdigest(), data
 
@@ -71,7 +79,7 @@ def identity(value):
 def read_text(path):
     p, entry = _verified_entry(resource_path(path))
     if entry is not None and entry[1] is not None:
-        with io.TextIOWrapper(io.BytesIO(entry[1]), newline=None) as text:
+        with io.TextIOWrapper(io.BytesIO(_verified.get().contents(entry[1])), newline=None) as text:
             return text.read()  # Same encoding and newline handling as Path.read_text.
     return p.read_text()
 
@@ -85,10 +93,7 @@ def read_bound_json(path):
     p, entry = _verified_entry(resource_path(path))
     if entry is None or entry[1] is None:
         return read_json(p)
-    parsed = _verified.get().json
-    if p not in parsed:
-        parsed[p] = read_json(p)
-    return parsed[p]
+    return _verified.get().parsed_json(p)
 
 def write_json(path, value):
     p = Path(path); p.parent.mkdir(parents=True, exist_ok=True)

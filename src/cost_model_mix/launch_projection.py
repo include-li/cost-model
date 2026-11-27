@@ -4,12 +4,7 @@ A TTGIR projection deliberately excludes native payloads. Its source/shape
 launch proof can still be checked against its *own* TTGIR identity. This is not
 an importer for arbitrary handwritten call graphs and proves only one launch.
 """
-from pathlib import Path
-import hashlib
-
-
-def _sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+from .storage import digest as _sha
 
 
 def validate_ttgir_launch_projection(ir, records, instance, symbol):
