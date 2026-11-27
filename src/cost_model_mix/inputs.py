@@ -12,7 +12,11 @@ def record_read(path):
     state = _state.get()
     if state is None: return
     p = str(Path(path).resolve())
-    if p not in state['allowed']: raise InputError('Prediction attempted undeclared file access: ' + p)
+    if p not in state['allowed']:
+        error = InputError('Prediction attempted undeclared file access: ' + p)
+        if state['strict']:
+            state['rejected'] = error
+        raise error
     state['opened'].add(p)
 
 def _audit(event, args):
@@ -20,8 +24,9 @@ def _audit(event, args):
         record_read(args[0])
 sys.addaudithook(_audit)
 @contextmanager
-def read_guard(files, *, canonical=False):
-    state = {'allowed': set(files) if canonical else {str(Path(p).resolve()) for p in files}, 'opened': set()}
+def read_guard(files, *, canonical=False, strict=False):
+    state = {'allowed': set(files) if canonical else {str(Path(p).resolve()) for p in files},
+             'opened': set(), 'strict': strict}
     token = _state.set(state)
     previous_bytecode = sys.dont_write_bytecode
     # Lazy imports may read declared package files but may not create temporary
@@ -31,6 +36,10 @@ def read_guard(files, *, canonical=False):
     finally:
         sys.dont_write_bytecode = previous_bytecode
         _state.reset(token)
+        # Legacy caller adapters may translate ValueError to missing evidence.
+        # A frozen request must not rank a subset after a read violation.
+        if 'rejected' in state:
+            raise state['rejected']
 def _walk(value):
     if isinstance(value, dict):
         for key, child in value.items():

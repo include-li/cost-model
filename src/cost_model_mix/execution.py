@@ -148,7 +148,8 @@ def fast_prediction(result):
               'selection_proof_obligations', 'candidate_dispositions',
               'candidate_count', 'comparison_count', 'calls', 'analysis_counts',
               'code_hash', 'config_hash', 'effective_config_hash', 'calibration_identity', 'analysis_seconds',
-              'runtime_estimate_policy','selection_cost','operator_stop','promotions','layer_rankings','layer_choices')
+              'runtime_estimate_policy','selection_cost','operator_stop','promotions','layer_rankings','layer_choices',
+              'execution_status','execution_failure','parallel_execution')
     out = {k: result[k] for k in fields if k in result}
     out['unjudged_layouts'] = result.get('unjudged_layouts', {})
     compact_fields = ('layer', 'status', 'score', 'execution_status', 'reason_code', 'reason',

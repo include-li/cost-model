@@ -7,8 +7,10 @@ from . import VERSION
 
 
 def score_plan(model, spec, instance, layer):
-    from .source import score_stage as source_stage, check_control
-    from .machine import score_stage as machine_stage
+    if layer == 'ttgir':
+        from .source import score_stage as compute, check_control
+    else:
+        from .machine import score_stage as compute
     if spec.get('error'):
         raise Unscorable(spec['error'], 'missing_artifacts')
     stages, common, assumptions = _caller(model, spec, instance)
@@ -34,7 +36,6 @@ def score_plan(model, spec, instance, layer):
                 error.details['failed_stage_index'] = index
                 raise
     rows = []
-    compute = source_stage if layer == 'ttgir' else machine_stage
     for index, (record, bound, grid) in enumerate(stages):
         try:
             row = memoized_stage(model, record, bound, grid, layer,

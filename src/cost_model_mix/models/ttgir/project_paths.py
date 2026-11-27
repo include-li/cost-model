@@ -5,7 +5,6 @@ legacy directory still exists. There is deliberately no fallback to it.
 """
 from ..._resources import reference_root, resource_path
 from functools import lru_cache
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -80,10 +79,7 @@ def provenance_path(value, expected_sha256, root=None):
     candidate = (target / snapshot).resolve()
     if not candidate.is_relative_to((target / 'inputs/producer_sources').resolve()):
         raise ValueError('Producer snapshot escapes its evidence directory')
-    h = hashlib.sha256()
-    with candidate.open('rb') as stream:
-        for block in iter(lambda: stream.read(1 << 20), b''):
-            h.update(block)
-    if h.hexdigest() != expected_sha256:
+    from ...storage import digest
+    if digest(candidate) != expected_sha256:
         raise ValueError('Preserved producer snapshot hash changed: ' + str(candidate))
     return candidate

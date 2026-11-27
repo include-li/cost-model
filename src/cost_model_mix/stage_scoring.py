@@ -13,9 +13,11 @@ from .storage import identity, read_bound_json as read_json
 
 
 class StageScoreMemo:
-    def __init__(self, capacity=64, max_entry_bytes=8 << 20):
+    def __init__(self, capacity=64, max_entry_bytes=8 << 20, max_bytes=None):
         self.capacity = capacity
         self.max_entry_bytes = max_entry_bytes
+        self.max_bytes = max_bytes
+        self.bytes = 0
         self.entries = OrderedDict()
         self.shared_store = None
         self.evidence_handles = {}
@@ -23,13 +25,14 @@ class StageScoreMemo:
 
     def clear(self):
         self.entries.clear()
+        self.bytes = 0
         self.evidence_handles.clear()
         for key in self.stats: self.stats[key] = 0
 
     @contextmanager
-    def activate(self, model, closure, conditions, *, unique=()):
+    def activate(self, model, closure, conditions, *, unique=(), repeated=None):
         previous = getattr(model, '_stage_score_context', None)
-        model._stage_score_context = (self, closure, conditions, unique)
+        model._stage_score_context = (self, closure, conditions, unique, repeated)
         try:
             yield
         finally:
@@ -56,10 +59,14 @@ class StageScoreMemo:
                 entry, payload, shared_hit = self.shared_store.resolve(key, compute_entry)
                 name = 'shared_hits' if shared_hit else 'shared_misses'
                 self.stats[name] = self.stats.get(name, 0) + 1
-            if len(payload) <= self.max_entry_bytes:
+            limit = self.max_entry_bytes if self.max_bytes is None else min(self.max_bytes, self.max_entry_bytes)
+            if len(payload) <= limit:
                 self.entries[key] = payload
-                while len(self.entries) > self.capacity:
-                    self.entries.popitem(last=False); self.stats['evictions'] += 1
+                self.bytes += len(payload)
+                while len(self.entries) > self.capacity or (self.max_bytes is not None and self.bytes > self.max_bytes):
+                    _, old = self.entries.popitem(last=False)
+                    self.bytes -= len(old)
+                    self.stats['evictions'] += 1
         status, value = entry
         if status == 'unscorable':
             if local_hit or shared_hit: self.stats['unscorable_hits'] += 1
@@ -100,8 +107,9 @@ def score_stage(model, record, instance, grid, layer, compute):
     context = getattr(model, '_stage_score_context', None)
     if context is None:
         return compute()
-    memo, closure, conditions, unique = context
-    if layer == 'ttgir' and record.get('ttgir') in unique:
+    memo, closure, conditions, unique, repeated = context
+    if layer == 'ttgir' and (record.get('ttgir') in unique or
+                             (repeated is not None and identity(record) not in repeated)):
         return compute()
     inputs = _record_closure(record, closure)
     # Calls outside the guarded Predictor path are never accepted as cacheable

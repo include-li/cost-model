@@ -1,8 +1,9 @@
 from pathlib import Path
-import hashlib,json
+import json
 from .project_paths import resolve_project_path, provenance_path
 FORBIDDEN=(Path('/home/li/dcu/cost_model'),Path('/home/li/dcu/cost_model-v2'))
 from ...inputs import InputError
+from ...storage import digest, read_text
 
 
 class UnsupportedTarget(InputError):
@@ -14,13 +15,10 @@ def allowed_path(value):
         raise InputError('Forbidden legacy-model dependency: '+str(p))
     return p
 def sha256(path):
-    h=hashlib.sha256()
-    with allowed_path(path).open('rb') as f:
-        for b in iter(lambda:f.read(1<<20),b''):h.update(b)
-    return h.hexdigest()
+    return digest(allowed_path(path))
 def provenance_sha256(path, expected):
     return sha256(provenance_path(path, expected))
-def load_json(path):return json.loads(allowed_path(path).read_text())
+def load_json(path):return json.loads(read_text(allowed_path(path)))
 METADATA_KEYS={'arch','backend_name','target','warp_size','num_warps','num_ctas','num_stages','waves_per_eu','shared','name','hash','triton_version','matrix_instr_nonkdim','kpack','mmac_layout_force','profile_scratch_size','profile_scratch_align','cluster_dims','allow_flush_denorm','optimize_epilogue','enable_fp_fusion'}
 def project_metadata(data):
     if not isinstance(data,dict):return {}

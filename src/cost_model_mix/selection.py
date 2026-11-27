@@ -30,7 +30,7 @@ def shared_layer_input(candidates, layer):
     return bool(specs and specs[0]) and all(spec == specs[0] for spec in specs[1:])
 
 
-def select(request, score, mode='mix', resolution=0., *, score_batch=None):
+def select(request, score, mode='mix', resolution=0., *, score_batch=None, require_complete=False):
     if mode not in ('mix', 'ttgir-only', 'isa-only'):
         raise ValueError('Unsupported inference mode')
     if not math.isfinite(resolution) or resolution < 0:
@@ -43,9 +43,10 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
     ranking = {}
     promotions = []
     stop = None
+    incomplete = None
 
     def run(subset, layer):
-        nonlocal stop
+        nonlocal stop, incomplete
         shared = shared_layer_input(candidates.values(), layer)
         if score_batch is not None:
             rows = score_batch([candidates[cid] for cid in subset], layer)
@@ -54,8 +55,12 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
             scores[layer].update(rows)
         else:
             for cid in subset:
-                scores[layer][cid] = score(candidates[cid], layer)
-                if stops_operator(scores[layer][cid], shared):
+                row = scores[layer][cid] = score(candidates[cid], layer)
+                if require_complete and row.get('execution_status', 'completed') != 'completed':
+                    incomplete = {'candidate': cid, 'layer': layer, 'execution_status': row['execution_status'],
+                                  'reason_code': row.get('reason_code', 'execution_failure'), 'reason': row.get('reason')}
+                    return
+                if stops_operator(row, shared):
                     break
         all_blocked = len(scores[layer]) == len(ids) and all(
             row.get('reason_code') == 'runtime_data_dependent_control' for row in scores[layer].values())
@@ -117,15 +122,19 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
         run(promoted, 'isa')
         layer = 'isa'
         best, unknown = classify(layer)
-    if stop:
+    stopped = stop or incomplete
+    if stopped:
         best = []
         unknown = ids
+    if incomplete:
+        ranking[layer] = []
     calls = {current: len(rows) for current, rows in scores.items()}
-    if stop:
+    if stopped:
         for cid in ids:
             scores[layer].setdefault(cid, {'status': 'not_requested', 'score': None, 'layer': layer,
-                'execution_status': 'completed', 'analysis_invoked': False, 'analysis_source': 'operator-stop',
-                'reason_code': 'runtime_data_dependent_control', 'reason': stop['reason']})
+                'execution_status': 'completed', 'analysis_invoked': False,
+                'analysis_source': 'operator-stop' if stop else 'ttgir-executor',
+                'reason_code': stopped['reason_code'], 'reason': stopped['reason']})
     selected = min(best, key=stable) if best else None
     layer_choices = {name: min(tiers[0], key=stable) if tiers and not stop else None
                      for name, tiers in ranking.items()}
@@ -138,7 +147,7 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
         dispositions[cid] = {'state': state,
             **{current: scores[current].get(cid, {}).get('status', 'not_requested') for current in scores},
             'eligibility_reasons': {current: reasons[current][cid] for current in reasons if cid in reasons[current]}}
-    unjudged = {cid: dict(stop, layer=layer) if stop else reasons[layer][cid] for cid in unknown}
+    unjudged = {cid: dict(stopped, layer=layer) if stopped else reasons[layer][cid] for cid in unknown}
     counts = {current: {'score_requests': calls[current],
         'live_analyses': sum(bool(row.get('analysis_invoked', not row.get('cache_hit', False))) for row in rows.values()),
         'not_started': sum(row.get('status') == 'not_requested' for row in rows.values()),
@@ -162,4 +171,6 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None):
         'calls': calls, 'analysis_counts': counts}
     if stop:
         result['operator_stop'] = stop
+    if incomplete:
+        result.update(execution_status='incomplete', execution_failure=incomplete, winner_scope='execution_incomplete')
     return result

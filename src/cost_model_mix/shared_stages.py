@@ -80,9 +80,17 @@ class SharedStageStore:
                             tmp = path.with_suffix('.'+str(os.getpid())+'.tmp')
                             try:
                                 with os.fdopen(self._open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY), 'wb') as stream: stream.write(data)
-                                tmp.replace(path)
+                                # Reserve space atomically before publication. A terminated
+                                # producer can leave a reservation, not a torn ledger or
+                                # an unaccounted published stage.
                                 ledger[key] = len(data)
-                                ledger_path.write_text(json.dumps(ledger, separators=(',', ':')))
+                                reservation = tmp.with_suffix('.ledger-tmp')
+                                try:
+                                    reservation.write_text(json.dumps(ledger, separators=(',', ':')))
+                                    reservation.replace(ledger_path)
+                                finally:
+                                    reservation.unlink(missing_ok=True)
+                                tmp.replace(path)
                             finally:
                                 if tmp.exists(): tmp.unlink()
                     finally: os.close(ledger_fd)
