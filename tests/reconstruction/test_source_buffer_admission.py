@@ -1,4 +1,5 @@
 """Raw-buffer admission and transaction service are separate endpoints."""
+from dataclasses import replace
 import unittest
 from types import SimpleNamespace
 
@@ -67,6 +68,14 @@ class BufferAdmission(unittest.TestCase):
         self.assertEqual(priced.latency, plan.latency)
         self.assertEqual(priced.demand['VMEM'], plan.demand['VMEM'])
         self.assertIs(priced.issue_packets, plan.issue_packets)
+        # BF16 elements in a wide emitted packet are still eligible; it is
+        # the actual request width, not the element width, that matters.
+        self.assertEqual(price_buffer_cohort(hw, op, plan, region, 2).backing_charges,
+                         priced.backing_charges)
+        for primitive in ('buffer_load_ubyte', 'buffer_load_sbyte', 'buffer_load_ushort', 'buffer_load_sshort'):
+            with self.subTest(primitive=primitive):
+                narrow = replace(plan, lookups=[{'kind': 'vmem_load', 'primitive': primitive}])
+                self.assertIs(price_buffer_cohort(hw, op, narrow, region, 2), narrow)
         self.assertIs(price_buffer_cohort(hw, op, plan, Region(region.storage, region.spans, False), 4), plan)
         hw.buffer_cohort_capacity = 32
         self.assertIs(price_buffer_cohort(hw, op, plan, region, 4), plan)

@@ -236,6 +236,13 @@ def price_buffer_cohort(hw, op, plan, region, width):
     requests = {row['primitive'] for row in plan.lookups if row['kind'] == 'vmem_load'}
     if len(requests) != 1 or plan.oob_buffer_report:
         return plan
+    primitive, = requests
+    if primitive in ('buffer_load_ubyte', 'buffer_load_sbyte', 'buffer_load_ushort', 'buffer_load_sshort'):
+        # Sub-dword single-request response measurements do not establish
+        # cross-wave coalescing of fragmented cold packets. A fitting affine
+        # union alone is insufficient: keep the pre-cohort backing charge
+        # and let replay admit only independently proved causal cache reuse.
+        return plan
     # ABI views can shift the aligned formal pointer relative to the storage
     # in the complete Region. Model both bounds in their respective frames.
     base = plan.memory_base
@@ -264,7 +271,7 @@ def price_buffer_cohort(hw, op, plan, region, width):
     if not first or first > intake:
         return plan
     old = plan
-    plan = _replace_backing(hw, plan, (('HBM', first), ('L2', intake - first)), next(iter(requests)))
+    plan = _replace_backing(hw, plan, (('HBM', first), ('L2', intake - first)), primitive)
     if first < intake:
         plan.mixed_cohort_quota = mixed_register_cohort(old, packet_bytes, first, gcd(formal_alignment, delta), delta)
     if first == intake and old.packet_quota is not None:
