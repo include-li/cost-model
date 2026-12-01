@@ -17,6 +17,7 @@ from cost_model_mix.models.stream_cost import Phase, resident_stream
 from cost_model_mix.models.ttgir.linear_layout import LayoutRegistry
 from cost_model_mix.models.bank_conflicts import phase_bound
 from cost_model_mix.selection import select
+from cost_model_mix.inputs import validate_request
 from cost_model_mix.scoring import Unscorable
 
 
@@ -189,13 +190,21 @@ class DependencySemantics(unittest.TestCase):
 
 
 class PhysicalFrontier(unittest.TestCase):
-    def test_implementations_and_baseline_reach_the_same_native_comparison(self):
-        request={'id':'cohorts','baseline_id':'c','candidates':[{'id':cid,'layout_identity':cid} for cid in 'abc']}
-        def score(candidate,layer):
-            cid=candidate['id'];index='abc'.index(cid)
-            return {'status':'scored','score':index+1 if layer=='ttgir' else [9,1,3][index],
-                    'comparability_key':layer,'refinement_key':{'waves':1 if cid=='b' else 4}}
-        result=select(request,score)
-        self.assertEqual(result['calls'],{'ttgir':3,'isa':3})
-        self.assertEqual(result['selected_candidate'],'b')
-        self.assertEqual(result['candidate_scores']['ttgir']['c']['score'],3)
+    def test_legacy_baseline_label_does_not_change_the_native_frontier(self):
+        request = {'schema': 'mix-request.v1', 'id': 'cohorts', 'instance': {},
+                   'candidates': [{'id': cid, 'layout_identity': cid, 'layers': {}} for cid in 'abc']}
+        for own_cohort in (False, True):
+            def score(candidate, layer):
+                index = 'abc'.index(candidate['id'])
+                return {'status': 'scored', 'score': index + 1 if layer == 'ttgir' else [9, 1, 0][index],
+                        'comparability_key': layer, 'refinement_key': {'waves': [4, 1, 2 if own_cohort else 4][index]}}
+            expected = {'a', 'b', 'c'} if own_cohort else {'a', 'b'}
+            for label in (None, 'c', 'a', 'old-baseline-not-in-pool'):
+                with self.subTest(own_cohort=own_cohort, label=label):
+                    payload = request if label is None else dict(request, baseline_id=label)
+                    validate_request(payload, verify_hashes=False)
+                    result = select(payload, score)
+                    self.assertEqual(set(result['promotions'][0]['candidates']), expected)
+                    self.assertEqual(result['calls'], {'ttgir': 3, 'isa': len(expected)})
+                    self.assertEqual(result['selected_candidate'], 'c' if own_cohort else 'b')
+                    self.assertEqual(result['candidate_scores']['ttgir']['c']['score'], 3)

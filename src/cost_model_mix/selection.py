@@ -112,9 +112,6 @@ def select(request, score, mode='mix', resolution=0., *, score_batch=None, requi
                 group.append(cid)
         for group in cohorts.values():
             frontier.update(group)
-        baseline = request.get('baseline_id')
-        if baseline in scores['ttgir']:
-            frontier.add(baseline)
     if not stop and mode == 'mix' and (needs_native or len(frontier) != 1 or unknown):
         promoted = sorted(frontier, key=stable)
         reason = 'ownership_sensitive_lowering' if needs_native else 'physical_implementations_and_unscorable'

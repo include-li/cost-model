@@ -50,6 +50,7 @@ def _walk(value):
     elif isinstance(value, float) and not math.isfinite(value): raise InputError('Non-finite input number')
 
 def _validate_request(data, verify_hashes=True, layers=None):
+    # baseline_id is legacy metadata, not an input to scoring or selection.
     if set(data) - {'schema', 'id', 'instance', 'candidates', 'read_contract', 'comparison_kind','baseline_id','input_facts'}:
         raise InputError('Unknown request fields')
     if data.get('schema') != 'mix-request.v1':
@@ -64,8 +65,6 @@ def _validate_request(data, verify_hashes=True, layers=None):
         raise InputError('A native request requires at least one distinct candidate')
     if len({c.get('id') for c in candidates}) != len(candidates):
         raise InputError('Duplicate candidate IDs')
-    if 'baseline_id' in data and data['baseline_id'] not in {c.get('id') for c in candidates}:
-        raise InputError('Baseline is not part of the declared candidate pool')
     if len({c.get('layout_identity') for c in candidates}) != len(candidates):
         raise InputError('Duplicate candidate artifacts')
     for candidate in candidates:

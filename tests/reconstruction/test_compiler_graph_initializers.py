@@ -92,3 +92,66 @@ class CompilerInitializers(unittest.TestCase):
                             self.assertEqual([loop['count'] for loop in stage['loops']], [2])
                         else:
                             self.assertEqual(row['reason_code'], 'runtime_data_dependent_control', row.get('reason'))
+
+
+class CompilerComparisonDomain(unittest.TestCase):
+    def test_relocated_attestations_can_rank_together(self):
+        with tempfile.TemporaryDirectory() as directory, Predictor(prediction_config()) as predictor:
+            root = Path(directory)
+            roots = [root / name for name in ('preflight', 'pool')]
+            for path in roots:
+                path.mkdir()
+            for writer in ('write', 'fixed'):
+                with self.subTest(writer=writer):
+                    left, right = [graph_request(path, [writer, 'read'], False) for path in roots]
+                    request = dict(left, candidates=[left['candidates'][0],
+                                    dict(right['candidates'][0], id='two', layout_identity='two')],
+                                   read_contract={'ttgir': left['read_contract']['ttgir'] |
+                                                  right['read_contract']['ttgir']})
+                    prediction = predictor.predict(request, 'ttgir-only', output_mode='evidence')
+                    a, b = (prediction['candidate_scores']['ttgir'][cid] for cid in ('one', 'two'))
+                    for row in (a, b):
+                        self.assertEqual(row['status'], 'scored', row.get('reason'))
+                    self.assertEqual(a['score'], b['score'])
+                    self.assertEqual(a['comparability_key'], b['comparability_key'])
+                    self.assertEqual(prediction['best_candidate_set'], ['one', 'two'])
+                    if writer == 'fixed':
+                        for row, path in zip((a, b), roots):
+                            proof = next(term['proof'] for term in row['common_terms']
+                                         if term['kind'] == 'source_proven_common_work')
+                            self.assertEqual(proof['source']['path'], str(path / 'graph.json'))
+                            self.assertEqual(proof['producer']['path'], str(path / 'producer.py'))
+
+    def test_grid_abi_and_verified_content_still_bind_the_domain(self):
+        with tempfile.TemporaryDirectory() as directory, Predictor(prediction_config()) as predictor:
+            root = Path(directory)
+            schedule = ['read', 'write']
+            reference = score(predictor, graph_request(root, schedule, False))
+            grid = score(predictor, graph_request(root, schedule, False, writer_grid=2))
+            abi = score(predictor, graph_request(root, schedule, True))
+            request = graph_request(root, schedule, False)
+            graph, caller = root / 'graph.json', root / 'caller.json'
+            graph.write_text(graph.read_text() + '\n')
+            payload = json.loads(caller.read_text())
+            payload['source']['sha256'] = digest(graph)
+            caller.write_text(json.dumps(payload))
+            for path in (caller, graph):
+                request['read_contract']['ttgir'][str(path)] = digest(path)
+            content = score(predictor, request)
+            for row in (reference, grid, abi, content):
+                self.assertEqual(row['status'], 'scored', row.get('reason'))
+            for row in (grid, abi, content):
+                self.assertNotEqual(row['comparability_key'], reference['comparability_key'])
+            self.assertEqual(content['score'], reference['score'])
+
+    def test_source_attestation_rejects_changed_bytes(self):
+        with tempfile.TemporaryDirectory() as directory, Predictor(prediction_config()) as predictor:
+            root = Path(directory)
+            request = graph_request(root, ['fixed', 'read'], False)
+            graph = root / 'graph.json'
+            graph.write_text(graph.read_text() + '\n')
+            # The transport hash is current; the independently checked caller proof is stale.
+            request['read_contract']['ttgir'][str(graph)] = digest(graph)
+            row = score(predictor, request)
+            self.assertEqual(row['reason_code'], 'caller_rejected', row.get('reason'))
+            self.assertIn('Compiler caller closure changed: source', row['reason'])
