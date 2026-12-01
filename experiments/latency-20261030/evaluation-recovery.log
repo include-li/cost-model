@@ -1,1 +1,0 @@
-{'groups': 364, 'macro_success_rate': 0.8841153127917833, 'macro_return_rate': 1, 'regret': {'returned_groups': 364, 'mean': 0.016409515798585, 'p95': 0.16568143483115816, 'worst': 0.36932469179014493, 'no_selection_is_not_zero_regret': True}}

@@ -86,17 +86,14 @@ def prepare(source, output, remote):
                 prefix={}, schedule=graph['schedule'], buffers=graph['tensors'], controls=graph['controls'],
                 fixed_effects=graph.get('fixed_effects', []))
             candidates = []
-            contracts = {'ttgir': {graph_path: graph_hash, producer: producer_hash},
-                         'isa': {graph_path: graph_hash, producer: producer_hash}}
-            missing_isa = 0
+            contract = {graph_path: graph_hash, producer: producer_hash}
             for plan in plans:
                 pid = plan['id']
                 assignments = dict(plan['assignments'])
                 if set(assignments) != set(calls):
                     raise ValueError('Incomplete graph assignment')
-                kernels = {'ttgir': [], 'isa': []}
+                kernels = []
                 operations = []
-                native_complete = True
                 for callsite in ordered:
                     variant = assignments[callsite]
                     options = []
@@ -133,40 +130,22 @@ def prepare(source, output, remote):
                         raise ValueError('Incomplete ABI binding')
                     operations.append(dict(op='kernel_call', callsite=callsite, kernel_symbol=metadata['name'],
                         grid=call['grid'], grid_provenance=call['grid_provenance'], compiler_argument_bindings=arguments))
-                    record = {}
-                    for field, name in (('ttgir', 'final.ttgir'), ('llir', 'kernel.llir'),
-                                        ('amdgcn', 'kernel.amdgcn'), ('metadata', 'compiler-metadata.json')):
-                        file = folder / name
-                        if not file.is_file():
-                            native_complete = False
-                            continue
-                        payload = verified(file, owner, receipts)
-                        suffix = file.suffix
-                        target, digest = add('artifacts/' + sha(payload) + suffix, payload,
-                                             file.relative_to(source).as_posix())
-                        record[field] = target
-                        contracts['isa'][target] = digest
-                        if field == 'ttgir':
-                            contracts['ttgir'][target] = digest
-                    kernels['ttgir'].append({'ttgir': record['ttgir']})
-                    kernels['isa'].append(record)
+                    file = folder / 'final.ttgir'
+                    payload = verified(file, owner, receipts)
+                    target, digest = add('artifacts/' + sha(payload) + '.ttgir', payload,
+                                         file.relative_to(source).as_posix())
+                    contract[target] = digest
+                    kernels.append({'ttgir': target})
                 caller = encoded(dict(base, operations=operations, launches=list(range(len(operations)))))
                 path, digest = add('callers/' + sha(caller) + '.json', caller)
-                layers = {'ttgir': dict(kernels=kernels['ttgir'], upper_ir=path)}
-                contracts['ttgir'][path] = digest
-                if native_complete:
-                    layers['isa'] = dict(kernels=kernels['isa'], upper_ir=path)
-                    contracts['isa'][path] = digest
-                else:
-                    missing_isa += 1
-                    layers['isa'] = {'error': 'Frozen complete plan has no emitted ISA for every call'}
-                candidates.append(dict(id=pid, layout_identity=pid, layers=layers))
-            request = dict(schema='mix-request.v1', id=operator,
+                contract[path] = digest
+                candidates.append(dict(id=pid, layout_identity=pid, ttgir=dict(kernels=kernels, upper_ir=path)))
+            request = dict(schema='ttgir-request.v1', id=operator,
                 instance={'sizes': {}, 'provenance': {'compiler_graph_id': graph_hash}},
-                candidates=candidates, read_contract=contracts)
+                candidates=candidates, read_contract=contract)
             path, digest = add('requests/' + operator + '.json', encoded(request))
             inventory.append(dict(operator=operator, request=path, request_sha256=digest,
-                                  candidates=len(candidates), missing_isa=missing_isa, baseline_id=pool['baseline_id']))
+                                  candidates=len(candidates), baseline_id=pool['baseline_id']))
             print(json.dumps(inventory[-1]), flush=True)
         add('index.json', encoded(inventory))
         add('manifest.json', encoded(manifest))

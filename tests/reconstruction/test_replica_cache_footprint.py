@@ -1,9 +1,9 @@
 """One immutable line may fill before all physical replica requests return."""
 import unittest
 
-from cost_model_mix.core.calendar import _replay_device_graphs
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_read_reuse import ReadScope, immutable_footprint_bound
+from cost_model_ttgir.core.calendar import _replay_device_graphs
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_read_reuse import ReadScope, immutable_footprint_bound
 
 
 class ReplicaCacheTests(unittest.TestCase):

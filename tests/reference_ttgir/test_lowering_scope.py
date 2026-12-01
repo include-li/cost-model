@@ -1,5 +1,5 @@
 import unittest
-from cost_model_mix.models.ttgir.linear_layout import LinearLayout
+from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
 
 
 class NativeLoweringScopeTests(unittest.TestCase):

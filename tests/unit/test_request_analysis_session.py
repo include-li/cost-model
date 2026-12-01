@@ -1,7 +1,7 @@
 import unittest
-from cost_model_mix.execution import (RequestAnalysisSession, execution_scope,
+from cost_model_ttgir.execution import (RequestAnalysisSession, execution_scope,
     output_scope, mechanism_facts, memory_facts, packet_facts, evidence_enabled)
-from cost_model_mix.decision_facts import DecisionFacts, uses_runtime_estimates
+from cost_model_ttgir.decision_facts import DecisionFacts, uses_runtime_estimates
 
 
 class RequestSessions(unittest.TestCase):

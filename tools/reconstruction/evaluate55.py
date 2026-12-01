@@ -120,8 +120,7 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
             if not all(math.isfinite(float(label[key])) and float(label[key]) > 0 for key in ('mean_us', 'median_us')):
                 raise ValueError('Invalid frozen measurement')
         row = {'operator': name, 'candidates': len(labels[name]), 'timed_candidates': len(valid),
-               'missing_isa': entry['missing_isa'], 'selected': selected,
-               'selection_layer': prediction.get('selection_layer'),
+               'selected': selected,
                'seconds': terminal.get('seconds'), 'exit_code': terminal['exit_code'],
                'operator_stop': prediction.get('operator_stop'),
                'input_facts_sha256':prediction.get('input_facts_sha256'),
@@ -130,24 +129,6 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
         if valid:
             best = min(valid, key=lambda cid: (float(valid[cid]['mean_us']), cid))
             row.update(best_observed=best, best_mean_us=float(valid[best]['mean_us']))
-        if 'layer_choices' in prediction:
-            row['layer_metrics'] = {}
-            for layer, cid in prediction['layer_choices'].items():
-                ranked = prediction['layer_rankings'][layer]
-                if cid is not None and (not ranked or cid not in ranked[0]):
-                    raise ValueError('Layer representative is not in the frozen best tier')
-                if layer == prediction['selection_layer'] and cid != selected:
-                    raise ValueError('Layer representative differs from executed selection')
-                latency = float(valid[cid]['mean_us']) if cid in valid else None
-                target = row.get('best_mean_us')
-                row['layer_metrics'][layer] = {
-                    'selected': cid, 'requested': prediction['calls'][layer],
-                    'complete_request': prediction['calls'][layer] == entry['candidates'],
-                    'scored': sum(map(len, ranked)),
-                    'top1': latency is not None and latency == target,
-                    'best_tier_contains_top1': any(c in valid and float(valid[c]['mean_us']) == target for c in ranked[0]) if ranked else False,
-                    'within_3pct': latency is not None and latency <= 1.03 * target,
-                    'regret': latency / target - 1 if latency is not None else None}
         if selected in valid:
             latency = float(valid[selected]['mean_us'])
             regret = latency / row['best_mean_us'] - 1.
@@ -156,7 +137,7 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
                        within_3pct=latency <= 1.03 * row['best_mean_us'],
                        median_regret=float(valid[selected]['median_us']) / median_best - 1.,
                        speedup_over_b0=float(valid[entry['baseline_id']]['mean_us']) / latency)
-            scored = prediction['candidate_scores'].get(prediction['selection_layer'], {})
+            scored = prediction['candidate_scores']
             scored_timed_candidates = [cid for cid, score in scored.items() if score.get('status') == 'scored' and cid in valid]
             subset_best = min(float(valid[cid]['mean_us']) for cid in scored_timed_candidates)
             row['scorable_subset_regret'] = latency / subset_best - 1.
@@ -167,9 +148,8 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
         if detail_file.is_file():
             with gzip.open(detail_file, 'rt') as stream:
                 detail = json.load(stream)
-            for layer, records in detail['candidate_scores'].items():
-                for cid, record in records.items():
-                    counts[layer, record.get('status'), record.get('execution_status', 'completed')] += 1
+                for cid, record in detail['candidate_scores'].items():
+                    counts[record.get('status'), record.get('execution_status', 'completed')] += 1
                     if record.get('status') == 'scored':
                         continue
                     reason = record.get('reason_code', 'unknown')
@@ -177,7 +157,7 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
                     missing = facts.get('unknown_work', {})
                     mechanisms = list(missing) or [record.get('reason', reason)]
                     for mechanism in mechanisms:
-                        key = (layer, reason, mechanism)
+                        key = (reason, mechanism)
                         gaps[key]['records'] += 1
                         gaps[key]['operators'].add(name)
                         if len(gaps[key]['examples']) < 3:
@@ -218,7 +198,7 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
         'code_hash': next(iter(code_hashes)), 'workers': next(iter(worker_counts)) if len(worker_counts) == 1 else None,
         'checks': checks, 'checks_total': sum(row['tests'] for row in checks),
         'all_checks_passed': bool(checks) and all(row['exit'] == '0' for row in checks),
-        'score_counts': [{'layer': key[0], 'status': key[1], 'execution_status': key[2], 'count': value}
+        'score_counts': [{'status': key[0], 'execution_status': key[1], 'count': value}
                          for key, value in sorted(counts.items())],
         'truth_sha256': digest(truth_root / 'results.csv'), 'pool_index_sha256': digest(index_file),
         'truth_validation': truth_validation,
@@ -226,26 +206,13 @@ def evaluate(evidence, truth_root, index_file, destination, *, subset=False):
         'source_initializer_operators':[row['operator'] for row in rows if row['input_facts_sha256']],
         'completed_at': datetime.fromtimestamp((evidence / 'campaign/complete.json').stat().st_mtime,
                                               timezone(timedelta(hours=8))).isoformat()}
-    if any('layer_metrics' in row for row in rows):
-        summary['layer_metrics'] = {}
-        for layer in ('ttgir', 'isa'):
-            # When refinement prunes candidates, do not call the result
-            # an ISA-only full-pool evaluation. Keep the final mixed metric.
-            metrics = [row.get('layer_metrics', {}).get(layer, {}) for row in rows]
-            complete = [metric for metric in metrics if metric.get('complete_request')]
-            summary['layer_metrics'][layer] = {
-                'complete_requests': len(complete), 'evaluated_operators': len(rows),
-                'returned': sum(bool(metric['selected']) for metric in complete),
-                'top1': sum(metric['top1'] for metric in complete),
-                'best_tier_contains_top1': sum(metric['best_tier_contains_top1'] for metric in complete),
-                'near3': sum(metric['within_3pct'] for metric in complete)}
     destination.mkdir(parents=True, exist_ok=False)
     (destination / 'summary.json').write_text(json.dumps(summary, indent=2, ensure_ascii=False))
     (destination / 'operators.json').write_text(json.dumps(rows, indent=2, ensure_ascii=False))
-    gap_rows = [dict(layer=key[0], reason_code=key[1], mechanism=key[2], **{**value, 'operators': sorted(value['operators'])})
+    gap_rows = [dict(reason_code=key[0], mechanism=key[1], **{**value, 'operators': sorted(value['operators'])})
                 for key, value in sorted(gaps.items(), key=lambda item: -item[1]['records'])]
     (destination / 'gaps.json').write_text(json.dumps(gap_rows, indent=2, ensure_ascii=False))
-    columns = ['operator', 'candidates', 'timed_candidates', 'selected', 'selection_layer', 'seconds',
+    columns = ['operator', 'candidates', 'timed_candidates', 'selected', 'seconds',
                'top1', 'within_3pct', 'regret', 'best_mean_us', 'selected_mean_us', 'median_regret',
                'scorable_subset_regret', 'speedup_over_b0', 'exit_code']
     with (destination / 'operators.csv').open('w', newline='') as stream:

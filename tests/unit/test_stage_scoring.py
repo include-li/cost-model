@@ -4,10 +4,10 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
-from cost_model_mix.stage_scoring import StageScoreMemo, score_stage
-from cost_model_mix.scoring import Unscorable, score_plan
-from cost_model_mix.budget import AnalysisTimeout
-from cost_model_mix.storage import digest
+from cost_model_ttgir.stage_scoring import StageScoreMemo, score_stage
+from cost_model_ttgir.scoring import Unscorable, score_plan
+from cost_model_ttgir.budget import AnalysisTimeout
+from cost_model_ttgir.storage import digest
 
 
 class StageReuseTests(unittest.TestCase):
@@ -16,24 +16,26 @@ class StageReuseTests(unittest.TestCase):
         return {'ttgir':str(p)}, {str(p):digest(p)}
 
     def test_same_stage_reused_but_each_occurrence_still_contributes_in_order(self):
-        for layer in ['ttgir','isa']:
-            with self.subTest(layer=layer), tempfile.TemporaryDirectory() as tmp:
-                record,closure=self.fixture(tmp);model=SimpleNamespace();memo=StageScoreMemo()
-                stages=[(record,{'sizes':{'N':128}},[2,1,1])]*3
-                stage=Mock(return_value=({'score':7.25},False) if layer=='ttgir' else {'score':7.25})
-                with memo.activate(model,closure,'frozen-model'), patch('cost_model_mix.scoring._caller',return_value=(stages,[],[])), patch('cost_model_mix.scoring._'+('ttgir' if layer=='ttgir' else 'native')+'_stage',stage):
-                    result=score_plan(model,{'kernels':[record]}, {}, layer)
-                self.assertEqual(result['score'],21.75)
-                self.assertEqual([r['score'] for r in result['stages']],[7.25]*3)
-                self.assertEqual(stage.call_count,1)
-                self.assertEqual(memo.stats['hits'],2)
+        with tempfile.TemporaryDirectory() as tmp:
+            record, closure = self.fixture(tmp)
+            model, memo = SimpleNamespace(), StageScoreMemo()
+            stages = [(record, {'sizes': {'N': 128}}, [2, 1, 1])] * 3
+            stage = Mock(return_value=({'score': 7.25}, False))
+            with memo.activate(model, closure, 'frozen-model'), \
+                    patch('cost_model_ttgir.scoring._caller', return_value=(stages, [], [])), \
+                    patch('cost_model_ttgir.scoring._ttgir_stage', stage):
+                result = score_plan(model, {'kernels': [record]}, {})
+            self.assertEqual(result['score'], 21.75)
+            self.assertEqual([row['score'] for row in result['stages']], [7.25] * 3)
+            self.assertEqual(stage.call_count, 1)
+            self.assertEqual(memo.stats['hits'], 2)
 
     def test_full_instance_grid_closure_and_witness_are_bound(self):
         with tempfile.TemporaryDirectory() as tmp:
             record,closure=self.fixture(tmp);model=SimpleNamespace(backend_scenario='separate_dpp');memo=StageScoreMemo();compute=Mock(return_value={'score':1.})
             def run(instance=None,grid=(2,),files=None,conditions='model'):
                 with memo.activate(model,closure if files is None else files,conditions):
-                    return score_stage(model,record,instance or {'sizes':{'N':128}},grid,'ttgir',compute)
+                    return score_stage(model,record,instance or {'sizes':{'N':128}},grid,compute)
             run();run();self.assertEqual(compute.call_count,1)
             run({'sizes':{'N':129}});run(grid=(3,));run(files={p:'different-content' for p in closure});run(conditions='different-calibration')
             model.backend_scenario='fused_dpp';run()
@@ -68,16 +70,5 @@ class StageReuseTests(unittest.TestCase):
     def test_unbound_or_undeclared_inputs_do_not_use_a_stage_cache(self):
         model=SimpleNamespace();memo=StageScoreMemo();compute=Mock(return_value={'score':1})
         with memo.activate(model,{},'model'):
-            for _ in range(2):score_stage(model,{'ttgir':'/undeclared/kernel.ttgir'}, {},(1,),'ttgir',compute)
+            for _ in range(2):score_stage(model,{'ttgir':'/undeclared/kernel.ttgir'}, {},(1,),compute)
         self.assertEqual(compute.call_count,2);self.assertEqual(sum(memo.stats.values()),0)
-
-    def test_source_siblings_are_part_of_the_native_closure(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            p=Path(tmp);asm=p/'kernel.amdgcn';src=p/'kernel.source';asm.write_text('ISA');src.write_text('caller source')
-            record={'amdgcn':str(asm)};closure={str(x):digest(x) for x in [asm,src]};model=SimpleNamespace();memo=StageScoreMemo();compute=Mock(return_value={'score':2})
-            with memo.activate(model,closure,'model'):
-                score_stage(model,record,{},None,'isa',compute)
-            src.write_text('changed source');closure[str(src)]=digest(src)
-            with memo.activate(model,closure,'model'):
-                score_stage(model,record,{},None,'isa',compute)
-            self.assertEqual(compute.call_count,2)

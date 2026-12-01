@@ -4,17 +4,17 @@ from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.calendar import replay_streaming_device
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_device_packets import expand_memory
-from cost_model_mix.core.source_frontiers import register_packet_frontier
-from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER
-from cost_model_mix.models.memory_service import BackingCharge
-from cost_model_mix.models.ttgir.memory_access import PacketQuota
-from cost_model_mix.models.ttgir.ttgir_buffer_oob import retained_oob_load, store_issue_waves
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.calendar import replay_streaming_device
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_device_packets import expand_memory
+from cost_model_ttgir.core.source_frontiers import register_packet_frontier
+from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
+from cost_model_ttgir.models.memory_service import BackingCharge
+from cost_model_ttgir.models.ttgir.memory_access import PacketQuota
+from cost_model_ttgir.models.ttgir.ttgir_buffer_oob import retained_oob_load, store_issue_waves
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 class OobBuffer(unittest.TestCase):
@@ -41,8 +41,8 @@ class OobBuffer(unittest.TestCase):
         self.assertIsNone(retained_oob_load(*args))
 
     def test_raw_store_retains_encoder_work_for_nonowner_waves(self):
-        from cost_model_mix.models.memory_service import packet_frontier
-        from cost_model_mix.models.ttgir.linear_layout import LinearLayout
+        from cost_model_ttgir.models.memory_service import packet_frontier
+        from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
         layout = LinearLayout((64,), ((), tuple((2**i,) for i in range(6)), ((0,),), ()))
         hw = SimpleNamespace(p=SimpleNamespace(target='hip:gfx936', wave_size=64, warps=2))
         op = SimpleNamespace(opcode='hcug.buffer_store', attrs={})

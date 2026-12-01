@@ -5,13 +5,13 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.core.source_access import bound_packets, price_paired_lines
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.models.memory_service import BackingCharge
-from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.memory_access import AccessPackets
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-from cost_model_mix.models.ttgir.vmem_line_burst import load_burst, paired_line_fill
+from cost_model_ttgir.core.source_access import bound_packets, price_paired_lines
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.models.memory_service import BackingCharge
+from cost_model_ttgir.models.ttgir.geometry import Expr
+from cost_model_ttgir.models.ttgir.memory_access import AccessPackets
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.models.ttgir.vmem_line_burst import load_burst, paired_line_fill
 
 
 def four_packets():
@@ -59,7 +59,7 @@ class ReadLineBurst(unittest.TestCase):
             return 'MEMORY_' + scene, float(n), {'physical_channel_lower_ticks': float(n)}
         cal = SimpleNamespace(memory_service_contract=SimpleNamespace(bound=bound))
         hw = SimpleNamespace(cal=cal, active_cus=1, layout=lambda _: SimpleNamespace(extent=lambda _: 16))
-        with patch('cost_model_mix.core.source_access.bind_packets', return_value=example):
+        with patch('cost_model_ttgir.core.source_access.bind_packets', return_value=example):
             witness, primitive = bound_packets(hw, op, plan, local_return=False, paired_reads=True,
                                                 prime_stores=None, storage='global:input')
         self.assertEqual(witness, example)

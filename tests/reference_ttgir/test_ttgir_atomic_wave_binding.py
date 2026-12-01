@@ -2,10 +2,10 @@
 import json
 import unittest
 
-from cost_model_mix.analysis_policy import DEFAULT_POLICY
-from cost_model_mix.models.ttgir.ttgir_atomic_contracts import AtomicContracts, DEFAULT_ASSET
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
+from cost_model_ttgir.models.ttgir.ttgir_atomic_contracts import AtomicContracts, DEFAULT_ASSET
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
 from test_ttgir_hardware import ir, blocked, PrimitiveFixture
 
 

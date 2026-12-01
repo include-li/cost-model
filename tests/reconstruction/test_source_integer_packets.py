@@ -2,10 +2,10 @@
 from types import SimpleNamespace as NS
 import unittest
 
-from cost_model_mix.core.source_integer_packets import low_word_users, prove_integer_packets
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-from cost_model_mix.models.ttgir.ttgir_ir import Reader, Evaluator
-from cost_model_mix.models.ttgir.ttgir_demand import ElementDemand
+from cost_model_ttgir.core.source_integer_packets import low_word_users, prove_integer_packets
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader, Evaluator
+from cost_model_ttgir.models.ttgir.ttgir_demand import ElementDemand
 
 
 _IR = '''

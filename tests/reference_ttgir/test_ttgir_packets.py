@@ -1,8 +1,8 @@
 import unittest
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler
-from cost_model_mix.models.ttgir.ttgir_packets import RegisterPacketScheduler
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler
+from cost_model_ttgir.models.ttgir.ttgir_packets import RegisterPacketScheduler
 from test_ttgir_hardware import PrimitiveFixture,ir,blocked
 
 class RegisterPacketDependencyTests(unittest.TestCase):
@@ -45,7 +45,7 @@ if __name__=='__main__':unittest.main()
 
 class CompileSelectedComponentDependencyTests(unittest.TestCase):
     def test_static_select_does_not_wait_for_unused_slow_arm(self):
-        from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+        from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
         text=ir('''    %r = tt.make_range {start = 0 : i32, end = 64 : i32} : tensor<64xi32, #b>
     %x = hcug.buffer_load %p[%r] : tensor<64xi32, #b>
     %true = arith.constant dense<true> : tensor<64xi1, #b>
@@ -63,9 +63,9 @@ class CompileSelectedComponentDependencyTests(unittest.TestCase):
 
 class PacketIssueBoundaryTests(unittest.TestCase):
     def test_packet_region_imports_and_exports_physical_resource_clock(self):
-        from cost_model_mix.models.ttgir.ttgir_ir import Reader
-        from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference,Plan
-        from cost_model_mix.models.ttgir.ttgir_packets import RegisterPacketScheduler
+        from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+        from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference,Plan
+        from cost_model_ttgir.models.ttgir.ttgir_packets import RegisterPacketScheduler
         from test_ttgir_hardware import ir,blocked,PrimitiveFixture
         p=Reader(ir('''    %x = arith.addf %a, %b0 : f32
     tt.return''',blocked(),args='%a: f32, %b0: f32')).read();h=HardwareInference(p,PrimitiveFixture())

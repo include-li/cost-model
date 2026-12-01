@@ -1,4 +1,0 @@
-suite=unit exit_code=0 log=/home/li/dcu/cost-model-mix/experiments/latency-20261030/tests-v8/unit.log
-suite=integration exit_code=0 log=/home/li/dcu/cost-model-mix/experiments/latency-20261030/tests-v8/integration.log
-suite=native exit_code=0 log=/home/li/dcu/cost-model-mix/experiments/latency-20261030/tests-v8/native.log
-suite=reference_ttgir exit_code=0 log=/home/li/dcu/cost-model-mix/experiments/latency-20261030/tests-v8/reference_ttgir.log

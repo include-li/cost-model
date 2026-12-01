@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 
-from cost_model_mix.models.ttgir.ttgir_pressure import SpillEvent, packed_register_trace, pressure_trace, width_adjusted_trace
+from cost_model_ttgir.models.ttgir.ttgir_pressure import SpillEvent, packed_register_trace, pressure_trace, width_adjusted_trace
 
 
 class TTGIRPressure(unittest.TestCase):

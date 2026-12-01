@@ -52,7 +52,7 @@ def main():
         prediction = read(run / 'evidence/campaign' / name / 'prediction.json')
         with gzip.open(run / 'evidence/campaign' / name / 'score-details.json.gz', 'rt') as stream:
             detail = json.load(stream)
-        scores = prediction['candidate_scores']['ttgir']
+        scores = prediction['candidate_scores']
         ranked = sorted((r['score'], cid) for cid, r in scores.items() if r.get('status') == 'scored')
         unknown = {cid for cid, r in scores.items() if r.get('status') != 'scored'}
         near = {cid for cid, latency in valid.items() if latency <= minimum * 1.03}
@@ -70,7 +70,7 @@ def main():
                 'selected': result['selected'], 'regret': result['regret']}
         if stopped:
             candidate = prediction['operator_stop']['candidate']
-            record = detail['candidate_scores']['ttgir'][candidate]
+            record = detail['candidate_scores'][candidate]
             case['stop'] = {'candidate': candidate, 'reason': record.get('reason'),
                             'facts': record.get('evidence_gaps'), 'analysis_invoked': record.get('analysis_invoked')}
         if result['selected']:
@@ -91,12 +91,11 @@ def main():
             case['selected_and_best'] = {}
             for label, candidate in [('selected', cid), ('best', best), ('baseline', baseline)]:
                 entry = {'id': candidate, 'mean_us': valid[candidate], 'artifacts': labels[candidate]['evidence']}
-                for layer in ('ttgir', 'isa'):
-                    score = detail['candidate_scores'][layer].get(candidate, {})
-                    entry[layer] = {k: score.get(k) for k in ('status', 'score', 'reason_code', 'reason', 'analysis_seconds')}
-                    entry[layer]['stages'] = [{k: stage.get(k) for k in
-                        ('score', 'resources', 'grid', 'resident_blocks', 'blocks_per_completion_CU', 'phases', 'loops')}
-                        for stage in score.get('stages', [])]
+                score = detail['candidate_scores'].get(candidate, {})
+                entry['ttgir'] = {k: score.get(k) for k in ('status', 'score', 'reason_code', 'reason', 'analysis_seconds')}
+                entry['ttgir']['stages'] = [{k: stage.get(k) for k in
+                    ('score', 'resources', 'grid', 'resident_blocks', 'blocks_per_completion_CU', 'phases', 'loops')}
+                    for stage in score.get('stages', [])]
                 case['selected_and_best'][label] = entry
         cases.append(case)
     fallback = [r['regret'] if r['regret'] is not None else case['baseline_regret'] for r, case in zip(results, cases)]

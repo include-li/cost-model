@@ -1,10 +1,10 @@
-# 当前结构：graph-replay-cost.v59
+# TTGIR 图回放模型结构
 
-更新于 2026-11-24。[当前验收进度](../HANDOFF/README.md) · [v34 独立校准与历史六池](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
+[v34 独立校准与历史六池](bw1000-gpu3-integration-20261122.md) · [v33 证明边界](bw1000-ttgir-proof-boundaries-20261122.md)。
 
 ## 单一计算路径
 
-`Predictor → selection.select → guarded candidate score → core.plan → TTGIR/ISA facts → algebra → complete graph cost`。
+`Predictor → selection.select → guarded candidate score → core.plan → TTGIR facts → algebra → complete graph cost`。
 
 `Predictor` 显式调用 `core.plan`。`plan_inputs.py` 负责调用图绑定和可比性身份，`models/ttgir/program.py` 负责 TTGIR 程序和调用事实。`scoring.py`、`IRDependencyScheduler` 等是显式参考引擎，不按版本字符串自动切换；默认 `SourceModel` 不再继承旧评分器。
 
@@ -13,9 +13,7 @@
 | `models/ttgir/ttgir_hardware.py`、`plan_reuse.py` | 缓存布局与指令 lowering，不缓存当前帧的绝对包地址或后续就绪证明 |
 | `core/source.py`、`core/source_access.py` | TTGIR SSA、当前帧地址/谓词和缓存返回证明，输出依赖图 |
 | `core/source_launch.py`、`core/source_grid.py` | launch 计价，选同一联合回放或注明原因的包络，独立调整有证据的费率 |
-| `core/machine.py` | 发射的 ISA、寄存器/LDS 资源、地址/bank、wait 与自然循环树 |
 | `core/control.py`、`core/memory.py` | 可达 CFG/循环携带绑定；字节范围与必要内存依赖 |
-| `core/grid_memory.py`、`models/native/buffer_ranges.py` | 设备通道工作量、冷读驻留条件与 LLVM 字节窗口 |
 | `core/hardware.py` | 独立条件价格、issue/completion、字节服务、容量与缓存证明 |
 | `core/algebra.py`、`core/calendar.py` | 依赖/端口时钟、Flow/Loop 转移、有限驻留端口事件日历 |
 | `core/dispatch.py` | 按已证 logical wave 分配 SIMD 发射；物理槽位是可复算的均衡场景 |
@@ -33,7 +31,7 @@
 
 对被多次回放的稠密时钟图，执行程序按前驱 ID 的固定区间提取重复的 `(前驱, 权重)` 集合。每组共享的最大值只在整组真实完成时发布，并以零延迟供原事件引用；这既保留各次浮点加法，也保留事件变为可见的时机。只消费一次的中间组内联，小图或边数降幅太小的图直接使用原关系。共享的纯时钟节点不占端口、不参与事件预算，也不改变已证明的访存返回时机或任何可发射事件的 ID。
 
-紧凑 TTGIR-only 输出省去诊断阶段回放。当 v59 已规定联合设备时钟替换冷 CU 时钟，或整数上界足以证明冷 CU 项不会改变最大值时，按需跳过冷 CU；否则仍运行它。诊断输出仍产生完整冷时钟和阶段摘要。两路径共享评分原理与选优规则。
+紧凑 TTGIR 输出省去诊断阶段回放。当 v59 已规定联合设备时钟替换冷 CU 时钟，或整数上界足以证明冷 CU 项不会改变最大值时，按需跳过冷 CU；否则仍运行它。诊断输出仍产生完整冷时钟和阶段摘要。两路径共享评分原理与选优规则。
 
 ## 成本组合与事实边界
 
@@ -71,7 +69,7 @@ HCU `TritonGPUToLLVM.cpp` 在 TLE 指针部分转换之前建 `ModuleAxisInfoAna
 
 对于一维无 swizzle 的显式 LDS allocation，只有直接供普通标量 dword 读取使用的字面量地址才可折入 DS 的 16 位字节偏移。在同一控制作用域内，这些读取共享一次 base VGPR 物化；各次 LDS 请求、别名约束和等待保留。依据 `LocalPointersOpToLLVM.cpp` 和固定版 LLVM `SelectDS1Addr1Offset`。同一读作用域内，经过分配对齐和逐字覆盖证明的四个相邻 dword 可合成一个 DS b128；四个原结果一同就绪，其他共享副作用仍不跨越。独立 LLVM 合成样例确认了这一 lowering，未读取候选 ISA。对于生命周期内只接受布尔值的 0/1 整数链，保留 Wave64 掩码表示；一旦逃逸到实际整数用户则保留物化。对于谓词被证明 wave 内一致、两条数据臂均已是标量或字面量的整数选择，按 VCC/EXEC 到 SCC 后发射 `s_cselect_b32`，并保留向量边界的物化。普通 LDS 数据臂仍走向量选择。
 
-TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选 ISA 或真实寄存器分配。ISA 使用自身产物与资源；只有位置、宽度、访问语义、循环次数/作用域及完整有限迭代分类全部匹配，才允许 finalized TTGIR LinearLayout 几何指导 native global access。LDS/EXEC 仍分析实际下降产物；两层成本不混排。TTGIR 在实例几何之外尊重固定版 lowering 的 AxisInfo 宽度约束；ISA 层先按已证明的 launch 类查询物理 packet 价格，再按类基数组合，不假定运行时概率。无法覆盖的控制/下降/原语保留明确原因。
+TTGIR 使用类型/Layout lowering、地址关系和 typed liveness，不读取候选机器码或寄存器分配。汇编微基准只用于独立硬件校准。
 
 独立价格来自冻结的硬件微基准。issue/completion 按路径、宽度、状态、策略等匹配，无就近几何查询。窄 scalar-subword 缺精确 completion 时仅在同路径/策略/方法家族内作保守组合，明确标注机制推导。16-wave 空队列 Barrier 与已匹配的窄宽 `glc` load 价格见 [GPU0 补测](bw1000-supplement-calibration-20261121.md)；默认策略窄宽、SMEM 以及无隐式 LGKM 排空的 ISA Barrier 见 [GPU3 校准](bw1000-gpu3-integration-20261122.md)。不能直接匹配的事务拓扑逐 wave 按已证明 cohort 组合；同方向/缓存条件的最快流量只作字节服务参考，不将同宽 global 流速别名为 buffer 通道。匹配的单宽 stream 保留为独立场景而不是总分；匹配的 SMEM 使用 32 MiB 冲刷场景的独立完成数据，保留标量 issue、RAW 和 LGKM。字节通道与发射端口是不同约束，completion 不作为额外带宽费用重复相加。SSA line union 只跟踪 compulsory footprint；对无已完成复用证明的物理包分别计通道工作。
 
@@ -81,13 +79,13 @@ TTGIR 驻留按各 SIMD 的整 wave 槽约束，与均衡槽位回放一致。�
 
 HCU 默认 buffer 对掩掉的 lane 先选择 OOB 偏移。有地址和请求包证明时，把 `v_cndmask_b32` 作为本包的发射前置，允许下一包的偏移运算与上一包返回重叠。重写要守恒 CU 和 wave 发射工作、设备流量、内存副作用、完整 SSA 输出；未证的包继续作为整体预约。
 
-未知访存保留连续性、广播、地址相等和掩码约束，剩余请求保守取数。缩短 TTGIR 的 L2 返回延迟仍需要整 launch 容量场景和前读的 SSA 完成依赖。对 ABI 和 TTGIR 证明只读、地址不随 CTA 变化的加载，根据已完成的同地址读和实测容量选 L2 队列，并保留原依赖尾延迟。L2 拥塞只推迟服务；等到服务时重新核对容量，过期的请求再去 HBM。写后读仍需 store 完成边及逐行覆盖。相同 native 地址寄存器版本的子区间、容量/别名/执行帧证明仍用于 ISA 回放。源码遍历顺序不等于读完成。LDS dual 指令保留两个真实 offset；不从 allocation 大小推断缓存命中，也不隐式建模跨 kernel/stream 缓存重叠。
+未知访存保留连续性、广播、地址相等和掩码约束，剩余请求保守取数。缩短 TTGIR 的 L2 返回延迟仍需要整 launch 容量场景和前读的 SSA 完成依赖。对 ABI 和 TTGIR 证明只读、地址不随 CTA 变化的加载，根据已完成的同地址读和实测容量选 L2 队列，并保留原依赖尾延迟。L2 拥塞只推迟服务；等到服务时重新核对容量，过期的请求再去 HBM。写后读仍需 store 完成边及逐行覆盖。源码遍历顺序不等于读完成。LDS dual 指令保留两个真实 offset；不从 allocation 大小推断缓存命中，也不隐式建模跨 kernel/stream 缓存重叠。
 
 ## 控制、选择和输入
 
 未知但有限的分支使用 Flow 的可达路径成本包络；未证明有限次数的数据依赖重复仍停止整个算子判断。严格嵌套/不相交的已知次数自然循环复用 Loop/Flow，多 latch 或不可约交叠仍保留缺口。有限分支包络不是分支概率，也不把未知循环猜成固定次数。
 
-全部候选独立 TTGIR 评分。归约、scan 或布局重排场景不能用粗略签名证明被裁剪的余下布局不会赢，因此用完整池做 ISA 精化。没有该义务时，前沿保留全局最低、每个物理实现 cohort 最低、不可评分者和显式 baseline_id；只有唯一有效且无未知才直接返回，否则精化该前沿。ISA 只选有效子集，全部失败无赢家。没有按赢家调参的 top-k、B0 分数优惠、恢复 TTGIR 赢家或后继层补晋级。最终精确并列用稳定 Layout 身份选执行代表。
+所有完整布局只按 TTGIR 独立评分，不能证明可比的分数不混排。没有 B0 分数优惠；缺证保留原因，不补零。仅精确相等时并列，用稳定布局身份选执行代表。
 
 可选 input_facts 只接受源码证明的整数 fill/affine/literal 初始化。生产者在 meta tensor 上重放冻结构造，不运行 kernel 或观察 RNG/tensor payload；调用绑定检查 dtype/shape/stride/offset、全图写入和别名。两层读取相同只读事实，load 仍计成本；循环次数必须覆盖整个 launch 域，不采 pid0 替代证明。
 

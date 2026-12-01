@@ -1,10 +1,10 @@
 """HCU AxisInfo hints carry a symbolic packet, not a tensor payload."""
 import unittest
 
-from cost_model_mix.models.ttgir.abstract_addresses import evaluate
-from cost_model_mix.core.source import POLICY
-from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.ttgir_ir import Evaluator, Reader
+from cost_model_ttgir.models.ttgir.abstract_addresses import evaluate
+from cost_model_ttgir.core.source import POLICY
+from cost_model_ttgir.models.ttgir.geometry import Expr
+from cost_model_ttgir.models.ttgir.ttgir_ir import Evaluator, Reader
 
 
 SOURCE = '''#b = #ttg.blocked<{sizePerThread = [8], threadsPerWarp = [64], warpsPerCTA = [1], order = [0]}>

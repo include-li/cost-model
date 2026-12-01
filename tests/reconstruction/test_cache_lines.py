@@ -2,10 +2,8 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.hardware import CacheReuse
-from cost_model_mix.core.memory import Region, cache_covers
-from cost_model_mix.core.machine import cache_address
-from cost_model_mix.models.native.extract import parse_assembly
+from cost_model_ttgir.core.hardware import CacheReuse
+from cost_model_ttgir.core.memory import Region, cache_covers
 
 
 def region(start,end,terms=(),storage='global:allocation'):
@@ -61,20 +59,7 @@ class CacheLineFacts(unittest.TestCase):
         reuse.touch(key(128,132),64,True)
         self.assertEqual(reuse.scene(key(4,8)),'L2')
 
-    def test_native_width_slices_need_no_launch_union_or_alignment(self):
-        instructions,_,_=parse_assembly('''global_load_dwordx4 v[0:3], v[4:5], off
-global_load_dword v6, v[4:5], off offset:4''',[])
-        first=cache_address(instructions[0],{});second=cache_address(instructions[1],{})
-        reuse=self.cache();reuse.touch(first,64);reuse.complete()
-        self.assertEqual(reuse.scene(second),'L2')
-        self.assertEqual(reuse.scene(cache_address(instructions[1],{'v4':1})),'HBM')
-        self.assertEqual(reuse.scene(cache_address(instructions[1],{'exec':1})),'HBM')
 
-    def test_unknown_native_alignment_does_not_cover_adjacent_requests(self):
-        instructions,_,_=parse_assembly('''global_load_dword v0, v[4:5], off
-global_load_dword v1, v[4:5], off offset:4''',[])
-        reuse=self.cache();reuse.touch(cache_address(instructions[0],{}),64);reuse.complete()
-        self.assertEqual(reuse.scene(cache_address(instructions[1],{})),'HBM')
 
 
 if __name__=='__main__':

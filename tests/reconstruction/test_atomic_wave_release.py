@@ -3,17 +3,17 @@ from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Loop, Work, work_totals
-from cost_model_mix.core.calendar import replay
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_atomic_packets import nonreturn_atomic_waves, returning_atomic_waves
-from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
-from cost_model_mix.models.ttgir.ttgir_atomic_contracts import (
+from cost_model_ttgir.core.algebra import Loop, Work, work_totals
+from cost_model_ttgir.core.calendar import replay
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_atomic_packets import nonreturn_atomic_waves, returning_atomic_waves
+from cost_model_ttgir.core.source_wave_frontier import expose_wave_frontiers
+from cost_model_ttgir.models.ttgir.ttgir_atomic_contracts import (
     ATOMIC_RESOURCE, AtomicCohort, AtomicWaveRelease, no_return_release, same_word_release,
 )
-from cost_model_mix.models.ttgir.runtime_atomics import bind_nonreturn_enqueue
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.models.ttgir.runtime_atomics import bind_nonreturn_enqueue
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 class AtomicWaveReleaseTests(unittest.TestCase):

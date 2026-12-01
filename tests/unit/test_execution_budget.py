@@ -1,7 +1,7 @@
 """Execution cancellation remains separate from insufficient model evidence."""
 import time
 import unittest
-from cost_model_mix.budget import AnalysisTimeout, analysis_budget
+from cost_model_ttgir.budget import AnalysisTimeout, analysis_budget
 
 
 class ExecutionBudgetTests(unittest.TestCase):

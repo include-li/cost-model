@@ -2,10 +2,10 @@
 import unittest
 from unittest import mock
 
-from cost_model_mix.models.ttgir.plan_reuse import PlanReuse
-from cost_model_mix.models.ttgir.ttgir_atomic_ticket import prove_ticket_store
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.plan_reuse import PlanReuse
+from cost_model_ttgir.models.ttgir.ttgir_atomic_ticket import prove_ticket_store
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
 from test_ttgir_hardware import blocked, ir, PrimitiveFixture
 
 

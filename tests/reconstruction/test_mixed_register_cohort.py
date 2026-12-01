@@ -2,12 +2,12 @@
 from types import SimpleNamespace as NS
 from unittest import TestCase
 
-from cost_model_mix.core.algebra import Schedule, Work, work_totals
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_access import mixed_register_cohort
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_device_packets import expand_mixed_cohort
-from cost_model_mix.models.memory_service import BackingCharge
+from cost_model_ttgir.core.algebra import Schedule, Work, work_totals
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_access import mixed_register_cohort
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_device_packets import expand_mixed_cohort
+from cost_model_ttgir.models.memory_service import BackingCharge
 
 
 class MixedRegisterCohort(TestCase):

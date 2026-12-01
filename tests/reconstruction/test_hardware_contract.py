@@ -1,8 +1,8 @@
 import unittest
 
-from cost_model_mix.core.algebra import Flow, Schedule, Work
-from cost_model_mix.core.hardware_contract import GFX936
-from cost_model_mix.models.resource_scopes import issue_capacity, resource_scope, service_capacity
+from cost_model_ttgir.core.algebra import Flow, Schedule, Work
+from cost_model_ttgir.core.hardware_contract import GFX936
+from cost_model_ttgir.models.resource_scopes import issue_capacity, resource_scope, service_capacity
 
 
 class HardwareContractTests(unittest.TestCase):

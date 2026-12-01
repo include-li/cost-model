@@ -1,5 +1,5 @@
 import unittest
-from cost_model_mix.models.ttgir.ttgir_ir import Reader, Evaluator, parse_type, IRType, Pointer, known
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader, Evaluator, parse_type, IRType, Pointer, known
 
 
 LAYOUT = '#b = #ttg.blocked<{sizePerThread = [2], threadsPerWarp = [64], warpsPerCTA = [1], order = [0]}>'

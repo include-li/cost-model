@@ -1,8 +1,8 @@
 import unittest
-from cost_model_mix.models.ttgir.calibration import Price
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference,free_alias
-from cost_model_mix.models.ttgir.ttgir_packets import RegisterPacketScheduler
+from cost_model_ttgir.models.ttgir.calibration import Price
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference,free_alias
+from cost_model_ttgir.models.ttgir.ttgir_packets import RegisterPacketScheduler
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 
 class MaskPriceFixture(PrimitiveFixture):

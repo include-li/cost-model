@@ -1,18 +1,20 @@
 """Audit reachability and payload sources of r7 operator stops, without pricing."""
+import argparse
 import json
 from pathlib import Path
-from cost_model_mix.api import Predictor
-from cost_model_mix._resources import prediction_config
-from cost_model_mix.scoring import _caller
-from cost_model_mix.models.ttgir.ttgir_ir import Evaluator, known
-from cost_model_mix.models.ttgir.runtime_estimates import runtime_dependent
-from cost_model_mix.models.ttgir.preflight import forward_cfg
-from cost_model_mix.models.grid_domain import domain_points, coordinates
+from cost_model_ttgir.api import Predictor
+from cost_model_ttgir._resources import prediction_config
+from cost_model_ttgir.scoring import _caller
+from cost_model_ttgir.models.ttgir.ttgir_ir import Evaluator, known
+from cost_model_ttgir.models.ttgir.runtime_estimates import runtime_dependent
+from cost_model_ttgir.models.ttgir.preflight import forward_cfg
+from cost_model_ttgir.models.grid_domain import domain_points, coordinates
 
-campaign=Path('/work/full-layout-e2e-20261113/cost-reconstruction-r7/campaign')
-pools=Path('/work/full-layout-e2e-20261113/cost-reconstruction-pools55/requests')
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('campaign',type=Path);parser.add_argument('pools',type=Path)
+args=parser.parse_args();campaign=args.campaign;pools=args.pools/'requests'
 predictor=Predictor(prediction_config())
-model=predictor.models['ttgir']
+model=predictor.model
 results=[]
 
 def external_loads(values):
@@ -39,7 +41,7 @@ for path in sorted(campaign.glob('*/prediction.json')):
     if not stop:continue
     request=json.loads((pools/(path.parent.name+'.json')).read_text())
     candidate=next(c for c in request['candidates'] if c['id']==stop['candidate'])
-    stages,_,_=_caller(model,candidate['layers']['ttgir'],request['instance'])
+    stages,_,_=_caller(model,candidate['ttgir'],request['instance'])
     found=[]
     for stage,(record,instance,grid) in enumerate(stages):
         program=model.program(record)

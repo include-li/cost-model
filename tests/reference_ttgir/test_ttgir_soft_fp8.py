@@ -1,7 +1,7 @@
 import unittest
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 
 class OCPFP8SoftwareMechanismTests(unittest.TestCase):

@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 import unittest
-from cost_model_mix.models.selection_bounds import region_lower
+from cost_model_ttgir.models.selection_bounds import region_lower
 
 
 class ServiceEnvelopeTests(unittest.TestCase):

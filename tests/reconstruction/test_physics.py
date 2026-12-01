@@ -4,21 +4,21 @@ import math
 import random
 import unittest
 from types import SimpleNamespace
-from cost_model_mix.core.algebra import Work, Loop, Flow, Schedule, kernel_cost, work_totals
-from cost_model_mix.core.control import loop_bindings, condition
-from cost_model_mix.core.hardware import normalized_services
-from cost_model_mix.core.memory import Region, private_geometry
-from cost_model_mix.core.source import check_control
-from cost_model_mix.models.memory_geometry import _line_bound, wave_geometry, _relative_line_bound
-from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.ttgir_ir import Reader, Evaluator
-from cost_model_mix.models.ttgir.abstract_addresses import evaluate
-from cost_model_mix.models.stream_cost import Phase, resident_stream
-from cost_model_mix.models.ttgir.linear_layout import LayoutRegistry
-from cost_model_mix.models.bank_conflicts import phase_bound
-from cost_model_mix.selection import select
-from cost_model_mix.inputs import validate_request
-from cost_model_mix.scoring import Unscorable
+from cost_model_ttgir.core.algebra import Work, Loop, Flow, Schedule, kernel_cost, work_totals
+from cost_model_ttgir.core.control import loop_bindings, condition
+from cost_model_ttgir.core.hardware import normalized_services
+from cost_model_ttgir.core.memory import Region, private_geometry
+from cost_model_ttgir.core.source import check_control
+from cost_model_ttgir.models.memory_geometry import _line_bound, wave_geometry, _relative_line_bound
+from cost_model_ttgir.models.ttgir.geometry import Expr
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader, Evaluator
+from cost_model_ttgir.models.ttgir.abstract_addresses import evaluate
+from cost_model_ttgir.models.stream_cost import Phase, resident_stream
+from cost_model_ttgir.models.ttgir.linear_layout import LayoutRegistry
+from cost_model_ttgir.models.bank_conflicts import phase_bound
+from cost_model_ttgir.selection import select
+from cost_model_ttgir.inputs import validate_request
+from cost_model_ttgir.scoring import Unscorable
 
 
 class AddressFacts(unittest.TestCase):
@@ -187,24 +187,3 @@ class DependencySemantics(unittest.TestCase):
 
     def test_billion_CTA_pipeline_has_exact_period(self):
         self.assertEqual(kernel_cost([{'tail':100.,'services':{'memory':2.}}],10**9,8),12500000014.)
-
-
-class PhysicalFrontier(unittest.TestCase):
-    def test_legacy_baseline_label_does_not_change_the_native_frontier(self):
-        request = {'schema': 'mix-request.v1', 'id': 'cohorts', 'instance': {},
-                   'candidates': [{'id': cid, 'layout_identity': cid, 'layers': {}} for cid in 'abc']}
-        for own_cohort in (False, True):
-            def score(candidate, layer):
-                index = 'abc'.index(candidate['id'])
-                return {'status': 'scored', 'score': index + 1 if layer == 'ttgir' else [9, 1, 0][index],
-                        'comparability_key': layer, 'refinement_key': {'waves': [4, 1, 2 if own_cohort else 4][index]}}
-            expected = {'a', 'b', 'c'} if own_cohort else {'a', 'b'}
-            for label in (None, 'c', 'a', 'old-baseline-not-in-pool'):
-                with self.subTest(own_cohort=own_cohort, label=label):
-                    payload = request if label is None else dict(request, baseline_id=label)
-                    validate_request(payload, verify_hashes=False)
-                    result = select(payload, score)
-                    self.assertEqual(set(result['promotions'][0]['candidates']), expected)
-                    self.assertEqual(result['calls'], {'ttgir': 3, 'isa': len(expected)})
-                    self.assertEqual(result['selected_candidate'], 'c' if own_cohort else 'b')
-                    self.assertEqual(result['candidate_scores']['ttgir']['c']['score'], 3)

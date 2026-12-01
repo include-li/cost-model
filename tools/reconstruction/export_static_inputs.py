@@ -19,9 +19,9 @@ from unittest.mock import patch
 
 import torch
 
-from cost_model_mix.inputs import _walk
-from cost_model_mix.models.static_memory import integer_dtype,pointer_roots,written_bases
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.inputs import _walk
+from cost_model_ttgir.models.static_memory import integer_dtype,pointer_roots,written_bases
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
 from source_initializer_trace import InitializerTrace,MetaTorch,tensors
 
 
@@ -100,7 +100,7 @@ def export(entry,source_root,harness_root,pools,output,producer,case_manifest):
     if digest(request_path)!=entry['request_sha256']:raise ValueError('Frozen request changed')
     request=json.loads(request_path.read_text())
     candidate=next(row for row in request['candidates'] if row['id']==entry['baseline_id'])
-    spec=candidate['layers']['ttgir'];caller=json.loads(Path(spec['upper_ir']).read_text())
+    spec=candidate['ttgir'];caller=json.loads(Path(spec['upper_ir']).read_text())
     trace=InitializerTrace((source_root,harness_root))
     calls=metadata_calls(entry['job'],source_root,harness_root,trace)
     if len(calls)!=len(caller['operations']):raise ValueError('Metadata adapter call count differs from frozen graph')
@@ -153,7 +153,7 @@ def main():
     parser.add_argument('jobs',type=Path);parser.add_argument('output',type=Path)
     parser.add_argument('--source-root',type=Path,default=Path('/work/full-layout-e2e-20261113/execution-full55-r22'))
     parser.add_argument('--harness-root',type=Path,default=Path('/work/layout-all-candidates-gpu123-20261117'))
-    parser.add_argument('--pools',type=Path,default=Path('/work/full-layout-e2e-20261113/cost-reconstruction-pools55'))
+    parser.add_argument('--pools',type=Path,required=True)
     parser.add_argument('--operators',nargs='+')
     args=parser.parse_args();args.output=args.output.resolve();args.output.mkdir(parents=True,exist_ok=False)
     producer_path=args.output/'producer.py';producer_path.write_bytes(Path(__file__).read_bytes())

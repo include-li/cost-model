@@ -30,7 +30,8 @@ def materialize(directory):
         path=mapping[old];path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         done[old]=hashlib.sha256(data).hexdigest();active.remove(old);return done[old]
     request=json.loads((FIXTURE/'request.json').read_text())
+    req_contract = tuple(request['read_contract'])
     for old in files:write(old)
     request=rewrite(request)
-    request['read_contract']={layer:{str(mapping[old]):done[old] for old in contract} for layer,contract in json.loads((FIXTURE/'request.json').read_text())['read_contract'].items()}
+    request['read_contract']={str(mapping[old]):done[old] for old in req_contract}
     return request

@@ -2,12 +2,12 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference, Plan
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler, Schedule
-from cost_model_mix.models.ttgir.ttgir_issue_scope import ensure_scope, service_bounds, issue_capacity, assign_work
-from cost_model_mix.models.ttgir.ttgir_packets import RegisterPacketScheduler
-from cost_model_mix.models.ttgir.ttgir_symbolic_loops import build_profile
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference, Plan
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler, Schedule
+from cost_model_ttgir.models.ttgir.ttgir_issue_scope import ensure_scope, service_bounds, issue_capacity, assign_work
+from cost_model_ttgir.models.ttgir.ttgir_packets import RegisterPacketScheduler
+from cost_model_ttgir.models.ttgir.ttgir_symbolic_loops import build_profile
 from test_ttgir_hardware import ir, blocked, PrimitiveFixture
 
 

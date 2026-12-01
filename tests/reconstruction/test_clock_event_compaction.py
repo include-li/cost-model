@@ -2,13 +2,13 @@
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.calendar import (Timeline, _replay_device_graphs, bind_wire_graphs,
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.calendar import (Timeline, _replay_device_graphs, bind_wire_graphs,
                                           clock_event_count, compact_clock_events,
                                           replay_cohort, replay_streaming_device)
-from cost_model_mix.core.clock_rows import ClockRows
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_read_reuse import ReadScope
+from cost_model_ttgir.core.clock_rows import ClockRows
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_read_reuse import ReadScope
 
 
 def materialized_events(events):
@@ -67,7 +67,7 @@ class CompactClockReplay(unittest.TestCase):
             previous = len(events) - 1
         events.append(({previous: 0.}, ()))
         timeline.events = events
-        with patch('cost_model_mix.core.calendar._DENSE_CONTRACTION_EDGES', 1):
+        with patch('cost_model_ttgir.core.calendar._DENSE_CONTRACTION_EDGES', 1):
             original = timeline.graph(compact=True)
             deferred = timeline.graph(compact=True, defer_zero=True)
         self.assertIsNotNone(deferred[0].deferred)
@@ -93,7 +93,7 @@ class CompactClockReplay(unittest.TestCase):
         wire = Wire(64, 8., read_key='same line', read_scope=ReadScope.LAUNCH, l2_reply_ticks=.51)
         timeline.wire_events = {id(first): wire, id(second): wire}
 
-        with patch('cost_model_mix.core.calendar._DENSE_CONTRACTION_EDGES', 1):
+        with patch('cost_model_ttgir.core.calendar._DENSE_CONTRACTION_EDGES', 1):
             original = timeline.graph(compact=True)
             deferred = timeline.graph(compact=True, defer_zero=True)
 
@@ -116,7 +116,7 @@ class CompactClockReplay(unittest.TestCase):
             self.assertGreater(results[1][1]['l2_response_retimed_reads'], 0)
 
         events[join + 1] = ({join: .027, 1: 8.}, second)
-        with patch('cost_model_mix.core.calendar._DENSE_CONTRACTION_EDGES', 1):
+        with patch('cost_model_ttgir.core.calendar._DENSE_CONTRACTION_EDGES', 1):
             unsupported = timeline.graph(compact=True, defer_zero=True)
         self.assertIsNone(unsupported[0].deferred)
 
@@ -126,13 +126,13 @@ class CompactClockReplay(unittest.TestCase):
         last=Work(50.,{'LDS_MEMORY':20.},inputs=('a','b'))
         domains=[([first,other,last],.6),([other,first,last],.4)]
         reduced, proof=replay_streaming_device(domains,17,4,2)
-        with patch('cost_model_mix.core.calendar.compact_clock_events', side_effect=unchanged):
+        with patch('cost_model_ttgir.core.calendar.compact_clock_events', side_effect=unchanged):
             reference, _=replay_streaming_device(domains,17,4,2)
         self.assertGreater(proof['uncompressed_events'],proof['estimated_dispatch_events'])
         self.assertEqual(reduced,reference)
 
     def test_forwarding_clock_joins_preserves_shared_port_admissions_and_refills(self):
-        from cost_model_mix.core.calendar import ActiveCTA
+        from cost_model_ttgir.core.calendar import ActiveCTA
 
         def full_state(graph, program, time, slot):
             return ActiveCTA(graph, graph[1].copy(), [time] * len(graph[1]), slot)
@@ -151,10 +151,10 @@ class CompactClockReplay(unittest.TestCase):
         following = Work(9., {'MEMORY_HBM': 4.}, inputs=('key',), reads=True, wire=wire)
         domains = [([common, independent, join, following], .6),
                    ([independent, common, join, following], .4)]
-        with patch('cost_model_mix.core.calendar.compact_clock_events', side_effect=unchanged):
+        with patch('cost_model_ttgir.core.calendar.compact_clock_events', side_effect=unchanged):
             fast, proof = replay_streaming_device(domains, 11, 3, 2, read_capacity=512, l2_rate=1. / 64)
-            with patch('cost_model_mix.core.calendar.ready_successors', schedule_every_event), \
-                    patch('cost_model_mix.core.calendar.clock_state', full_state):
+            with patch('cost_model_ttgir.core.calendar.ready_successors', schedule_every_event), \
+                    patch('cost_model_ttgir.core.calendar.clock_state', full_state):
                 old, original = replay_streaming_device(domains, 11, 3, 2, read_capacity=512, l2_rate=1. / 64)
         self.assertEqual(fast, old)
         self.assertEqual(proof['scheduled_ctas'], 11)

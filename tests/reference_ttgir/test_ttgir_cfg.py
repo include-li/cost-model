@@ -1,7 +1,7 @@
 import unittest
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler
 from test_ttgir_hardware import PrimitiveFixture,ir,blocked
 
 
@@ -72,9 +72,9 @@ if __name__=='__main__':unittest.main()
 
 class ResourceClockBoundTests(unittest.TestCase):
     def scheduled(self,waves):
-        from cost_model_mix.models.ttgir.ttgir_ir import Reader
-        from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-        from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler
+        from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+        from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+        from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler
         from test_ttgir_hardware import PrimitiveFixture,ir,blocked
         # Independent loads share an issue engine; a final load must wait for
         # prior wave requests to issue even though no SSA RAW edge exists.

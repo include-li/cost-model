@@ -196,10 +196,10 @@ HCU 的 BufferOpsEmitter 将元素偏移乘元素宽度，把掩掉的访问变�
 
 ### 从地址到总分
 
-1. **每 wave 的地址上界。** 对单函数 LLVM SSA 做保守 i32 区间传播，识别 select 的两臂、min/max、掩码、移位和部分整数运算。对于已识别的 HCU 线性 raw descriptor 和零标量偏移，先按 descriptor 剔除可证明越界的偏移区间，再按访问宽度及未知基址相位计算请求行上界，同时约束 wave 和 32-lane phase 几何。索引窗口只收紧流量，仍保留前端发射、活跃 lane 和 wait 依赖。无法排除部分回绕时保留旧几何。没有从 tensor 名称、实测耗时或候选 ID 推定索引分布。[整数区间](../src/cost_model_mix/models/native/buffer_ranges.py) · [LLVM 地址解释](../src/cost_model_mix/models/native/geometry.py)
-2. **内存指令归属与循环。** 对最终 LLVM buffer intrinsic 加上资源描述符标记；匹配实际 GLOBAL 指令时排除这类访问。对普通指针保留编译器走 buffer 路径的可能。对于常量起点、常量步长、由归纳量比较控制的已识别收敛循环，保留“初值 + 步长 × 符号迭代号”。这样不同 lane 在 OR、移位及地址加法后的相对位置可以延续到下一层。非统一退出、未知步长以及未支持的 CFG 继续走原保守路径。[native 匹配](../src/cost_model_mix/models/native/memory_alignment.py) · [循环识别](../src/cost_model_mix/models/native/parsed_ir.py)
-3. **依赖完成时间与整卡带宽。** 旧实现把 active CU 数乘到每条访问的后端服务上，该值同时进入单 CTA 的完成时钟。v4 用本 CTA 的包服务和既有指令完成价格推进寄存器依赖、VM/LGKM 等待及驻留 CTA 调度，再对实际 grid 的 CTA 数计算整卡通道工作量。stage 分数取本地回放时间和各通道服务时间的最大值。尾轮按实际 CTA 数计费。这个模型容许没有全卡同步的工作重叠，仍无法还原真实的跨 CU 队列竞争。[ISA 入口](../src/cost_model_mix/core/machine.py) · [grid 合成](../src/cost_model_mix/core/grid_memory.py)
-4. **有地址窗口时的冷启动读流。** 仅当支持的 LLVM 与 ISA 访问可完整覆盖、线性 descriptor 直接来自已绑定参数、读写存储无别名、整个读写字节窗口可容纳于有效 L2 平台等条件同时满足时，采用冷启动且容量驻留的模型。按最坏基址相位覆盖首尾行，HBM 计读冷填充以及流式写，L2 计重复读的总请求，RAW 仍保留原完成价格。冲突逐出、外部干扰和未知缓存策略会偏离这一场景。证据中同时保留 streaming 情形、驻留窗口、冷填充以及各通道 ticks。仅仅知道 tensor 的 shape 不足以启用该模型。[适用条件与冷填充](../src/cost_model_mix/core/grid_memory.py)
+1. **每 wave 的地址上界。** 对单函数 LLVM SSA 做保守 i32 区间传播，识别 select 的两臂、min/max、掩码、移位和部分整数运算。对于已识别的 HCU 线性 raw descriptor 和零标量偏移，先按 descriptor 剔除可证明越界的偏移区间，再按访问宽度及未知基址相位计算请求行上界，同时约束 wave 和 32-lane phase 几何。索引窗口只收紧流量，仍保留前端发射、活跃 lane 和 wait 依赖。无法排除部分回绕时保留旧几何。没有从 tensor 名称、实测耗时或候选 ID 推定索引分布。[整数区间](../src/cost_model_ttgir/models/native/buffer_ranges.py) · [LLVM 地址解释](../src/cost_model_ttgir/models/native/geometry.py)
+2. **内存指令归属与循环。** 对最终 LLVM buffer intrinsic 加上资源描述符标记；匹配实际 GLOBAL 指令时排除这类访问。对普通指针保留编译器走 buffer 路径的可能。对于常量起点、常量步长、由归纳量比较控制的已识别收敛循环，保留“初值 + 步长 × 符号迭代号”。这样不同 lane 在 OR、移位及地址加法后的相对位置可以延续到下一层。非统一退出、未知步长以及未支持的 CFG 继续走原保守路径。[native 匹配](../src/cost_model_ttgir/models/native/memory_alignment.py) · [循环识别](../src/cost_model_ttgir/models/native/parsed_ir.py)
+3. **依赖完成时间与整卡带宽。** 旧实现把 active CU 数乘到每条访问的后端服务上，该值同时进入单 CTA 的完成时钟。v4 用本 CTA 的包服务和既有指令完成价格推进寄存器依赖、VM/LGKM 等待及驻留 CTA 调度，再对实际 grid 的 CTA 数计算整卡通道工作量。stage 分数取本地回放时间和各通道服务时间的最大值。尾轮按实际 CTA 数计费。这个模型容许没有全卡同步的工作重叠，仍无法还原真实的跨 CU 队列竞争。[ISA 入口](../src/cost_model_ttgir/core/machine.py) · [grid 合成](../src/cost_model_ttgir/core/grid_memory.py)
+4. **有地址窗口时的冷启动读流。** 仅当支持的 LLVM 与 ISA 访问可完整覆盖、线性 descriptor 直接来自已绑定参数、读写存储无别名、整个读写字节窗口可容纳于有效 L2 平台等条件同时满足时，采用冷启动且容量驻留的模型。按最坏基址相位覆盖首尾行，HBM 计读冷填充以及流式写，L2 计重复读的总请求，RAW 仍保留原完成价格。冲突逐出、外部干扰和未知缓存策略会偏离这一场景。证据中同时保留 streaming 情形、驻留窗口、冷填充以及各通道 ticks。仅仅知道 tensor 的 shape 不足以启用该模型。[适用条件与冷填充](../src/cost_model_ttgir/core/grid_memory.py)
 
 ### 完整候选池结果
 

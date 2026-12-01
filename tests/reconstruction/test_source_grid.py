@@ -2,15 +2,15 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Loop, Work
-from cost_model_mix.core.hardware_contract import GFX936
-from cost_model_mix.core.source import backing_read_alignment, local_services
-from cost_model_mix.core.source_grid import AccessWindow, compose
-from cost_model_mix.core.source_launch import price_launch
-from cost_model_mix.core.memory import Region, cache_line_coverage
-from cost_model_mix.core.source_read_reuse import ReadScope, immutable_load_scopes, read_key
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.core.algebra import Loop, Work
+from cost_model_ttgir.core.hardware_contract import GFX936
+from cost_model_ttgir.core.source import backing_read_alignment, local_services
+from cost_model_ttgir.core.source_grid import AccessWindow, compose
+from cost_model_ttgir.core.source_launch import price_launch
+from cost_model_ttgir.core.memory import Region, cache_line_coverage
+from cost_model_ttgir.core.source_read_reuse import ReadScope, immutable_load_scopes, read_key
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
 
 
 PRELUDE = '''#b = #ttg.blocked<{sizePerThread = [1], threadsPerWarp = [64], warpsPerCTA = [1], order = [0]}>

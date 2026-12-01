@@ -5,16 +5,16 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from cost_model_mix.core.algebra import Flow, Loop, Work
-from cost_model_mix.core.calendar import (ReplayPreparation, Timeline, dispatch_units,
+from cost_model_ttgir.core.algebra import Flow, Loop, Work
+from cost_model_ttgir.core.calendar import (ReplayPreparation, Timeline, dispatch_units,
     independent_single_cta, launch_classes, packet_graphs, prepare_cu_replay, replay_cohort, serial_graph_bound)
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.memory import EffectClocks, Region, alias_clocks
-from cost_model_mix.core.resident_bound import cu_resident_is_bounded
-from cost_model_mix.core.source_launch import price_launch
-from cost_model_mix.core.source_wave_frontier import WaveExpansion
-from cost_model_mix.execution import RequestAnalysisSession, execution_scope, replay_result
-from cost_model_mix.models.memory_geometry import _relative_line_bound
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.memory import EffectClocks, Region, alias_clocks
+from cost_model_ttgir.core.resident_bound import cu_resident_is_bounded
+from cost_model_ttgir.core.source_launch import price_launch
+from cost_model_ttgir.core.source_wave_frontier import WaveExpansion
+from cost_model_ttgir.execution import RequestAnalysisSession, execution_scope, replay_result
+from cost_model_ttgir.models.memory_geometry import _relative_line_bound
 
 
 class ShapeParity(unittest.TestCase):
@@ -28,7 +28,7 @@ class ShapeParity(unittest.TestCase):
         flow = Flow((('entry', [outer], ()), ('left', [issue], ('entry',)),
                      ('right', [wait], ('entry',)), ('exit', [wait], ('left', 'right'))))
         cases = ([issue, wait], [Loop([flow], 0, (), None), issue], [outer, outer], [flow])
-        with patch('cost_model_mix.core.calendar._LOOP_WORK_BUDGET', 28):
+        with patch('cost_model_ttgir.core.calendar._LOOP_WORK_BUDGET', 28):
             for expose in (False, True):
                 prep = ReplayPreparation(place, expose)
                 for nodes in cases:
@@ -51,7 +51,7 @@ class ShapeParity(unittest.TestCase):
         reference = prep.proposal([([work], 1.)])
         proposals = [('packets_and_waves', [([recipe], 1.)]),
                      ('packets', [([Loop([recipe], 9000, (), None)], 1.)])]
-        with patch('cost_model_mix.core.calendar.Timeline', side_effect=AssertionError('unnecessary build')):
+        with patch('cost_model_ttgir.core.calendar.Timeline', side_effect=AssertionError('unnecessary build')):
             chosen, detail, reasons = packet_graphs(reference, proposals, lambda sizes: max(sizes) <= 6)
         self.assertIs(chosen, reference)
         self.assertEqual(detail, 'whole')
@@ -64,7 +64,7 @@ class ShapeParity(unittest.TestCase):
     def test_cold_local_execution_is_lazy_and_exact(self):
         nodes = [Work(3., {'VALU': 2.}, (), (11,)), Work(2., {'VALU': 1.}, (11,), ())]
         place = WavePlacement(4, 1, 1.)
-        with patch('cost_model_mix.core.calendar.Timeline', side_effect=AssertionError('premature compile')):
+        with patch('cost_model_ttgir.core.calendar.Timeline', side_effect=AssertionError('premature compile')):
             score, proof = prepare_cu_replay([(nodes, 1.)], 9, 2, placement=place)
         self.assertEqual(proof['mode'], 'port_events')
         self.assertEqual(proof['representative_cu_ctas_by_launch_class'], [9])
@@ -82,7 +82,7 @@ class ShapeParity(unittest.TestCase):
         with patch.object(Timeline, 'graph', side_effect=AssertionError('unnecessary cold graph')):
             bounded, _ = prepare_cu_replay(domains, 2, 2, placement=place)
             self.assertIsNone(bounded(ceiling))
-        with patch('cost_model_mix.core.calendar.cu_resident_is_bounded') as bound:
+        with patch('cost_model_ttgir.core.calendar.cu_resident_is_bounded') as bound:
             refill, _ = prepare_cu_replay(domains, 3, 2, placement=place)
             refill(1.e6)
             bound.assert_not_called()
@@ -150,8 +150,8 @@ class ShapeParity(unittest.TestCase):
                       l2_response_retimed_reads=1, stationary_read_l2_bytes=64, device_port_work={'MEMORY_L2': 2.})
         plan = dict(mode='port_events', opaque_control_scopes=0, expanded_iterations=3)
         domains = [([Work(2., {'MEMORY_HBM': 1.})], 1.)]
-        with patch('cost_model_mix.core.source_launch.prepare_cu_replay', side_effect=lambda *a, **k: (local, dict(plan))), \
-                patch('cost_model_mix.core.source_launch.device_stream', return_value=(13., device)):
+        with patch('cost_model_ttgir.core.source_launch.prepare_cu_replay', side_effect=lambda *a, **k: (local, dict(plan))), \
+                patch('cost_model_ttgir.core.source_launch.device_stream', return_value=(13., device)):
             with execution_scope('fast', selection_only=True):
                 self.assertEqual(price_launch(cal, domains, (4,), 2, 1, None, allow_feed=False)[1], 13.)
                 local.assert_not_called()
@@ -170,8 +170,8 @@ class ShapeParity(unittest.TestCase):
         plan = dict(mode='port_events', opaque_control_scopes=0, expanded_iterations=3,
                     replay_graph_detail='packets_and_waves')
         domains = [([Work(2., {'MEMORY_HBM': 1.})], 1.)]
-        with patch('cost_model_mix.core.source_launch.prepare_cu_replay', side_effect=lambda *a, **k: (local, dict(plan))), \
-                patch('cost_model_mix.core.source_launch.device_stream', return_value=(13., device)):
+        with patch('cost_model_ttgir.core.source_launch.prepare_cu_replay', side_effect=lambda *a, **k: (local, dict(plan))), \
+                patch('cost_model_ttgir.core.source_launch.device_stream', return_value=(13., device)):
             with execution_scope('fast', selection_only=True):
                 self.assertEqual(price_launch(cal, domains, (4,), 2, 2, None, allow_feed=False)[1], 13.)
                 local.assert_not_called()

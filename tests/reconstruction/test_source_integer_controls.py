@@ -1,12 +1,12 @@
 """Frozen source metadata controls must not become runtime guesses."""
 import unittest
 
-from cost_model_mix.core.source import POLICY, check_control
-from cost_model_mix.models.grid_domain import DomainFacts, domain_points, domain_scenes, launch_classes
-from cost_model_mix.models.static_memory import StaticMemory
-from cost_model_mix.models.ttgir.ttgir_integer_loops import resolve
-from cost_model_mix.models.ttgir.ttgir_ir import Evaluator, Reader
-from cost_model_mix.plan_inputs import Unscorable
+from cost_model_ttgir.core.source import POLICY, check_control
+from cost_model_ttgir.models.grid_domain import DomainFacts, domain_points, domain_scenes, launch_classes
+from cost_model_ttgir.models.static_memory import StaticMemory
+from cost_model_ttgir.models.ttgir.ttgir_integer_loops import resolve
+from cost_model_ttgir.models.ttgir.ttgir_ir import Evaluator, Reader
+from cost_model_ttgir.plan_inputs import Unscorable
 
 
 def fact(values):

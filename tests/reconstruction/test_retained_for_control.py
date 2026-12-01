@@ -2,9 +2,9 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Loop, Schedule, Work
-from cost_model_mix.core.source_loop_control import retained_for_control
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.core.algebra import Loop, Schedule, Work
+from cost_model_ttgir.core.source_loop_control import retained_for_control
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 class RetainedForTests(unittest.TestCase):

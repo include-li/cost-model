@@ -1,10 +1,10 @@
 import unittest
-from cost_model_mix.analysis_policy import DEFAULT_POLICY
-from cost_model_mix.models.ttgir.calibration import Price
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler,Schedule
-from cost_model_mix.models.ttgir.ttgir_memory_contracts import lds_independent_burst_price,vmem_independent_burst
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
+from cost_model_ttgir.models.ttgir.calibration import Price
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler,Schedule
+from cost_model_ttgir.models.ttgir.ttgir_memory_contracts import lds_independent_burst_price,vmem_independent_burst
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 
 
@@ -84,7 +84,7 @@ class CodegenAndEntryTests(unittest.TestCase):
 
     def test_narrow_store_keeps_partial_word_bank_contention(self):
         import json
-        from cost_model_mix.models.ttgir.calibration import Calibration
+        from cost_model_ttgir.models.ttgir.calibration import Calibration
         cal=object.__new__(Calibration)
         phases=json.dumps([list(range(32)),list(range(32,64))])
         cal.tables={'global_cache_lds/current/lds_phase_model.csv':[

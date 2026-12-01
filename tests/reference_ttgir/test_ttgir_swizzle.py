@@ -1,7 +1,7 @@
 import itertools
 import unittest
-from cost_model_mix.models.ttgir.linear_layout import LayoutRegistry
-from cost_model_mix.models.ttgir.ttgir_swizzle import shared_exchange_map,segment_basis,complement,remove_register_broadcasts
+from cost_model_ttgir.models.ttgir.linear_layout import LayoutRegistry
+from cost_model_ttgir.models.ttgir.ttgir_swizzle import shared_exchange_map,segment_basis,complement,remove_register_broadcasts
 
 class GenericSharedMapTests(unittest.TestCase):
     def blocked(self,s,l,w,order):

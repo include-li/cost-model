@@ -3,10 +3,10 @@ from collections import Counter
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.models.ttgir.calibration import Price
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_lowering import ieee_fdiv32
+from cost_model_ttgir.models.ttgir.calibration import Price
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_lowering import ieee_fdiv32
 from test_ttgir_hardware import PrimitiveFixture,blocked,ir
 
 

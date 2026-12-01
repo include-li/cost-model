@@ -3,11 +3,11 @@ from pathlib import Path
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Work, WorkExpansion
-from cost_model_mix.core.hardware_contract import GFX936
-from cost_model_mix.core.source_launch import price_launch
-from cost_model_mix.core.source_stream_feed import apply_feed
-from cost_model_mix.models.ttgir.vmem_strided_feed import load_strided_feed
+from cost_model_ttgir.core.algebra import Work, WorkExpansion
+from cost_model_ttgir.core.hardware_contract import GFX936
+from cost_model_ttgir.core.source_launch import price_launch
+from cost_model_ttgir.core.source_stream_feed import apply_feed
+from cost_model_ttgir.models.ttgir.vmem_strided_feed import load_strided_feed
 
 
 class StreamFeed(unittest.TestCase):
@@ -38,7 +38,7 @@ class StreamFeed(unittest.TestCase):
         self.assertLess(table[4096,0,4,8],table[4096,0,1,16])
 
     def test_unresolved_width_is_not_used_as_a_narrow_ranking_advantage(self):
-        from cost_model_mix.models.ttgir.vmem_strided_feed import PITCHES, PHASES, WAVES, WIDTHS, REPEATS, feed_resolution
+        from cost_model_ttgir.models.ttgir.vmem_strided_feed import PITCHES, PHASES, WAVES, WIDTHS, REPEATS, feed_resolution
         data={(pitch, phase, w, b, repeat): float(w*10+b+repeat) for pitch in PITCHES for phase in PHASES
               for w in WAVES for b in WIDTHS for repeat in range(REPEATS)}
         separated=feed_resolution(data)
@@ -55,12 +55,12 @@ class StreamFeed(unittest.TestCase):
         cal=SimpleNamespace(cache_knees={}, contract=GFX936)
         a=Work(1000., {'MEMORY_HBM':20.}, reads=True, stream_feed={'ticks':5.})
         domains=[([a],1.)]
-        with patch('cost_model_mix.core.source_launch.device_stream',return_value=(None,{'reason':'budget'})):
+        with patch('cost_model_ttgir.core.source_launch.device_stream',return_value=(None,{'reason':'budget'})):
             effective, _, _, proof = price_launch(cal, domains, (8,), 2, 1, None)
             self.assertIs(effective, domains)
             self.assertNotIn('strided_read_feed', proof)
             self.assertEqual(proof['source_device_replay']['mode'], 'independent_port_envelope')
-        with patch('cost_model_mix.core.source_launch.device_stream',return_value=(12.,{'mode':'streaming'})) as replay:
+        with patch('cost_model_ttgir.core.source_launch.device_stream',return_value=(12.,{'mode':'streaming'})) as replay:
             updated, _, _, proof = price_launch(cal, domains, (8,), 2, 1, None)
             self.assertEqual(updated[0][0][0].services,{'MEMORY_HBM':5.})
             self.assertEqual(proof['strided_read_feed']['original_ticks_per_cta_range'],[20.,20.])

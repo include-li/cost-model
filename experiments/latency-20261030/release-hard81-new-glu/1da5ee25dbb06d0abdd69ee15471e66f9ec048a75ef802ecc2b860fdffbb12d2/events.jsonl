@@ -1,6 +1,0 @@
-{"event": "score_requested", "candidate_id": "c000", "layer": "ttgir", "t": 0.0011250960087636486}
-{"event": "analysis_started", "candidate_id": "c000", "layer": "ttgir", "t": 0.003952988001401536}
-{"event": "score_completed", "candidate_id": "c000", "layer": "ttgir", "status": "unscorable", "execution_status": "completed", "reason_code": "unpriced_or_unbound_work", "t": 0.07060490701405797}
-{"event": "score_requested", "candidate_id": "c000", "layer": "isa", "t": 0.07071453401295003}
-{"event": "analysis_started", "candidate_id": "c000", "layer": "isa", "t": 0.0756438380049076}
-{"event": "score_completed", "candidate_id": "c000", "layer": "isa", "status": "scored", "execution_status": "completed", "reason_code": null, "t": 0.15248875701217912}

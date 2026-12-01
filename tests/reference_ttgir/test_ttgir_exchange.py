@@ -1,7 +1,7 @@
 import unittest
-from cost_model_mix.models.ttgir.linear_layout import LayoutRegistry
-from cost_model_mix.models.ttgir.ttgir_exchange import wave_decomposition
-from cost_model_mix.models.ttgir.linear_layout import LinearLayout
+from cost_model_ttgir.models.ttgir.linear_layout import LayoutRegistry
+from cost_model_ttgir.models.ttgir.ttgir_exchange import wave_decomposition
+from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
 
 
 class PureLaneContract(unittest.TestCase):
@@ -46,8 +46,8 @@ if __name__=='__main__':unittest.main()
 
 class SharedRegisterVectorizationTests(unittest.TestCase):
     def test_common_logical_noncontiguous_registers_become_lds_vector_bits(self):
-        from cost_model_mix.models.ttgir.ttgir_ir import Reader
-        from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+        from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+        from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
         from test_ttgir_hardware import PrimitiveFixture,ir
         layouts='''#a = #ttg.linear<{register = [[4,0],[8,0]], lane = [[1,0],[2,0],[0,1],[0,2],[0,4],[0,8]], warp = [[16,0]], block = []}>
 #b = #ttg.linear<{register = [[4,0],[8,0]], lane = [[1,0],[2,0],[0,1],[0,2],[0,4],[16,0]], warp = [[0,8]], block = []}>'''

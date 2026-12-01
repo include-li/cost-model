@@ -11,7 +11,7 @@ else
   exit 1
 fi
 status=0
-for suite in reconstruction unit integration native reference_ttgir; do
+for suite in reconstruction unit integration reference_ttgir; do
   if python -B -m unittest discover -s "tests/$suite" -p 'test*.py' >"checks/$suite.log" 2>&1; then code=0; else code=$?; status=1; fi
   printf '%s\n' "$code" >"checks/$suite.exit"
   printf 'suite=%s exit=%s\n' "$suite" "$code"

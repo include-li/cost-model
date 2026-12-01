@@ -1,6 +1,6 @@
 # gfx936 TTGIR：把装置填充、LDS 返回和消费时刻分开
 
-2026-11-22（北京时间）。`graph-replay-cost.v26`：六个冻结池完整、同一快照 TTGIR-only，**3/6，未通过**。保住三项达标，`chunk_gdn2` 由超最快 7.94% 降至 5.34%，全组六项平均超最快 4.73%→4.30%。1,033 项智源 CPU 检查通过，1,019 次 TTGIR、0 次 ISA，验证 40,760 个原始实测样本与 872 个部署文件。见[汇总](../validation/cost-reconstruction-ttgir-lds-v26-20261122/evaluation/summary.json)与[实际选择](../validation/cost-reconstruction-ttgir-lds-v26-20261122/evaluation/operators.csv)。未重跑用户算子，不根据算子名、候选 ID 或时间标签定价。
+2026-11-22（北京时间）。`graph-replay-cost.v26`：六个冻结池完整、同一快照 TTGIR，**3/6，未通过**。保住三项达标，`chunk_gdn2` 由超最快 7.94% 降至 5.34%，全组六项平均超最快 4.73%→4.30%。1,033 项智源 CPU 检查通过，1,019 次 TTGIR、0 次 ISA，验证 40,760 个原始实测样本与 872 个部署文件。见[汇总](../validation/cost-reconstruction-ttgir-lds-v26-20261122/evaluation/summary.json)与[实际选择](../validation/cost-reconstruction-ttgir-lds-v26-20261122/evaluation/operators.csv)。未重跑用户算子，不根据算子名、候选 ID 或时间标签定价。
 
 ## 本次实现和物理边界
 

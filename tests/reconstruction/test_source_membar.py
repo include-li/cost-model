@@ -3,11 +3,11 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
-from cost_model_mix.core.algebra import Flow, Loop, Schedule, Work, walk
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_membar import (large_conversion_at_zero, local_barriers, only_transient_lds,
+from cost_model_ttgir.core.algebra import Flow, Loop, Schedule, Work, walk
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_membar import (large_conversion_at_zero, local_barriers, only_transient_lds,
                                                plain_explicit_lds_ceiling, scratch_last_phase)
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
 
 
 def access(buffer, store, line):

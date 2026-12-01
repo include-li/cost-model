@@ -1,13 +1,13 @@
 import unittest
 from types import SimpleNamespace
 
-from cost_model_mix.models.resource_scopes import service_capacity
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_lds_requests import independent_phase, issuing_waves
-from cost_model_mix.models.ttgir.ttgir_lowering import bf16_narrow
-from cost_model_mix.models.ttgir.model import Context, Region
-from cost_model_mix.scoring import region_cost
+from cost_model_ttgir.models.resource_scopes import service_capacity
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_lds_requests import independent_phase, issuing_waves
+from cost_model_ttgir.models.ttgir.ttgir_lowering import bf16_narrow
+from cost_model_ttgir.models.ttgir.model import Context, Region
+from cost_model_ttgir.scoring import region_cost
 from test_ttgir_hardware import PrimitiveFixture, blocked, ir
 
 

@@ -2,16 +2,14 @@
 import copy
 import unittest
 
-from cost_model_mix.inputs import validate_request,InputError
-from cost_model_mix.models.static_memory import StaticMemory,Initializer,pointer_roots,written_bases,uniform_trip_count
-from cost_model_mix.models.ttgir.ttgir_ir import Reader,Evaluator,known
-from cost_model_mix.models.ttgir.abstract_addresses import evaluate
-from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.scalar_literals import comparison_literal
-from cost_model_mix.models.native.geometry import LaneAnalyzer
-from cost_model_mix.models.native.extract import parse_loops
-from cost_model_mix.models.grid_domain import coordinates
-from cost_model_mix.core.source import check_control
+from cost_model_ttgir.inputs import validate_request,InputError
+from cost_model_ttgir.models.static_memory import StaticMemory,Initializer,pointer_roots,written_bases,uniform_trip_count
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader,Evaluator,known
+from cost_model_ttgir.models.ttgir.abstract_addresses import evaluate
+from cost_model_ttgir.models.ttgir.geometry import Expr
+from cost_model_ttgir.models.ttgir.scalar_literals import comparison_literal
+from cost_model_ttgir.models.grid_domain import coordinates
+from cost_model_ttgir.core.source import check_control
 
 
 def fact(value,shape=(8,)):
@@ -70,23 +68,8 @@ class StaticInputFacts(unittest.TestCase):
         self.assertEqual(uniform_trip_count(ev,op)[0],8)
         ev.static_memory=StaticMemory({'lengths':fact(1000)})
         self.assertIsNone(uniform_trip_count(ev,op)[0])
-        rows=parse_loops(LOOP,{},constant_arguments={'lengths':fact(1024)},grid=(8,128))
-        self.assertEqual(rows[0]['trip_count'],8)
         check_control(program,{'constant_arguments':{'lengths':fact(1024)}},(8,128))
 
-    def test_native_constant_load_is_still_a_memory_access(self):
-        text='''define void @test(ptr %lengths) {
-entry:
-  %pid = call i32 @llvm.amdgcn.workgroup.id.x()
-  %pointer = getelementptr i32, ptr %lengths, i32 %pid
-  %length = load i32, ptr %pointer
-  ret void
-}'''
-        analyzer=LaneAnalyzer(text,program_ids=(2,0,0),grid_shape=(8,1,1),static_memory=StaticMemory({'lengths':fact(1024)}))
-        rows=analyzer.run()
-        self.assertEqual(len(rows),1);self.assertEqual(rows[0].kind,'vmem_load')
-        self.assertEqual(analyzer.values['%length'][0].known(),1024)
-        self.assertEqual(analyzer.control_values['%length'][0].known(),1024)
 
     def test_carried_pointer_origins_keep_every_possible_storage(self):
         program=Reader('''module attributes {"ttg.num-warps" = 1 : i32} {
@@ -124,8 +107,8 @@ tt.func public @test(%shared: !tt.ptr<i32, 3>) {
         self.assertEqual(comparison_literal('eq',-1,0xffffffff,32),1)
 
     def test_raw_internal_values_cannot_bypass_the_artifact_boundary(self):
-        request={'schema':'mix-request.v1','id':'test','instance':{'constant_arguments':{'lengths':fact(7)}},
-                 'candidates':[{'id':'a','layout_identity':'a','layers':{}}],'read_contract':{}}
+        request={'schema':'ttgir-request.v1','id':'test','instance':{'constant_arguments':{'lengths':fact(7)}},
+                 'candidates':[{'id':'a','layout_identity':'a','ttgir':{}}],'read_contract':{}}
         with self.assertRaises(InputError):validate_request(request)
 
 

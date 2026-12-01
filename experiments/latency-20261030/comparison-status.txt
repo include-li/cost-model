@@ -1,3 +1,0 @@
-baseline-random 0
-optimized-v3-random 0
-optimized-v3-full60 0

@@ -3,17 +3,17 @@ import unittest
 from dataclasses import asdict
 from unittest import mock
 
-from cost_model_mix.analysis_policy import DEFAULT_POLICY
-from cost_model_mix.models.ttgir.ttgir_ir import Reader, Pointer,Evaluator
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.runtime_facts import SSAValueBinding
-from cost_model_mix.models.ttgir.abstract_addresses import evaluate,AddressAnalysis
-from cost_model_mix.models.ttgir.runtime_geometry import memory_key, memory_prior, PriorSignature
-from cost_model_mix.models.ttgir.runtime_estimates import coordinate_axes
-from cost_model_mix.models.ttgir.predicate_estimates import compile_literal
-from cost_model_mix.models.ttgir.expression_reuse import logical_fact_key,LogicalFacts,pure_compile_graph,share_compile_analysis
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader, Pointer,Evaluator
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.runtime_facts import SSAValueBinding
+from cost_model_ttgir.models.ttgir.abstract_addresses import evaluate,AddressAnalysis
+from cost_model_ttgir.models.ttgir.runtime_geometry import memory_key, memory_prior, PriorSignature
+from cost_model_ttgir.models.ttgir.runtime_estimates import coordinate_axes
+from cost_model_ttgir.models.ttgir.predicate_estimates import compile_literal
+from cost_model_ttgir.models.ttgir.expression_reuse import logical_fact_key,LogicalFacts,pure_compile_graph,share_compile_analysis
 from test_ttgir_hardware import ir, blocked, PrimitiveFixture
-from cost_model_mix.execution import execution_scope,mechanism_facts
+from cost_model_ttgir.execution import execution_scope,mechanism_facts
 
 
 BODY = '''    %data = tt.load %flag : !tt.ptr<i32>
@@ -182,7 +182,7 @@ class StructuralAddresses(unittest.TestCase):
             if value.uid!=data.uid:return compute
             def uniform(c):calls.append(c);return compute(c)
             return uniform
-        with mock.patch('cost_model_mix.models.ttgir.abstract_addresses.MAX_COORDINATES',8),mock.patch.object(AddressAnalysis,'_compile',new=compile_node):
+        with mock.patch('cost_model_ttgir.models.ttgir.abstract_addresses.MAX_COORDINATES',8),mock.patch.object(AddressAnalysis,'_compile',new=compile_node):
             for lane in range(128):evaluate(h.eval,pointer,(lane,))
         self.assertEqual(len(calls),1)
 

@@ -4,8 +4,8 @@ from pathlib import Path
 from types import MethodType
 from dataclasses import asdict
 from unittest.mock import patch
-from cost_model_mix.models.ttgir import ttgir_hardware as hardware
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir import ttgir_hardware as hardware
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
 from test_ttgir_hardware import PrimitiveFixture,copy_ir,ir,blocked
 
 scope=dict(vars(hardware))
@@ -75,5 +75,5 @@ class MemoryReuseParityTests(unittest.TestCase):
             with self.subTest(n=n):self.compare(text,{} if n is None else {'sizes':{'n':n}})
 
     def test_large_uncached_ownership_table_has_identical_geometry(self):
-        from cost_model_mix.models.ttgir import memory_owners
+        from cost_model_ttgir.models.ttgir import memory_owners
         with patch.object(memory_owners,'owner_coordinates',return_value=None):self.compare(copy_ir(4))

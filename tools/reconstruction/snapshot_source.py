@@ -10,7 +10,7 @@ import re
 
 MODEL_PATHS = (
     'src', 'configs', 'data/prepared/reference', 'data/microbench/gfx936-zhiyuan-20261026',
-    'data/microbench/gfx936', 'data/validation', 'tests', 'tools', 'experiments/score60',
+    'data/microbench/gfx936', 'data/validation', 'tests', 'tools',
 )
 COMPILER_PATHS = ('third_party/hcu/backend', 'third_party/hcu/python/test/layout_search')
 

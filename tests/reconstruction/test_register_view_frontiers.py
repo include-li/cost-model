@@ -1,11 +1,11 @@
 from types import SimpleNamespace
 import unittest
-from cost_model_mix.core.source_device_packets import bind_register_results
+from cost_model_ttgir.core.source_device_packets import bind_register_results
 
-from cost_model_mix.core.algebra import Schedule, Work, proved_expansion, work_totals
-from cost_model_mix.core.source_device_packets import expose_packets
-from cost_model_mix.core.source_view_frontier import expose_register_views, view_registers
-from cost_model_mix.models.ttgir.linear_layout import LinearLayout
+from cost_model_ttgir.core.algebra import Schedule, Work, proved_expansion, work_totals
+from cost_model_ttgir.core.source_device_packets import expose_packets
+from cost_model_ttgir.core.source_view_frontier import expose_register_views, view_registers
+from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
 
 
 FLAT = LinearLayout((128,), (((1,),), tuple((2 << i,) for i in range(6)), (), ()))

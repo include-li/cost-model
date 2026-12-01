@@ -4,14 +4,14 @@ from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.source_mask_controls import prove_tensor_mask_folds
-from cost_model_mix.core.source_peer_exchange import prove_peer_exchanges
-from cost_model_mix.core.source_reduce_frontier import one_wave_repack
-from cost_model_mix.models.ttgir.linear_layout import LinearLayout
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-from cost_model_mix.models.ttgir.ttgir_issue_scope import assign_work
-from cost_model_mix.models.ttgir.ttgir_ir import Evaluator, Reader
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.source_mask_controls import prove_tensor_mask_folds
+from cost_model_ttgir.core.source_peer_exchange import prove_peer_exchanges
+from cost_model_ttgir.core.source_reduce_frontier import one_wave_repack
+from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.models.ttgir.ttgir_issue_scope import assign_work
+from cost_model_ttgir.models.ttgir.ttgir_ir import Evaluator, Reader
 
 
 HEAD='''#b = #ttg.blocked<{sizePerThread = [1, 1], threadsPerWarp = [2, 32], warpsPerCTA = [1, 1], order = [0, 1]}>

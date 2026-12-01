@@ -6,14 +6,14 @@ import random
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.core.algebra import delay, latest
-from cost_model_mix.core.calendar import (Timeline, clock_state, device_programs, prebind_request, ready_successors,
+from cost_model_ttgir.core.algebra import delay, latest
+from cost_model_ttgir.core.calendar import (Timeline, clock_state, device_programs, prebind_request, ready_successors,
                                           replay_cohort, serial_graph_bound, _replay_device_graphs)
-from cost_model_mix.core.clock_factoring import MonotoneClocks, factor_clock_links
-from cost_model_mix.core.clock_rows import ClockInputs, ClockRows, contract_dense_row, successor_links
-from cost_model_mix.core.dispatch_program import ClockProgram, device_port, ordered_port_projection
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_read_reuse import ReadScope
+from cost_model_ttgir.core.clock_factoring import MonotoneClocks, factor_clock_links
+from cost_model_ttgir.core.clock_rows import ClockInputs, ClockRows, contract_dense_row, successor_links
+from cost_model_ttgir.core.dispatch_program import ClockProgram, device_port, ordered_port_projection
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_read_reuse import ReadScope
 
 
 def from_rows(rows, ports):
@@ -86,14 +86,14 @@ class WeightedClockFactoring(unittest.TestCase):
         flat.events = list(zip(rows, ports))
         compressed = Timeline([])
         compressed.events = [(clocks.widen(row), port) for row, port in flat.events]
-        with patch('cost_model_mix.core.clock_rows._WIDE_ROW', math.inf):
+        with patch('cost_model_ttgir.core.clock_rows._WIDE_ROW', math.inf):
             expected = flat.graph(compact=True)
         actual = compressed.graph(compact=True)
         self.assertIsInstance(actual[0], ClockInputs)
         self.assertEqual(successor_links(actual[0].rows, actual[0].indices), expected[0])
         self.assertEqual(actual[1:], expected[1:])
         self.assertEqual(serial_graph_bound(actual), serial_graph_bound(expected))
-        with patch('cost_model_mix.core.calendar._DENSE_CONTRACTION_EDGES', 1):
+        with patch('cost_model_ttgir.core.calendar._DENSE_CONTRACTION_EDGES', 1):
             scratch = compressed.graph(compact=True)
         self.assertEqual(successor_links(scratch[0].rows, scratch[0].indices), expected[0])
         self.assertEqual(scratch[1:], expected[1:])
@@ -103,7 +103,7 @@ class WeightedClockFactoring(unittest.TestCase):
         self.assertEqual(successor_links(actual[0].rows, actual[0].indices), expected[0])
         self.assertEqual(actual[1:], expected[1:])
         reference = _replay_device_graphs([(expected,)], [12], 6, 2, 0, [])
-        with patch('cost_model_mix.core.clock_factoring._DOMINANCE_MIN_EDGES', 1):
+        with patch('cost_model_ttgir.core.clock_factoring._DOMINANCE_MIN_EDGES', 1):
             result = _replay_device_graphs([(actual,)], [12], 6, 2, 0, [])
         self.assertEqual(result[0].hex(), reference[0].hex())
         self.assertEqual(result[1], reference[1])
@@ -145,8 +145,8 @@ class WeightedClockFactoring(unittest.TestCase):
         pending = list(map(len, rows))
         compact = ClockInputs(rows, ids, ids), pending, ports
         flat = successor_links(rows), pending, ports
-        with patch('cost_model_mix.core.clock_factoring._MIN_EDGES', 1), patch(
-                'cost_model_mix.core.clock_factoring._DOMINANCE_MIN_EDGES', 1):
+        with patch('cost_model_ttgir.core.clock_factoring._MIN_EDGES', 1), patch(
+                'cost_model_ttgir.core.clock_factoring._DOMINANCE_MIN_EDGES', 1):
             program = ClockProgram.compile(compact, cut_events=())
         self.assertLess(sum(map(len, program.links)), sum(pending))
         reference = _replay_device_graphs([(flat,)], [4], 2, 2, 0, [], programs=([(flat,)], [None]))
@@ -183,8 +183,8 @@ class WeightedClockFactoring(unittest.TestCase):
                 pending = list(map(len, rows))
                 compact = ClockInputs(rows, ids, ids), pending, ports
                 flat = successor_links(rows), pending, ports
-                with patch('cost_model_mix.core.clock_factoring._MIN_EDGES', 1), patch(
-                        'cost_model_mix.core.clock_factoring._DOMINANCE_MIN_EDGES', 1):
+                with patch('cost_model_ttgir.core.clock_factoring._MIN_EDGES', 1), patch(
+                        'cost_model_ttgir.core.clock_factoring._DOMINANCE_MIN_EDGES', 1):
                     program = ClockProgram.compile(compact, cut_events=(), reuse_shifted_values=True)
                 self.assertIsNotNone(program.shifted)
                 self.assertLess(sum(map(len, program.links)), sum(pending))
@@ -220,8 +220,8 @@ class WeightedClockFactoring(unittest.TestCase):
                 states.append(state)
                 return state
 
-            with patch('cost_model_mix.core.clock_factoring._PULL_MIN_EDGES', 1), patch(
-                    'cost_model_mix.core.calendar.clock_state', side_effect=remember):
+            with patch('cost_model_ttgir.core.clock_factoring._PULL_MIN_EDGES', 1), patch(
+                    'cost_model_ttgir.core.calendar.clock_state', side_effect=remember):
                 actual, observed = replay_cohort([graph], [1.], count, count)
             self.assertEqual(actual.hex(), expected.hex())
             self.assertEqual(observed, classes)
@@ -316,7 +316,7 @@ class WeightedClockFactoring(unittest.TestCase):
                 self.assertLess(sum(map(len, ClockProgram.compile(real).links)), sum(map(len, ref_program.links)))
 
     def test_only_profitable_canonical_groups_are_kept(self):
-        with patch('cost_model_mix.core.clock_factoring._MIN_EDGES', 1):
+        with patch('cost_model_ttgir.core.clock_factoring._MIN_EDGES', 1):
             # Unique weights (or changed membership) do not introduce a
             # similar-looking dependency in place of the original relation.
             rows = [()] + [((0, 0.),)] * 5 + [tuple((j, float(i*j)) for j in range(1,6)) for i in range(1,11)]

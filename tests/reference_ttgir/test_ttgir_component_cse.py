@@ -1,6 +1,6 @@
 import unittest
-from cost_model_mix.models.ttgir.ttgir_ir import Reader,Evaluator
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader,Evaluator
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 
 class CompilerComponentCSETests(unittest.TestCase):

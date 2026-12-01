@@ -1,10 +1,10 @@
 import unittest
 from types import SimpleNamespace
-from cost_model_mix.models.stream_cost import Phase,resident_stream
-from cost_model_mix.models.memory_service import MemoryService,Traffic
-from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.predicate_support import TRUE,FALSE,event,binary
-from cost_model_mix.models.memory_geometry import merge_domain_geometry
+from cost_model_ttgir.models.stream_cost import Phase,resident_stream
+from cost_model_ttgir.models.memory_service import MemoryService,Traffic
+from cost_model_ttgir.models.ttgir.geometry import Expr
+from cost_model_ttgir.models.predicate_support import TRUE,FALSE,event,binary
+from cost_model_ttgir.models.memory_geometry import merge_domain_geometry
 
 
 class FiniteStreamContract(unittest.TestCase):

@@ -4,8 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from cost_model_mix.inputs import InputError, read_guard
-from cost_model_mix.storage import VerifiedInputs, digest, read_bound_json, read_json, read_text
+from cost_model_ttgir.inputs import InputError, read_guard
+from cost_model_ttgir.storage import VerifiedInputs, digest, read_bound_json, read_json, read_text
 
 
 class ImmutableInputs(unittest.TestCase):

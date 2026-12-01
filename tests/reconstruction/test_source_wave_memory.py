@@ -4,18 +4,18 @@ from types import SimpleNamespace as NS
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.core.algebra import Schedule, Work, WorkExpansion, work_totals
-from cost_model_mix.core.calendar import replay
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_device_packets import packet_variants
-from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
-from cost_model_mix.core.source_wave_memory import bind_wave_memory, prepare_wave_load, prepare_wave_store
-from cost_model_mix.models.memory_service import BackingCharge
-from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.ttgir_buffer_oob import masked_load_issue_waves, masked_vaddr_diverges
-from cost_model_mix.models.ttgir.ttgir_wave_lines import (
+from cost_model_ttgir.core.algebra import Schedule, Work, WorkExpansion, work_totals
+from cost_model_ttgir.core.calendar import replay
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_device_packets import packet_variants
+from cost_model_ttgir.core.source_wave_frontier import expose_wave_frontiers
+from cost_model_ttgir.core.source_wave_memory import bind_wave_memory, prepare_wave_load, prepare_wave_store
+from cost_model_ttgir.models.memory_service import BackingCharge
+from cost_model_ttgir.models.ttgir.geometry import Expr
+from cost_model_ttgir.models.ttgir.ttgir_buffer_oob import masked_load_issue_waves, masked_vaddr_diverges
+from cost_model_ttgir.models.ttgir.ttgir_wave_lines import (
     WaveLines, WaveRequests, bind_wave_lines, wave_admissions, wave_store_groups,
 )
 
@@ -111,9 +111,9 @@ class WaveMemory(unittest.TestCase):
         self.assertEqual(work_totals([work]), work_totals(release.parts))
 
     def test_cached_plane_translation_cannot_reuse_an_unrelated_fill(self):
-        from cost_model_mix.core.source_read_reuse import ReadScope
-        from cost_model_mix.models.ttgir.geometry_reuse import clone_summary
-        from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+        from cost_model_ttgir.core.source_read_reuse import ReadScope
+        from cost_model_ttgir.models.ttgir.geometry_reuse import clone_summary
+        from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
         hw, op, work, synthetic = fixture()
         hw.immutable_read_scopes = {op.uid: ReadScope.CTA}
@@ -193,7 +193,7 @@ class MaskedLoadTimeline(unittest.TestCase):
         self.assertFalse(masked_load_issue_waves(hw, op, 2, bound, compiled))
         self.assertFalse(masked_load_issue_waves(hw, op, 2, bound[:-1], compiled))
 
-    @patch('cost_model_mix.core.source_wave_memory.local_packet_reply_envelope', return_value=55.)
+    @patch('cost_model_ttgir.core.source_wave_memory.local_packet_reply_envelope', return_value=55.)
     def test_masked_reply_has_no_foreign_wave_or_backing_link(self, envelope):
         hw, op, work, plan = fixture()
         hw.p.warps = 3
@@ -223,7 +223,7 @@ class MaskedLoadTimeline(unittest.TestCase):
         self.assertFalse(masked_vaddr_diverges(offsets, active, ['known_true'] + ['excluded_owner_or_shape'] * 63))
         self.assertFalse(masked_vaddr_diverges([Expr(1 << 31)] * 64, active, mask))
 
-    @patch('cost_model_mix.core.source_wave_memory.local_packet_reply_envelope', return_value=None)
+    @patch('cost_model_ttgir.core.source_wave_memory.local_packet_reply_envelope', return_value=None)
     def test_unpriced_local_zero_return_keeps_the_old_raw_clock(self, _):
         hw, op, work, plan = fixture()
         hw.p.warps = 3
@@ -252,7 +252,7 @@ class MaskedLoadTimeline(unittest.TestCase):
         self.assertEqual(same, 160.)
         self.assertEqual(sibling, 120.)
 
-    @patch('cost_model_mix.core.source_wave_memory.local_packet_reply_envelope', return_value=55.)
+    @patch('cost_model_ttgir.core.source_wave_memory.local_packet_reply_envelope', return_value=55.)
     def test_same_cta_duplicate_retains_send_and_actual_fill_join(self, envelope):
         hw, op, work, plan = fixture()
         hw.buffer_cohort_capacity = 8192
@@ -271,7 +271,7 @@ class MaskedLoadTimeline(unittest.TestCase):
         envelope.assert_called_once_with(hw, q, 2)
 
     def test_nested_wave_parts_preserve_two_original_register_exports(self):
-        from cost_model_mix.core.source_wave_memory import split_register_packet_waves
+        from cost_model_ttgir.core.source_wave_memory import split_register_packet_waves
         hw, op, work, plan = fixture()
         p = plan.issue_packets[0]
         p['register_group'] = 0
@@ -294,10 +294,10 @@ class MaskedLoadTimeline(unittest.TestCase):
 
 class ScalarWaveReport(unittest.TestCase):
     def test_exact_scalar_bill_per_wave_keeps_all_cold_requests(self):
-        from cost_model_mix.core.calendar import replay_streaming_device
-        from cost_model_mix.core.source_read_reuse import ReadScope
-        from cost_model_mix.core.source_vmem_response import PLAIN_GLOBAL_SCALAR
-        from cost_model_mix.core.source_wave_memory import prepare_scalar_wave_load
+        from cost_model_ttgir.core.calendar import replay_streaming_device
+        from cost_model_ttgir.core.source_read_reuse import ReadScope
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_GLOBAL_SCALAR
+        from cost_model_ttgir.core.source_wave_memory import prepare_scalar_wave_load
 
         hw = NS(p=NS(warps=2))
         wire = Wire(128, 100., report_kind=PLAIN_GLOBAL_SCALAR, read_key='line',

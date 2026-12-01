@@ -1,7 +1,7 @@
 from copy import deepcopy
 import unittest
-from cost_model_mix.scoring import comparison_domain
-from cost_model_mix.storage import identity
+from cost_model_ttgir.scoring import comparison_domain
+from cost_model_ttgir.storage import identity
 
 
 class ComparisonDomainTests(unittest.TestCase):

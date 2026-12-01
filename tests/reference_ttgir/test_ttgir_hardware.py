@@ -5,13 +5,13 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cost_model_mix.models.ttgir.calibration import Price
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_model import TTGIRModel, IRDependencyScheduler
+from cost_model_ttgir.models.ttgir.calibration import Price
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_model import TTGIRModel, IRDependencyScheduler
 
 ROOT = Path(__file__).resolve().parents[2]
-TMP = ROOT/'logs/ttgir-only/tmp'
+TMP = ROOT/'logs/ttgir/tmp'
 
 
 class PrimitiveFixture:

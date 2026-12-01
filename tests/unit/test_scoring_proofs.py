@@ -5,10 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from cost_model_mix.launch_projection import validate_ttgir_launch_projection
-from cost_model_mix.native_recurrence import prove_native_recurrences, RecurrenceNotProven
-from cost_model_mix.models.native.extract import Kernel, parse_assembly
-from cost_model_mix.models.native.cfg import build_cfg
+from cost_model_ttgir.launch_projection import validate_ttgir_launch_projection
 
 
 class SourceLaunchProofTests(unittest.TestCase):
@@ -73,104 +70,6 @@ class SourceLaunchProofTests(unittest.TestCase):
         self.assertIsNotNone(self.validate(ir))
 
 
-class NativeRecurrenceProofTests(unittest.TestCase):
-    def kernel(self, init='s_mov_b32 s0, 0', update='s_add_i32 s0, s0, 1',
-               compare='s_cmp_lt_i32 s0, 4', branch='s_cbranch_scc1', extra='', loops=None):
-        source = f'''.LBB0_0:
- {init}
- s_branch .LBB0_1
-.LBB0_1:
- v_add_f32 v0, v0, v1
- {update}
- {compare}
- {extra}
- {branch} .LBB0_1
-.LBB0_2:
- s_endpgm
-'''
-        ins, blocks, intervals = parse_assembly(source, [])
-        return Kernel({}, {}, {}, [], loops or [], ins, blocks, {}, {}, [])
-
-    def prove(self, kernel):
-        return prove_native_recurrences(kernel, build_cfg(kernel.instructions))
-
-    def test_constant_induction_updates_copy_not_original(self):
-        k = self.kernel(); updated, proofs = self.prove(k)
-        self.assertEqual(proofs[0]['repetitions'], 4)
-        self.assertEqual({i.loop_weight for i in k.instructions}, {1.0})
-        loop = build_cfg(updated.instructions).loop_carried[0]
-        body = build_cfg(updated.instructions).blocks[loop['header']].instructions
-        self.assertEqual({i.loop_weight for i in body}, {4.0})
-
-    def test_decrement_and_inverse_branch(self):
-        _, proof = self.prove(self.kernel(init='s_mov_b32 s0, 8', update='s_add_i32 s0, s0, -2',
-            compare='s_cmp_eq_u32 s0, 0', branch='s_cbranch_scc0'))
-        self.assertEqual(proof[0]['repetitions'], 4)
-
-    def test_data_dependent_initial_or_exit_remains_unknown(self):
-        for k in (self.kernel(init='s_load_dword s0, s[2:3], 0'), self.kernel(compare='s_cmp_lt_i32 s0, s8')):
-            with self.assertRaises(RecurrenceNotProven): self.prove(k)
-
-    def test_late_scc_clobber_is_not_a_loop_bound(self):
-        with self.assertRaises(RecurrenceNotProven):
-            self.prove(self.kernel(extra='s_and_b32 s8, s8, 1'))
-
-    def test_multiple_counter_writes_are_not_inferred(self):
-        with self.assertRaises(RecurrenceNotProven):
-            self.prove(self.kernel(update='s_add_i32 s0, s0, 1\n s_add_i32 s0, s0, 1'))
-
-    def test_no_exit_and_overflow_are_not_finite_loops(self):
-        for k in (self.kernel(compare='s_cmp_lt_i32 s0, 100000'),
-                  self.kernel(init='s_mov_b32 s0, 2147483647', compare='s_cmp_lg_i32 s0, 0')):
-            with self.assertRaises(RecurrenceNotProven): self.prove(k)
-
-    def test_source_unknown_eliminated_loop_does_not_poison_physical_bound(self):
-        _, proof = self.prove(self.kernel(loops=[{'trip_count': None, 'source_location': None}]))
-        self.assertEqual(proof[0]['repetitions'], 4)
-
-    def test_multi_block_loop_stays_unknown(self):
-        k = self.kernel()
-        k.instructions[2].block = '.LBB0_1a'
-        # An explicit second block within the recurrence, not a renamed ID.
-        ins, blocks, _ = parse_assembly('''.LBB0_0:
- s_mov_b32 s0, 0
- s_branch .LBB0_1
-.LBB0_1:
- s_add_i32 s0, s0, 1
- s_branch .LBB0_2
-.LBB0_2:
- s_cmp_lt_i32 s0, 4
- s_cbranch_scc1 .LBB0_1
- s_endpgm
-''', [])
-        k.instructions = ins; k.blocks = blocks
-        with self.assertRaises(RecurrenceNotProven): self.prove(k)
-
-    def test_acyclic_native_code_needs_no_source_loop_count(self):
-        k = self.kernel(); k.instructions = k.instructions[:2]
-        # Drop the forward branch target rather than create invalid CFG input.
-        k.instructions = k.instructions[:1]
-        updated, proof = self.prove(k)
-        self.assertEqual(proof, [])
-
-class CompleteNativeBodyTests(unittest.TestCase):
-    def test_nonzero_launch_without_native_body_is_not_zero_cost(self):
-        from unittest.mock import patch
-        from types import SimpleNamespace
-        from cost_model_mix.scoring import score_plan, Unscorable
-        from cost_model_mix.models.native.model import Context
-        empty = Kernel({}, {}, {}, [], [], [], {}, {}, {}, [])
-        model = SimpleNamespace(context=lambda *args: Context(4,4,1,4,1,[]))
-        with patch('cost_model_mix.scoring.extract_kernel', return_value=empty):
-            with self.assertRaises(Unscorable) as caught:
-                score_plan(model, {'kernels': [{'amdgcn': 'synthetic'}]}, {}, 'isa')
-        self.assertEqual(caught.exception.code, 'missing_native_body')
-
-    def test_implicit_scc_clobber_does_not_use_partial_extractor_defs(self):
-        helper = NativeRecurrenceProofTests()
-        for opcode in ('s_and_b32', 's_or_b32', 's_xor_b32', 's_lshl_b32'):
-            with self.assertRaises(RecurrenceNotProven):
-                helper.prove(helper.kernel(extra=opcode+' s8, s8, 1'))
 
 
 if __name__ == '__main__':

@@ -4,13 +4,13 @@ from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Schedule, Work, work_totals
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_store_frontier import expose_store_packets, store_frontier
-from cost_model_mix.models.memory_service import BackingCharge
-from cost_model_mix.models.ttgir.memory_access import PacketQuota
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.core.algebra import Schedule, Work, work_totals
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_store_frontier import expose_store_packets, store_frontier
+from cost_model_ttgir.models.memory_service import BackingCharge
+from cost_model_ttgir.models.ttgir.memory_access import PacketQuota
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 def fixture(overlap=False):

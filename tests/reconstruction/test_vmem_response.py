@@ -4,12 +4,12 @@ from dataclasses import replace
 from types import SimpleNamespace
 from unittest import mock
 
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.calendar import replay_streaming_device
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.models.ttgir.calibration import VmemMeasurement
-from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER, buffer_reply, buffer_replies
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.calendar import replay_streaming_device
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.models.ttgir.calibration import VmemMeasurement
+from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER, buffer_reply, buffer_replies
 
 
 def read(name, key, inputs=(), *, hot=20., report=PLAIN_BUFFER):
@@ -162,7 +162,7 @@ class VMEMReplyTests(unittest.TestCase):
         row={'primitive':'buffer_load_dword','kind':'vmem_load','issued_waves':1,'inferred_instructions_per_wave':1,
              'price':{'evidence':'measured','source':'renamed probe','measurement': VmemMeasurement('buffer_load_dword', 4, 'HBM', 'default', 'offen', 'direct_pointer_chase'),'latency':100.}}
         plan=SimpleNamespace(issue_packets=[{'register_group':0,'plan':SimpleNamespace(lookups=[row],latency=100.)}])
-        with mock.patch('cost_model_mix.core.source_vmem_response.address_value',
+        with mock.patch('cost_model_ttgir.core.source_vmem_response.address_value',
                         side_effect=lambda _,v,c:c[0]*state.stride):
             self.assertEqual(buffer_replies(hw,op,plan),((PLAIN_BUFFER,22.),))
             state.active_lanes=1
@@ -190,7 +190,7 @@ class VMEMReplyTests(unittest.TestCase):
 
 class ScalarGlobalReplyTests(unittest.TestCase):
     def test_exact_both_mode_envelope_must_match_the_original_cold_price(self):
-        from cost_model_mix.core.source_vmem_response import PLAIN_GLOBAL_SCALAR, scalar_global_reply
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_GLOBAL_SCALAR, scalar_global_reply
 
         class Calibration:
             def __init__(self, missing=False):
@@ -223,7 +223,7 @@ class ScalarGlobalReplyTests(unittest.TestCase):
         self.assertEqual(scalar_global_reply(hw, load, plan), ('', None))
 
     def test_scalar_l2_report_preserves_older_unmatched_vmem_returns(self):
-        from cost_model_mix.core.source_vmem_response import PLAIN_GLOBAL_SCALAR
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_GLOBAL_SCALAR
 
         cold = read('prior', 'same', report=PLAIN_GLOBAL_SCALAR)
         earlier = read('opaque', 'different', ('prior',), hot=None, report='')

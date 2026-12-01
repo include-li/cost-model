@@ -3,15 +3,15 @@ import copy
 import random
 import unittest
 from unittest import mock
-from cost_model_mix.models.ttgir.ttgir_ir import Reader, Evaluator
-from cost_model_mix.models.ttgir.expression_reuse import expression_key, ExpressionFacts
-from cost_model_mix.models.ttgir.linear_layout import LinearLayout, projected_owner_pairs
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_packets import RegisterPacketScheduler
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader, Evaluator
+from cost_model_ttgir.models.ttgir.expression_reuse import expression_key, ExpressionFacts
+from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout, projected_owner_pairs
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_packets import RegisterPacketScheduler
 from test_ttgir_hardware import ir, blocked, PrimitiveFixture, copy_ir
 from test_ttgir_packet_templates import result_identity
-from cost_model_mix.models.ttgir.geometry import Access,Expr,expression
-from cost_model_mix.models.ttgir.mask_templates import bounded_geometry
+from cost_model_ttgir.models.ttgir.geometry import Access,Expr,expression
+from cost_model_ttgir.models.ttgir.mask_templates import bounded_geometry
 from types import SimpleNamespace
 import math
 
@@ -73,7 +73,7 @@ class FactReuseTests(unittest.TestCase):
         mask=SimpleNamespace(runtime_data_dependent=True)
         predicates=SimpleNamespace(estimate=lambda value,c:events[c[0]])
         base=Access('vmem_load',width,'p',offsets,active,'','v','fixture').geometry()
-        with mock.patch('cost_model_mix.models.ttgir.predicate_estimates.estimates',return_value=predicates):
+        with mock.patch('cost_model_ttgir.models.ttgir.predicate_estimates.estimates',return_value=predicates):
             actual=bounded_geometry(hw,mask,[(i,) for i in range(count)],offsets,active,width,base)
         self.assertEqual(actual['waves'],base['waves'])
         self.assertFalse(actual['runtime_mask_bound']['probability_assumed'])
@@ -121,7 +121,7 @@ class FactReuseTests(unittest.TestCase):
                 for ignore in (False,True):
                     actual=h.compiler_component_groups(v,ignore)
                     h.component_group_cache.clear()
-                    with mock.patch('cost_model_mix.models.ttgir.expression_reuse.coordinate_constancy',return_value=(False,False)):
+                    with mock.patch('cost_model_ttgir.models.ttgir.expression_reuse.coordinate_constancy',return_value=(False,False)):
                         expected=h.compiler_component_groups(v,ignore)
                     self.assertEqual(actual,expected,(s,name,ignore))
                     h.component_group_cache.clear()

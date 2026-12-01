@@ -8,14 +8,14 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_cache_replay import Wire, annotate_reload_pairs, cold_bytes
-from cost_model_mix.core.source_access import wire_kind
-from cost_model_mix.core.source_device_packets import device_stream
-from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.memory_access import cache_qualifiers
-from cost_model_mix.models.ttgir.store_reload_calibration import read_store_window
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_cache_replay import Wire, annotate_reload_pairs, cold_bytes
+from cost_model_ttgir.core.source_access import wire_kind
+from cost_model_ttgir.core.source_device_packets import device_stream
+from cost_model_ttgir.models.ttgir.geometry import Expr
+from cost_model_ttgir.models.ttgir.memory_access import cache_qualifiers
+from cost_model_ttgir.models.ttgir.store_reload_calibration import read_store_window
 
 
 def packet(width, offsets, predicate=True, wave=0):

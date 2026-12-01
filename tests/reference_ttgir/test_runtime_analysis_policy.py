@@ -1,11 +1,11 @@
 import unittest
 from unittest import mock
-from cost_model_mix.analysis_policy import DEFAULT_POLICY,validate_policy
-from cost_model_mix.models.ttgir.ttgir_ir import Reader,Evaluator
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler
-from cost_model_mix.models.ttgir.runtime_facts import RuntimeFacts
-from cost_model_mix.models.ttgir.mask_templates import support
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY,validate_policy
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader,Evaluator
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler
+from cost_model_ttgir.models.ttgir.runtime_facts import RuntimeFacts
+from cost_model_ttgir.models.ttgir.mask_templates import support
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 from test_ttgir_finite_loops import example
 
@@ -15,7 +15,7 @@ class RuntimeEstimateTests(unittest.TestCase):
         p=Reader(ir(body,blocked(),args=args)).read();p.analysis_policy=dict(DEFAULT_POLICY)
         return p
 
-    def test_runtime_loop_scale_uses_explicit_cap(self):
+    def test_tensor_dependent_loop_even_with_cap_is_not_guessed(self):
         p=self.program('''    %zero = arith.constant 0 : i32
     %one = arith.constant 1 : i32
     %cap = arith.constant 64 : i32
@@ -27,9 +27,9 @@ class RuntimeEstimateTests(unittest.TestCase):
     tt.return''')
         e=Evaluator(p,{'n':1024});loop=next(o for o in p.operations if o.opcode=='scf.for')
         self.assertIsNone(e.loop_count(loop)[0])
-        p.iteration_permissions={loop.uid:{'both_layers_unknown':True,'ttgir_iteration_count_known':False,'isa_iteration_count_known':False}}
         count,proof=e.loop_count(loop)
-        self.assertEqual(count,32);self.assertEqual(proof['bound_interval'],[0,64]);self.assertTrue(proof['runtime_estimate'])
+        self.assertIsNone(count)
+        self.assertNotIn('runtime_estimate', proof)
 
     def test_missing_entry_scalar_is_not_runtime_payload(self):
         p=self.program('''    %zero = arith.constant 0 : i32
@@ -42,7 +42,7 @@ class RuntimeEstimateTests(unittest.TestCase):
         self.assertIsNone(e.loop_count(loop)[0])
         self.assertEqual(Evaluator(p,{'n':73}).loop_count(loop)[0],73)
 
-    def test_runtime_remainder_does_not_expand_to_whole_input_extent(self):
+    def test_tensor_dependent_remainder_is_not_guessed(self):
         p=self.program('''    %zero = arith.constant 0 : i32
     %one = arith.constant 1 : i32
     %chunk = arith.constant 64 : i32
@@ -55,11 +55,11 @@ class RuntimeEstimateTests(unittest.TestCase):
     }
     tt.return''')
         loop=next(o for o in p.operations if o.opcode=='scf.for')
-        p.iteration_permissions={loop.uid:{'both_layers_unknown':True,'ttgir_iteration_count_known':False,'isa_iteration_count_known':False}}
-        _,proof=Evaluator(p,{'n':65536}).loop_count(loop)
-        self.assertEqual(proof['bound_interval'],[0,63])
+        count,proof=Evaluator(p,{'n':65536}).loop_count(loop)
+        self.assertIsNone(count)
+        self.assertNotIn('runtime_estimate', proof)
 
-    def test_alignment_padding_keeps_signed_tail_within_one_chunk(self):
+    def test_tensor_dependent_padded_tail_is_not_guessed(self):
         p=self.program('''    %zero = arith.constant 0 : i32
     %one = arith.constant 1 : i32
     %padding = arith.constant 3 : i32
@@ -74,9 +74,9 @@ class RuntimeEstimateTests(unittest.TestCase):
     }
     tt.return''')
         loop=next(op for op in p.operations if op.opcode=='scf.for')
-        p.iteration_permissions={loop.uid:{'both_layers_unknown':True,'ttgir_iteration_count_known':False,'isa_iteration_count_known':False}}
         count,proof=Evaluator(p,{'n':65536}).loop_count(loop)
-        self.assertEqual(proof['bound_interval'],[0,63]);self.assertLessEqual(count,63)
+        self.assertIsNone(count)
+        self.assertNotIn('runtime_estimate', proof)
 
     def test_large_boundary_change_declines_stationary_summary(self):
         p=example(count=16,limit=8);p.analysis_policy=dict(DEFAULT_POLICY)

@@ -1,8 +1,8 @@
 import unittest
 
-from cost_model_mix.core.algebra import Schedule, Work, work_totals
-from cost_model_mix.core.source_circuits import expose_component_circuit
-from cost_model_mix.models.ttgir.ttgir_lowering import CircuitInstruction, ComponentCircuit
+from cost_model_ttgir.core.algebra import Schedule, Work, work_totals
+from cost_model_ttgir.core.source_circuits import expose_component_circuit
+from cost_model_ttgir.models.ttgir.ttgir_lowering import CircuitInstruction, ComponentCircuit
 
 
 class ComponentCircuitTests(unittest.TestCase):

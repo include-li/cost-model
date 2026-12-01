@@ -1,11 +1,11 @@
 import unittest
 from types import SimpleNamespace
 from unittest import mock
-from cost_model_mix.models.ttgir.linear_layout import LinearLayout
-from cost_model_mix.models.ttgir.calibration import Price
-from cost_model_mix.models.ttgir.ttgir_memory_contracts import lds_independent_burst_price
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
+from cost_model_ttgir.models.ttgir.calibration import Price
+from cost_model_ttgir.models.ttgir.ttgir_memory_contracts import lds_independent_burst_price
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 
 class LDSBurstFixture(PrimitiveFixture):
@@ -43,8 +43,8 @@ class IndependentLDSBurstContractTests(unittest.TestCase):
 class SharedConversionBurstTests(unittest.TestCase):
     """Synthetic scratch repetitions, independent of operator timing labels."""
     def conversion(self,groups):
-        from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-        from cost_model_mix.models.ttgir.calibration import Price
+        from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
+        from cost_model_ttgir.models.ttgir.calibration import Price
         layouts = ('#a = #ttg.blocked<{sizePerThread = [2,1], threadsPerWarp = [8,8], warpsPerCTA = [2,1], order = [0,1]}>\n'
                    '#b = #ttg.blocked<{sizePerThread = [1,2], threadsPerWarp = [8,8], warpsPerCTA = [1,2], order = [1,0]}>')
         p=Reader(ir('    %x = arith.constant dense<1.0> : tensor<32x32xf32, #a>\n'
@@ -65,7 +65,7 @@ class SharedConversionBurstTests(unittest.TestCase):
             def geometry(self,*args,**kwargs):return {'width':4,'synthetic':True}
             def as_dict(self):return {'repetitions':self.repetition_count,'synthetic':True}
         h=HardwareInference(p,Fixture())
-        with mock.patch('cost_model_mix.models.ttgir.ttgir_hardware.shared_exchange_map',return_value=Exchange()):
+        with mock.patch('cost_model_ttgir.models.ttgir.ttgir_hardware.shared_exchange_map',return_value=Exchange()):
             return h.conversion(next(o for o in p.operations if o.opcode=='ttg.convert_layout'))
 
     def test_only_final_single_packet_after_publication_binds_wave_results(self):

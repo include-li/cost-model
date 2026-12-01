@@ -2,12 +2,12 @@ from collections import Counter
 from types import SimpleNamespace as NS
 import unittest
 
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_smem_packets import combine_entry_smem
-from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-from cost_model_mix.models.ttgir.ttgir_ir import Pointer
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_smem_packets import combine_entry_smem
+from cost_model_ttgir.models.ttgir.geometry import Expr
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.models.ttgir.ttgir_ir import Pointer
 
 
 def fixture(offsets, alignment=64):

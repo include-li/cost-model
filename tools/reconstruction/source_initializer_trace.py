@@ -44,7 +44,7 @@ class InitializerTrace(TorchDispatchMode):
     def put(self,tensor,initializer,proof=None):
         if tensor.device.type!='meta':raise ValueError('Only metadata tensors may be traced')
         if tensor.dtype not in (torch.int32,torch.int64) or not tensor.is_contiguous():return
-        from cost_model_mix.models.static_memory import Initializer
+        from cost_model_ttgir.models.static_memory import Initializer
         record={'shape':list(tensor.shape),'strides':list(tensor.stride()),'offset':tensor.storage_offset(),
                 'dtype':str(tensor.dtype),'initializer':copy.deepcopy(initializer),'source_proof':proof or self.proof()}
         Initializer.parse(record)

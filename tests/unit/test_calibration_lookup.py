@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from cost_model_mix.models.calibration_lookup import rows
+from cost_model_ttgir.models.calibration_lookup import rows
 
 class CalibrationLookupTests(unittest.TestCase):
     def test_hash_bound_queries_preserve_order_and_fresh_list_semantics(self):
