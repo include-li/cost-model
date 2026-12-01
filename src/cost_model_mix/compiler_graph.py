@@ -10,6 +10,12 @@ from .storage import read_bound_json as read_json, digest, identity
 DIALECT = 'compiler_operator_graph.v1'
 
 
+def comparison_proof(proof):
+    """Project verified compiler attestations without their storage locations."""
+    return {key: {name: value for name, value in entry.items() if name != 'path'}
+            if key in ('source', 'producer') else entry for key, entry in proof.items()}
+
+
 def validate_spec(spec, instance, symbol_for):
     try:
         return _validate_spec(spec, instance, symbol_for)

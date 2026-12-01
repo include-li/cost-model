@@ -2,6 +2,7 @@
 import math
 from ..storage import read_bound_json as read_json, identity
 from ..plan_inputs import Unscorable, _caller, comparison_domain
+from ..compiler_graph import DIALECT, comparison_proof
 from ..stage_scoring import score_stage as memoized_stage
 from . import VERSION
 
@@ -58,7 +59,8 @@ def score_plan(model, spec, instance, layer):
     if not math.isfinite(total) or total < 0:
         raise Unscorable('Invalid complete graph cost', 'invalid_cost_domain')
     caller = read_json(spec['upper_ir']) if spec.get('upper_ir') else None
-    if caller and caller.get('dialect') == 'compiler_operator_graph.v1':
+    compiler_graph = caller is not None and caller.get('dialect') == DIALECT
+    if compiler_graph:
         # Common dispatch work is justified by an identical, source-attested
         # graph, ABI, bindings, ordering and callsite identity, not node count.
         dispatch = {key: caller[key] for key in ('operator_graph_id', 'source', 'schedule', 'buffers', 'controls', 'prefix')}
@@ -68,7 +70,8 @@ def score_plan(model, spec, instance, layer):
         dispatch = {'caller': caller, 'instance': instance,
                     'launches': [grid for _, _, grid in stages],
                     'scope': 'declared complete supplied task'}
-    common.append({'kind': 'source_bound_graph_dispatch', 'identity': identity(dispatch),
+    common.append({'kind': 'source_bound_graph_dispatch',
+                   'identity': identity(comparison_proof(dispatch) if compiler_graph else dispatch),
                    'interpretation': 'Layout-invariant graph/ABI dispatch offset, omitted; CPU launch is outside replay scope'})
     if instance.get('source_constant_buffers'):
         common.append({'kind':'source_initializer_contract','identity':identity(instance['source_constant_buffers']),
@@ -77,7 +80,8 @@ def score_plan(model, spec, instance, layer):
     control = next((kind for kind in ('fixed-case per-loop maximum and symbolic address envelope',
                                       'feasible-path upper envelope') if kind in controls), 'statically bound control')
     return {'score': total, 'unit': 'independent primitive timer ticks (ranking cost)',
-            'stages': rows, 'stage_replay': [row.get('replay_choice') for row in rows], 'common_terms': common, 'comparability_key': comparison_domain(common),
+            'stages': rows, 'stage_replay': [row.get('replay_choice') for row in rows], 'common_terms': common,
+            'comparability_key': comparison_domain(common, compiler_graph=compiler_graph),
             'scope': 'complete serial graph replay', 'ranking_version': VERSION,
             'control_cost_contract': control,
             'stage_input_proofs': [row['input_proof'] for row in rows if 'input_proof' in row],

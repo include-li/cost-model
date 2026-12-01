@@ -1,7 +1,7 @@
 """Source/ABI validation and comparison identity, independent of the scorer."""
 from .models.ttgir.safety import UnsupportedTarget
 from .storage import read_bound_json as read_json, identity
-from .compiler_graph import stages as compiler_stages
+from .compiler_graph import comparison_proof, stages as compiler_stages
 from .launch_projection import validate_ttgir_launch_projection
 
 
@@ -80,20 +80,22 @@ def _caller(model, spec, instance):
         assumptions.append('caller proof scope: '+str(ir['scope'])+'; a launch-extent proof alone is not a full-callgraph certificate')
     return stages, terms, assumptions
 
-def comparison_domain(common_terms):
+def comparison_domain(common_terms, *, compiler_graph=False):
     """Bind full cost contracts, not filenames/order of hash-checked evidence.
 
-    Only compiler-state / registry provenance collections are canonicalized.
-    Each source has already been independently hash-checked by the original
-    caller validator. Their content hashes, declared fields, multiplicities and
-    ALL other proof semantics stay bound. Raw evidence stays intact in output.
+    The caller validator has already hash-checked these source and producer
+    attestations. Preserve their content hashes and all execution semantics;
+    canonicalize only the known provenance fields. Raw evidence stays intact.
     """
     terms = []
     for term in common_terms:
         normalized = dict(term)
         proof = term.get('proof')
         if term.get('kind') == 'source_proven_common_work' and isinstance(proof, dict):
-            canonical = dict(proof)
+            canonical = comparison_proof(proof) if compiler_graph else dict(proof)
+            if compiler_graph:
+                # The compiler's raw fixed-work digest also contains the paths.
+                normalized['identity'] = identity(canonical)
             for field in ('compiler_state_sources', 'native_registry_sources'):
                 rows = proof.get(field)
                 if not isinstance(rows, list):

@@ -53,7 +53,6 @@ def one(entry, output, jobs, input_facts=None, mode='mix', compact_ttgir=False):
     if hashlib.sha256(payload).hexdigest() != entry['request_sha256']:
         raise ValueError('Prepared request identity mismatch')
     request = json.loads(payload)
-    request['baseline_id']=entry['baseline_id']
     initializer_sha=None
     if input_facts is not None:
         manifest=json.loads((input_facts/'manifest.json').read_text())
