@@ -2,10 +2,10 @@
 from types import SimpleNamespace as NS
 import unittest
 
-from cost_model_mix.models.ttgir.linear_layout import LinearLayout
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_workitem_index import bit_diagonals, shuffle_lane_byte_setup, workitem_range
+from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_workitem_index import bit_diagonals, shuffle_lane_byte_setup, workitem_range
 
 
 class WorkitemIndexTests(unittest.TestCase):

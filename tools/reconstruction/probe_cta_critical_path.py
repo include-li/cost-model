@@ -11,9 +11,9 @@ import json
 import math
 from pathlib import Path
 
-from cost_model_mix._resources import prediction_config
-from cost_model_mix.api import Predictor
-from cost_model_mix.core import calendar
+from cost_model_ttgir._resources import prediction_config
+from cost_model_ttgir.api import Predictor
+from cost_model_ttgir.core import calendar
 
 
 class LabelledTimeline(calendar.Timeline):
@@ -135,11 +135,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('operator')
     parser.add_argument('prefix', nargs='+')
+    parser.add_argument('--pools', type=Path, required=True)
     args = parser.parse_args()
-    request = json.loads((Path('/work/full-layout-e2e-20261113/cost-reconstruction-pools55/requests') /
+    request = json.loads((args.pools / 'requests' /
                           (args.operator+'.json')).read_text())
     config = prediction_config()
-    config['numeric_resolution'] = 0.
     p = Predictor(config)
     # Labels cost no time in production. Keep the actual graph untouched.
     old = calendar.Timeline
@@ -148,7 +148,7 @@ def main():
         for prefix in args.prefix:
             candidate, = (c for c in request['candidates'] if c['id'].startswith(prefix))
             LabelledTimeline.captures.clear()
-            selected = p.score_candidate(request, candidate, 'ttgir', output_mode='evidence')
+            selected = p.score_candidate(request, candidate, output_mode='evidence')
             if selected['status'] != 'scored' or len(selected['stages']) != 1:
                 raise ValueError('Probe requires one scored actual CTA stage')
             stage, = selected['stages']

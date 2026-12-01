@@ -3,14 +3,14 @@ from dataclasses import replace
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.core.algebra import Loop, Work
-from cost_model_mix.core.calendar import replay_streaming_device
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_grid import AccessWindow
-from cost_model_mix.core.source_read_reuse import ReadScope
-from cost_model_mix.core.source_relative_reads import PrivateReadFrame, PrivateReadProjection, repeat_token
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.core.algebra import Loop, Work
+from cost_model_ttgir.core.calendar import replay_streaming_device
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_grid import AccessWindow
+from cost_model_ttgir.core.source_read_reuse import ReadScope
+from cost_model_ttgir.core.source_relative_reads import PrivateReadFrame, PrivateReadProjection, repeat_token
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
 
 
 INVARIANTS = '''#b = #ttg.blocked<{sizePerThread = [1], threadsPerWarp = [64], warpsPerCTA = [1], order = [0]}>
@@ -127,7 +127,7 @@ class ReplayProjectionTests(unittest.TestCase):
         b = Loop([work('b', 'j', 256 if different else 128)], 2,
                  (('bin', 'done-a', 'bout', 'done-b'),), private_read_frame='j')
         blocks = 1 if direct else 2
-        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 7):
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 7):
             return replay_streaming_device([([a, b], 1.)], blocks, blocks, 1, read_capacity=capacity,
                                            l2_rate=1./64., expose_loops=True)
 
@@ -157,7 +157,7 @@ class ReplayProjectionTests(unittest.TestCase):
         first = read(0, 64, 'left')
         second = read(64, 128, 'right', ('gate',))
         wide = read(0, 128, 'wide', ('left', 'right'))
-        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 5):
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 5):
             def replay(proof, *, capacity=4096):
                 return replay_streaming_device([(proof,1.)], 2, 2, 1, read_capacity=capacity,
                                                l2_rate=1./64.)[1]

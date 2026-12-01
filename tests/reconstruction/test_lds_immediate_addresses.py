@@ -3,16 +3,16 @@ from types import SimpleNamespace
 from unittest.mock import patch
 import unittest
 
-from cost_model_mix.core.algebra import Work, work_totals
-from cost_model_mix.core.calendar import replay
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.source_device_packets import expose_packets
-from cost_model_mix.core.source_lds_address import share_lds_read_bases
-from cost_model_mix.core.source_lds_read_packing import pack_scalar_lds_reads
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
-from cost_model_mix.models.ttgir.ttgir_demand import ElementDemand
-from cost_model_mix.models.ttgir.ttgir_ir import Evaluator, Reader
+from cost_model_ttgir.core.algebra import Work, work_totals
+from cost_model_ttgir.core.calendar import replay
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.source_device_packets import expose_packets
+from cost_model_ttgir.core.source_lds_address import share_lds_read_bases
+from cost_model_ttgir.core.source_lds_read_packing import pack_scalar_lds_reads
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_wave_frontier import expose_wave_frontiers
+from cost_model_ttgir.models.ttgir.ttgir_demand import ElementDemand
+from cost_model_ttgir.models.ttgir.ttgir_ir import Evaluator, Reader
 
 
 PROGRAM = '''#s = #ttg.swizzled_shared<{vec = 1, perPhase = 1, maxPhase = 1, order = [0]}>
@@ -106,7 +106,7 @@ class LDSImmediateAddresses(unittest.TestCase):
         def price(_hw, _op, p, inputs, outputs):
             return Work(18., p.demand, inputs, outputs, lds_completion_tail=p.lds_completion_tail)
 
-        scope = 'cost_model_mix.core.source_lds_read_packing.'
+        scope = 'cost_model_ttgir.core.source_lds_read_packing.'
         with patch(scope + 'packet_profiles', return_value=((), {'factor': 1})), patch(scope + 'issue_bursts', return_value=plan):
             packaged, = pack_scalar_lds_reads(hw, nodes, [], price)
             self.assertEqual(packaged.outputs, tuple(x for n in nodes for x in n.outputs))

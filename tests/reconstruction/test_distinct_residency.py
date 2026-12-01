@@ -3,10 +3,10 @@ from dataclasses import replace
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.calendar import replay_streaming_device
-from cost_model_mix.core.source_cache_replay import Wire, common_line_budget, common_line_key
-from cost_model_mix.core.source_read_reuse import ReadScope
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.calendar import replay_streaming_device
+from cost_model_ttgir.core.source_cache_replay import Wire, common_line_budget, common_line_key
+from cost_model_ttgir.core.source_read_reuse import ReadScope
 
 
 def read(key, lhs, rhs, *, common=True, bound=64):
@@ -27,7 +27,7 @@ class DistinctResidencyTests(unittest.TestCase):
             position += 1
         if final:
             nodes.append(read('static-A', position, 'end'))
-        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 16):
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 16):
             return replay_streaming_device([(nodes, 1.)], 2, 2, 1, read_capacity=capacity, l2_rate=1./64.)
 
     def test_whole_common_set_reserves_lines_not_a_access_count(self):

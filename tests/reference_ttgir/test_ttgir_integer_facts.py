@@ -1,10 +1,10 @@
 import unittest
-from cost_model_mix.models.ttgir.ttgir_ir import Reader,Evaluator,known
-from cost_model_mix.models.ttgir.ttgir_facts import CompilerIntegerFacts
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader,Evaluator,known
+from cost_model_ttgir.models.ttgir.ttgir_facts import CompilerIntegerFacts
 from test_ttgir_hardware import ir,blocked
-from cost_model_mix.analysis_policy import DEFAULT_POLICY
-from cost_model_mix.models.ttgir.runtime_estimates import prepare_dependencies
-from cost_model_mix.models.ttgir.predicate_estimates import compile_literal,uniform_compile_literal
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
+from cost_model_ttgir.models.ttgir.runtime_estimates import prepare_dependencies
+from cost_model_ttgir.models.ttgir.predicate_estimates import compile_literal,uniform_compile_literal
 
 class CompileVisibleIntegerFactTests(unittest.TestCase):
     def test_unavailable_bounds_are_coordinate_invariant_even_when_congruence_varies(self):
@@ -116,7 +116,7 @@ if __name__=='__main__':unittest.main()
 
 class StaticLoopPredicateHardwareTests(unittest.TestCase):
     def hardware(self,bound='%end',limit=64):
-        from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+        from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
         from test_ttgir_hardware import PrimitiveFixture
         p,v=CompileVisibleIntegerFactTests().loop(end=bound,limit=limit,body_extra='''      %loaded = hcug.buffer_load %p[%idx], %mask : tensor<8xi32, #b>
       %one = arith.constant dense<1> : tensor<8xi32, #b>

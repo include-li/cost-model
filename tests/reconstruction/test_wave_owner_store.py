@@ -3,10 +3,10 @@ from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Schedule, Work, work_totals
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_wave_frontier import owner_store
+from cost_model_ttgir.core.algebra import Schedule, Work, work_totals
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_wave_frontier import owner_store
 
 
 class WaveOwnerStoreTests(unittest.TestCase):

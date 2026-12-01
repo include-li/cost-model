@@ -3,11 +3,11 @@ from dataclasses import replace
 import unittest
 from types import SimpleNamespace
 
-from cost_model_mix.core.hardware import Hardware
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_access import _line_union, price_buffer_cohort
-from cost_model_mix.models.memory_service import BackingCharge, PacketTraffic, packet_factors
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.core.hardware import Hardware
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_access import _line_union, price_buffer_cohort
+from cost_model_ttgir.models.memory_service import BackingCharge, PacketTraffic, packet_factors
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 class BufferAdmission(unittest.TestCase):

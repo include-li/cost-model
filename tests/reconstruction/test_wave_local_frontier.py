@@ -3,12 +3,12 @@ from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Loop, Work, work_totals
-from cost_model_mix.core.calendar import replay
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.source_device_packets import expose_packets
-from cost_model_mix.core.source_wave_frontier import _same_wave_view, expose_wave_frontiers
-from cost_model_mix.models.ttgir.linear_layout import LinearLayout
+from cost_model_ttgir.core.algebra import Loop, Work, work_totals
+from cost_model_ttgir.core.calendar import replay
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.source_device_packets import expose_packets
+from cost_model_ttgir.core.source_wave_frontier import _same_wave_view, expose_wave_frontiers
+from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
 
 
 class WaveLocalFrontier(unittest.TestCase):
@@ -62,7 +62,7 @@ class WaveLocalFrontier(unittest.TestCase):
         self.assertIsNone(expose_wave_frontiers(hw, [unproved], [], 1)[0].device_expansion)
 
     def test_single_cta_fixed_state_uses_the_measured_dependency_circuit(self):
-        from cost_model_mix.models.ttgir.ttgir_lowering import CircuitInstruction, ComponentCircuit
+        from cost_model_ttgir.models.ttgir.ttgir_lowering import CircuitInstruction, ComponentCircuit
 
         typ = SimpleNamespace(shape=(), layout=None)
         op = SimpleNamespace(uid=8, opcode='arith.divf', operands=(),

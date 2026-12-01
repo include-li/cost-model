@@ -2,10 +2,10 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference, Plan
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler, Schedule
-from cost_model_mix.models.ttgir.ttgir_packets import RegisterPacketScheduler
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference, Plan
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler, Schedule
+from cost_model_ttgir.models.ttgir.ttgir_packets import RegisterPacketScheduler
 from test_ttgir_hardware import ir, blocked, PrimitiveFixture
 
 
@@ -134,7 +134,7 @@ class EffectIslandTests(unittest.TestCase):
         self.assertTrue(result.phase_cuts)
         reduction=next(o for o in p.operations if o.opcode=='tt.reduce')
         self.assertIn(('publication',reduction.uid),[c['source'] for c in result.phase_cuts])
-        from cost_model_mix.models.stream_cost import from_schedules
+        from cost_model_ttgir.models.stream_cost import from_schedules
         phases=from_schedules([(result,1.,0)])
         self.assertGreater(len(phases),1)
         self.assertAlmostEqual(sum(c['tail'] for c in phases),result.critical)

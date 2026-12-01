@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace as Box
 
-from cost_model_mix.core.source_prefetch import layout_prefetch_body
+from cost_model_ttgir.core.source_prefetch import layout_prefetch_body
 
 
 def build(consumer=False, fence=False, wider_input=False):
@@ -49,7 +49,7 @@ class LatchPrefetch(unittest.TestCase):
 
 class LoopEntryPrefetch(unittest.TestCase):
     def plan(self, extra='', double_use=False, wider_input=False):
-        from cost_model_mix.core.source_prefetch import retime_loop_entries
+        from cost_model_ttgir.core.source_prefetch import retime_loop_entries
         dtype = Box(shape=(16,32), bits=16, registers=4)
         source = Box(shape=dtype.shape, bits=dtype.bits, registers=8 if wider_input else 4)
         value = Box(uid=40, typ=source)
@@ -82,7 +82,7 @@ class EntryAddressPrefetch(unittest.TestCase):
     def plan(self, *, crossed=None, escapes=False, no_slack=False, last_input=False, earlier_address_use=False, register_limit=None):
         from collections import Counter
         from unittest.mock import patch
-        from cost_model_mix.core.source_prefetch import retime_entry_addresses
+        from cost_model_ttgir.core.source_prefetch import retime_entry_addresses
 
         index = Box(shape=(64,), element='i32', pointer=False)
         scalar = Box(shape=(), element='i32', pointer=False)
@@ -110,7 +110,7 @@ class EntryAddressPrefetch(unittest.TestCase):
         hw = Box(p=None, uses=ct, plan=lambda _: Box(temporary_registers=(0,0)),
                  cal=Box(contract=Box(balanced_occupancy=lambda r: 1 if no_slack or (
                      register_limit is not None and r['vgpr'] > register_limit) else 4)))
-        with patch('cost_model_mix.models.ttgir.ttgir_hardware.register_words', return_value=2):
+        with patch('cost_model_ttgir.models.ttgir.ttgir_hardware.register_words', return_value=2):
             return ops, retime_entry_addresses(hw, ops, {'vgpr':15}, 2)
 
     def test_only_late_address_slice_moves_after_first_memory(self):
@@ -145,7 +145,7 @@ class EntryAddressPrefetch(unittest.TestCase):
 class EntryIndependentScalarRead(unittest.TestCase):
     def plan(self, *, middle=None, dependent=False, bound=True, reserved=0):
         from unittest.mock import patch
-        from cost_model_mix.core.source_prefetch import retime_entry_scalar_read
+        from cost_model_ttgir.core.source_prefetch import retime_entry_scalar_read
 
         tensor = Box(shape=(64,), element='f16', pointer=False)
         scalar = Box(shape=(), element='i32', pointer=False, address_space=0)
@@ -168,7 +168,7 @@ class EntryIndependentScalarRead(unittest.TestCase):
         hw = Box(immutable_read_scopes={16:0} if bound else {}, scalar_uniform=lambda _:True,
                  p=None,plan=lambda _:Box(temporary_registers=(0,0)),
                  cal=Box(contract=Box(balanced_occupancy=lambda facts: 4 if facts['vgpr'] <= 21 else 1)))
-        with patch('cost_model_mix.models.ttgir.ttgir_hardware.register_words', return_value=2):
+        with patch('cost_model_ttgir.models.ttgir.ttgir_hardware.register_words', return_value=2):
             return ops, retime_entry_scalar_read(hw, ops, {'vgpr':15}, 2, reserved=reserved)
 
     def test_independent_scalar_slice_starts_before_tensor_issues(self):

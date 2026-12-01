@@ -1,7 +1,7 @@
 import unittest
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler,Schedule
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler,Schedule
 from test_ttgir_hardware import PrimitiveFixture,ir,blocked
 
 class SharedVisibilityEpochTests(unittest.TestCase):

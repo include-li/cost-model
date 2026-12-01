@@ -4,10 +4,10 @@ from types import SimpleNamespace as NS
 from unittest import TestCase
 from unittest.mock import patch
 
-from cost_model_mix.core.algebra import Work, work_totals
-from cost_model_mix.core.hardware_contract import GFX936
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_epilogue import schedule_store_preparation
+from cost_model_ttgir.core.algebra import Work, work_totals
+from cost_model_ttgir.core.hardware_contract import GFX936
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_epilogue import schedule_store_preparation
 
 
 def fixture():
@@ -37,7 +37,7 @@ def fixture():
 
 
 class StorePreparation(TestCase):
-    @patch('cost_model_mix.core.source_epilogue.register_words', return_value=4)
+    @patch('cost_model_ttgir.core.source_epilogue.register_words', return_value=4)
     def test_pure_prepare_moves_but_wait_and_stores_keep_original_order(self, unused):
         hw, nodes, estimate = fixture()
         evidence = {}
@@ -46,7 +46,7 @@ class StorePreparation(TestCase):
         self.assertEqual(work_totals(prepared), work_totals(nodes))
         self.assertEqual(evidence['epilogue_store_preparation']['extra_vgpr_upper'], 4)
 
-    @patch('cost_model_mix.core.source_epilogue.register_words', return_value=4)
+    @patch('cost_model_ttgir.core.source_epilogue.register_words', return_value=4)
     def test_true_data_edge_and_residency_pressure_both_prevent_motion(self, unused):
         hw, nodes, estimate = fixture()
         dependent = [*nodes[:4], replace(nodes[4], inputs=(3,)), nodes[5]]
@@ -54,7 +54,7 @@ class StorePreparation(TestCase):
         high = dict(estimate, vgpr=96, vgpr_upper=96)
         self.assertIs(schedule_store_preparation(hw, nodes, high, 2, {}), nodes)
 
-    @patch('cost_model_mix.core.source_epilogue.register_words', return_value=4)
+    @patch('cost_model_ttgir.core.source_epilogue.register_words', return_value=4)
     def test_second_publication_can_prepare_a_value_from_the_first_exchange(self, unused):
         hw, nodes, estimate = fixture()
         second = NS(uid=8, opcode='ttg.convert_layout')

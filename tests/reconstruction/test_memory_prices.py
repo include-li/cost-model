@@ -2,9 +2,9 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.hardware import Bandwidth, Hardware
-from cost_model_mix.models.native.calibration import Price
-from cost_model_mix.models.ttgir.safety import InputError
+from cost_model_ttgir.core.hardware import Bandwidth, Hardware
+from cost_model_ttgir.models.primitive_calibration import Price
+from cost_model_ttgir.models.ttgir.safety import InputError
 
 
 def completion(width=2,path='global',state='HBM',policy='default',value=500):
@@ -24,12 +24,12 @@ class Tables:
 
 class MemoryPriceConditions(unittest.TestCase):
     def price(self,rows,width=1,cache='HBM',policy='default'):
-        return Hardware(Tables(rows),'isa').vmem('global_load_ubyte',width,cache,policy=policy)
+        return Hardware(Tables(rows)).vmem('global_load_ubyte',width,cache,policy=policy)
 
     def test_lds_admission_and_completion_do_not_share_a_port(self):
         rows = Tables([])
         rows.lds = lambda *_: Price(40., 4., 'LGKM', 'independent', service_interval=24.)
-        price = Hardware(rows, 'isa').lds('ds_read_b128', 16)
+        price = Hardware(rows).lds('ds_read_b128', 16)
         self.assertEqual((price.resource, price.interval), ('LGKM', 4.))
         self.assertEqual((price.service_resource, price.service_interval), ('LDS_MEMORY', 24.))
 

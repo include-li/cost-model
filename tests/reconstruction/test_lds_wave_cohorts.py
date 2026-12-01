@@ -1,7 +1,7 @@
 """Raw primitive probes: no layout pool, timing labels, or backend input."""
 import unittest
 
-from cost_model_mix.models.lds_wave_cohorts import derive_wave_cohorts, matching_wave_cohort
+from cost_model_ttgir.models.lds_wave_cohorts import derive_wave_cohorts, matching_wave_cohort
 
 
 def probe(waves, start, finish):

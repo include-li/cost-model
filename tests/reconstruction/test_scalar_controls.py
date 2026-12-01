@@ -2,10 +2,10 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.source_scalar_controls import prove_scalar_controls
-from cost_model_mix.models.ttgir.ttgir_demand import ElementDemand
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-from cost_model_mix.models.ttgir.ttgir_ir import Evaluator, Reader
+from cost_model_ttgir.core.source_scalar_controls import prove_scalar_controls
+from cost_model_ttgir.models.ttgir.ttgir_demand import ElementDemand
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.models.ttgir.ttgir_ir import Evaluator, Reader
 
 
 PRELUDE = '''#s = #ttg.swizzled_shared<{vec = 1, perPhase = 1, maxPhase = 1, order = [0]}>

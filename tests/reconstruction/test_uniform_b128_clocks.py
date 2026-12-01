@@ -2,8 +2,8 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.models.ttgir.lds_broadcast_calibration import UniformRead, apply_uniform_price
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.models.ttgir.lds_broadcast_calibration import UniformRead, apply_uniform_price
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 class UniformB128Tests(unittest.TestCase):

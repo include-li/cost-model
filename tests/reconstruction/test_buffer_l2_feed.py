@@ -3,15 +3,15 @@ from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix._resources import prediction_config
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.calendar import prebind_request, replay_streaming_device
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_l2_feed import buffer_l2_feed_ticks
-from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER, buffer_replies, buffer_reply
-from cost_model_mix.models.ttgir.calibration import Calibration
-from cost_model_mix.models.ttgir.wide_reply_calibration import WideReply
+from cost_model_ttgir._resources import prediction_config
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.calendar import prebind_request, replay_streaming_device
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_l2_feed import buffer_l2_feed_ticks
+from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER, buffer_replies, buffer_reply
+from cost_model_ttgir.models.ttgir.calibration import Calibration
+from cost_model_ttgir.models.ttgir.wide_reply_calibration import WideReply
 
 
 def load(name, key, inputs=(), *, feed=0.):
@@ -84,7 +84,7 @@ class RawL2Intake(unittest.TestCase):
         op = SimpleNamespace(opcode='hcug.buffer_load', attrs={})
         hw = SimpleNamespace(p=SimpleNamespace(wave_size=64,warps=1,target='hip:gfx936'),
                              cal=SimpleNamespace(buffer_wide_default_reply={16:WideReply(244.,(450.,480.))}))
-        from cost_model_mix.models.ttgir.calibration import VmemMeasurement
+        from cost_model_ttgir.models.ttgir.calibration import VmemMeasurement
         exact = VmemMeasurement('buffer_load_dwordx4', 16, 'HBM', 'default', 'offen', 'direct_pointer_chase')
         row = dict(primitive='buffer_load_dwordx4',kind='vmem_load',issued_waves=1,inferred_instructions_per_wave=1,
                    price=dict(evidence='measured',measurement=exact,latency=466.))

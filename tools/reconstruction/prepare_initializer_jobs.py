@@ -26,7 +26,7 @@ for entry in json.loads(args.index.read_text()):
         'job':{'kind':'hard','scope':job['scope'],'group':group,'tle':kernel(job['tle'])}})
 # Reuse the label-key firewall as a data schema check, not a model execution.
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
-from cost_model_mix.inputs import _walk
+from cost_model_ttgir.inputs import _walk
 _walk(rows)
 args.output.write_text(json.dumps(rows,sort_keys=True,separators=(',',':')))
 print(json.dumps({'operators':len(rows),'sha256':hashlib.sha256(args.output.read_bytes()).hexdigest(),'bytes':args.output.stat().st_size}))

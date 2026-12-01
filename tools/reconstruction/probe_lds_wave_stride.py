@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 SOURCE = (Path(__file__).resolve().parents[2] /
-          'data/prepared/reference/isa/calibration/lds-native-complete-885788/probe.cpp')
+          'data/prepared/reference/primitive/calibration/lds-native-complete-885788/probe.cpp')
 
 
 def prepare(directory):

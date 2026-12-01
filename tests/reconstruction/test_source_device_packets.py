@@ -2,12 +2,12 @@
 import unittest
 from types import SimpleNamespace
 
-from cost_model_mix.core.algebra import Work, Schedule
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_device_packets import attach_memory_packets, device_stream, expand_memory, packet_proof
-from cost_model_mix.models.memory_service import BackingCharge, Traffic
-from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.memory_access import PacketQuota
+from cost_model_ttgir.core.algebra import Work, Schedule
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_device_packets import attach_memory_packets, device_stream, expand_memory, packet_proof
+from cost_model_ttgir.models.memory_service import BackingCharge, Traffic
+from cost_model_ttgir.models.ttgir.geometry import Expr
+from cost_model_ttgir.models.ttgir.memory_access import PacketQuota
 
 
 def plan():

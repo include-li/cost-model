@@ -1,12 +1,12 @@
 import unittest
 from unittest import mock
 from dataclasses import asdict
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
-from cost_model_mix.analysis_policy import DEFAULT_POLICY
-from cost_model_mix.execution import execution_scope
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
+from cost_model_ttgir.execution import execution_scope
 
 
 class TLEExclusiveCumsumCost(unittest.TestCase):
@@ -21,7 +21,7 @@ class TLEExclusiveCumsumCost(unittest.TestCase):
         operations=[op for op in p.operations if op.opcode=='tle.exclusive_cumsum']
         with execution_scope('fast'):
             first=h.plan(operations[0])
-            with mock.patch('cost_model_mix.models.ttgir.ttgir_cumsum.exclusive_cumsum',side_effect=AssertionError('same cumsum mechanism rebuilt')):
+            with mock.patch('cost_model_ttgir.models.ttgir.ttgir_cumsum.exclusive_cumsum',side_effect=AssertionError('same cumsum mechanism rebuilt')):
                 second=h.plan(operations[1])
             reverse=h.plan(operations[2])
         self.assertEqual(asdict(first),asdict(second))
@@ -67,7 +67,7 @@ class TLEExclusiveCumsumCost(unittest.TestCase):
         self.assertGreaterEqual(s.critical,52)
 
     def test_barrier_only_implicit_yield_loop_keeps_every_publication(self):
-        from cost_model_mix.analysis_policy import DEFAULT_POLICY
+        from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
         p=Reader(ir('''    %zero = arith.constant 0 : i32
     %one = arith.constant 1 : i32
     %end = arith.constant 8 : i32

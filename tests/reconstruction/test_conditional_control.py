@@ -3,11 +3,11 @@ from collections import Counter
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Flow, Schedule, work_totals
-from cost_model_mix.core.hardware_contract import GFX936
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-from cost_model_mix.core.source import extract, check_control, _facts
-from cost_model_mix.models.ttgir.ttgir_ir import Reader, Evaluator
+from cost_model_ttgir.core.algebra import Flow, Schedule, work_totals
+from cost_model_ttgir.core.hardware_contract import GFX936
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.core.source import extract, check_control, _facts
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader, Evaluator
 
 
 class HardwareFixture:

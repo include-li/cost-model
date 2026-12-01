@@ -1,0 +1,13 @@
+{
+  "schema": "ttgir-config.v1",
+  "prediction": {
+    "runtime_analysis": {
+      "runtime_data_estimates": true,
+      "sample_loop_geometry": true,
+      "nonlinear_runtime_value_atoms": true
+    },
+    "analysis_timeout_seconds": null,
+    "ttgir_timeout_seconds": 180,
+    "calibration_root": "data/microbench/gfx936-zhiyuan-20261026"
+  }
+}

@@ -1,8 +1,8 @@
 import copy
 import json
 import unittest
-from cost_model_mix.models.bank_conflicts import phase_bound,_phase_degree
-from cost_model_mix.models.ttgir.calibration import Calibration
+from cost_model_ttgir.models.bank_conflicts import phase_bound,_phase_degree
+from cost_model_ttgir.models.ttgir.calibration import Calibration
 
 
 class BankGeometryMemoTests(unittest.TestCase):

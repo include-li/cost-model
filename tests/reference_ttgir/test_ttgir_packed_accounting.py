@@ -1,6 +1,6 @@
 import unittest
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
 from test_ttgir_hardware import PrimitiveFixture,ir,blocked
 
 class PackedArithmeticAccountingTests(unittest.TestCase):

@@ -3,12 +3,12 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
-from cost_model_mix.core.algebra import Work, work_totals
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_device_packets import expand_memory, single_masked_reply_quota
-from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER
-from cost_model_mix.models.memory_service import BackingCharge
+from cost_model_ttgir.core.algebra import Work, work_totals
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_device_packets import expand_memory, single_masked_reply_quota
+from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
+from cost_model_ttgir.models.memory_service import BackingCharge
 
 
 class SingleMaskedResponseTests(unittest.TestCase):

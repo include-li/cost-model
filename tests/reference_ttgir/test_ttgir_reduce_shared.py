@@ -1,10 +1,10 @@
 import unittest
 from dataclasses import asdict
 from unittest.mock import patch
-from cost_model_mix.analysis_policy import DEFAULT_POLICY
-from cost_model_mix.execution import execution_scope
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
+from cost_model_ttgir.execution import execution_scope
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
 from test_ttgir_hardware import ir,PrimitiveFixture
 
 class SourcePinnedReductionScratchTests(unittest.TestCase):

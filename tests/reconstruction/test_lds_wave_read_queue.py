@@ -2,10 +2,10 @@
 from dataclasses import replace
 import unittest
 
-from cost_model_mix.core.algebra import Work, work_totals
-from cost_model_mix.core.calendar import replay
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.memory import Region
+from cost_model_ttgir.core.algebra import Work, work_totals
+from cost_model_ttgir.core.calendar import replay
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.memory import Region
 
 
 class LDSWaveReadQueueTests(unittest.TestCase):

@@ -1,16 +1,16 @@
 """A normalization result joins whole-scale readiness with each weight packet."""
 
 import unittest
-from cost_model_mix.core.source_device_packets import bind_register_results
+from cost_model_ttgir.core.source_device_packets import bind_register_results
 
-from cost_model_mix.core.algebra import Schedule, Work, WorkExpansion, work_totals
-from cost_model_mix.core.source_device_packets import expose_packets
-from cost_model_mix.core.source_reduce_frontier import expose_register_reductions
-from cost_model_mix.models.ttgir.calibration import Price
-from cost_model_mix.models.ttgir.memory_access import PacketQuota
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference, Plan
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_lowering import bf16_narrow
+from cost_model_ttgir.core.algebra import Schedule, Work, WorkExpansion, work_totals
+from cost_model_ttgir.core.source_device_packets import expose_packets
+from cost_model_ttgir.core.source_reduce_frontier import expose_register_reductions
+from cost_model_ttgir.models.ttgir.calibration import Price
+from cost_model_ttgir.models.ttgir.memory_access import PacketQuota
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference, Plan
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_lowering import bf16_narrow
 
 
 SOURCE = '''#b = #ttg.blocked<{sizePerThread = [2], threadsPerWarp = [64], warpsPerCTA = [2], order = [0]}>

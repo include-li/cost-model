@@ -4,14 +4,14 @@ import random
 import unittest
 from unittest import mock
 
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.ttgir_packets import RegisterPacketScheduler
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.ttgir_packets import RegisterPacketScheduler
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler
 from test_ttgir_hardware import PrimitiveFixture,blocked,ir,copy_ir
 from test_ttgir_finite_loops import example
-from cost_model_mix.analysis_policy import DEFAULT_POLICY
-from cost_model_mix.execution import execution_scope
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
+from cost_model_ttgir.execution import execution_scope
 from types import SimpleNamespace
 import test_runtime_frame_reuse as frame_fixtures
 
@@ -48,7 +48,7 @@ class PacketTemplateStateTests(unittest.TestCase):
     def test_recipe_scope_eviction_never_aliases_a_new_topology(self):
         p,h=self.hardware();plans={op.uid:h.plan(op) for op in p.root.operations}
         load=next(op for op in p.operations if op.opcode=='hcug.buffer_load')
-        with mock.patch('cost_model_mix.models.ttgir.ttgir_packets.MAX_DEPENDENCY_RECIPES',2),mock.patch('cost_model_mix.models.ttgir.ttgir_packets.MAX_DEPENDENCY_SCOPES',2):
+        with mock.patch('cost_model_ttgir.models.ttgir.ttgir_packets.MAX_DEPENDENCY_RECIPES',2),mock.patch('cost_model_ttgir.models.ttgir.ttgir_packets.MAX_DEPENDENCY_SCOPES',2):
             for index in range(4):
                 changed=copy.deepcopy(plans);changed[load.uid].latency+=index+1
                 args={'initial':{p.arguments[0].uid:index*71},'control_ready':index*29,
@@ -64,7 +64,7 @@ class PacketTemplateStateTests(unittest.TestCase):
         h=HardwareInference(p,PrimitiveFixture())
         cached=IRDependencyScheduler(h).schedule(p.root)
         constructor=RegisterPacketScheduler
-        with mock.patch('cost_model_mix.models.ttgir.ttgir_model.RegisterPacketScheduler',side_effect=lambda hw:constructor(hw,use_templates=False)):
+        with mock.patch('cost_model_ttgir.models.ttgir.ttgir_model.RegisterPacketScheduler',side_effect=lambda hw:constructor(hw,use_templates=False)):
             full=IRDependencyScheduler(HardwareInference(p,PrimitiveFixture())).schedule(p.root)
         for field in ('critical','demand','ready','seed_paths','issue_clock','wave_clock','memory_store','memory_store_paths','loops'):
             self.assertEqual(getattr(cached,field),getattr(full,field))
@@ -154,7 +154,7 @@ class PacketTemplateStateTests(unittest.TestCase):
         p=example(carry=True)
         cached=IRDependencyScheduler(HardwareInference(p,PrimitiveFixture())).schedule(p.root)
         constructor=RegisterPacketScheduler
-        with mock.patch('cost_model_mix.models.ttgir.ttgir_model.RegisterPacketScheduler',side_effect=lambda hw:constructor(hw,use_templates=False)):
+        with mock.patch('cost_model_ttgir.models.ttgir.ttgir_model.RegisterPacketScheduler',side_effect=lambda hw:constructor(hw,use_templates=False)):
             full=IRDependencyScheduler(HardwareInference(p,PrimitiveFixture())).schedule(p.root)
         for field in ('critical','demand','ready','seed_paths','issue_clock','wave_clock','memory_store','memory_store_paths','loops'):
             self.assertEqual(getattr(cached,field),getattr(full,field))

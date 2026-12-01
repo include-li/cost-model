@@ -1,8 +1,8 @@
 import unittest
-from cost_model_mix.models.ttgir.calibration import Price
-from cost_model_mix.models.ttgir.ttgir_memory_contracts import store_completion_price
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.calibration import Price
+from cost_model_ttgir.models.ttgir.ttgir_memory_contracts import store_completion_price
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
 from test_ttgir_hardware import PrimitiveFixture,ir,blocked
 
 class DrainFixture(PrimitiveFixture):

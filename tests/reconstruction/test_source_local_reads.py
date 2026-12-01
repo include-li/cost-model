@@ -1,11 +1,11 @@
 """L1 return credit only for complete, operand-proved local read coverage."""
 import unittest
 
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source import restore_cold_reads
-from cost_model_mix.core.source_local_reads import LocalReadWindow, read_words
-from cost_model_mix.models.ttgir.geometry import Expr
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source import restore_cold_reads
+from cost_model_ttgir.core.source_local_reads import LocalReadWindow, read_words
+from cost_model_ttgir.models.ttgir.geometry import Expr
 
 
 def request(line, predicate=True, storage='global:arg', words=(0, 4, 8, 12)):

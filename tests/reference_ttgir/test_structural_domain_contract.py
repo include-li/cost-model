@@ -1,7 +1,7 @@
 """Launch classes must agree with actual coordinates and exact populations."""
 import unittest
-from cost_model_mix.models.grid_domain import launch_classes,DomainError
-from cost_model_mix.models.ttgir.ttgir_ir import Reader,Evaluator,known
+from cost_model_ttgir.models.grid_domain import launch_classes,DomainError
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader,Evaluator,known
 from test_ttgir_hardware import ir,blocked
 
 
@@ -84,7 +84,7 @@ class LaunchDomainContract(unittest.TestCase):
         self.assertLess(len(classes),16)
 
     def test_short_static_task_axis_proves_branch_addresses_and_read_scopes(self):
-        from cost_model_mix.core.source_read_reuse import ReadScope, immutable_load_scopes
+        from cost_model_ttgir.core.source_read_reuse import ReadScope, immutable_load_scopes
         args='%p: !tt.ptr<i32> {tt.divisibility = 64 : i32}, %a: !tt.ptr<i32>, %b: !tt.ptr<i32>'
         program=Reader(ir(TASK,blocked(),args=args)).read()
         instance={'provenance':{'compiler_buffer_bindings':{key:{'storage':key} for key in ('a','b','p')}}}
@@ -112,14 +112,14 @@ class LaunchDomainContract(unittest.TestCase):
         body=BODY.replace('%start = arith.muli %y, %tile : i32',
                           '%square = arith.muli %y, %y : i32\n    %start = arith.muli %square, %tile : i32')
         program=self.program(body)
-        from cost_model_mix.models.grid_domain import domain_points
+        from cost_model_ttgir.models.grid_domain import domain_points
         with self.assertRaises(DomainError):launch_classes((1,8),program,{'sizes':{'n':100}})
         self.assertEqual(domain_points((1,8),program,{'sizes':{'n':100}}),[(None,1.)])
         with self.assertRaises(DomainError):launch_classes((1,1<<20),program,{'sizes':{'n':100}})
 
     def test_nonlinear_iteration_axis_retains_every_feasible_frame(self):
-        from cost_model_mix.models.grid_domain import iteration_classes
-        from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+        from cost_model_ttgir.models.grid_domain import iteration_classes
+        from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
         from test_ttgir_hardware import PrimitiveFixture
         program=self.program('''    %zero = arith.constant 0 : i32
     %one = arith.constant 1 : i32

@@ -3,10 +3,10 @@ from types import SimpleNamespace
 import copy
 import unittest
 
-from cost_model_mix.models.ttgir.ttgir_ir import Reader,Evaluator,SSAValueBinding,known
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference,Plan
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler,Schedule
-from cost_model_mix.models.ttgir.ttgir_finite_loops import classify_loop,TransferBudget
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader,Evaluator,SSAValueBinding,known
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference,Plan
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler,Schedule
+from cost_model_ttgir.models.ttgir.ttgir_finite_loops import classify_loop,TransferBudget
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 
 

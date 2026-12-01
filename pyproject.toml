@@ -3,14 +3,14 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cost-model-mix"
+name = "cost-model-ttgir"
 version = "0.1.0"
-description = "Native multi-layout TTGIR/ISA ranking and independent evaluation"
+description = "Independent TTGIR layout ranking for HCU"
 requires-python = ">=3.10"
 dependencies = []
 
 [project.scripts]
-cost-model-mix = "cost_model_mix.__main__:main"
+cost-model-ttgir = "cost_model_ttgir.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

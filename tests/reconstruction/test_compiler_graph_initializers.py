@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cost_model_mix._resources import prediction_config
-from cost_model_mix.api import Predictor
-from cost_model_mix.storage import digest
+from cost_model_ttgir._resources import prediction_config
+from cost_model_ttgir.api import Predictor
+from cost_model_ttgir.storage import digest
 
 from test_artifact_semantics import request_for, score
 from test_static_memory import fact
@@ -70,7 +70,7 @@ def graph_request(root, schedule, alias, writer_grid=1):
     req = request_for(records[0], *paths)
     req['input_facts'] = facts
     req['instance']['provenance'] = {'compiler_graph_id': 'graph'}
-    req['candidates'][0]['layers']['ttgir'] = {'kernels': records, 'upper_ir': caller}
+    req['candidates'][0]['ttgir'] = {'kernels': records, 'upper_ir': caller}
     return req
 
 
@@ -106,10 +106,10 @@ class CompilerComparisonDomain(unittest.TestCase):
                     left, right = [graph_request(path, [writer, 'read'], False) for path in roots]
                     request = dict(left, candidates=[left['candidates'][0],
                                     dict(right['candidates'][0], id='two', layout_identity='two')],
-                                   read_contract={'ttgir': left['read_contract']['ttgir'] |
-                                                  right['read_contract']['ttgir']})
-                    prediction = predictor.predict(request, 'ttgir-only', output_mode='evidence')
-                    a, b = (prediction['candidate_scores']['ttgir'][cid] for cid in ('one', 'two'))
+                                   read_contract=left['read_contract'] |
+                                                  right['read_contract'])
+                    prediction = predictor.predict(request, output_mode='evidence')
+                    a, b = (prediction['candidate_scores'][cid] for cid in ('one', 'two'))
                     for row in (a, b):
                         self.assertEqual(row['status'], 'scored', row.get('reason'))
                     self.assertEqual(a['score'], b['score'])
@@ -136,7 +136,7 @@ class CompilerComparisonDomain(unittest.TestCase):
             payload['source']['sha256'] = digest(graph)
             caller.write_text(json.dumps(payload))
             for path in (caller, graph):
-                request['read_contract']['ttgir'][str(path)] = digest(path)
+                request['read_contract'][str(path)] = digest(path)
             content = score(predictor, request)
             for row in (reference, grid, abi, content):
                 self.assertEqual(row['status'], 'scored', row.get('reason'))
@@ -151,7 +151,7 @@ class CompilerComparisonDomain(unittest.TestCase):
             graph = root / 'graph.json'
             graph.write_text(graph.read_text() + '\n')
             # The transport hash is current; the independently checked caller proof is stale.
-            request['read_contract']['ttgir'][str(graph)] = digest(graph)
+            request['read_contract'][str(graph)] = digest(graph)
             row = score(predictor, request)
             self.assertEqual(row['reason_code'], 'caller_rejected', row.get('reason'))
             self.assertIn('Compiler caller closure changed: source', row['reason'])

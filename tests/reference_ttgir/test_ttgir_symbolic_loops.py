@@ -4,11 +4,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cost_model_mix.models.ttgir.model import Context
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference, Plan
-from cost_model_mix.models.ttgir.ttgir_model import IRDependencyScheduler, TTGIRModel
-from cost_model_mix.models.ttgir.ttgir_symbolic_loops import (
+from cost_model_ttgir.models.ttgir.model import Context
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference, Plan
+from cost_model_ttgir.models.ttgir.ttgir_model import IRDependencyScheduler, TTGIRModel
+from cost_model_ttgir.models.ttgir.ttgir_symbolic_loops import (
     MaxAffine, ProofGap, bound_contract, build_profile,
     integer_difference_range, maximum, MAX_TERMS,
 )

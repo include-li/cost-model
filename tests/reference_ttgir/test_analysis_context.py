@@ -1,14 +1,14 @@
 import unittest
 from types import SimpleNamespace
 from unittest import mock
-from cost_model_mix.analysis_policy import DEFAULT_POLICY
-from cost_model_mix.execution import execution_scope
-from cost_model_mix.models.ttgir.analysis_context import frame_facts,program_facts
-from cost_model_mix.models.ttgir.ttgir_ir import Reader,Evaluator
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference,Plan
-from cost_model_mix.models.ttgir.ttgir_model import TTGIRModel
-from cost_model_mix.models.ttgir.plan_reuse import PlanTemplate
-from cost_model_mix.models.ttgir.predicate_estimates import evaluator_estimates,compile_identity
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
+from cost_model_ttgir.execution import execution_scope
+from cost_model_ttgir.models.ttgir.analysis_context import frame_facts,program_facts
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader,Evaluator
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference,Plan
+from cost_model_ttgir.models.ttgir.ttgir_model import TTGIRModel
+from cost_model_ttgir.models.ttgir.plan_reuse import PlanTemplate
+from cost_model_ttgir.models.ttgir.predicate_estimates import evaluator_estimates,compile_identity
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 
 

@@ -2,9 +2,9 @@
 from dataclasses import replace
 import unittest
 
-from cost_model_mix.core.memory_arbiter import FairMemoryQueue, ConcurrentIngress
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.calendar import replay_streaming_device
+from cost_model_ttgir.core.memory_arbiter import FairMemoryQueue, ConcurrentIngress
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.calendar import replay_streaming_device
 
 
 class MemoryArbiterTests(unittest.TestCase):
@@ -70,7 +70,7 @@ class ConcurrentIngressTests(unittest.TestCase):
         self.assertEqual(channel.complete(), (101., 'after idle'))
 
     def test_cu_streaming_returns_after_charged_work_and_preserves_port_total(self):
-        from cost_model_mix.core.source_cache_replay import Wire
+        from cost_model_ttgir.core.source_cache_replay import Wire
         work = Work(10., {'VMEM': 1., 'MEMORY_HBM': 4.}, reads=True, outputs=(1,), wire=Wire(64, 10.))
         output, p = replay_streaming_device([([work], 1.)], 4, 4, 1, fair_hbm_ingress=True)
         self.assertEqual(output, 22.)  # 4*4 backing, then 10 - 4 delivery
@@ -79,10 +79,10 @@ class ConcurrentIngressTests(unittest.TestCase):
         self.assertIn('concurrent', p['hbm_ingress'])
 
     def test_private_raw_read_joins_actual_byte_completion_and_idle_raw(self):
-        from cost_model_mix.core.dispatch import WavePlacement
-        from cost_model_mix.core.source_cache_replay import Wire
-        from cost_model_mix.core.source_read_reuse import ReadScope
-        from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER
+        from cost_model_ttgir.core.dispatch import WavePlacement
+        from cost_model_ttgir.core.source_cache_replay import Wire
+        from cost_model_ttgir.core.source_read_reuse import ReadScope
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
 
         wire = Wire(64, 100., read_key='private', read_scope=ReadScope.CTA,
                     report_kind=PLAIN_BUFFER, l2_reply_ticks=30., cold_delivery_ticks=30.)

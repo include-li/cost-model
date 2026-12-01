@@ -3,11 +3,11 @@ from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
-from cost_model_mix.core.algebra import Work, work_totals
-from cost_model_mix.core.calendar import replay
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.source_wave_frontier import expose_wave_frontiers
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.core.algebra import Work, work_totals
+from cost_model_ttgir.core.calendar import replay
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.source_wave_frontier import expose_wave_frontiers
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 class ScalarReductionPublication(unittest.TestCase):

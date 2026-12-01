@@ -4,24 +4,24 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.core.algebra import Loop, Work, proved_expansion
-from cost_model_mix.core.calendar import replay, replay_streaming_device
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.hardware_contract import GFX936
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source import SourceModel
-from cost_model_mix.core.source_access import bind_packets
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_launch import price_launch
-from cost_model_mix.core.source_local_reads import CausalReadWindow
-from cost_model_mix.core.source_read_reuse import ReadScope
-from cost_model_mix.core.source_vmem_response import PLAIN_BUFFER
-from cost_model_mix.execution import execution_scope
-from cost_model_mix.models.ttgir.calibration import Price
-from cost_model_mix.models.ttgir.memory_access import default_cache
-from cost_model_mix.models.ttgir.plan_reuse import PlanTemplate, physical_mechanism_key
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference, Plan
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.core.algebra import Loop, Work, proved_expansion
+from cost_model_ttgir.core.calendar import replay, replay_streaming_device
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.hardware_contract import GFX936
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source import SourceModel
+from cost_model_ttgir.core.source_access import bind_packets
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_launch import price_launch
+from cost_model_ttgir.core.source_local_reads import CausalReadWindow
+from cost_model_ttgir.core.source_read_reuse import ReadScope
+from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
+from cost_model_ttgir.execution import execution_scope
+from cost_model_ttgir.models.ttgir.calibration import Price
+from cost_model_ttgir.models.ttgir.memory_access import default_cache
+from cost_model_ttgir.models.ttgir.plan_reuse import PlanTemplate, physical_mechanism_key
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference, Plan
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
 
 
 LAYOUT = '''#b = #ttg.blocked<{sizePerThread = [1], threadsPerWarp = [64], warpsPerCTA = [1], order = [0]}>
@@ -159,7 +159,7 @@ class ReplayBoundary(unittest.TestCase):
         _, proof = replay_streaming_device(domains, 2, 1, 1, **options)
         self.assertEqual(proof['private_read_l2_bytes'], 256)
         self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 8., 'MEMORY_L2': 4.})
-        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 5):
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 5):
             _, grouped = replay_streaming_device(domains, 2, 2, 1, **options)
         self.assertEqual(grouped['identical_cu_replicas'], 2)
         self.assertEqual(grouped.get('private_read_l2_bytes', 0), 0)
@@ -212,7 +212,7 @@ class ReplayBoundary(unittest.TestCase):
         self.assertEqual(proof['scheduled_ctas'], 3)
 
     def test_steady_launch_population_does_not_depend_on_instruction_count(self):
-        from cost_model_mix.core.dispatch import WavePlacement
+        from cost_model_ttgir.core.dispatch import WavePlacement
         limits = WavePlacement(4, 4, 4., max_ctas_per_cu=2)
         thin = [Work(9., {'MEMORY_HBM': 8.}, reads=True)]
         wide = [Work(5., {'VALU': 2.}), Work(2., {'MEMORY_HBM': 4.}, reads=True),
@@ -230,7 +230,7 @@ class ReplayBoundary(unittest.TestCase):
         work = Work(10., {'MEMORY_HBM': 4.}, reads=True)
         domains = [([work], 1.)]
         baseline, _ = replay_streaming_device(domains, 8, 8, 1)
-        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 8):
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 8):
             elapsed, proof = replay_streaming_device(domains, 8, 8, 1)
         self.assertEqual(elapsed, baseline)
         self.assertEqual(elapsed, 38.)
@@ -245,7 +245,7 @@ class ReplayBoundary(unittest.TestCase):
         base = [(memory_work(1), 1.)]
         packets = [(memory_work(3), 1.)]
         overflow = [(memory_work(8), 1.)]
-        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 24):
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 24):
             duration, coarse = replay_streaming_device(base, 8, 8, 1)
             _, fine = replay_streaming_device(packets, 8, 8, 1, coarse_domains=base)
             limit, fallback = replay_streaming_device(overflow, 8, 8, 1, coarse_domains=base)
@@ -272,7 +272,7 @@ class ReplayBoundary(unittest.TestCase):
         elapsed, proof = replay_streaming_device([(chain, 1.)], 2, 1, 2, expose_loops=True)
         self.assertEqual(elapsed, 19.)
         self.assertEqual(proof['expanded_iterations'], 2)
-        with patch('cost_model_mix.core.calendar._LOOP_WORK_BUDGET', 2):
+        with patch('cost_model_ttgir.core.calendar._LOOP_WORK_BUDGET', 2):
             elapsed, proof = replay_streaming_device([(chain, 1.)], 2, 1, 2, expose_loops=True)
         self.assertIsNone(elapsed)
         self.assertIn('opaque control', proof['reason'])
@@ -292,7 +292,7 @@ class ReplayBoundary(unittest.TestCase):
     def test_bounded_cohorts_preserve_launch_counts_and_joint_service(self):
         a = [Work(5., {'MEMORY_HBM': 4.}, reads=True)]
         b = [Work(6., {'MEMORY_HBM': 6.}, reads=True)]
-        with patch('cost_model_mix.core.calendar._DEVICE_EVENT_BUDGET', 80):
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 80):
             cost, proof = replay_streaming_device([(a, .9), (b, .1)], 100, 2, 1, allow_cohorts=True)
         self.assertIsNotNone(cost)
         self.assertEqual(proof['mode'], 'drained_streaming_device_cohorts')

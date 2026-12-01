@@ -3,9 +3,9 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
-from cost_model_mix.shared_stages import SharedStageStore
-from cost_model_mix.inputs import read_guard,InputError
-from cost_model_mix.budget import AnalysisTimeout
+from cost_model_ttgir.shared_stages import SharedStageStore
+from cost_model_ttgir.inputs import read_guard,InputError
+from cost_model_ttgir.budget import AnalysisTimeout
 
 
 def shared_compute(root,counter,queue):
@@ -74,7 +74,7 @@ class SharedStageTests(unittest.TestCase):
         entry=('scored',{'score':1.})
         with tempfile.TemporaryDirectory() as tmp:
             store=SharedStageStore(tmp,max_entry_bytes=100)
-            with patch('cost_model_mix.shared_stages.zlib.compress',return_value=b'x'*101):
+            with patch('cost_model_ttgir.shared_stages.zlib.compress',return_value=b'x'*101):
                 actual,payload,hit=store.resolve('f'*64,lambda:entry)
             self.assertEqual(actual,entry);self.assertFalse(hit)
             self.assertEqual(pickle.loads(payload),entry)

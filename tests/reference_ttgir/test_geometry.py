@@ -1,5 +1,5 @@
 import unittest
-from cost_model_mix.models.ttgir.geometry import Expr,LaneAnalyzer,Access
+from cost_model_ttgir.models.ttgir.geometry import Expr,LaneAnalyzer,Access
 class GeometryTests(unittest.TestCase):
     def test_affine_group_and_known_alignment(self):
         a=Expr.symbol('index').times(128).plus(Expr(3))
@@ -51,7 +51,7 @@ ret void
 }'''
         rows=LaneAnalyzer(text).run();self.assertEqual([r.kind for r in rows],['vmem_load','vmem_store']);self.assertEqual([r.width for r in rows],[16,16]);self.assertEqual(rows[1].geometry()['waves'][0]['lines'],16)
     def test_compact_vector_size(self):
-        from cost_model_mix.models.ttgir.geometry import size_of
+        from cost_model_ttgir.models.ttgir.geometry import size_of
         self.assertEqual(size_of('v4i32'),16);self.assertEqual(size_of('v2bf16'),4)
 
 class UnknownControlFlowTests(unittest.TestCase):

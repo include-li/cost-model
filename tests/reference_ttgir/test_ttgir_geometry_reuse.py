@@ -1,9 +1,9 @@
 import unittest
 from dataclasses import asdict
-from cost_model_mix.models.ttgir.ttgir_ir import Reader
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference, Plan
-from cost_model_mix.models.ttgir.geometry_reuse import clone_summary,translation_key,interval
-from cost_model_mix.models.ttgir.ttgir_wave_lines import WaveLines, wave_admissions
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference, Plan
+from cost_model_ttgir.models.ttgir.geometry_reuse import clone_summary,translation_key,interval
+from cost_model_ttgir.models.ttgir.ttgir_wave_lines import WaveLines, wave_admissions
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 
 BODY='''    %pid = tt.get_program_id x : i32

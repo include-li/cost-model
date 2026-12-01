@@ -1,7 +1,7 @@
 import itertools
 import unittest
-from cost_model_mix.models.ttgir.linear_layout import LayoutRegistry, LinearLayout, encoding_fields, split_top
-from cost_model_mix.models.ttgir.safety import InputError
+from cost_model_ttgir.models.ttgir.linear_layout import LayoutRegistry, LinearLayout, encoding_fields, split_top
+from cost_model_ttgir.models.ttgir.safety import InputError
 
 
 class LinearOwnershipTests(unittest.TestCase):
@@ -133,7 +133,7 @@ if __name__ == '__main__': unittest.main()
 
 class InverseSolverReuseTests(unittest.TestCase):
     def test_rhs_changes_reuse_free_axis_elimination(self):
-        from cost_model_mix.models.ttgir.linear_layout import LayoutRegistry,_inverse_axes_solver
+        from cost_model_ttgir.models.ttgir.linear_layout import LayoutRegistry,_inverse_axes_solver
         r=LayoutRegistry('#b = #ttg.blocked<{sizePerThread = [2], threadsPerWarp = [64], warpsPerCTA = [1], order = [0]}>')
         layout=r.linear((128,),'#b');_inverse_axes_solver.cache_clear()
         for lane in range(64):

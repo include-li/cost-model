@@ -3,16 +3,16 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from cost_model_mix.core.algebra import Schedule, Work
-from cost_model_mix.core.hardware import Hardware
-from cost_model_mix.core.memory import from_geometry, may_alias
-from cost_model_mix.core.source_prefetch import preserves_scratch_lifetime
-from cost_model_mix.models.bank_conflicts import phase_bound
-from cost_model_mix.models.ttgir.calibration import Price
-from cost_model_mix.models.ttgir.linear_layout import LinearLayout
-from cost_model_mix.models.ttgir.ttgir_ir import Reader, parse_type, memdesc_index_stride
-from cost_model_mix.models.ttgir.ttgir_local_lds import address_map, packet_layout
-from cost_model_mix.models.ttgir.ttgir_shared_liveness import live_shared, shared_analysis
+from cost_model_ttgir.core.algebra import Schedule, Work
+from cost_model_ttgir.core.hardware import Hardware
+from cost_model_ttgir.core.memory import from_geometry, may_alias
+from cost_model_ttgir.core.source_prefetch import preserves_scratch_lifetime
+from cost_model_ttgir.models.bank_conflicts import phase_bound
+from cost_model_ttgir.models.ttgir.calibration import Price
+from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader, parse_type, memdesc_index_stride
+from cost_model_ttgir.models.ttgir.ttgir_local_lds import address_map, packet_layout
+from cost_model_ttgir.models.ttgir.ttgir_shared_liveness import live_shared, shared_analysis
 
 
 class SourceLDS(unittest.TestCase):
@@ -130,7 +130,7 @@ module attributes {"ttg.num-warps" = 1 : i32} {
         opcode = 'ds_read_b32'
         profile = {'bank_profiles': {str(k): {} for k in (1, 2, 4, 8)}}
         cal = SimpleNamespace(independent_calibration=SimpleNamespace(native_lds={opcode: profile}))
-        hw = Hardware(cal, 'ttgir')
+        hw = Hardware(cal)
         def price(inst, conflict):
             return Price(30 + 2 * conflict, 4., 'LGKM', 'synthetic phase profiles',
                          service_interval=2. * conflict, service_resource='LDS_MEMORY')

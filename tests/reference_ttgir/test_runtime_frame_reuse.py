@@ -1,18 +1,18 @@
 from dataclasses import asdict
 import unittest
 from unittest.mock import patch
-from cost_model_mix.models.ttgir.runtime_facts import RuntimeFacts,AffineBinding,interval
-from cost_model_mix.models.ttgir.ttgir_ir import Reader,Evaluator,SSAValueBinding,known
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.runtime_facts import RuntimeFacts,AffineBinding,interval
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader,Evaluator,SSAValueBinding,known
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
 from test_ttgir_hardware import ir,blocked,copy_ir,PrimitiveFixture
 from test_ttgir_geometry_reuse import BODY as TRANSLATION_BODY
-from cost_model_mix.analysis_policy import DEFAULT_POLICY
-from cost_model_mix.execution import execution_scope,memory_facts,packet_facts
-from cost_model_mix.models.ttgir.expression_reuse import memory_fact_key
-from cost_model_mix.models.ttgir.runtime_geometry import memory_prior,PriorSignature
-from cost_model_mix.models.ttgir.ttgir_atomic_contracts import AtomicCohort
-from cost_model_mix.models.ttgir.calibration import Price
-from cost_model_mix.models.ttgir.ttgir_hardware import Plan
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
+from cost_model_ttgir.execution import execution_scope,memory_facts,packet_facts
+from cost_model_ttgir.models.ttgir.expression_reuse import memory_fact_key
+from cost_model_ttgir.models.ttgir.runtime_geometry import memory_prior,PriorSignature
+from cost_model_ttgir.models.ttgir.ttgir_atomic_contracts import AtomicCohort
+from cost_model_ttgir.models.ttgir.calibration import Price
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 class SyntheticAtomicCalibration(PrimitiveFixture):
@@ -267,7 +267,7 @@ class RuntimeFrameTests(unittest.TestCase):
 
 class CastCertificateTests(unittest.TestCase):
     def test_no_translation_certificate_across_integer_truncation_wrap(self):
-        from cost_model_mix.models.ttgir.runtime_facts import address_form
+        from cost_model_ttgir.models.ttgir.runtime_facts import address_form
         for delta,expected in [(0,(0,63)),(200,None)]:
             text=ir("""    %r = tt.make_range {start = 0 : i32, end = 64 : i32} : tensor<64xi32, #b>
     %wide = arith.extsi %r : tensor<64xi32, #b> to tensor<64xi64, #b>

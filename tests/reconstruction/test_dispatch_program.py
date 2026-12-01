@@ -3,12 +3,12 @@ import random
 import unittest
 from unittest.mock import patch
 
-from cost_model_mix.core.algebra import Work
-from cost_model_mix.core.calendar import (ActiveCTA, Timeline, replay_streaming_device)
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.dispatch_program import exclusive_ports, ordered_port_projection
-from cost_model_mix.core.source_cache_replay import Wire
-from cost_model_mix.core.source_read_reuse import ReadScope
+from cost_model_ttgir.core.algebra import Work
+from cost_model_ttgir.core.calendar import (ActiveCTA, Timeline, replay_streaming_device)
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.dispatch_program import exclusive_ports, ordered_port_projection
+from cost_model_ttgir.core.source_cache_replay import Wire
+from cost_model_ttgir.core.source_read_reuse import ReadScope
 
 
 def dense_state(graph, program, time, slot):
@@ -65,7 +65,7 @@ class ReplayProgram(unittest.TestCase):
         args = (variants, 4, 4, 1)
         kw = dict(read_capacity=512, l2_rate=.1 / 64, placement=WavePlacement(4, 1, 1.))
         score, computed = replay_streaming_device(*args, **kw)
-        with patch('cost_model_mix.core.calendar.ordered_port_projection', side_effect=lambda g,e:g):
+        with patch('cost_model_ttgir.core.calendar.ordered_port_projection', side_effect=lambda g,e:g):
             reference, old = replay_streaming_device(*args, **kw)
         self.assertEqual(score.hex(), reference.hex())
         self.assertEqual(computed, old)
@@ -102,8 +102,8 @@ class ReplayProgram(unittest.TestCase):
                 domains.append((nodes, 2. if kind else 3.))
             kwargs = dict(placement=place, read_capacity=read_capacity, l2_rate=1. / 64.)
             actual, details = replay_streaming_device(domains, blocks, units, slots, **kwargs)
-            with patch('cost_model_mix.core.calendar.clock_state', side_effect=dense_state), \
-                    patch('cost_model_mix.core.calendar.ordered_port_projection', side_effect=lambda g, e:g):
+            with patch('cost_model_ttgir.core.calendar.clock_state', side_effect=dense_state), \
+                    patch('cost_model_ttgir.core.calendar.ordered_port_projection', side_effect=lambda g, e:g):
                 old, original = replay_streaming_device(domains, blocks, units, slots, **kwargs)
             self.assertEqual(float(actual).hex(), float(old).hex(), (i, domains, place, blocks, units, slots))
             self.assertEqual(details, original)

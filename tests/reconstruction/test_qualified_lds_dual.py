@@ -2,8 +2,8 @@
 import hashlib
 from pathlib import Path
 import unittest
-from cost_model_mix.models.ttgir.lds_dual_calibration import load_b64_dual
-from cost_model_mix.models.ttgir.ttgir_lds_dual import b64_bank_route, dual_store_opcode
+from cost_model_ttgir.models.ttgir.lds_dual_calibration import load_b64_dual
+from cost_model_ttgir.models.ttgir.ttgir_lds_dual import b64_bank_route, dual_store_opcode
 
 PHASES=tuple(tuple(range(b,b+16)) for b in range(0,64,16))
 

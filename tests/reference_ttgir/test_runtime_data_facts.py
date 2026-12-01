@@ -1,17 +1,17 @@
 import unittest
 from types import SimpleNamespace
 from unittest import mock
-from cost_model_mix.analysis_policy import DEFAULT_POLICY
-from cost_model_mix.models.ttgir.ttgir_ir import Reader,Pointer
-from cost_model_mix.models.ttgir.geometry import Expr
-from cost_model_mix.models.ttgir.ttgir_hardware import HardwareInference
-from cost_model_mix.models.ttgir.runtime_facts import RuntimeFacts
-from cost_model_mix.models.ttgir.runtime_estimates import coordinate_axes,runtime_dependent
-from cost_model_mix.models.ttgir.predicate_estimates import compile_literal, uniform_compile_literal, evaluator_estimates,PredicateFacts
-from cost_model_mix.models.ttgir.runtime_geometry import PriorSignature
-from cost_model_mix.models.ttgir.runtime_atomics import estimate_cohort
-from cost_model_mix.models.ttgir.ttgir_atomic_contracts import AtomicCohort
-from cost_model_mix.models.ttgir.ttgir_atomic_contracts import AtomicContracts,DEFAULT_ASSET
+from cost_model_ttgir.analysis_policy import DEFAULT_POLICY
+from cost_model_ttgir.models.ttgir.ttgir_ir import Reader,Pointer
+from cost_model_ttgir.models.ttgir.geometry import Expr
+from cost_model_ttgir.models.ttgir.ttgir_hardware import HardwareInference
+from cost_model_ttgir.models.ttgir.runtime_facts import RuntimeFacts
+from cost_model_ttgir.models.ttgir.runtime_estimates import coordinate_axes,runtime_dependent
+from cost_model_ttgir.models.ttgir.predicate_estimates import compile_literal, uniform_compile_literal, evaluator_estimates,PredicateFacts
+from cost_model_ttgir.models.ttgir.runtime_geometry import PriorSignature
+from cost_model_ttgir.models.ttgir.runtime_atomics import estimate_cohort
+from cost_model_ttgir.models.ttgir.ttgir_atomic_contracts import AtomicCohort
+from cost_model_ttgir.models.ttgir.ttgir_atomic_contracts import AtomicContracts,DEFAULT_ASSET
 import json
 from test_ttgir_hardware import ir,blocked,PrimitiveFixture
 
@@ -186,7 +186,7 @@ class RuntimeDataFacts(unittest.TestCase):
     def test_runtime_atomic_fit_preserves_static_requests_and_wave_count(self):
         class Calibration:
             def atomic_burst_contract(self,key,count,waves,unique,scene):
-                from cost_model_mix.models.ttgir.calibration import Price
+                from cost_model_ttgir.models.ttgir.calibration import Price
                 price=Price(10.,1.,'LDS_ATOMIC_SHARED','independent synthetic equation')
                 return AtomicCohort(price,10.+count*waves,count*waves,{'source':'independent synthetic equation'})
         value=SimpleNamespace(uid=1,runtime_data_dependent=True,producer=None,initial=None,

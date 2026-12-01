@@ -1,10 +1,10 @@
 """Register groups use true ready tokens without hiding any issue work."""
 from unittest import TestCase
 
-from cost_model_mix.core.algebra import Schedule, Work, work_totals
-from cost_model_mix.core.calendar import live_in
-from cost_model_mix.core.source_circuits import expose_component_circuit
-from cost_model_mix.models.ttgir.ttgir_lowering import CircuitInstruction, ComponentCircuit
+from cost_model_ttgir.core.algebra import Schedule, Work, work_totals
+from cost_model_ttgir.core.calendar import live_in
+from cost_model_ttgir.core.source_circuits import expose_component_circuit
+from cost_model_ttgir.models.ttgir.ttgir_lowering import CircuitInstruction, ComponentCircuit
 
 
 class RegisterPointwise(TestCase):
@@ -31,7 +31,7 @@ class RegisterPointwise(TestCase):
         self.assertIsNone(expose_component_circuit(old, 99, circuit, fragments=((3, (1,), 12),)))
 
     def test_combined_wave_and_register_proof_does_not_merge_operand_clocks(self):
-        from cost_model_mix.core.source_register_pointwise import wave_component_packets
+        from cost_model_ttgir.core.source_register_pointwise import wave_component_packets
         circuit = ComponentCircuit((CircuitInstruction('VALU', 2., 3., ()),), 4, 0)
         old = Work(9., {'VALU':8.}, inputs=(1,), outputs=(2,), issue={'VALU':8.},
                    wave_services=(('VALU',0,8.),('VALU',1,8.)))
@@ -47,8 +47,8 @@ class RegisterPointwise(TestCase):
 
     def test_component_wave_release_does_not_wait_for_sibling_vgpr(self):
         from dataclasses import replace
-        from cost_model_mix.core.source_circuits import wave_local_circuit
-        from cost_model_mix.core.source_device_packets import expose_packets
+        from cost_model_ttgir.core.source_circuits import wave_local_circuit
+        from cost_model_ttgir.core.source_device_packets import expose_packets
         ops = (CircuitInstruction('VALU', 1., 2., ()), CircuitInstruction('SFU', 2., 5., (0,)))
         circuit = ComponentCircuit(ops, 1, 1)
         work = Work(7., {'VALU':2.,'SFU':4.}, (1,), (2,), issue={'VALU':1.,'SFU':2.},
@@ -70,9 +70,9 @@ class RegisterPointwise(TestCase):
 
     def test_lane_shuffle_keeps_independent_index_and_joins_original_lgkm_report(self):
         from dataclasses import replace
-        from cost_model_mix.core.algebra import proved_expansion
-        from cost_model_mix.core.source_circuits import wave_local_shuffle
-        from cost_model_mix.core.source_device_packets import expose_packets
+        from cost_model_ttgir.core.algebra import proved_expansion
+        from cost_model_ttgir.core.source_circuits import wave_local_shuffle
+        from cost_model_ttgir.core.source_device_packets import expose_packets
         index = Work(4., {'VALU':2.}, outputs=('byte-index',), issue={'VALU':1.},
                      wave_services=(('VALU',0,1.),('VALU',1,1.)))
         ds = Work(30., {'LGKM':2.}, inputs=(1,'byte-index'), outputs=(2,), request='lgkm',
@@ -94,8 +94,8 @@ class RegisterPointwise(TestCase):
 
     def test_fp32_exp_uses_sfu_only_after_the_base_conversion(self):
         from types import SimpleNamespace as NS
-        from cost_model_mix.models.ttgir.ttgir_hardware import Plan
-        from cost_model_mix.models.ttgir.ttgir_lowering import fp32_exp
+        from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
+        from cost_model_ttgir.models.ttgir.ttgir_lowering import fp32_exp
 
         def primitive(op, kind, count, waves, notes):
             port = kind.upper()

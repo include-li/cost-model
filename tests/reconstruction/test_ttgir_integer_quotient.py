@@ -2,8 +2,8 @@
 from types import SimpleNamespace as NS
 from unittest import TestCase
 
-from cost_model_mix.models.ttgir.ttgir_division import order_integer_quotients, quotient_groups
-from cost_model_mix.models.ttgir.ttgir_ir import Evaluator, Reader
+from cost_model_ttgir.models.ttgir.ttgir_division import order_integer_quotients, quotient_groups
+from cost_model_ttgir.models.ttgir.ttgir_ir import Evaluator, Reader
 
 
 _IR = '''

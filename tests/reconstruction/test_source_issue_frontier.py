@@ -1,8 +1,8 @@
 """A shuffle wait issues after enqueue but postselection still needs data."""
 from unittest import TestCase
 
-from cost_model_mix.core.algebra import Schedule, Work, proved_expansion, work_totals
-from cost_model_mix.core.calendar import live_in
+from cost_model_ttgir.core.algebra import Schedule, Work, proved_expansion, work_totals
+from cost_model_ttgir.core.calendar import live_in
 
 
 class IssueFrontier(TestCase):

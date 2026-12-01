@@ -2,11 +2,11 @@
 import unittest
 from dataclasses import replace
 
-from cost_model_mix.core.algebra import Work, work_totals
-from cost_model_mix.core.calendar import replay
-from cost_model_mix.core.dispatch import WavePlacement
-from cost_model_mix.core.memory import Region
-from cost_model_mix.core.source_ticket_packets import TicketPacket, expand_ticket_scatter
+from cost_model_ttgir.core.algebra import Work, work_totals
+from cost_model_ttgir.core.calendar import replay
+from cost_model_ttgir.core.dispatch import WavePlacement
+from cost_model_ttgir.core.memory import Region
+from cost_model_ttgir.core.source_ticket_packets import TicketPacket, expand_ticket_scatter
 
 
 class TicketStoreCalendarTests(unittest.TestCase):
