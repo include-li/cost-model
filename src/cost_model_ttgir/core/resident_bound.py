@@ -1,6 +1,7 @@
-"""Bound a cold CU calendar whose CTAs all start in resident slots."""
+"""Bound the same cold CU calendar without evaluating each CTA copy."""
 
 from collections import Counter
+from dataclasses import dataclass
 from functools import lru_cache
 import math
 
@@ -188,3 +189,125 @@ def cu_resident_is_bounded(timelines, launch_classes, placement, ceiling):
     return all(_span_with_own_port_order(timelines[kind].events, reservations[kind], headroom)
                for kind, headroom in available.items()) and all(
         _certify_port_order(timelines[kind].events, reservations[kind]) for kind in available)
+
+
+
+def _slack_ticks(value):
+    rounded = _ticks(value)
+    # Allow for binary64 endpoint rounding and max-plus contraction of
+    # several raw edges. Positive clocks are inside the fixed-point proof
+    # range; adding zero to an existing clock needs no allowance.
+    return None if rounded is None else rounded + (2 if rounded else 0)
+
+
+def _idle_path_bound(events, limit):
+    paths = []
+    by_block = {}
+
+    def inherit(edges):
+        result = 0
+        for parent, lag in edges:
+            amount = _slack_ticks(lag)
+            if amount is None or not 0 <= parent < len(paths):
+                return None
+            result = max(result, paths[parent] + amount)
+        return result
+
+    upper = 0
+    for row, _ in events:
+        if isinstance(row, ClockRow):
+            path = 0
+            for block in row.iter_blocks():
+                span = by_block.get(block)
+                if span is None:
+                    span = inherit(block.entries)
+                    if span is None:
+                        return None
+                    by_block[block] = span
+                path = max(path, span)
+        else:
+            path = inherit(row.items())
+            if path is None:
+                return None
+        if path > limit:
+            return None
+        upper = max(upper, path)
+        paths.append(path)
+    return upper
+
+
+@dataclass(frozen=True, slots=True)
+class RefillEnvelope:
+    busy: tuple[int, ...]
+    paths: tuple[int, ...]
+
+    def remaining(self, counts, resident):
+        busy = sum(n * work for n, work in zip(counts, self.busy))
+        tail = max((span for n, span in zip(counts, self.paths) if n), default=0)
+        if sum(counts) <= resident:
+            return busy + tail
+        occupied = sum(n * span for n, span in zip(counts, self.paths))
+        idle = (occupied + (resident - 1) * tail + resident - 1) // resident
+        return busy + idle
+
+    def bounds_at_retirement(self, counts, resident, now, ports_end, ceiling):
+        # Already committed reservations can extend over the retirement
+        # event. Account for their whole remaining union separately from
+        # the unretired CTAs' full (therefore conservative) work budgets.
+        origin = _slack_ticks(now)
+        held = _slack_ticks(max(0., ports_end - now))
+        return (origin is not None and held is not None
+                and origin + held + self.remaining(counts, resident) <= _limit(ceiling))
+
+
+def _limit(ceiling):
+    return math.floor(min(ceiling, _MAX_CLOCK) * _SCALE)
+
+
+def refill_envelope(timelines, counts, ceiling):
+    if not ceiling >= 0:
+        return None
+    limit = _limit(ceiling)
+    busy, paths = [], []
+    for timeline, n in zip(timelines, counts):
+        work = 0
+        for _, ports in timeline.events if n else ():
+            longest = 0
+            for _, duration in ports:
+                amount = _slack_ticks(duration)
+                if amount is None:
+                    return None
+                longest = max(longest, amount)
+            work += longest
+            if work > limit:
+                return None
+        path = _idle_path_bound(timeline.events, limit) if n else 0
+        if path is None:
+            return None
+        busy.append(work)
+        paths.append(path)
+    return RefillEnvelope(tuple(busy), tuple(paths))
+
+
+def cu_refill_is_bounded(timelines, batches, resident, ceiling, *, envelope=None):
+    """Bound the refill calendar by busy port time plus unhidden delay.
+
+    Delete intervals in which any physical port is busy. In the remaining
+    time, a resident CTA cannot wait for a port: its clock can advance only
+    along a producer edge. Its total share of such idle time is bounded by
+    the longest path in its raw readiness graph. As long as there are new
+    CTAs to launch, every idle tick is charged to all resident slots. The
+    tail after the last admission costs at least one slot and fits within
+    one CTA path. All simultaneous ports of an event share a start, so its
+    contribution to the busy union is bounded by the longest reservation.
+
+    This certifies the existing refill replay; it neither assumes gangs
+    retire together nor changes the score when the proof fails.
+    """
+    if resident <= 0 or not ceiling >= 0 or not batches:
+        return False
+    if envelope is None:
+        counts = [sum(row[i] * repeat for row, repeat in batches) for i in range(len(timelines))]
+        envelope = refill_envelope(timelines, counts, ceiling)
+    return (envelope is not None and
+            sum(repeat * envelope.remaining(row, resident) for row, repeat in batches) <= _limit(ceiling))

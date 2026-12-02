@@ -10,7 +10,7 @@ from cost_model_ttgir.core.calendar import (ReplayPreparation, Timeline, dispatc
     independent_single_cta, launch_classes, packet_graphs, prepare_cu_replay, replay_cohort, serial_graph_bound)
 from cost_model_ttgir.core.dispatch import WavePlacement
 from cost_model_ttgir.core.memory import EffectClocks, Region, alias_clocks
-from cost_model_ttgir.core.resident_bound import cu_resident_is_bounded
+from cost_model_ttgir.core.resident_bound import cu_refill_is_bounded, cu_resident_is_bounded, refill_envelope
 from cost_model_ttgir.core.source_launch import price_launch
 from cost_model_ttgir.core.source_wave_frontier import WaveExpansion
 from cost_model_ttgir.execution import RequestAnalysisSession, execution_scope, replay_result
@@ -128,6 +128,56 @@ class ShapeParity(unittest.TestCase):
             classes = tuple(launch_classes(weights, blocks))
             self.assertTrue(cu_resident_is_bounded(timelines, classes, place, 1.e5), trial)
             self.assertFalse(cu_resident_is_bounded(timelines, classes, place, math.nextafter(reference, 0.)), trial)
+
+    def test_refill_bound_proves_overlap_without_compiling_every_cta_copy(self):
+        dom = [([Work(1000., outputs=('value',))], 1.)]
+        run, proof = prepare_cu_replay(dom, 26, 4)
+        self.assertEqual(run(), 7000.)
+        with patch('cost_model_ttgir.core.calendar.ReplayGraph.compile', side_effect=AssertionError('unneeded graph')):
+            self.assertIsNone(run(7300.))
+        self.assertIsNone(run(7100.))
+        self.assertIn('after CTA retirement', proof['refill_upper_bound_used'])
+        self.assertEqual(run(6900.), 7000.)
+        self.assertNotIn('refill_upper_bound_used', proof)
+
+    def test_busy_and_idle_bound_does_not_omit_refill_or_tail_time(self):
+        rng = random.Random(193610)
+        for _ in range(56):
+            timelines = []
+            for _ in range(2):
+                timeline = Timeline([])
+                timeline.events = [({}, ())]
+                for i in range(1, 10):
+                    parents = rng.sample(range(i), k=min(i, rng.randint(1, 3)))
+                    resources = rng.sample(('VALU', 'LGKM', 'VMEM'), k=rng.randint(0, 2))
+                    timeline.events.append(({p: rng.choice((0., .1, .333, 2., 8.)) for p in parents},
+                                            tuple((key, rng.choice((.01, .3, .931, 3.))) for key in resources)))
+                timeline.events.append(({p: 1.3 for p in range(1, 10)}, ()))
+                timelines.append(timeline)
+            graph = [t.graph(compact=True) for t in timelines]
+            resident = rng.randint(1, 4)
+            timed = []
+            batches = []
+            for repeat in (rng.randint(1, 3), 1):
+                counts = tuple(rng.randint(1, 7) for _ in timelines)
+                score, actual_counts = replay_cohort(graph, counts, sum(counts), resident)
+                self.assertEqual(counts, tuple(actual_counts))
+                ceiling = math.nextafter(score, 0.)
+                envelope = refill_envelope(timelines, counts, ceiling)
+                if envelope is not None:
+                    exact, _ = replay_cohort(graph, counts, sum(counts), resident, certificate=(envelope, ceiling))
+                    self.assertEqual(score.hex(), exact.hex())
+                timed.append(repeat * score)
+                batches.append((counts, repeat))
+            self.assertFalse(cu_refill_is_bounded(timelines, batches, resident, math.nextafter(sum(timed), 0.)))
+            self.assertTrue(cu_refill_is_bounded(timelines, batches, resident, 10000.))
+
+    def test_contextual_clock_bound_is_not_a_cached_point_score(self):
+        session = RequestAnalysisSession()
+        with execution_scope('fast', session=session, selection_only=True):
+            self.assertIsNone(replay_result('cu', ('graph',), lambda: None))
+            self.assertEqual(replay_result('cu', ('graph',), lambda: 40.), 40.)
+            self.assertEqual(replay_result('cu', ('graph',), lambda: 45.), 40.)
 
     def test_single_cta_fast_solver_refuses_a_real_collision(self):
         for overlap in (False, True):
