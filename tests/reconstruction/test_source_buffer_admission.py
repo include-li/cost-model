@@ -79,3 +79,28 @@ class BufferAdmission(unittest.TestCase):
         self.assertIs(price_buffer_cohort(hw, op, plan, Region(region.storage, region.spans, False), 4), plan)
         hw.buffer_cohort_capacity = 32
         self.assertIs(price_buffer_cohort(hw, op, plan, region, 4), plan)
+
+    def test_single_wave_register_packets_keep_their_issue_but_reuse_proved_lines(self):
+        def service(count, direction, level, units, primitive):
+            return 'MEMORY_' + level, count / 64, {'physical_channel_lower_ticks': count / 64}
+
+        hw = SimpleNamespace(buffer_cohort_capacity=64, p=SimpleNamespace(warps=1), active_cus=1,
+            instance={'provenance': {'compiler_buffer_bindings': {'input': {'storage': 'device-input'}}}},
+            arguments={'input': SimpleNamespace(alignment=64)},
+            cal=SimpleNamespace(memory_service_contract=SimpleNamespace(bound=service)))
+        op = SimpleNamespace(opcode='hcug.buffer_load', attrs={})
+        geometry = [dict(waves=[{'active_lanes':1}], register_group=r, address_ranges_complete=True,
+                         address_ranges=[{'terms': (), 'lower': 4*r, 'upper': 4*(r+1)}]) for r in range(16)]
+        plan = Plan(latency=440., demand={'VMEM':32., 'MEMORY_HBM':16.}, memory_base='input', reads=True,
+                    lookups=[{'kind':'vmem_load', 'primitive':'buffer_load_dword'}], geometry=geometry,
+                    issue_packets=[{'register_group':r} for r in range(16)],
+                    backing_charges=(BackingCharge('MEMORY_HBM', 1024),))
+        region = Region('global:device-input', (((), 0, 64),), True)
+        priced = price_buffer_cohort(hw, op, plan, region, 4)
+        self.assertEqual(priced.backing_charges, (BackingCharge('MEMORY_HBM', 64), BackingCharge('MEMORY_L2', 960)))
+        self.assertEqual(priced.mixed_cohort_quota, ((64, 0, ()),) + ((0, 64, (0,)),)*15)
+        self.assertEqual(priced.latency, plan.latency)
+        self.assertEqual(priced.demand['VMEM'], plan.demand['VMEM'])
+        self.assertIs(priced.issue_packets, plan.issue_packets)
+        geometry[0]['unknown_control'] = True
+        self.assertIs(price_buffer_cohort(hw, op, plan, region, 4), plan)
