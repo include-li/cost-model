@@ -6,7 +6,7 @@ from unittest.mock import patch
 from cost_model_ttgir.core.algebra import Work
 from cost_model_ttgir.core.calendar import (ActiveCTA, Timeline, replay_streaming_device)
 from cost_model_ttgir.core.dispatch import WavePlacement
-from cost_model_ttgir.core.dispatch_program import exclusive_ports, ordered_port_projection
+from cost_model_ttgir.core.dispatch_program import bind_port_indices, exclusive_ports, ordered_port_projection
 from cost_model_ttgir.core.source_cache_replay import Wire
 from cost_model_ttgir.core.source_read_reuse import ReadScope
 
@@ -16,6 +16,18 @@ def dense_state(graph, program, time, slot):
 
 
 class ReplayProgram(unittest.TestCase):
+    def test_indexed_ports_share_only_identical_physical_resources(self):
+        g = (None, None, ((), ((('VALU', 0), 1.), ('LGKM', 2.)), ()))
+        h = (None, None, ((), ((('VALU', 1), 3.), ('LGKM', 4.)), ()))
+        bound, count = bind_port_indices([(g, h), (h, g)])
+        self.assertEqual(count, 3)
+        first = bound[0][0][2]
+        other = bound[0][1][2]
+        self.assertEqual(first, ((), ((0, 1.), (1, 2.)), ()))
+        self.assertEqual(other, ((), ((2, 3.), (1, 4.)), ()))
+        self.assertIs(first, bound[1][1][2])
+        self.assertIs(other, bound[1][0][2])
+
     def test_projection_removes_only_ordered_and_isolated_ports(self):
         # Local port A is ordered but the last issue tail exceeds retirement.
         # The final port tail must survive projection exactly, without a new

@@ -346,7 +346,7 @@ class ClockInputs:
                 record(row.items())
         return {active: least[self.ids[active]] for active in sources}
 
-    def serial_lag_bound(self):
+    def serial_lag_bound(self, *, limit=None):
         bounds = {}
         total = 0
 
@@ -373,4 +373,6 @@ class ClockInputs:
                 if maximum is None:
                     return None
             total += maximum
+            if limit is not None and total > limit:
+                return None
         return total

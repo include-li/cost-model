@@ -87,20 +87,25 @@ class ConcurrentIngress:
         self.heads = []
         self.clients = {}
         self.sequence = count()
+        self.finishes_at = float('inf')
 
     def __bool__(self):
         return bool(self.heads)
 
     def next_completion(self):
-        if not self.heads:
-            return float('inf')
-        return self.time + max(0., self.heads[0][0] - self.progress) * len(self.heads)
+        return self.finishes_at
+
+    def _update_completion(self):
+        # Only these transport mutations can change the next physical
+        # completion. Local VALU/LDS events merely peek the same clock.
+        self.finishes_at = (self.time + max(0., self.heads[0][0] - self.progress) * len(self.heads)
+                            if self.heads else float('inf'))
 
     def _push(self, issuer, amount):
         heapq.heappush(self.heads, (self.progress + amount, next(self.sequence), issuer))
 
     def enqueue(self, now, issuer, amount, value):
-        if amount <= 0. or now < self.time or now > self.next_completion():
+        if amount <= 0. or now < self.time or now > self.finishes_at:
             raise ValueError('Transport must admit positive work before its next completion')
         if self.heads:
             self.progress += (now - self.time) / len(self.heads)
@@ -113,9 +118,10 @@ class ConcurrentIngress:
             self._push(issuer, amount)
         else:
             queue.append((amount, value))
+        self._update_completion()
 
     def complete(self):
-        self.time = self.next_completion()
+        self.time = self.finishes_at
         self.progress, _, issuer = heapq.heappop(self.heads)
         queue = self.clients[issuer]
         _, value = queue.popleft()
@@ -123,4 +129,5 @@ class ConcurrentIngress:
             self._push(issuer, queue[0][0])
         else:
             del self.clients[issuer]
+        self._update_completion()
         return self.time, value
