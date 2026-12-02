@@ -109,3 +109,47 @@ class ConcurrentIngressTests(unittest.TestCase):
         self.assertEqual(second, 133.)  # completed first raw at t=100, then four L2 admissions
         self.assertEqual(p['device_port_work'], {'MEMORY_HBM': 48., 'MEMORY_L2': 4.})
         self.assertEqual(p['l2_response_retimed_reads'], 4)
+
+    def test_shared_immutable_fill_does_not_change_transport_arbitration(self):
+        from cost_model_ttgir.core.source_cache_replay import Wire
+        from cost_model_ttgir.core.source_read_reuse import ReadScope
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
+
+        wire = Wire(64, 10., read_key=('global:weights', (((), 0, 64),)),
+                    read_scope=ReadScope.LAUNCH, immutable_l2_bytes=64, report_kind=PLAIN_BUFFER)
+        read = Work(10., {'VMEM': 1., 'MEMORY_HBM': 4.}, reads=True, outputs=(1,), wire=wire)
+        # There are still four VMEM returns. Only one request fills the
+        # identical immutable lines; waiters pay L2 after publication.
+        args = dict(read_capacity=4096, l2_rate=1./64., fair_hbm_ingress=True)
+        elapsed, proof = replay_streaming_device([([read], 1.)], 4, 4, 1, **args)
+        self.assertGreaterEqual(elapsed, 13.)
+        self.assertEqual(proof['exact_pending_fill_waits'], 3)
+        self.assertEqual(proof['scheduled_ctas'], 4)
+        self.assertIn('concurrent', proof['hbm_ingress'])
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 4., 'MEMORY_L2': 3.})
+        # Without retained capacity, the bytes must actually use HBM.
+        small = dict(args, read_capacity=64)
+        _, proof = replay_streaming_device([([read], 1.)], 4, 4, 1, **small)
+        self.assertNotIn('exact_pending_fill_waits', proof)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 16.})
+
+    def test_private_affine_fills_wait_only_in_the_same_cta(self):
+        from cost_model_ttgir.core.source_cache_replay import Wire
+        from cost_model_ttgir.core.source_read_reuse import ReadScope
+        from cost_model_ttgir.core.source_relative_reads import PrivateReadProjection
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
+
+        line = (((('program_id:0', 64),), 0, 64),)
+        wire = Wire(64, 100., read_key='representative', read_scope=ReadScope.CTA,
+                    report_kind=PLAIN_BUFFER, private_projection=PrivateReadProjection('global:in', line, 64, ()))
+        read = Work(100., {'VMEM': 1., 'MEMORY_HBM': 4.}, reads=True, outputs=(1,), wire=wire)
+        duplicate = replace(read, outputs=(2,))
+        args = dict(read_capacity=4096, l2_rate=1./64., fair_hbm_ingress=True)
+        _, proof = replay_streaming_device([([read, duplicate], 1.)], 4, 4, 1, **args)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 16., 'MEMORY_L2': 4.})
+        self.assertEqual(proof['exact_pending_fill_waits'], 4)
+        unprojected = replace(wire, private_projection=None)
+        _, proof = replay_streaming_device([([replace(read, wire=unprojected),
+                                               replace(duplicate, wire=unprojected)], 1.)], 4, 4, 1, **args)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 32.})
+        self.assertNotIn('exact_pending_fill_waits', proof)

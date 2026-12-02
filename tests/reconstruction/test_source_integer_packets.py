@@ -67,3 +67,19 @@ class SourceIntegerPacketsTests(unittest.TestCase):
         hw.demand = ElementDemand(hw.p, hw.symbolic)
         hw.layout = lambda t:hw.p.layouts.linear(t.shape,t.layout)
         self.assertFalse(prove_integer_packets(hw).selected)
+
+    def test_integer_cast_is_subregister_only_when_its_high_word_is_unobservable(self):
+        for extra in ('', '%bad = arith.cmpi sge, %ans, %lane : tensor<64xi64, #b>'):
+            with self.subTest(high_comparison=bool(extra)):
+                hw = hardware(extra)
+                result = prove_integer_packets(hw)
+                op = {op.results[0].name.lstrip('%'): op for op in hw.p.operations if op.results}
+                for key, eliminates in (('lane', not extra), ('low', True)):
+                    cast = op[key]
+                    plan = result.plan(cast, hw.plan(cast))
+                    if eliminates:
+                        self.assertEqual(plan.integer_alias, cast.operands[0].uid)
+                        self.assertFalse(plan.demand)
+                    else:
+                        self.assertIsNone(plan.integer_alias)
+                        self.assertTrue(plan.demand)

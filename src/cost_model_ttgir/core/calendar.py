@@ -1106,16 +1106,28 @@ def equal_cu_copies(counts, compute_units, needed):
 
 
 def launch_window_replicas(counts, compute_units, max_ctas_per_cu):
-    """Compress regular refill launches to a common resident-window scenario.
+    """Choose one exact-population compression for a regular refill launch.
 
-    Using the CTA-context limit (not estimated VGPR/LDS residency or DAG
-    size) keeps the same replica count for candidates of a resolved launch
-    distribution. Exact divisibility of every class and the CU count is
-    mandatory. The event budget may coarsen the replay, not the physical
-    population chosen by this rule.
+    Physical residency per CU remains unchanged and all backing requests
+    keep their physical multiplicity. Avoid draining a full-device cohort
+    repeatedly just to satisfy the event budget: combine the largest equal
+    sets of CUs first. Leave at least two independently scheduled clients
+    when the physical launch uses multiple CUs, so shared-port contention
+    does not degenerate into single-client serialization.
+
+    This is a lockstep model, not a hardware claim about CU topology. The
+    grouping depends on the architectural first window and integer class
+    populations, never the candidate's estimated resource use or DAG size.
     """
-    capacity = compute_units * max_ctas_per_cu
-    return equal_cu_copies(counts, compute_units, (sum(counts) + capacity - 1) // capacity)
+    if sum(counts) <= compute_units * max_ctas_per_cu:
+        return 1
+    common = math.gcd(compute_units, *counts)
+    if common < compute_units or common == 1:
+        return common
+    for divisor in range(2, math.isqrt(common) + 1):
+        if common % divisor == 0:
+            return common // divisor
+    return 1
 
 
 def dispatch_units(graph):
@@ -1228,7 +1240,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     coarse_visits = sum(visits(sizes, admissions) for sizes, _ in batches)
     static_cost = {'reference_dispatch_events': load, 'reference_replay_events': coarse_visits}
     if contexts:
-        static_cost['replica_contract'] = 'exact class counts / architectural resident CTA window'
+        static_cost['replica_contract'] = 'exact class counts / bounded lockstep refill population'
     if replicas > 1:
         static_cost['identical_cu_replicas'] = replicas
         if reuse_capacity:
@@ -1368,11 +1380,11 @@ def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2
         # Match the original arithmetic grouping exactly.
         hot = amount, (amount - single) + (response - wire.tail), response < wire.tail
     from .source_vmem_response import PLAIN_BUFFER
-    # Only an exact source-bound immutable line identity and default raw
-    # buffer reply class may join an already admitted shared miss. An opaque
-    # site ID, an output/reload, another address scope or an unknown EXEC
-    # cannot enter this scenario. A reported completion is still required.
-    join_pending = bool(token is not None and not private and wire.immutable_l2_bytes > 0
+    # Only a default raw-buffer report with a complete line identity may
+    # wait for an admitted fill. A private identity must additionally
+    # describe the same affine footprint in every CTA, not just in the
+    # numeric representative. Its pending-fill key includes the CTA ID.
+    join_pending = bool(token is not None and (not private or projected) and wire.immutable_l2_bytes > 0
                         and wire.report_kind == PLAIN_BUFFER)
     return DeviceRequest(port, wire, count, token, private, projected, shared_fill, footprint, other, cold, hot,
                          wire.l2_feed_ticks * replicas if hot is not None else 0., join_pending)
@@ -1456,12 +1468,10 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     hbm_key = (-1, 'MEMORY_HBM')
     fair_hbm = None
     hbm = None
-    # Disjoint issuer scopes can share the byte port concurrently. Leave
-    # cross-CTA fill joining and the store/reload chronology on their
-    # existing calendars; their publication ordering is not interchangeable
-    # with an independent CU-queue completion.
-    if (fair_hbm_ingress and compute_units > 1 and not reuse_capacity and not common
-            and all(req is None or req.read_token is None or req.private for row in requests for req in row)):
+    # Cache identity does not choose the HBM arbitration algorithm. Keep
+    # store/reload forwarding on its existing FIFO admission clock; in the
+    # concurrent scenario immutable fills publish on transfer completion.
+    if fair_hbm_ingress and compute_units > 1 and not reuse_capacity:
         from .memory_arbiter import ConcurrentIngress
         hbm = ConcurrentIngress()
     # Independent CU clients, or *equal-sized* replica groups of clients,
@@ -1480,6 +1490,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             return active[cta][2][index].cold[0]
         fair_hbm = waiting[hbm_key] = FairMemoryQueue(origin_of, work_of)
     failed_read_route = set()
+    inflight_fills = {}  # read key -> transport position, other position, waiters
     wake_id = count()
     launched = 0
     end = 0.
@@ -1525,7 +1536,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     while calendar or hbm:
         transport_done = None
         if hbm and (not calendar or hbm.next_completion() <= calendar[0][0]):
-            transport_done, (cta, index, enqueued, stamp) = hbm.complete()
+            transport_done, (cta, index, enqueued, stamp, other_stamp, owns_fill) = hbm.complete()
             ready, wake = transport_done, ''
         else:
             ready, cta, index, wake = heapq.heappop(calendar)
@@ -1564,10 +1575,23 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                     if joined < ready:
                         ready = joined
                         overlapped_cold_reads += 1
-                read_id = (cta, request.read_token)
-                private_reads[cta].add(read_id)
+                read_id = request.read_token
+                if request.private:
+                    read_id = (cta, read_id)
+                    private_reads[cta].add(read_id)
                 tail = max(0., ready + wire.tail - transport_done)
                 readonly.admit(read_id, transport_done, stamp, tail, False)
+                if other_residency is not None:
+                    other_residency.admit(read_id, transport_done, other_stamp, tail, False)
+                if request.shared_fill:
+                    replica_fill_events += 1
+                    replica_footprint_saved += request.request_bytes - request.footprint
+                if owns_fill:
+                    _, _, followers = inflight_fills.pop(read_id)
+                    # Followers are real VMEM requests. They recheck
+                    # residency and pay L2 or HBM at the release clock.
+                    for waiter_cta, waiter_index in followers:
+                        heapq.heappush(calendar, (transport_done + tail, waiter_cta, waiter_index, ''))
         elif request is not None:
             origin = request.port
             port = wake[1] if wake else origin
@@ -1630,11 +1654,28 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             hot = read_id is not None and port == 'MEMORY_L2'
             amount, join_delay, warmed_response = request.hot if hot else request.cold
             if hbm is not None and port == 'MEMORY_HBM':
+                if request.join_pending and event_key not in failed_read_route:
+                    pending = inflight_fills.get(read_id)
+                    if pending is not None:
+                        position, other_position, followers = pending
+                        fits = ledger.total - position + footprint <= readonly.capacity
+                        fits_other = (other_residency is not None and other_footprint and
+                                      other_ledger.total - other_position + other_footprint <= other_residency.capacity)
+                        if fits or fits_other:
+                            followers.append((cta, index))
+                            pending_fill_waits += replicas
+                            continue
                 stamp = ledger.stamp(ready) if read_id is not None else 0
+                other_stamp = (other_ledger.stamp(ready) if read_id is not None and other_residency is not None else 0)
                 if ledger is not None:
                     ledger.admit(ready, footprint)
+                    if other_ledger is not None and other_footprint:
+                        other_ledger.admit(ready, other_footprint)
+                owns_fill = request.join_pending and read_id not in inflight_fills
+                if owns_fill:
+                    inflight_fills[read_id] = stamp, other_stamp, []
                 failed_read_route.discard(event_key)
-                hbm.enqueue(ready, cu, amount, (cta, index, ready, stamp))
+                hbm.enqueue(ready, cu, amount, (cta, index, ready, stamp, other_stamp, owns_fill))
                 continue
             busy = device.get(port, 0.)
             feed = request.hot_feed if hot else 0.
@@ -1756,7 +1797,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             else:
                 for arrival, child in ready_successors(state, index, ready):
                     heapq.heappush(calendar, (max(arrival, transport_done), cta, child, ''))
-    if active or launched != blocks:
+    if active or inflight_fills or launched != blocks:
         raise ValueError('Device replay did not retire every scheduled CTA')
     finish = max(end, buffer_feed_free, max(device.values(), default=0.),
                  max((max(cu.values(), default=0.) for cu in per_cu), default=0.))
@@ -1768,7 +1809,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
         proof['hbm_ingress'] = 'concurrent equal CU-head share of the measured aggregate byte port'
         if overlapped_cold_reads:
             proof['overlapped_cold_read_responses'] = overlapped_cold_reads
-        proof['contract'] = 'private/cohort-local reads; shared byte service without a bank map'
+        proof['contract'] = 'concurrent CU-head byte service; immutable fills publish before L2 recheck'
     elif fair_hbm is not None:
         proof['hbm_ingress'] = ('per-CU virtual finish at the measured aggregate byte port' if replicas == 1 else
                                 'equal CU group virtual finish at the measured aggregate byte port')
