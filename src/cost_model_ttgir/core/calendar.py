@@ -1074,7 +1074,7 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
     return max(end, max(ports, default=0.)), used_classes
 
 
-def device_cohorts(counts, event_counts, budget, initial_slots):
+def device_cohorts(counts, event_counts, budget, initial_slots, *, per_group_slots=()):
     """Pack full resident windows without charging repeated shapes twice.
 
     Each cohort drains before the next. The integer class populations and
@@ -1107,7 +1107,8 @@ def device_cohorts(counts, event_counts, budget, initial_slots):
         edges = sorted({0, groups, *(r for _, r in shares)})
         batches = [(tuple(q + int(start < r) for q, r in shares), end - start)
                    for start, end in zip(edges, edges[1:])]
-        if (all(sum(sizes) >= initial_slots for sizes, _ in batches) and
+        if (all(sum(sizes) >= initial_slots and all(n >= m for n, m in zip(sizes, per_group_slots))
+                for sizes, _ in batches) and
                 sum(sum(n * e for n, e in zip(sizes, event_counts)) for sizes, _ in batches) <= budget):
             return tuple(batches)
     return ()
@@ -1155,6 +1156,40 @@ def launch_window_replicas(counts, compute_units, max_ctas_per_cu):
         if common % divisor == 0:
             return common // divisor
     return 1
+
+
+@dataclass(frozen=True, slots=True)
+class RefillPopulation:
+    widths: tuple[int, ...]
+    per_cu_ctas: tuple[int, ...]
+
+    @property
+    def physical_cus(self):
+        return sum(self.widths)
+
+    @property
+    def physical_ctas(self):
+        return sum(width * quota for width, quota in zip(self.widths, self.per_cu_ctas))
+
+    def with_counts(self, counts):
+        return RefillPopulation(self.widths, counts)
+
+
+def balanced_refill_population(counts, compute_units, contexts, replicas):
+    """Two lockstep groups for the integer balanced regular launch case.
+
+    The quotient CUs execute q identical CTAs each; the remainder CUs
+    execute q+1. This is a deterministic balanced refill *scenario*,
+    not an assertion about a hardware dispatch quota. Do not use it for
+    different launch classes or when it would merge a lone CU with a
+    replica read proof. Neither pricing nor artifact size chooses it.
+    """
+    if not contexts or len(counts) != 1 or counts[0] <= compute_units * contexts:
+        return None
+    q, r = divmod(counts[0], compute_units)
+    if min(r, compute_units - r) < 2 or 2 * q + 1 >= counts[0] // replicas:
+        return None
+    return RefillPopulation((compute_units - r, r), (q, q + 1))
 
 
 def dispatch_units(graph):
@@ -1225,6 +1260,26 @@ def bind_wire_graphs(timelines, graphs):
     return wire_graphs, len(identities)
 
 
+def has_shared_buffer_feed(nodes):
+    """Check paced fills which can cross CU groups, without materializing packets."""
+    pending, checked = [nodes], set()
+    while pending:
+        for work in walk(pending.pop()):
+            ident = id(work)
+            if ident in checked:
+                continue
+            checked.add(ident)
+            wire = work.wire
+            if (wire is not None and wire.l2_feed_ticks and wire.read_key is not None
+                    and not wire.read_scope & ReadScope.CTA):
+                return True
+            if work.device_expansion is not None:
+                pending.append(work.device_expansion.nodes)
+            if work.wave_memory_release is not None:
+                pending.append(work.wave_memory_release.parts)
+    return False
+
+
 def replay_streaming_device(domains, blocks, compute_units, resident, *,
                             reuse_capacity=0, read_capacity=0, l2_rate=0.,
                             allow_cohorts=False, expose_loops=False, placement=None,
@@ -1254,22 +1309,53 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     contexts = placement.max_ctas_per_cu if placement is not None else 0
     replicas = (launch_window_replicas(launch_counts, compute_units, contexts) if contexts else
                 cu_replicas(launch_counts, compute_units, load, event_budget))
-    compute_units //= replicas
-    counts = [n // replicas for n in launch_counts]
-    if load // replicas > event_budget:
-        batches = (device_cohorts(counts, admissions, event_budget, compute_units * resident)
-                   if allow_cohorts else ())
+    population = (balanced_refill_population(launch_counts, compute_units, contexts, replicas)
+                  if fair_hbm_ingress else None)
+    paced = bool(population and read_capacity and l2_rate and
+                 any(has_shared_buffer_feed(nodes) for nodes, _ in reference))
+    if paced:
+        # A cross-group fill on the paced L2 path is both a shared
+        # readiness witness and serialized admission work. A macro
+        # request cannot pace its CU portions and expose intermediate
+        # arrivals to the other group. Keep equal-width cohorts here;
+        # CTA-private feed cannot unblock a different group's read key.
+        population = None
+    physical_cus = compute_units
+    if population is None:
+        compute_units //= replicas
+        counts = [n // replicas for n in launch_counts]
+        batch_counts, batch_admissions, min_slots = counts, admissions, ()
+        widths = (replicas,)
+    else:
+        compute_units = len(population.widths)
+        batch_counts = population.per_cu_ctas
+        counts = [sum(batch_counts)]
+        batch_admissions = admissions * compute_units
+        min_slots = tuple(min(n, resident) for n in batch_counts)
+        widths = population.widths
+    if visits(batch_counts, batch_admissions) > event_budget:
+        batches = (device_cohorts(batch_counts, batch_admissions, event_budget, compute_units * resident,
+                                  per_group_slots=min_slots) if allow_cohorts else ())
         if not batches:
             return None, {'estimated_dispatch_events': load, 'reason_code': 'event_budget',
                           'reason': 'device event budget exceeded by whole-operation graph'}
     else:
-        batches = ((tuple(counts), 1),)
-    coarse_visits = sum(visits(sizes, admissions) for sizes, _ in batches)
+        batches = ((tuple(batch_counts), 1),)
+
+    def graph_counts(batch):
+        return (sum(batch),) if population is not None else batch
+
+    coarse_visits = sum(visits(sizes, batch_admissions) for sizes, _ in batches)
     static_cost = {'reference_dispatch_events': load, 'reference_replay_events': coarse_visits}
+    if paced:
+        static_cost['balanced_refill_unavailable'] = 'cross-group paced L2 fill requires uniform CU replicas'
     if contexts:
         static_cost['replica_contract'] = 'exact class counts / bounded lockstep refill population'
-    if replicas > 1:
+    if population is not None:
+        static_cost['balanced_cu_refill_groups'] = tuple(zip(population.widths, population.per_cu_ctas))
+    elif replicas > 1:
         static_cost['identical_cu_replicas'] = replicas
+    if max(widths) > 1:
         if reuse_capacity:
             # Store completion belongs to a particular CTA and cannot be
             # inferred from a group request's last-replica clock.
@@ -1280,7 +1366,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         # the same CU replicas, batches and canonical launch class counts.
         selected, level, rejected = packet_graphs(
             selected, (('packets_and_waves', domains), ('packets', without_wave_values)),
-            lambda fine: sum(visits(sizes, fine) for sizes, _ in batches) <= event_budget + coarse_visits)
+            lambda fine: sum(visits(graph_counts(sizes), fine) for sizes, _ in batches) <= event_budget + coarse_visits)
         static_cost['replay_graph_detail'] = level
         if rejected:
             static_cost['device_packet_fallback'] = rejected
@@ -1288,7 +1374,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     static_cost.update(estimated_dispatch_events=sum(n * clock_event_count(g) for n, g in zip(launch_counts, graphs)),
                        physical_dispatch_events=dispatch_event_count(graphs, launch_counts),
                        uncompressed_events=sum(n * len(t.events) for n, t in zip(launch_counts, timelines)),
-                       replayed_dispatch_events=sum(dispatch_event_count(graphs, sizes) for sizes, _ in batches),
+                       replayed_dispatch_events=sum(dispatch_event_count(graphs, graph_counts(sizes)) for sizes, _ in batches),
                        expanded_iterations=sum(t.expanded_iterations for t in timelines))
     wire_graphs = []
     if reuse_capacity or read_capacity:
@@ -1299,31 +1385,37 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
             static_cost['cache_replay_reason'] = 'incomplete device traffic bytes'
         else:
             static_cost['resident_read_identities'] = unique_reads
-            if not any(w.read_key is not None and (replicas == 1 or not w.read_scope & ReadScope.CTA
+            if not any(w.read_key is not None and (min(widths) == 1 or not w.read_scope & ReadScope.CTA
                                                      or w.private_group_key is not None)
                        for g in wire_graphs for w in g.values()):
                 read_capacity = 0
     variants = [placement.rotations(graph) for graph in graphs] if placement else [(g,) for g in graphs]
-    facts = device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas)
+    lead = max(widths)
+    facts = device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, lead)
+    by_width = {r: (facts[3] if r == lead else device_facts(variants, wire_graphs, reuse_capacity,
+                                                           read_capacity, l2_rate, r)[3])
+                for r in set(widths)}
     compiled = {}
 
     def dispatch(sizes):
         def compute():
-            slots = no_refill_slots(sum(sizes), compute_units, resident)
+            quotas = population.with_counts(sizes) if population is not None else None
+            slots = (max(sizes) if max(sizes) <= resident else None) if quotas else no_refill_slots(sum(sizes), compute_units, resident)
             if slots not in compiled:
-                compiled[slots] = device_programs(variants, slots, placement, counts, requests=facts[3])
-            return _replay_device_graphs(variants, sizes, compute_units, resident, reuse_capacity, wire_graphs,
+                compiled[slots] = device_programs(variants, slots, placement, counts, requests=facts[3],
+                                                   alternate_requests=tuple(rows for r, rows in by_width.items() if r != lead))
+            return _replay_device_graphs(variants, graph_counts(sizes), compute_units, resident, reuse_capacity, wire_graphs,
                                          placement=placement, read_capacity=read_capacity, l2_rate=l2_rate,
                                          replicas=replicas, facts=facts, programs=compiled[slots],
-                                         fair_hbm_ingress=fair_hbm_ingress)
+                                         fair_hbm_ingress=fair_hbm_ingress, population=quotas, request_tables=by_width)
         if sum(sizes) >= 4:
             return replay_result('device', (graphs, wire_graphs, sizes, compute_units, resident, placement,
-                                             reuse_capacity, read_capacity, l2_rate, replicas, fair_hbm_ingress), compute)
+                                             reuse_capacity, read_capacity, l2_rate, replicas, fair_hbm_ingress, population), compute)
         return compute()
 
     if len(batches) == 1 and batches[0][1] == 1:
-        finish, details = dispatch(tuple(counts))
-        if replicas > 1:
+        finish, details = dispatch(batches[0][0])
+        if max(widths) > 1:
             details['mode'] = 'replicated_device_ports'
         return finish, dict(static_cost, **details)
     finish = 0.
@@ -1346,7 +1438,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         if lo is not None:
             minimum = lo if minimum is None else min(minimum, lo)
         maximum = max(maximum, proof.get('reload_max_intervening_bytes', 0))
-    details = dict(static_cost, mode='drained_streaming_device_cohorts', active_cus=compute_units * replicas,
+    details = dict(static_cost, mode='drained_streaming_device_cohorts', active_cus=physical_cus,
                    launch_classes=launch_counts, cohort_classes=batches,
                    contract='Same joint FIFO replay; drain between repeated balanced CTA cohorts',
                    **totals)
@@ -1371,6 +1463,7 @@ class DeviceRequest:
     footprint: int
     other_footprint: int
     cold: tuple
+    cold_per_cu_ticks: float
     hot: tuple | None
     hot_feed: float = 0.
     join_pending: bool = False
@@ -1396,6 +1489,7 @@ def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2
     if projected:
         footprint = max(footprint, replicas * wire.immutable_l2_bytes)
     other = replicas * wire.l2_line_bound if common and common_line_key(wire) not in common else 0
+    cold_per_cu_ticks = single
     amount = single * replicas
     cold = amount, amount - single, False
     hot = None
@@ -1413,7 +1507,8 @@ def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2
     # numeric representative. Its pending-fill key includes the CTA ID.
     join_pending = bool(token is not None and (not private or projected) and wire.immutable_l2_bytes > 0
                         and wire.report_kind == PLAIN_BUFFER)
-    return DeviceRequest(port, wire, count, token, private, projected, shared_fill, footprint, other, cold, hot,
+    return DeviceRequest(port, wire, count, token, private, projected, shared_fill, footprint, other,
+                         cold, cold_per_cu_ticks, hot,
                          wire.l2_feed_ticks * replicas if hot is not None else 0., join_pending)
 
 
@@ -1442,7 +1537,7 @@ def no_refill_slots(blocks, units, resident):
     return None
 
 
-def device_programs(variants, slots, placement, counts, *, requests=None):
+def device_programs(variants, slots, placement, counts, *, requests=None, alternate_requests=()):
     graphs = [family[0] for family in variants]
     if slots is not None:
         private = exclusive_ports(graphs, slots, placement)
@@ -1451,15 +1546,15 @@ def device_programs(variants, slots, placement, counts, *, requests=None):
         variants = [family if graph is family[0] else placement.rotations(graph) if placement else (graph,)
                     for family, graph in zip(variants, graphs)]
     cuts = ((None,) * len(graphs) if requests is None else
-            (frozenset(i for i, request in enumerate(rows) if request and request.can_retime_earlier)
-             for rows in requests))
+            (frozenset(i for row in rows for i, request in enumerate(row) if request and request.can_retime_earlier)
+             for rows in zip(requests, *alternate_requests)))
     return variants, [ClockProgram.compile(graph, share_clocks=count >= 4, cut_events=retimed, reuse_shifted_values=count >= 16)
                       if count else None for graph, count, retimed in zip(graphs, counts, cuts)]
 
 
 def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capacity, wire_graphs, *,
                           placement=None, read_capacity=0, l2_rate=0., replicas=1, facts=None, programs=None,
-                          fair_hbm_ingress=False):
+                          fair_hbm_ingress=False, population=None, request_tables=None):
     from collections import defaultdict, deque
     from .source_cache_replay import ReadResidency, ReuseClock
     blocks = sum(counts)
@@ -1467,6 +1562,11 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     variants, instructions = programs or device_programs(variants, no_refill_slots(blocks, compute_units, resident),
                                                          placement, counts, requests=requests)
     variants, port_count = bind_port_indices(variants)
+    physical_cus = min(compute_units, blocks) * replicas if population is None else population.physical_cus
+    per_cu_widths = (replicas,) * min(compute_units, blocks) if population is None else population.widths
+    quota = list(population.per_cu_ctas) if population is not None else None
+    tables = request_tables if population is not None else {replicas: requests}
+    transport_quantum = math.gcd(*per_cu_widths)
     ledger = ReuseClock(tail) if tail is not None else None
     readonly = ReadResidency(read_capacity) if read_capacity and l2_rate else None
     other_ledger = ReuseClock(ledger.tail) if common else None
@@ -1501,7 +1601,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     # concurrent scenario immutable fills publish on transfer completion.
     if fair_hbm_ingress and compute_units > 1 and not reuse_capacity:
         from .memory_arbiter import ConcurrentIngress
-        hbm = ConcurrentIngress()
+        hbm = ConcurrentIngress(tuple(width // transport_quantum for width in per_cu_widths)
+                                if population is not None else None)
     # Independent CU clients, or *equal-sized* replica groups of clients,
     # compete for the aggregate transport. A group's joined return is
     # still the last replica's result. The ingress order cannot depend on
@@ -1520,7 +1621,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     failed_read_route = set()
     inflight_fills = {}  # read key -> transport position, other position, waiters
     wake_id = count()
-    launched = 0
+    launched = physical_launched = 0
     end = 0.
     scheduled_events = 0
 
@@ -1545,13 +1646,17 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
         return True
 
     def launch(cu, time, slot):
-        nonlocal launched, scheduled_events
-        if launched >= blocks:
+        nonlocal launched, physical_launched, scheduled_events
+        if launched >= blocks or (quota is not None and quota[cu] == 0):
             return
+        if quota is not None:
+            quota[cu] -= 1
+        width = per_cu_widths[cu]
         kind = next(classes)
         graph = variants[kind][placement.slot_offset(slot) if placement else 0]
-        active[launched] = (cu, clock_state(graph, instructions[kind], time, slot), requests[kind])
-        scheduled_events += clock_event_count(graph)
+        active[launched] = (cu, clock_state(graph, instructions[kind], time, slot), tables[width][kind])
+        scheduled_events += clock_event_count(graph) * width
+        physical_launched += width
         if ledger is not None:
             stores[launched]={}
         heapq.heappush(calendar, (time, launched, 0, ''))
@@ -1583,6 +1688,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             cta, index = queue.popleft()
             fair_wake = fair_hbm is not None and wake == hbm_key
         cu, state, routes = active[cta]
+        replicas = per_cu_widths[cu]
         _, _, services = state.graph
         ports = services[index]
         request = routes[index]
@@ -1706,7 +1812,8 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
                 if owns_fill:
                     inflight_fills[read_id] = stamp, other_stamp, []
                 failed_read_route.discard(event_key)
-                hbm.enqueue(ready, cu, amount, (cta, index, ready, stamp, other_stamp, owns_fill))
+                work = amount if population is None else request.cold_per_cu_ticks * transport_quantum
+                hbm.enqueue(ready, cu, work, (cta, index, ready, stamp, other_stamp, owns_fill))
                 continue
             busy = device.get(port, 0.)
             feed = request.hot_feed if hot else 0.
@@ -1832,16 +1939,19 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             else:
                 for arrival, child in ready_successors(state, index, ready):
                     heapq.heappush(calendar, (max(arrival, transport_done), cta, child, ''))
-    if active or inflight_fills or launched != blocks:
+    expected = blocks * per_cu_widths[0] if population is None else population.physical_ctas
+    if active or inflight_fills or launched != blocks or physical_launched != expected:
         raise ValueError('Device replay did not retire every scheduled CTA')
     finish = max(end, buffer_feed_free, max(device.values(), default=0.),
                  max((max(cu, default=0.) for cu in per_cu), default=0.))
-    proof={'mode': 'streaming_device_ports', 'scheduled_ctas': launched * replicas,
-                    'active_cus': compute_units * replicas, 'scheduled_events': scheduled_events * replicas,
+    proof={'mode': 'streaming_device_ports', 'scheduled_ctas': physical_launched,
+                    'active_cus': physical_cus, 'scheduled_events': scheduled_events,
                     'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}
     proof['device_port_work'] = dict(port_work)
     if hbm is not None:
-        proof['hbm_ingress'] = 'concurrent equal CU-head share of the measured aggregate byte port'
+        proof['hbm_ingress'] = ('concurrent physical-CU-weighted head share of the measured aggregate byte port'
+                                if population is not None else
+                                'concurrent equal CU-head share of the measured aggregate byte port')
         if overlapped_cold_reads:
             proof['overlapped_cold_read_responses'] = overlapped_cold_reads
         proof['contract'] = 'concurrent CU-head byte service; immutable fills publish before L2 recheck'

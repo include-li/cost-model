@@ -86,6 +86,10 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         'replicas': device.get('identical_cu_replicas', 1),
         'device_batches': sum(repeats for _, repeats in device.get('cohort_classes', ())) or int(duration is not None),
     }
+    if 'balanced_cu_refill_groups' in device:
+        proof['replay_choice']['replica_groups'] = device['balanced_cu_refill_groups']
+    if 'balanced_refill_unavailable' in device:
+        proof['replay_choice']['replica_group_boundary'] = device['balanced_refill_unavailable']
     proof['local_replay_ticks'] = local
     if duration is None:
         proof['source_device_replay'] = dict(device, mode='independent_port_envelope')
