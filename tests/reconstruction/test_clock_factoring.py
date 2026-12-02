@@ -92,7 +92,11 @@ class WeightedClockFactoring(unittest.TestCase):
         self.assertIsInstance(actual[0], ClockInputs)
         self.assertEqual(successor_links(actual[0].rows, actual[0].indices), expected[0])
         self.assertEqual(actual[1:], expected[1:])
-        self.assertEqual(serial_graph_bound(actual), serial_graph_bound(expected))
+        bound = serial_graph_bound(expected)
+        self.assertEqual(serial_graph_bound(actual), bound)
+        for graph in (actual, expected):
+            self.assertEqual(serial_graph_bound(graph, limit=bound), bound)
+            self.assertIsNone(serial_graph_bound(graph, limit=bound - 1))
         with patch('cost_model_ttgir.core.calendar._DENSE_CONTRACTION_EDGES', 1):
             scratch = compressed.graph(compact=True)
         self.assertEqual(successor_links(scratch[0].rows, scratch[0].indices), expected[0])

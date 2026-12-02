@@ -127,6 +127,29 @@ def forward_zero_joins(uses, indegrees, external):
     return redirected, pending
 
 
+def bind_port_indices(variants):
+    """Intern physical port identities across the already-rotated graphs.
+
+    Compilation still sees the named resources and their admission order.
+    Replay only needs a clock slot for each name, shared by every graph
+    using that physical resource on the same CU.
+    """
+    ids = {}
+    mapped = {}
+    bound = []
+    for family in variants:
+        row = []
+        for uses, pending, ports in family:
+            # Several rotations can share the entire service table.
+            index = id(ports)
+            if index not in mapped:
+                mapped[index] = tuple(tuple((ids.setdefault(port, len(ids)), time) for port, time in event)
+                                      if event else () for event in ports)
+            row.append((uses, pending, mapped[index]))
+        bound.append(tuple(row))
+    return bound, len(ids)
+
+
 def device_port(port):
     return isinstance(port, str) and port.startswith('MEMORY_')
 

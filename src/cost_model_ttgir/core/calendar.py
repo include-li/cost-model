@@ -20,7 +20,8 @@ from .resident_bound import cu_resident_is_bounded
 from .source_read_reuse import ReadScope, immutable_footprint_bound
 from .source_relative_reads import private_read_covers
 from .source_vmem_response import ORDERED_RAW_REPORTS
-from .dispatch_program import ClockProgram, device_port, exclusive_ports, ordered_port_projection
+from .dispatch_program import (ClockProgram, bind_port_indices, device_port, exclusive_ports,
+                               ordered_port_projection)
 from ..execution import replay_result
 
 
@@ -507,7 +508,7 @@ def compact_clock_events(events, *, defer_zero=False):
     return kept, tuple(ids)
 
 
-@dataclass
+@dataclass(slots=True)
 class ActiveCTA:
     graph: tuple
     pending: list
@@ -591,28 +592,34 @@ def ready_successors(state, index, tick):
     is already final; forwarding it early does not change the readiness or
     tie order of any physical event.
     """
-    arrivals, pending = state.arrivals, state.pending
-    if state.program is not None:
-        if state.program.pull:
+    arrivals, pending, program = state.arrivals, state.pending, state.program
+    if program is not None:
+        if program.weights is not None:
             yield from pull_ready_successors(state, index, tick)
             return
-        links, origin = state.program.links, state.origin
-        shifted = state.program.shifted
+        links, origin, shifted = program.links, state.origin, program.shifted
+        stamps, shape_values = state.stamps, state.shape_values
+        stamp_count = len(stamps) if stamps is not None else 0
         joins = []
         while True:
             if shifted is not None:
-                if index < len(state.stamps):
-                    state.stamps[index] = tick
+                if index < stamp_count:
+                    stamps[index] = tick
                 elif (action := shifted.actions[index]) is not None:
-                    tick = shifted.value(action, state.stamps, state.shape_values, origin)
+                    tick = shifted.value(action, stamps, shape_values, origin)
             for child, delta, slot, deliver in links[index]:
+                arrival = tick + delta
                 if slot < 0:
-                    ready = max(origin, tick + delta)
+                    ready = arrival if arrival > origin else origin
                 else:
-                    ready = max(arrivals[slot], tick + delta)
-                    arrivals[slot] = ready
-                    pending[slot] -= 1
-                    if pending[slot]:
+                    prior = arrivals[slot]
+                    if arrival > prior:
+                        arrivals[slot] = ready = arrival
+                    else:
+                        ready = prior
+                    remaining = pending[slot] - 1
+                    pending[slot] = remaining
+                    if remaining:
                         continue
                 if deliver:
                     yield ready, child
@@ -914,17 +921,20 @@ def prepare_cu_replay(domains, blocks, resident, *, expose_loops=False, placemen
             if cu_resident_is_bounded(selected.timelines, slots, placement, ceiling):
                 return None
         _, graphs = selected.compile()
-        if ceiling is not None:
-            bounds = [serial_graph_bound(graph) for graph in graphs]
-            if all(bound is not None for bound in bounds):
-                # Use the actual old cohort composition, including the
-                # independently apportioned tail. Integers under 2**52
-                # bound floating clock additions without rounding down.
-                batch = sum(n * b for n, b in zip(apportion_classes(weights, cohort), bounds))
-                last = sum(n * b for n, b in zip(last_classes, bounds)) if remainder else 0
-                bound = count * batch + last
-                if bound < (1 << 52) and bound <= ceiling:
-                    return None
+        if ceiling is not None and ceiling >= 0.:
+            # Limit the certificate, not the schedule. Once one class
+            # exhausts the remaining integer horizon, a succession of
+            # dense lag rows cannot make this upper-bound proof succeed.
+            remaining = math.floor(min(ceiling, (1 << 52) - 1))
+            for graph, n in zip(graphs, classes):
+                if not n:
+                    continue
+                bound = serial_graph_bound(graph, limit=remaining // n)
+                if bound is None:
+                    break
+                remaining -= n * bound
+            else:
+                return None
         def dispatch():
             score = replay_cohort(graphs, weights, cohort, resident, placement=placement)[0]
             if cohort < blocks:
@@ -948,17 +958,29 @@ def replay(domains, blocks, resident, *, expose_loops=False, placement=None, coa
     return run(), proof
 
 
-def serial_graph_bound(graph):
+def serial_graph_bound(graph, *, limit=None):
     """Integer upper budget for all readiness and port steps of one CTA.
 
     A clock comes from admission, a predecessor plus a lag, or a previous
     reservation plus service. Its critical chain cannot use the same event
     twice. Include both the largest incoming lag and longest service at every
-    vertex, even when they could overlap. A negative/unbounded weight opts out.
+    vertex, even when they could overlap. Return no certificate for a negative
+    or unbounded weight, or a budget larger than the requested horizon.
     """
     uses, _, services = graph
+    service_bound = 0
+    for ports in services:
+        longest = 0.
+        for _, amount in ports:
+            if not math.isfinite(amount) or amount < 0:
+                return None
+            if amount > longest:
+                longest = amount
+        service_bound += math.ceil(longest)
+        if limit is not None and service_bound > limit:
+            return None
     if isinstance(uses, ClockInputs):
-        delay_bound = uses.serial_lag_bound()
+        delay_bound = uses.serial_lag_bound(limit=None if limit is None else limit - service_bound)
         if delay_bound is None:
             return None
     else:
@@ -969,10 +991,8 @@ def serial_graph_bound(graph):
                     return None
                 lags[child] = max(lags[child], math.ceil(delta))
         delay_bound = sum(lags)
-    for ports in services:
-        if any(not math.isfinite(amount) or amount < 0 for _, amount in ports):
-            return None
-    return delay_bound + sum(math.ceil(max((amount for _, amount in ports), default=0)) for ports in services)
+    bound = service_bound + delay_bound
+    return bound if limit is None or bound <= limit else None
 
 
 def independent_single_cta(graph):
@@ -1001,10 +1021,12 @@ def independent_single_cta(graph):
 
 def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
     classes = iter(launch_classes(weights, blocks))
-    calendar, ports, active = [], {}, {}
+    calendar, active = [], {}
     launched = end = 0
     used_classes = [0] * len(graphs)
     variants = [placement.rotations(graph) for graph in graphs] if placement else [(g,) for g in graphs]
+    variants, port_count = bind_port_indices(variants)
+    ports = [0.] * port_count
     counts = apportion_classes(weights, blocks)
     instructions = [ClockProgram.compile(graph, share_clocks=n >= 4, cut_events=(), pull=n <= 2)
                     if n > 1 or (n and isinstance(graph[0], ClockInputs)) else None
@@ -1026,13 +1048,18 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
     while calendar:
         ready, cta, index = heapq.heappop(calendar)
         state = active[cta]
-        _, _, services = state.graph
-        if services[index]:
-            start = max(ready, max(ports.get(p, 0.) for p, _ in services[index]))
+        services = state.graph[2]
+        admission = services[index]
+        if admission:
+            start = ready
+            for port, _ in admission:
+                available = ports[port]
+                if available > start:
+                    start = available
             if calendar and start > calendar[0][0]:
                 heapq.heappush(calendar, (start, cta, index))
                 continue
-            for port, amount in services[index]:
+            for port, amount in admission:
                 ports[port] = start + amount
             ready = start
         if index == len(services) - 1:
@@ -1044,7 +1071,7 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
             heapq.heappush(calendar, (arrival, cta, child))
     if active or launched != blocks:
         raise ValueError('Local replay did not retire every scheduled CTA')
-    return max(end, max(ports.values(), default=0.)), used_classes
+    return max(end, max(ports, default=0.)), used_classes
 
 
 def device_cohorts(counts, event_counts, budget, initial_slots):
@@ -1439,6 +1466,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     tail, common, other_capacity, requests = facts or device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas)
     variants, instructions = programs or device_programs(variants, no_refill_slots(blocks, compute_units, resident),
                                                          placement, counts, requests=requests)
+    variants, port_count = bind_port_indices(variants)
     ledger = ReuseClock(tail) if tail is not None else None
     readonly = ReadResidency(read_capacity) if read_capacity and l2_rate else None
     other_ledger = ReuseClock(ledger.tail) if common else None
@@ -1458,7 +1486,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     reuse_max=0
     compute_units = min(compute_units, blocks)
     classes = iter(launch_classes(counts, blocks))
-    per_cu = [{} for _ in range(compute_units)]
+    per_cu = [[0.] * port_count for _ in range(compute_units)]
     calendar = []
     active = {}
     stores = {}
@@ -1535,7 +1563,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     chronological = 0.
     while calendar or hbm:
         transport_done = None
-        if hbm and (not calendar or hbm.next_completion() <= calendar[0][0]):
+        if hbm and (not calendar or hbm.finishes_at <= calendar[0][0]):
             transport_done, (cta, index, enqueued, stamp, other_stamp, owns_fill) = hbm.complete()
             ready, wake = transport_done, ''
         else:
@@ -1543,7 +1571,10 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
         if hbm is not None:
             # A hot-return retime can rebase a symbolic dependency, not
             # send an already-decoded request back into physical time.
-            chronological = ready = max(chronological, ready)
+            if ready > chronological:
+                chronological = ready
+            else:
+                ready = chronological
         fair_wake = False
         if wake:
             queue = waiting[wake]
@@ -1763,14 +1794,18 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             port, amount = ports[0]
             local = per_cu[cu]
             key = cu, port
-            if queue_for(ready, cta, index, key, local.get(port, 0.), wake):
+            if queue_for(ready, cta, index, key, local[port], wake):
                 continue
             local[port] = ready + amount
             if waiting[key]:
                 wake_at(local[port], key)
         elif ports:
             local = per_cu[cu]
-            start = max(ready, max(local.get(port, 0.) for port, _ in ports))
+            start = ready
+            for port, _ in ports:
+                available = local[port]
+                if available > start:
+                    start = available
             if calendar and start > calendar[0][0]:
                 heapq.heappush(calendar, (start, cta, index, ''))
                 continue
@@ -1800,7 +1835,7 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
     if active or inflight_fills or launched != blocks:
         raise ValueError('Device replay did not retire every scheduled CTA')
     finish = max(end, buffer_feed_free, max(device.values(), default=0.),
-                 max((max(cu.values(), default=0.) for cu in per_cu), default=0.))
+                 max((max(cu, default=0.) for cu in per_cu), default=0.))
     proof={'mode': 'streaming_device_ports', 'scheduled_ctas': launched * replicas,
                     'active_cus': compute_units * replicas, 'scheduled_events': scheduled_events * replicas,
                     'contract': 'deterministic ready-time FIFO device service; CU-local issue/LDS clocks remain separate'}
