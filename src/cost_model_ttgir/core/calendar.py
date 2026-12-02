@@ -16,7 +16,7 @@ from .algebra import (COUNTER_MAX, Flow, Loop, Schedule, Work, counter_limits,
 from .clock_compaction import defer_zero_joins
 from .clock_rows import (BLOCK_BITS, BLOCK_SIZE, ClockInputs, ClockRow, ClockRows, active_indices,
                          block_origins, contract_dense_row, contraction_cost, successor_links)
-from .resident_bound import cu_resident_is_bounded
+from .resident_bound import cu_refill_is_bounded, cu_resident_is_bounded, refill_envelope
 from .source_read_reuse import ReadScope, immutable_footprint_bound
 from .source_relative_reads import private_read_covers
 from .source_vmem_response import ORDERED_RAW_REPORTS
@@ -908,18 +908,28 @@ def prepare_cu_replay(domains, blocks, resident, *, expose_loops=False, placemen
     weights = [weight for _, weight in domains]
     count, remainder = divmod(blocks, cohort)
     proof['mode'] = 'port_events'
-    classes = apportion_classes(weights, cohort)
+    initial_classes = apportion_classes(weights, cohort)
+    last_classes = apportion_classes(weights, remainder) if remainder else [0] * len(initial_classes)
+    classes = [count * n + tail for n, tail in zip(initial_classes, last_classes)]
     if cohort < blocks:
-        last_classes = apportion_classes(weights, remainder) if remainder else [0] * len(classes)
-        classes = [count * n + tail for n, tail in zip(classes, last_classes)]
         proof.update(mode='drained_port_event_cohorts', replayed_ctas_per_cohort=cohort)
     proof['representative_cu_ctas_by_launch_class'] = classes
 
     def run(ceiling=None):
-        if ceiling is not None and blocks == resident and not proof['opaque_control_scopes']:
-            slots = tuple(launch_classes(weights, blocks))
-            if cu_resident_is_bounded(selected.timelines, slots, placement, ceiling):
-                return None
+        proof.pop('refill_upper_bound_used', None)
+        envelope = None
+        if ceiling is not None and not proof['opaque_control_scopes']:
+            if blocks == resident:
+                slots = tuple(launch_classes(weights, blocks))
+                if cu_resident_is_bounded(selected.timelines, slots, placement, ceiling):
+                    return None
+            else:
+                batches = ((initial_classes, count),) + (((last_classes, 1),) if remainder else ())
+                envelope = refill_envelope(selected.timelines, classes, ceiling)
+                if envelope is not None and cu_refill_is_bounded(selected.timelines, batches, resident, ceiling,
+                                                                   envelope=envelope):
+                    proof['refill_upper_bound_used'] = 'busy ports and per-resident idle path upper bound'
+                    return None
         _, graphs = selected.compile()
         if ceiling is not None and ceiling >= 0.:
             # Limit the certificate, not the schedule. Once one class
@@ -936,7 +946,11 @@ def prepare_cu_replay(domains, blocks, resident, *, expose_loops=False, placemen
             else:
                 return None
         def dispatch():
-            score = replay_cohort(graphs, weights, cohort, resident, placement=placement)[0]
+            certificate = (envelope, ceiling) if envelope is not None and cohort == blocks else None
+            score = replay_cohort(graphs, weights, cohort, resident, placement=placement, certificate=certificate)[0]
+            if score is None:
+                proof['refill_upper_bound_used'] = 'remaining port and idle path bound after CTA retirement'
+                return None
             if cohort < blocks:
                 last = replay_cohort(graphs, weights, remainder, resident, placement=placement)[0] if remainder else 0.
                 score = count * score + last
@@ -1019,7 +1033,7 @@ def independent_single_cta(graph):
     return max(arrivals[-1], max(ends.values(), default=0.))
 
 
-def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
+def replay_cohort(graphs, weights, blocks, resident, *, placement=None, certificate=None):
     classes = iter(launch_classes(weights, blocks))
     calendar, active = [], {}
     launched = end = 0
@@ -1028,6 +1042,8 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
     variants, port_count = bind_port_indices(variants)
     ports = [0.] * port_count
     counts = apportion_classes(weights, blocks)
+    unfinished = list(counts) if certificate is not None else None
+    launched_class = {} if certificate is not None else None
     instructions = [ClockProgram.compile(graph, share_clocks=n >= 4, cut_events=(), pull=n <= 2)
                     if n > 1 or (n and isinstance(graph[0], ClockInputs)) else None
                     for graph, n in zip(graphs, counts)]
@@ -1039,6 +1055,8 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
             return
         graph = variants[kind][placement.slot_offset(slot) if placement else 0]
         active[launched] = clock_state(graph, instructions[kind], time, slot)
+        if launched_class is not None:
+            launched_class[launched] = kind
         heapq.heappush(calendar, (time, launched, 0))
         used_classes[kind] += 1
         launched += 1
@@ -1065,6 +1083,12 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
         if index == len(services) - 1:
             del active[cta]
             end = max(end, ready)
+            if certificate is not None:
+                unfinished[launched_class.pop(cta)] -= 1
+                envelope, ceiling = certificate
+                if ((active or launched < blocks) and
+                        envelope.bounds_at_retirement(unfinished, resident, end, max(ports, default=0.), ceiling)):
+                    return None, used_classes
             launch(ready, state.slot)
             continue
         for arrival, child in ready_successors(state, index, ready):

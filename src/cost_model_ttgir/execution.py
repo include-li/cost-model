@@ -89,6 +89,8 @@ def replay_result(kind, bindings, compute):
         cache.move_to_end(key)
         return pickle.loads(cache[key])
     result = compute()  # Exceptions/timeouts must never publish a result.
+    if result is None:
+        return None  # A context-specific dominance certificate is not an exact score.
     saved = pickle.dumps(result, protocol=5)
     cache[key] = saved
     session.replay_bytes += len(key) + len(saved)
