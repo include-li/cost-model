@@ -77,15 +77,19 @@ class FairMemoryQueue:
 class ConcurrentIngress:
     """Equal bandwidth among ready issuing-CU heads, in aggregate port ticks.
 
-    Time advances at 1 / number-of-heads in virtual service units. Flights
+    Time advances at 1 / active weight in virtual service units. Uniform
+    clients have unit weight; a replica group has its physical CU weight
+    and submits the same work units per constituent CU. Flights
     are not permuted within a CU. This yields the fluid-service clock without
     creating an event per cacheline or guessing any DRAM bank geometry.
     """
 
-    def __init__(self):
+    def __init__(self, weights=None):
         self.time = self.progress = 0.
         self.heads = []
         self.clients = {}
+        self.weights = weights
+        self.active_weight = 0
         self.sequence = count()
         self.finishes_at = float('inf')
 
@@ -98,7 +102,7 @@ class ConcurrentIngress:
     def _update_completion(self):
         # Only these transport mutations can change the next physical
         # completion. Local VALU/LDS events merely peek the same clock.
-        self.finishes_at = (self.time + max(0., self.heads[0][0] - self.progress) * len(self.heads)
+        self.finishes_at = (self.time + max(0., self.heads[0][0] - self.progress) * self.active_weight
                             if self.heads else float('inf'))
 
     def _push(self, issuer, amount):
@@ -108,12 +112,13 @@ class ConcurrentIngress:
         if amount <= 0. or now < self.time or now > self.finishes_at:
             raise ValueError('Transport must admit positive work before its next completion')
         if self.heads:
-            self.progress += (now - self.time) / len(self.heads)
+            self.progress += (now - self.time) / self.active_weight
         else:
             self.progress = 0.  # no service credit across idle intervals
         self.time = now
         queue = self.clients.get(issuer)
         if queue is None:
+            self.active_weight += 1 if self.weights is None else self.weights[issuer]
             self.clients[issuer] = deque(((amount, value),))
             self._push(issuer, amount)
         else:
@@ -129,5 +134,6 @@ class ConcurrentIngress:
             self._push(issuer, queue[0][0])
         else:
             del self.clients[issuer]
+            self.active_weight -= 1 if self.weights is None else self.weights[issuer]
         self._update_completion()
         return self.time, value

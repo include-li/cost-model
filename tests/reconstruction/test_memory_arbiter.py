@@ -1,10 +1,12 @@
 """Aggregate HBM admission keeps in-CU order and physical work accounting."""
 from dataclasses import replace
 import unittest
+from unittest.mock import patch
 
 from cost_model_ttgir.core.memory_arbiter import FairMemoryQueue, ConcurrentIngress
 from cost_model_ttgir.core.algebra import Work
-from cost_model_ttgir.core.calendar import replay_streaming_device
+from cost_model_ttgir.core.calendar import balanced_refill_population, replay_streaming_device
+from cost_model_ttgir.core.dispatch import WavePlacement
 
 
 class MemoryArbiterTests(unittest.TestCase):
@@ -57,6 +59,61 @@ class MemoryArbiterTests(unittest.TestCase):
 
 
 class ConcurrentIngressTests(unittest.TestCase):
+    def test_unequal_groups_arbitrate_by_physical_cu_not_virtual_actor(self):
+        channel = ConcurrentIngress((3, 1))
+        channel.enqueue(0., 0, 4., 'three CUs')
+        channel.enqueue(0., 1, 2., 'one CU')
+        self.assertEqual(channel.complete(), (8., 'one CU'))
+        self.assertEqual(channel.complete(), (14., 'three CUs'))
+        self.assertFalse(channel)
+
+    def test_balanced_refill_conserves_physical_ctas_and_hbm_work(self):
+        place = WavePlacement(4, 1, 1., max_ctas_per_cu=2)
+        work = Work(3., {'MEMORY_HBM': 1.}, writes=True)
+        domains = [([work], 1.)]
+        score, detail = replay_streaming_device(domains, 30, 8, 2, placement=place, fair_hbm_ingress=True)
+        self.assertGreaterEqual(score, 30.)
+        self.assertEqual(detail['balanced_cu_refill_groups'], ((2, 3), (6, 4)))
+        self.assertEqual(detail['active_cus'], 8)
+        self.assertEqual(detail['scheduled_ctas'], 30)
+        self.assertEqual(detail['device_port_work'], {'MEMORY_HBM': 30.})
+        self.assertLess(detail['reference_replay_events'], detail['reference_dispatch_events'] // 2)
+        self.assertIsNone(balanced_refill_population([12, 18], 8, 2, 2))
+        self.assertIsNone(balanced_refill_population([14], 8, 2, 2))
+
+    def test_calibrated_l2_intake_preserves_uniform_refills(self):
+        from cost_model_ttgir.core.source_cache_replay import Wire
+        from cost_model_ttgir.core.source_read_reuse import ReadScope
+        place = WavePlacement(4, 1, 1., max_ctas_per_cu=2)
+        wire = Wire(64, 8., read_key=('global:weights', (((), 0, 64),)), read_scope=ReadScope.LAUNCH,
+                    immutable_l2_bytes=64, l2_feed_ticks=.5)
+        work = Work(8., {'MEMORY_HBM': 3.}, reads=True, wire=wire)
+        _, detail = replay_streaming_device([([work], 1.)], 30, 8, 2, placement=place,
+                                            read_capacity=4096, l2_rate=.25, fair_hbm_ingress=True)
+        self.assertEqual(detail['identical_cu_replicas'], 2)
+        self.assertNotIn('balanced_cu_refill_groups', detail)
+        self.assertIn('paced L2', detail['balanced_refill_unavailable'])
+        self.assertGreater(detail['buffer_l2_feed_ticks'], 0.)
+        self.assertEqual(detail['scheduled_ctas'], 30)
+        private = replace(work, wire=replace(wire, read_scope=ReadScope.CTA))
+        _, detail = replay_streaming_device([([private], 1.)], 30, 8, 2, placement=place,
+                                            read_capacity=4096, l2_rate=.25, fair_hbm_ingress=True)
+        self.assertEqual(detail['balanced_cu_refill_groups'], ((2, 3), (6, 4)))
+        self.assertNotIn('balanced_refill_unavailable', detail)
+
+    def test_balanced_drains_preserve_the_two_physical_population_totals(self):
+        place = WavePlacement(4, 1, 1., max_ctas_per_cu=2)
+        domains = [([Work(3., {'MEMORY_HBM': 1.}, writes=True)], 1.)]
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 54):
+            _, detail = replay_streaming_device(domains, 218, 20, 2, allow_cohorts=True,
+                                                placement=place, fair_hbm_ingress=True)
+        self.assertEqual(detail['balanced_cu_refill_groups'], ((2, 10), (18, 11)))
+        self.assertEqual(detail['mode'], 'drained_streaming_device_cohorts')
+        self.assertEqual(detail['active_cus'], 20)
+        self.assertEqual(detail['scheduled_ctas'], 218)
+        self.assertEqual(detail['device_port_work'], {'MEMORY_HBM': 218.})
+        self.assertLessEqual(detail['reference_replay_events'], 54)
+
     def test_new_issuer_shares_remaining_service_not_the_completed_prefix(self):
         channel = ConcurrentIngress()
         channel.enqueue(0., 0, 10., 'long')
