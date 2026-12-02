@@ -301,6 +301,45 @@ class ReplayBoundary(unittest.TestCase):
         self.assertLessEqual(proof['replayed_dispatch_events'], 80)
         self.assertGreaterEqual(cost, 420.)
 
+    def test_repeated_full_cohort_fits_without_a_phantom_remainder(self):
+        placement = WavePlacement(4, 1, 4., max_ctas_per_cu=16)
+        a = [Work(5., {'MEMORY_HBM': 4.}, reads=True)]
+        b = [Work(8., {'MEMORY_HBM': 7.}, reads=True)]
+        domains = [(a, .75), (b, .25)]
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 96):
+            cost, proof = replay_streaming_device(domains, 128, 8, 4,
+                                                 allow_cohorts=True, placement=placement)
+        self.assertEqual(proof['mode'], 'drained_streaming_device_cohorts')
+        self.assertEqual(proof['cohort_classes'], (((24, 8), 4),))
+        self.assertEqual(proof['scheduled_ctas'], 128)
+        self.assertEqual(proof['reference_replay_events'], 96)
+        self.assertEqual(proof['device_port_work']['MEMORY_HBM'], 608.)
+        self.assertGreaterEqual(cost, 608.)
+        # An actual admission budget shortfall must not fake residency.
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 95):
+            cost, proof = replay_streaming_device(domains, 128, 8, 4,
+                                                 allow_cohorts=True, placement=placement)
+        self.assertIsNone(cost)
+        self.assertEqual(proof['reason_code'], 'event_budget')
+
+    def test_full_device_refill_retime_keeps_the_paid_byte_floor(self):
+        cal = SimpleNamespace(cache_knees={}, contract=GFX936)
+        domains = [([Work(20., {'MEMORY_HBM': 4.}, reads=True)], 1.)]
+        placement = WavePlacement(4, 1, 1.)
+        device = {'mode': 'streaming_device_ports', 'scheduled_ctas': 4,
+                  'expanded_iterations': 0, 'overlapped_cold_read_responses': 4}
+        # Isolate composition from the synthetic calendar. A witnessed RAW
+        # retime disposes of the old cold dependency clock, not its bytes.
+        target = 'cost_model_ttgir.core.source_launch.device_stream'
+        for mode, reads, expected in (('streaming_device_ports', 4, 16.),
+                                      ('streaming_device_ports', 0, 40.),
+                                      ('drained_streaming_device_cohorts', 4, 40.)):
+            with self.subTest(mode=mode, reads=reads), patch(target, return_value=(12., dict(
+                    device, mode=mode, overlapped_cold_read_responses=reads))):
+                _, elapsed, _, proof = price_launch(cal, domains, (4,), 2, 1, None, placement=placement)
+                self.assertEqual(elapsed, expected)
+                self.assertEqual(proof['grid_memory_service_ticks']['MEMORY_HBM'], 16.)
+
     def test_replacement_cannot_drop_effects_outputs_or_port_work(self):
         load = Work(10., {'MEMORY_HBM': 4.}, outputs=('whole',), reads=True, memory='buffer')
         self.assertIsNone(proved_expansion(load, (replace(load, reads=False),), 'bad'))

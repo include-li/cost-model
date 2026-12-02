@@ -44,13 +44,13 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         coarse_domains=domains if packets['source_packet_events'] else None, without_wave_values=reduced,
         preparation=preparation)
     local_proof.update(used_packets(local_proof, packets, retained))
-    # A certified cold delivery overlap, like a qualified hot reply,
-    # changes a dependency clock. A separate local replay that anchors
-    # the full cold tail after byte service is not a lower bound for it.
-    # For this cold route require one resident window of physical CTAs;
-    # keep the existing conservative envelope for refill/cohort cases.
-    overlapped_cold = device.get('overlapped_cold_read_responses') and blocks_per_cu <= resident
-    replace_cold = (duration is not None and (device.get('l2_response_retimed_reads') or overlapped_cold)
+    # The local replay anchors the complete isolated cold RAW after byte
+    # service. That is not a lower bound on the joint clock when delivery
+    # overlaps transport, or when a cache fill shortens a RAW dependency.
+    # A complete (unreplicated, undrained) calendar witnesses real retire /
+    # refill order, not just the placement of its initial resident window.
+    replace_cold = (duration is not None and
+                    (device.get('l2_response_retimed_reads') or device.get('overlapped_cold_read_responses'))
                     and device['mode'] == 'streaming_device_ports' and device['scheduled_ctas'] == blocks
                     and not local_proof.get('opaque_control_scopes')
                     and local_proof.get('mode') in ('single_cta', 'port_events')
@@ -63,7 +63,7 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
     bounds = {}
     if duration is not None:
         bounds['device'] = duration
-    if not credited and not replace_cold:
+    if not credited:
         bounds['grid_memory'] = port
     if compact and replace_cold:
         local = None
