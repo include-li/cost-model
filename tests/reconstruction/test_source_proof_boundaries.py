@@ -220,11 +220,21 @@ class ReplayBoundary(unittest.TestCase):
         facts = [replay_streaming_device([(nodes, 1.)], 32, 8, resident,
                                          placement=limits)[1]
                  for nodes, resident in ((thin, 1), (wide, 2))]
-        self.assertEqual([x['identical_cu_replicas'] for x in facts], [2, 2])
+        self.assertEqual([x['identical_cu_replicas'] for x in facts], [4, 4])
         self.assertEqual([x['scheduled_ctas'] for x in facts], [32, 32])
         self.assertEqual([x['device_port_work']['MEMORY_HBM'] for x in facts], [256., 256.])
         _, exact = replay_streaming_device([(wide, 1.)], 16, 8, 1, placement=limits)
         self.assertNotIn('identical_cu_replicas', exact)
+
+    def test_refill_grouping_preserves_class_integrality_and_an_independent_issuer(self):
+        from cost_model_ttgir.core.calendar import launch_window_replicas
+        # Physical 80 CUs, 16 slots each. A regular large grid can keep
+        # every CU occupied without requiring 80 independent CPU calendars.
+        self.assertEqual(launch_window_replicas((2048,), 80, 16), 16)
+        self.assertEqual(launch_window_replicas((2047, 1), 80, 16), 1)
+        self.assertEqual(launch_window_replicas((1920, 128), 80, 16), 16)
+        self.assertEqual(launch_window_replicas((1600,), 80, 16), 40)
+        self.assertEqual(launch_window_replicas((1280,), 80, 16), 1)
 
     def test_identical_cu_replicas_charge_and_return_each_request(self):
         work = Work(10., {'MEMORY_HBM': 4.}, reads=True)

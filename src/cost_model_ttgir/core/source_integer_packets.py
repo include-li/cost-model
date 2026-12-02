@@ -10,7 +10,8 @@ from .source_wave_frontier import _same_wave_view
 # These operations commute with projection modulo 2**32. In particular
 # signed/unsigned comparisons, right shifts, division and effects do not.
 _LOW_WORD = frozenset(('arith.addi', 'arith.subi', 'arith.muli', 'arith.andi', 'arith.ori', 'arith.xori',
-                       'tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.trans', 'tt.reshape'))
+                       'arith.select', 'tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.trans',
+                       'tt.reshape', 'tt.join', 'tt.split'))
 _FUSE_VIEWS = frozenset(('tt.broadcast', 'tt.expand_dims', 'tt.trans'))
 _VIEWS = frozenset(('tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.trans', 'tt.reshape',
                     'ttg.convert_layout', 'arith.extui', 'arith.extsi', 'arith.trunci'))
@@ -29,8 +30,20 @@ _PATTERNS = {
 class IntegerPackets:
     selected: dict
     absorbed: frozenset
+    low_words: frozenset
 
     def plan(self, op, original):
+        # i64 lowers to a pair of registers. Selecting sub0 needs no
+        # VALU/SALU add, and a dead high extension word is not issued.
+        # Keep the value's producer edge even though this cast is free.
+        if op.opcode in ('arith.trunci', 'arith.extsi', 'arith.extui') and len(op.operands) == len(op.results) == 1:
+            source, result = op.operands[0], op.results[0]
+            a, b = source.typ, result.typ
+            if (a.shape, a.layout) == (b.shape, b.layout) and (
+                    op.opcode == 'arith.trunci' and (a.element, b.element) == ('i64', 'i32')
+                    or op.opcode != 'arith.trunci' and (a.element, b.element) == ('i32', 'i64')
+                    and result.uid in self.low_words):
+                return Plan(integer_alias=source.uid, reason='GFX9 integer subregister: only the low 32 bits are used.')
         if op.uid in self.absorbed:
             # Keep the original operand SSA edge through the zero-work
             # intermediate. It is not a literal or a dropped dependency.
@@ -41,16 +54,19 @@ class IntegerPackets:
 def low_word_users(program, users):
     """All uses must read the low word, through the typed source SSA only."""
     narrowed = set()
+    def low_use(use):
+        if use.opcode == 'arith.trunci':
+            return len(use.results) == 1 and use.results[0].typ.element == 'i32'
+        return bool(use.opcode in _LOW_WORD and use.results and all(
+            value.uid in narrowed or not users.get(value.uid) for value in use.results))
+
     for op in reversed(program.operations):
-        if len(op.results) != 1 or op.results[0].typ.element != 'i64':
-            continue
-        uid = op.results[0].uid
-        observed = users.get(uid, ())
-        if observed and all(len(use.results) == 1 and (
-                use.opcode == 'arith.trunci' and use.results[0].typ.element == 'i32'
-                or use.opcode in _LOW_WORD and use.results[0].uid in narrowed)
-                for use, _ in observed):
-            narrowed.add(uid)
+        for value in op.results:
+            if value.typ.element != 'i64':
+                continue
+            observed = users.get(value.uid, ())
+            if observed and all(low_use(use) for use, _ in observed):
+                narrowed.add(value.uid)
     return narrowed
 
 
@@ -170,4 +186,4 @@ def prove_integer_packets(hw):
             selected[op.uid] = fused
             folded.add(inner.uid)
             break
-    return IntegerPackets(selected, frozenset(folded))
+    return IntegerPackets(selected, frozenset(folded), frozenset(low))
