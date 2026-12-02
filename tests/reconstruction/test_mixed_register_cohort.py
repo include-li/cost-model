@@ -42,3 +42,15 @@ class MixedRegisterCohort(TestCase):
                  'address_ranges':[{'terms':(), 'lower':64*i, 'upper':64*i+64}]} for i in range(2)]
         plan = NS(issue_packets=packets, geometry=rows)
         self.assertIsNone(mixed_register_cohort(plan, {0:128,1:64}, 128, 64, 0))
+
+    def test_affine_stride_refines_possible_abi_phases(self):
+        # PID*32 permits phase 32 even though the base is aligned to 64.
+        # There are two first fills in that phase, not only one in phase 0.
+        packets = [{'register_group':0}, {'register_group':1}]
+        spans = ((0,32), (32,48))
+        rows = [dict(register_group=r, waves=[{}], address_ranges_complete=True,
+                     address_ranges=[{'terms':(('program_id:0', 32),), 'lower':lo, 'upper':hi}])
+                for r, (lo, hi) in enumerate(spans)]
+        plan = NS(issue_packets=packets, geometry=rows)
+        self.assertEqual(mixed_register_cohort(plan, {0:64,1:64}, 128, 64, 0),
+                         ((64, 0, ()), (64, 0, (0,))))

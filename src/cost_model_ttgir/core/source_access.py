@@ -175,7 +175,7 @@ def mixed_register_cohort(plan, packet_bytes, first, alignment, delta):
     lines of every supported ABI phase for dependency safety.
     """
     packets = plan.issue_packets
-    if not 2 <= len(packets) <= 4 or alignment < 8:
+    if len(packets) < 2 or alignment < 8:
         return None
     rows = {row['register_group']:row for row in plan.geometry if 'register_group' in row and 'waves' in row}
     supports, upper, terms = [], [], None
@@ -194,9 +194,18 @@ def mixed_register_cohort(plan, packet_bytes, first, alignment, delta):
             support.append((span['lower']+delta, span['upper']+delta))
         supports.append(support)
         upper.append(packet_bytes[reg])
+    # The ABI alignment is only the base's phase set. An affine launch
+    # translation can reach more phases (e.g. 64B base + PID*16B).
+    step = gcd(64, alignment, *(scale for _, scale in terms))
+    # Bound line visits, not the number of registers: row-strided dword
+    # packets can touch the same few lines despite a long register burst.
+    # Count an upper bound per span before walking or building line maps.
+    visits = (64 // step) * sum((hi - lo + 126) // 64 for group in supports for lo, hi in group)
+    if visits > 16384:
+        return None
     maximum, owned = 0, None
     dependencies = [set() for group in supports]
-    for phase in range(0, 64, alignment):
+    for phase in range(0, 64, step):
         map_ = {}
         assigned = [0] * len(supports)
         for group, regions in enumerate(supports):
@@ -229,7 +238,7 @@ def price_buffer_cohort(hw, op, plan, region, width):
     an unresolved mask is budgeted as all feasible lanes, never assumed true.
     """
     local_capacity = hw.buffer_cohort_capacity
-    if (not local_capacity or hw.p.warps <= 1 or op.opcode != 'hcug.buffer_load'
+    if (not local_capacity or op.opcode != 'hcug.buffer_load'
             or not default_cache(op) or not region.complete or not region.spans
             or any(c.port != 'MEMORY_HBM' or c.conditional for c in plan.backing_charges)):
         return plan
@@ -265,20 +274,27 @@ def price_buffer_cohort(hw, op, plan, region, width):
             return plan
         packet_bytes[row['register_group']] = footprint
     intake = sum(packet_bytes.values())
-    if not 0 < intake < request:
+    if not 0 < intake <= request:
         return plan
-    first = _line_union(region.spans, gcd(formal_alignment, delta))
+    alignment = gcd(formal_alignment, delta)
+    first = _line_union(region.spans, alignment)
     if not first or first > intake:
+        return plan
+    mixed = mixed_register_cohort(plan, packet_bytes, first, alignment, delta) if first < intake else None
+    # If there is no inter-wave duplication to remove, only pay fewer
+    # cold bytes after proving which register packets provide the earlier
+    # fills. A fitting but unordered union is not by itself a reuse proof.
+    if intake == request and mixed is None:
         return plan
     old = plan
     plan = _replace_backing(hw, plan, (('HBM', first), ('L2', intake - first)), primitive)
-    if first < intake:
-        plan.mixed_cohort_quota = mixed_register_cohort(old, packet_bytes, first, gcd(formal_alignment, delta), delta)
+    plan.mixed_cohort_quota = mixed
     if first == intake and old.packet_quota is not None:
         from ..models.ttgir.memory_access import PacketQuota
         quotas = tuple(packet_bytes.get(row['register_group'], 0) for row in plan.issue_packets)
         plan.packet_quota = PacketQuota.certify(first, quotas, plan.issue_packets, plan.geometry)
     plan.geometry.append({'buffer_cohort_fill': {'wave_request_bytes': int(request), 'first_fill_bytes': first,
         'cohort_intake_bytes': intake, 'max_cohort_bytes': max(packet_bytes.values()), 'L1_capacity_bytes': local_capacity,
-        'contract': 'one CTA per CU, all-feasible affine packet union, preserved cold RAW'}})
+        'contract': 'one CTA per CU, all-feasible affine packet union, preserved cold RAW',
+        'register_fill_order_proved': mixed is not None}})
     return plan
