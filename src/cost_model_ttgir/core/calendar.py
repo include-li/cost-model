@@ -1048,26 +1048,42 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None):
 
 
 def device_cohorts(counts, event_counts, budget, initial_slots):
-    """Compress very large launches into drained cohorts of the same graph.
+    """Pack full resident windows without charging repeated shapes twice.
 
-    Distribute every class's *integer* launch count as evenly as possible.
-    At most one extra cohort shape per remainder is replayed, so neither a
-    rare edge class nor its share of device bytes goes missing.
+    Each cohort drains before the next. The integer class populations and
+    total physical port work survive compression; only one calendar per
+    distinct cohort shape is evaluated. In particular a regular launch can
+    fill a resident window even when a worst-case count of remainder shapes
+    would predict that none fits.
     """
-    variants = 1 + sum(n > 0 for n in counts)
-    if budget < variants:
+    population = sum(counts)
+    if not population or not budget:
         return ()
     load = sum(n * events for n, events in zip(counts, event_counts))
-    groups = max(2, math.ceil(load / (budget // variants)))
-    shares = [divmod(n, groups) for n in counts]
-    edges = sorted({0, groups, *(r for _, r in shares)})
-    batches = [(tuple(q + int(start < r) for q, r in shares), end - start)
-               for start, end in zip(edges, edges[1:])]
-    batches = [(sizes, repeat) for sizes, repeat in batches if sum(sizes)]
-    if (any(sum(sizes) < initial_slots for sizes, _ in batches) or
-            sum(sum(n * e for n, e in zip(sizes, event_counts)) for sizes, _ in batches) > budget):
+    minimum = max(2, (load + budget - 1) // budget)
+    maximum = population // max(1, initial_slots)
+    if minimum > maximum:
         return ()
-    return tuple(batches)
+
+    variants = 1 + sum(n > 0 for n in counts)
+    share = max(1, budget // variants)
+    conservative = min(maximum, max(minimum, (load + share - 1) // share))
+    # Most launch class vectors have only a few candidate window counts
+    # between these bounds. Bound the probe count on pathological grids;
+    # never size or materialize a replay graph during this search.
+    probe_end = min(conservative, minimum + 31)
+    probes = list(range(minimum, probe_end + 1))
+    if conservative > probe_end:
+        probes.append(conservative)
+    for groups in probes:
+        shares = [divmod(n, groups) for n in counts]
+        edges = sorted({0, groups, *(r for _, r in shares)})
+        batches = [(tuple(q + int(start < r) for q, r in shares), end - start)
+                   for start, end in zip(edges, edges[1:])]
+        if (all(sum(sizes) >= initial_slots for sizes, _ in batches) and
+                sum(sum(n * e for n, e in zip(sizes, event_counts)) for sizes, _ in batches) <= budget):
+            return tuple(batches)
+    return ()
 
 
 def cu_replicas(counts, compute_units, events, budget):
