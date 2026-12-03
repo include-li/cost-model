@@ -18,6 +18,7 @@ class UniformRead:
     raw_one_wave: float
     endpoint: float
     bank_work: float
+    dense_matched: bool = False
 
 
 def load(root, device, hashes, sha256, error):
@@ -63,7 +64,8 @@ def load(root, device, hashes, sha256, error):
             end=ends[w,'uniform',1]
             slope=(ends[w,'uniform',4]-end)/3
             if end>=one and 0<slope<=end:
-                profiles[w]=UniformRead(one,end,slope)
+                dense_matched = all(ends[w, 'uniform', n] == ends[w, 'lane_dense', n] for n in COUNTS[1:])
+                profiles[w]=UniformRead(one,end,slope,dense_matched)
     hashes[NAME+'/manifest.json']=sha256(manifest_file)
     hashes[NAME+'/samples.csv']=data_hash
     return profiles
@@ -77,16 +79,40 @@ def apply_uniform_price(cal, plan, waves):
     the calendar carries an earlier individual wave completion.
     """
     prof=getattr(cal,'lds_uniform_b128',{}).get(waves)
-    if (prof is None or plan.unknown or set(plan.demand)!={'LDS_MEMORY','LGKM'}
-            or not all(math.isfinite(x) for x in (prof.raw_one_wave,prof.endpoint,prof.bank_work))
-            or not 0<prof.bank_work<=prof.endpoint or not 0<prof.raw_one_wave<=prof.endpoint):
+    if prof is None or not _apply_price(plan, prof.raw_one_wave, prof.endpoint, prof.bank_work):
         return False
-    plan.demand['LDS_MEMORY']=prof.bank_work
-    if 'LDS_MEMORY' in plan.issue_demand:
-        plan.issue_demand['LDS_MEMORY']=prof.bank_work
-    plan.lds_completion_tail=prof.endpoint-prof.bank_work
-    plan.latency=prof.raw_one_wave
     plan.geometry.append({'uniform_b128_source':NAME, 'waves':waves,
                           'raw_floor_ticks':prof.raw_one_wave, 'group_endpoint_ticks':prof.endpoint,
                           'bank_work_ticks':prof.bank_work})
+    return True
+
+
+def apply_conflict_free_b128_price(cal, plan, waves, requests):
+    """Price a complete, conflict-free CTA read phase at a measured endpoint."""
+    profiles = getattr(cal, 'lds_uniform_b128', {})
+    group = profiles.get(waves)
+    solo = profiles.get(1)
+    if requests not in COUNTS[1:] or not (group and solo and group.dense_matched and solo.dense_matched):
+        return False
+    preceding = requests - 1
+    raw = solo.raw_one_wave + preceding * solo.bank_work
+    endpoint = group.endpoint + preceding * group.bank_work
+    bank_work = requests * group.bank_work
+    if not _apply_price(plan, raw, endpoint, bank_work):
+        return False
+    plan.geometry.append({'conflict_free_b128_source': NAME, 'waves': waves, 'requests_per_wave': requests,
+                          'raw_floor_ticks': raw, 'group_endpoint_ticks': endpoint, 'bank_work_ticks': bank_work})
+    return True
+
+
+def _apply_price(plan, raw, endpoint, bank_work):
+    if (plan.unknown or set(plan.demand) != {'LDS_MEMORY', 'LGKM'}
+            or not all(math.isfinite(x) for x in (raw, endpoint, bank_work))
+            or not 0 < bank_work <= endpoint or not 0 < raw <= endpoint):
+        return False
+    plan.demand['LDS_MEMORY'] = bank_work
+    if 'LDS_MEMORY' in plan.issue_demand:
+        plan.issue_demand['LDS_MEMORY'] = bank_work
+    plan.lds_completion_tail = endpoint - bank_work
+    plan.latency = raw
     return True

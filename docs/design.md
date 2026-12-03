@@ -137,6 +137,8 @@ HCU 的 MMAC lowering 按 batch、M、N 划分每个 wave 的独立累加器，�
 
 Wave64 和每 CU 四个 SIMD 采用 gfx936 公开资源配置。模型把逻辑 wave 的发射和 CU 的共享标量工作分开，混合及访存请求在已有发射量子上计可证明的共同入队，纯向量持续发射继续沿用已有 SIMD 价格。标量组的消费时钟包含最后一个参与 wave 的返回。公开 GCN 资料用于核对发射与返回的关系，数值来自仓库已有的同设备独立原语校准。[FlagGems 海光后端指南](https://flagos-ai.github.io/FlagGems/zh-cn/optimization/hygon/) · [AMD GCN CU 资源说明](https://rocm.docs.amd.com/projects/HIP/en/docs-7.1.1/understand/hardware_implementation.html) · [Vega ISA 等待语义](https://docs.amd.com/api/khub/documents/7wRUzLpZ~JcaXrupC32ZVA/content#page=31)
 
+共享布局交换的一个发布周期内，若所有 wave 有相同的一组 LDS 请求，单 wave 可以在该组的自身响应结束后交付寄存器。复用 scratch 的屏障和整次交换的统一完成点继续约束其生命周期。对全 CTA、逐相位无冲突的 `ds_read_b128` 短读组，采用已核对的 1 或 4 次请求窗口，要求相同 wave 数的 uniform 与 lane-dense 对照终点一致。例如何光 GPU3 的 4-wave 读组，1 和 4 次请求的实测终点为 80 和 176 ticks，因此四包的 bank 工作为 128 ticks、其后返回为 48 ticks，单波的原始响应下界为 108 ticks。 [LDS 原语样本](../data/prepared/reference/ttgir/calibration/lds_uniform_b128_gpu3/samples.csv)
+
 发射场景区分 CU 仲裁的一轮与同一 wave 所在 SIMD 的再次轮转。后者保留跨指令类别的发射间隔，同时允许其他 wave 使用就绪端口。无显式流水化的定次张量递推在逻辑 wave 已发射的边界上跨步；回包、计数器和跨步 SSA 数据仍由自己的完成边约束。整次启动只有一个地址与控制类别、每个活跃 CU 一个 CTA 且长递推超出展开预算时，紧凑循环按活跃 CU 的持续 HBM 份额执行同一个 max-plus 状态转移。端口排队传给下一步的实际数据消费者，整网格未折算的流量下界同时保留。公开 GCN 资料支持轮转与依赖机制，同设备校准和资源枚举提供数值，份额是可复现的调度场景。[AMD 的发射仲裁说明](https://rocm.docs.amd.com/projects/rocprofiler-compute/en/docs-6.2.2/conceptual/pipeline-descriptions.html) · [智源设备资源记录](../../../../flagos/HARDWARE.md)
 
 默认 raw-buffer 访问按每条实际 wave 请求收取发射工作，并单独计行传输。已有匹配的方向、宽度和相位几何时，使用独立批次的 drain 增量。store 的隔离确认和 backing 服务各有完成时钟，别名发布等两者。cold load 的完成同时受隔离 RAW 和实际传输后返回约束。后段返回价只用命中同一 opcode、寻址及策略的独立校准；暖路还需要完成的填充和容量证明。规则大网格的成组回放缺少共享复用或可重定时返回时，用每 CU 的持续带宽份额执行本地 CTA 日历，整网格的物理字节仍照全量计算。缓存身份或有条件的流式校准可以保留联合设备回放。
