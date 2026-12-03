@@ -133,6 +133,8 @@ HCU 的 MMAC lowering 按 batch、M、N 划分每个 wave 的独立累加器，�
 
 对默认 `global_store_short` 的单 wave 对照，16 次请求从每包 2 行变为 64 行时，发射段中位数从 1,308 变为 1,320 ticks，发射后的 drain 从 416 变为 1,420 ticks。匹配相同指令和几何时，发射因子使用独立实测的 1,320 / 1,308，VMEM 发射、backing 和响应继续分别计价。 [原语证据](../data/prepared/reference/ttgir/calibration/vmem_enqueue_topology_gpu4.json)
 
+对默认 `global_load_ushort`，16 条单 wave 冷请求在每包 2 行、8 行 8 个半波事务、8 行 16 个半波事务三个场景的发射段中位数为 804、812、824 ticks。对应 drain 为 600、752、968 ticks。相同几何取实测发射比，背后服务和返回仍走各自的时钟。 [窄读证据](../data/prepared/reference/ttgir/calibration/vmem_load_enqueue_topology.json)
+
 Wave64 和每 CU 四个 SIMD 采用 gfx936 公开资源配置。模型把逻辑 wave 的发射和 CU 的共享标量工作分开，混合及访存请求在已有发射量子上计可证明的共同入队，纯向量持续发射继续沿用已有 SIMD 价格。标量组的消费时钟包含最后一个参与 wave 的返回。公开 GCN 资料用于核对发射与返回的关系，数值来自仓库已有的同设备独立原语校准。[FlagGems 海光后端指南](https://flagos-ai.github.io/FlagGems/zh-cn/optimization/hygon/) · [AMD GCN CU 资源说明](https://rocm.docs.amd.com/projects/HIP/en/docs-7.1.1/understand/hardware_implementation.html) · [Vega ISA 等待语义](https://docs.amd.com/api/khub/documents/7wRUzLpZ~JcaXrupC32ZVA/content#page=31)
 
 发射场景区分 CU 仲裁的一轮与同一 wave 所在 SIMD 的再次轮转。后者保留跨指令类别的发射间隔，同时允许其他 wave 使用就绪端口。无显式流水化的定次张量递推在逻辑 wave 已发射的边界上跨步；回包、计数器和跨步 SSA 数据仍由自己的完成边约束。整次启动只有一个地址与控制类别、每个活跃 CU 一个 CTA 且长递推超出展开预算时，紧凑循环按活跃 CU 的持续 HBM 份额执行同一个 max-plus 状态转移。端口排队传给下一步的实际数据消费者，整网格未折算的流量下界同时保留。公开 GCN 资料支持轮转与依赖机制，同设备校准和资源枚举提供数值，份额是可复现的调度场景。[AMD 的发射仲裁说明](https://rocm.docs.amd.com/projects/rocprofiler-compute/en/docs-6.2.2/conceptual/pipeline-descriptions.html) · [智源设备资源记录](../../../../flagos/HARDWARE.md)

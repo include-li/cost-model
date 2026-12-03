@@ -113,6 +113,16 @@ class CampaignCalibrationTests(unittest.TestCase):
         self.assertAlmostEqual(store['factor'], 1320 / 1308)
         self.assertIn('vmem_enqueue_topology_gpu4.json', store['source'])
 
+    def test_global_ushort_load_uses_measured_enqueue_at_equal_geometry(self):
+        hardware = Hardware(self.ttgir)
+        for phases, ticks in ((8, 812), (16, 824)):
+            with self.subTest(phases=phases):
+                load = hardware.topology(2, active_lanes=64, lines=8, cache='HBM',
+                                         phase32_lines=phases, path='global')
+                self.assertEqual(load['evidence'], 'measured_exact_geometry')
+                self.assertAlmostEqual(load['factor'], ticks / 804)
+                self.assertIn('vmem_load_enqueue_topology.json', load['source'])
+
 
 class PrimitiveContractTests(unittest.TestCase):
     def test_corrupt_primitive_proof_is_rejected(self):

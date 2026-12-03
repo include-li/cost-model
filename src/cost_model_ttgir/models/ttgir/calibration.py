@@ -94,7 +94,10 @@ class Calibration:
         self.device=device if device is not None else json.loads(hardware.read_text())
         names=('lane_local/lane_summary.csv','wave_cross_lane/wave_summary.csv','mma/stats.csv','global_cache_lds/current/lds_core_performance.csv','global_cache_lds/current/lds_extended_performance.csv','global_cache_lds/current/lds_phase_model.csv','global_cache_lds/current/lds_throughput.csv','global_cache_lds/current/cache_capacity_curve.csv','global_cache_lds/current/global_dependent_latency.csv','global_cache_lds/current/global_bandwidth.csv','buffer_global/issue_summary.csv','buffer_global/issue_batches.csv','buffer_global/load_latency.csv','buffer_global/topology_summary.csv','buffer_global/active_lane_summary.csv','buffer_global/alignment_summary.csv','buffer_global/multiwave_summary.csv','barrier_waitcnt/current/barrier_base.csv')
         self.tables,self.hashes,self.measurement_contract=load_tables(self.root,names,InputError)
-        self.enqueue_topology = read_enqueue_topology(self, hardware.parent/'vmem_enqueue_topology_gpu4.json', InputError)
+        self.enqueue_topology = (
+            read_enqueue_topology(self, hardware.parent/'vmem_enqueue_topology_gpu4.json', InputError)
+            + read_enqueue_topology(self, hardware.parent/'vmem_load_enqueue_topology.json', InputError)
+        )
         self.buffer_l2_feed = load_buffer_l2_feed(self.root, self.hashes, self.device, InputError)
         self.buffer_wide_default_reply = load_wide_reply(reference_root()/'calibration'/wide_reply_asset,
                                                         self.device,self.hashes,sha256,InputError)

@@ -1,0 +1,126 @@
+{
+  "schema": "gfx936-vmem-enqueue-topology.v1",
+  "unit": "clock64_timer_tick",
+  "target": "gfx936",
+  "wave_size": 64,
+  "pci": "0000:85:00.0",
+  "independent_of_operator_timings": true,
+  "source_sha256": "311af198306b6ec51fbc52a4ab8180c62c2ffa4f886eb9ff6f66dbd976a7fc00",
+  "assembly_sha256": "f746d06512ec3f1bf21fceedc4fc25323550fd31a9f1318ccab5d53050037b50",
+  "measurements": [
+    {
+      "geometry": {
+        "path": "global",
+        "op": "load",
+        "state": "HBM",
+        "width_bytes": 2,
+        "active_lanes": 64,
+        "pattern": "contiguous",
+        "lane_stride": 2,
+        "base_mod_64": 0,
+        "lines_touched": 2,
+        "phase32_lines_touched": 2,
+        "instructions": 16
+      },
+      "issue_ticks": [
+        872,
+        868,
+        796,
+        824,
+        792,
+        804,
+        276,
+        868,
+        276
+      ],
+      "total_ticks": [
+        1508,
+        1668,
+        1568,
+        1424,
+        1368,
+        1380,
+        860,
+        1728,
+        872
+      ],
+      "raw_sha256": "d174bde5d6c0cdb7cc6da822a2c789ddec77758d9d3c330af4565f7e1b2789a1"
+    },
+    {
+      "geometry": {
+        "path": "global",
+        "op": "load",
+        "state": "HBM",
+        "width_bytes": 2,
+        "active_lanes": 64,
+        "pattern": "grouped",
+        "lane_stride": 2,
+        "base_mod_64": 0,
+        "lines_touched": 8,
+        "phase32_lines_touched": 8,
+        "instructions": 16
+      },
+      "issue_ticks": [
+        780,
+        784,
+        840,
+        836,
+        860,
+        832,
+        812,
+        788,
+        756
+      ],
+      "total_ticks": [
+        1500,
+        1540,
+        1572,
+        1572,
+        1640,
+        1592,
+        1564,
+        1540,
+        1696
+      ],
+      "raw_sha256": "9f868b4ec1858dc1c90001b2dd01ac2365b6dac18909aa82e800b54080188e18"
+    },
+    {
+      "geometry": {
+        "path": "global",
+        "op": "load",
+        "state": "HBM",
+        "width_bytes": 2,
+        "active_lanes": 64,
+        "pattern": "interleaved",
+        "lane_stride": 2,
+        "base_mod_64": 0,
+        "lines_touched": 8,
+        "phase32_lines_touched": 16,
+        "instructions": 16
+      },
+      "issue_ticks": [
+        940,
+        836,
+        812,
+        780,
+        824,
+        812,
+        816,
+        856,
+        856
+      ],
+      "total_ticks": [
+        1908,
+        1768,
+        1788,
+        2036,
+        1864,
+        1756,
+        1756,
+        1792,
+        2076
+      ],
+      "raw_sha256": "2faa48d2d951e1b2476db1c0c2892b0811f98c440188ec9cf19e48c5ea0bbea6"
+    }
+  ]
+}
