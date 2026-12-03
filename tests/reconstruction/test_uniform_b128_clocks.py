@@ -2,11 +2,25 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_ttgir.models.ttgir.lds_broadcast_calibration import UniformRead, apply_uniform_price
+from cost_model_ttgir.models.ttgir.lds_broadcast_calibration import (
+    UniformRead, apply_conflict_free_b128_price, apply_uniform_price,
+)
 from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 class UniformB128Tests(unittest.TestCase):
+    def test_four_conflict_free_reads_use_the_matched_waited_endpoint(self):
+        p = Plan(latency=62., demand={'LGKM': 84., 'LDS_MEMORY': 272.}, issue_demand={'LGKM': 84.})
+        cal = SimpleNamespace(lds_uniform_b128={1: UniformRead(60., 60., 16., True),
+                                              4: UniformRead(60., 80., 32., True)})
+        self.assertFalse(apply_conflict_free_b128_price(cal, p, 2, 4))
+        self.assertFalse(apply_conflict_free_b128_price(cal, p, 4, 2))
+        self.assertTrue(apply_conflict_free_b128_price(cal, p, 4, 4))
+        self.assertEqual(p.issue_demand, {'LGKM': 84.})
+        self.assertEqual(p.demand['LDS_MEMORY'], 128.)
+        self.assertEqual(p.latency, 108.)
+        self.assertEqual(p.lds_completion_tail, 48.)
+
     def test_preserves_enqueue_and_separates_group_endpoint_from_raw_floor(self):
         p=Plan(latency=62.,demand={'LGKM':64.,'LDS_MEMORY':288.},issue_demand={'LGKM':64.,'LDS_MEMORY':288.})
         cal=SimpleNamespace(lds_uniform_b128={8:UniformRead(44.,72.,32.)})

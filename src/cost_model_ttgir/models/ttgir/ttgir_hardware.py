@@ -96,8 +96,8 @@ class Plan:
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
     wave_state_release_step: int | None = None  # phase containing the last wave-private state read
     scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
-    layout_scratch_wave_read: bool = False  # Single homogeneous destination packet after publication
-    layout_scratch_wave_store: bool = False  # Single homogeneous source packet before publication
+    layout_scratch_wave_read: bool = False  # Homogeneous destination burst after publication
+    layout_scratch_wave_store: bool = False  # Homogeneous source burst before publication
     atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
     ticket_store: object = None  # bound counter lifetime and unique 32-bit LDS word indices
     oob_buffer_report: bool = False  # full packet(s), raw-buffer enqueue; no backing access
@@ -973,6 +973,7 @@ class HardwareInference:
         # not a list of drained single-request calibration scenes.
         from .ttgir_lds_requests import append_packet, issue_bursts, packet_profiles
         from .ttgir_local_lds import ds_opcode
+        from .lds_broadcast_calibration import apply_conflict_free_b128_price
         directions = {True: defaultdict(list), False: defaultdict(list)}
         phase_evidence = []
         for is_store, layout in ((True, a), (False, b)):
@@ -989,17 +990,23 @@ class HardwareInference:
         def phase(plan):
             out.add(plan)
             out.ordered_phases.append(plan)
+        owners = tuple(range(self.p.warps))
         for repetition in range(exchange.repetition_count):
             if repetition and not wave_shared:
                 phase(self.primitive('s_barrier', 'barrier'))
             for is_store in (True, False):
-                phase(issue_bursts(self, 'lds_store' if is_store else 'lds_load',
-                                   directions[is_store][repetition]))
+                bursts = directions[is_store][repetition]
+                plan = issue_bursts(self, 'lds_store' if is_store else 'lds_load', bursts)
+                if not is_store and len(bursts) == 1 and self.p.target == 'hip:gfx936':
+                    burst, count = bursts[0]
+                    if (burst.opcode == 'ds_read_b128' and burst.owners == owners
+                            and burst.phases and all(degree == 1 for degree in burst.phases)):
+                        apply_conflict_free_b128_price(self.cal, plan, self.p.warps, count)
+                phase(plan)
                 if is_store and not wave_shared:
                     phase(self.primitive('s_barrier', 'barrier'))
         if (self.p.target == 'hip:gfx936' and self.p.wave_size == 64 and self.p.warps > 1
                 and not wave_shared and exchange.repetition_count == 1):
-            owners = tuple(range(self.p.warps))
             def homogeneous(bursts):
                 return len(bursts) == 1 and bursts[0][0].owners == owners
 
