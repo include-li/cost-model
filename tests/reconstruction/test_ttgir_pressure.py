@@ -74,3 +74,18 @@ class TTGIRPressure(unittest.TestCase):
         program = SimpleNamespace(root=SimpleNamespace(blocks={}, operations=(loop,)))
         self.assertEqual(pressure_trace(program, lambda x: x, {1: 4, 2: 2, 3: 2}, 6, lambda _: False), {
             11: SpillEvent(after=((3, 2),)), 12: SpillEvent(reloads=((3, 2),))})
+
+    def test_child_frame_includes_materialized_inputs_read_from_parent(self):
+        typ = SimpleNamespace(shape=(256,), pointer=False, element='bf16', storage='register')
+        parent_value, child_value = (SimpleNamespace(uid=i, typ=typ) for i in (1, 2))
+        parent_load = SimpleNamespace(uid=10, opcode='tt.load', operands=(), results=(parent_value,), regions=())
+        body = [
+            SimpleNamespace(uid=12, opcode='tt.load', operands=(), results=(child_value,), regions=()),
+            SimpleNamespace(uid=13, opcode='tt.store', operands=(child_value,), results=(), regions=()),
+            SimpleNamespace(uid=14, opcode='tt.store', operands=(parent_value,), results=(), regions=()),
+        ]
+        branch = SimpleNamespace(uid=11, opcode='scf.if', regions=(SimpleNamespace(blocks={}, operations=body),))
+        program = SimpleNamespace(root=SimpleNamespace(blocks={}, operations=(parent_load, branch)),
+                                  operations=[parent_load, branch, *body])
+        self.assertEqual(pressure_trace(program, lambda x: x, {1: 4, 2: 4}, 6, lambda _: False), {
+            12: SpillEvent(after=((1, 2),)), 14: SpillEvent(reloads=((1, 2),))})

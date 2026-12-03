@@ -113,25 +113,35 @@ def can_trace_pressure(program):
     return next(_straight_line_regions(program.root), None) is not None
 
 
+def _payload_roots(values, root, sizes):
+    return {root(v.uid) for v in values if v.typ.shape and not v.typ.pointer and v.typ.element != 'i1'
+            and v.typ.storage == 'register' and sizes.get(root(v.uid), 0) > 0}
+
+
 def pressure_trace(program, root, sizes, capacity, free_alias):
     """Build independent straight-line traces, without joining branch liveness."""
+    materialized = set()
+    for op in getattr(program, 'operations', program.root.operations):
+        if not free_alias(op) and op.opcode in PACKED_DATA:
+            materialized.update(_payload_roots(op.results, root, sizes))
     traces = {}
     for region in _straight_line_regions(program.root):
         operations = [op for op in region.operations if not free_alias(op)]
-        traces.update(_trace_region(region, operations, root, sizes, capacity))
+        traces.update(_trace_region(region, operations, root, sizes, capacity, materialized))
     return traces
 
 
-def _trace_region(region, operations, root, sizes, capacity):
-    tracked = set()
-    def packed(values):
-        return {root(v.uid) for v in values if v.typ.shape and not v.typ.pointer and v.typ.element != 'i1'
-                and v.typ.storage == 'register' and sizes.get(root(v.uid), 0) > 0}
-
-    # Only admit loop arguments whose physical payload participates in this
-    # frame. Outside values can be rematerialized or sunk by the compiler.
-    live_inputs = packed(getattr(region, 'arguments', ()))
-    tracked.update(live_inputs)
+def _trace_region(region, operations, root, sizes, capacity, materialized):
+    # A value formed before a branch can be live on entry even if the region
+    # has no block arguments. Only data with a materializing producer gets
+    # this treatment; shape and address expressions remain rematerializable.
+    live_inputs = _payload_roots(getattr(region, 'arguments', ()), root, sizes)
+    written = set()
+    for op in operations:
+        imported = _payload_roots(op.operands, root, sizes) & materialized
+        live_inputs.update(imported - written)
+        written.update(root(v.uid) for v in op.results)
+    tracked = set(live_inputs)
     for op in operations:
         # Conversion/arithmetic of a packed data payload can stay live
         # after the load itself dies. Ignoring it models cheap/free
@@ -141,7 +151,7 @@ def _trace_region(region, operations, root, sizes, capacity):
         derived = (op.opcode in PACKED_ARITH or op.opcode.startswith('math.')) and any(
             root(v.uid) in tracked for v in op.operands)
         if op.opcode in PACKED_DATA or derived:
-            tracked.update(packed(op.results))
+            tracked.update(_payload_roots(op.results, root, sizes))
     if sum(sizes[x] for x in tracked) <= capacity:
         return {}
 
