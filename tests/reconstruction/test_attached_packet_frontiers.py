@@ -7,6 +7,7 @@ from cost_model_ttgir.core.calendar import live_in
 from cost_model_ttgir.core.memory import Region
 from cost_model_ttgir.core.source_operand_frontier import _fragments
 from cost_model_ttgir.core.source_reduce_frontier import _locally_reduced, _square
+from cost_model_ttgir.core.source_wave_frontier import expose_wave_frontiers
 from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
 from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 from cost_model_ttgir.models.ttgir.ttgir_lds_requests import BankBurst
@@ -14,6 +15,43 @@ from cost_model_ttgir.models.ttgir.ttgir_local_lds import PacketLayout, SharedMa
 
 
 class LDSOperandFrontier(unittest.TestCase):
+    def test_wave_local_mmac_feeds_each_scratch_store_after_its_own_result(self):
+        def value(uid, shape, layout, element):
+            return SimpleNamespace(uid=uid, typ=SimpleNamespace(shape=shape, layout=layout, element=element))
+
+        a = value(1, (16, 32), 'A', 'f16')
+        b = value(2, (32, 32), 'B', 'f16')
+        c = value(3, (16, 32), 'C', 'f32')
+        result = value(4, (16, 32), 'C', 'f32')
+        dot = SimpleNamespace(opcode='tt.dot', uid=1, operands=(a, b, c), results=(result,))
+        cvt = SimpleNamespace(opcode='ttg.convert_layout', uid=2, operands=(result,))
+        layouts = {
+            'A': {'opIdx': 0, 'kWidth': 4, 'parent': 'C'},
+            'B': {'opIdx': 1, 'kWidth': 4, 'parent': 'C'},
+            'C': {'version': 3, 'mmacLayout': 1, 'isTransposed': False,
+                  'instrShape': [16, 16, 16], 'warpsPerCTA': [1, 2]},
+        }
+        hw = SimpleNamespace(p=SimpleNamespace(warps=2, operations=(dot, cvt),
+                             layouts=SimpleNamespace(fields=layouts.__getitem__, raw=lambda layout: layout)))
+        op_plan = Plan(lookups=[{'primitive': 'v_mmac_f32_16x16x16_f16',
+                                 'inferred_instructions_per_wave': 2}])
+        matrix = Work(21., {'MATRIX': 32.}, (1, 2, 3), (4,), source_operation=1,
+                      issue={'MATRIX': 32.}, wave_services=(('MATRIX', 0, 16.), ('MATRIX', 1, 16.)),
+                      source_lowering=(dot, op_plan))
+        phase = ('source-phase', 2, 0)
+        store = Work(42., {'LGKM': 16., 'LDS_MEMORY': 40.}, (4,), (phase,), source_operation=2,
+                     issue={'LGKM': 16., 'LDS_MEMORY': 40.}, completion={'LDS_MEMORY': 40.}, request='lgkm',
+                     wave_services=(('LGKM', 0, 8.), ('LGKM', 1, 8.)), lds_completion_tail=20.,
+                     scratch_begin=True, source_lowering=(cvt, Plan(layout_scratch_wave_store=True)))
+        fence = Work(4., inputs=(phase,), barrier=True, waits=(('lgkm', 0),), barrier_scope='lds_publication')
+        paired = expose_wave_frontiers(hw, [matrix, store, fence], [], 4)
+        compute, writes, finish = paired
+        self.assertEqual([node.outputs for node in compute.device_expansion.nodes[:2]],
+                         [(('wave-value', 4, 0),), (('wave-value', 4, 1),)])
+        self.assertEqual([node.inputs for node in writes.device_expansion.nodes[:2]],
+                         [(('wave-value', 4, 0),), (('wave-value', 4, 1),)])
+        self.assertEqual(finish.inputs, (phase,))
+
     def test_prefix_waits_for_bank_and_own_raw_without_releasing_tail(self):
         mem = Region('shared:7', (((), 0, 256),), True)
         before = Work(0., {'LDS_MEMORY': 30.})

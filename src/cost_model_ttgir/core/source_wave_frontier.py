@@ -12,6 +12,7 @@ from .source_atomic_packets import nonreturn_atomic_waves, returning_atomic_wave
 from .source_ticket_packets import expand_ticket_scatter
 from .source_circuits import wave_local_circuit, wave_local_shuffle
 from .source_lds_address import literal_lds_read_address
+from .source_operand_frontier import _mode as matrix_mode
 from .source_view_frontier import view_registers
 from .source_epilogue import _pure as pure_epilogue_prep
 from .source_register_pointwise import split_packet_pointwise
@@ -358,7 +359,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
     waves = hw.p.warps
     time_shared = waves > simds
     operations = {op.uid: op for op in hw.p.operations}
-    if (not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce', 'tt.atomic_rmw') for op in operations.values())
+    if (not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce', 'tt.atomic_rmw') or
+                                    (waves > 1 and op.opcode == 'tt.dot') for op in operations.values())
             and not any(w.wave_memory_release is not None or
                         (w.scratch_end and w.source_lowering is not None and
                          getattr(w.source_lowering[1], 'layout_scratch_wave_read', False)) for w in walk(nodes))):
@@ -374,6 +376,9 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
         bound, atomic_results, reduction_results, load_results = set(), set(), set(), set()
         register_ready = {}
         captured=set(captured)
+        scratch_inputs = {value for work in body if isinstance(work, Work) and work.scratch_begin
+                          and work.source_lowering is not None
+                          and work.source_lowering[1].layout_scratch_wave_store for value in work.inputs}
         out = []
         for position, work in enumerate(body):
             if isinstance(work, Loop):
@@ -518,12 +523,16 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             published = _published_scratch_read(op, work, out[-2] if len(out) > 1 else None)
             scratch_store = bool(previous and work.scratch_begin
                                  and _published_scratch_store(op, work, body, position, operations))
-            if not (time_shared or recipe or follows_atomic or published or scratch_store or follows_reduction or follows_load):
+            matrix = (waves > 1 and op.opcode == 'tt.dot' and plan is not None
+                      and (time_shared or previous or not scratch_inputs.isdisjoint(work.outputs))
+                      and matrix_mode(hw, work) is not None)
+            if not (time_shared or recipe or follows_atomic or published or scratch_store
+                    or follows_reduction or follows_load or matrix):
                 continue
             read = published or _scalar_lds_read(hw, op, work)
             lds_payload = read or scratch_store
             if not lds_payload and (work.memory or work.reads or work.writes or work.shared_allocations
-                                    or not _wave_local(hw, op, work)):
+                                    or not (matrix or _wave_local(hw, op, work))):
                 continue
             shared = {'LDS_MEMORY'} if lds_payload else set()
             issue = _partition(work, waves, shared)
@@ -533,7 +542,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             wave_issue = dict(issue, LDS_MEMORY=work.issue['LDS_MEMORY'] / waves) if lds_payload else issue
             completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if lds_payload else None
             stages = collective_steps(work, waves, issue, recipe) if recipe else None
-            if not (time_shared or stages or follows_atomic or published or scratch_store or follows_reduction or follows_load):
+            if not (time_shared or stages or follows_atomic or published or scratch_store
+                    or follows_reduction or follows_load or matrix):
                 continue
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
             recipe = WaveExpansion(work, waves, frozenset(previous), per_wave, issue, wave_issue,

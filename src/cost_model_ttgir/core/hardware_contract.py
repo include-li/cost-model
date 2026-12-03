@@ -117,6 +117,12 @@ class HardwareContract:
         waves = max(1, int(resource.get('num_waves', 1)))
         return min(self.occupancy(resource), self.simd_per_cu * slots // waves)
 
+    def single_cta_vgpr_capacity(self, waves):
+        """Per-wave VGPR budget when the fullest SIMD holds this CTA."""
+        wave_slots = (max(1, waves) + self.simd_per_cu - 1) // self.simd_per_cu
+        words_per_wave = self.vgpr_words_per_cu // (self.simd_per_cu * wave_slots * self.wave_size)
+        return min(GFX936_PACKED_VGPR_ADDRESSABLE, words_per_wave)
+
 
 GFX936 = HardwareContract().validate()
 
