@@ -1,9 +1,8 @@
 """A bounded TTGIR packed-register materialization witness.
 
-Each straight-line region has its own packed working set. Descriptors,
-address scaffolding and rematerializable values do not consume these slots.
-Loop-carried data enters its body as a live input, and each dynamic visit
-uses the same source materialization witness.
+Each straight-line region has its own packed working set. Loop-carried data
+and hoisted lane-index tables enter it as live inputs. Other address
+expressions remain rematerializable in the source witness.
 """
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -28,7 +27,7 @@ class SpillEvent:
     after: tuple = ()
 
 
-def packed_register_trace(operations, sizes, capacity, live_inputs=()):
+def packed_register_trace(operations, sizes, capacity, live_inputs=(), retained_indices=()):
     """Schedule whole SSA tile accesses with packed, partially evictable ranges.
 
     Each tuple is (op, touched slots, newly produced slots). Values are SSA:
@@ -40,10 +39,14 @@ def packed_register_trace(operations, sizes, capacity, live_inputs=()):
     for i, (_, operands, _) in enumerate(operations):
         for value in operands:
             uses[value].append(i)
+    for value in retained_indices:
+        uses[value].append(len(operations))  # Live at the surrounding loop boundary.
     if capacity < 1:
         raise ValueError('Register trace requires a positive capacity')
     live = {value: sizes[value] for value in live_inputs}
-    backing = {}
+    # Immutable indices can use backing initialized at the loop preheader.
+    # This body clock measures their private reloads at use.
+    backing = {value: sizes[value] for value in retained_indices}
     result = {}
 
     def evict(protected, to_fit=0):
@@ -113,25 +116,37 @@ def can_trace_pressure(program):
     return next(_straight_line_regions(program.root), None) is not None
 
 
+def loop_index_ranges(region, repeated=False):
+    """Lane-dependent range tables that the lowering can hoist across a loop."""
+    for op in region.operations:
+        if repeated and op.opcode == 'tt.make_range':
+            yield from op.results
+        for child in op.regions:
+            yield from loop_index_ranges(child, repeated or op.opcode in ('scf.for', 'scf.while'))
+
+
 def _payload_roots(values, root, sizes):
     return {root(v.uid) for v in values if v.typ.shape and not v.typ.pointer and v.typ.element != 'i1'
             and v.typ.storage == 'register' and sizes.get(root(v.uid), 0) > 0}
 
 
-def pressure_trace(program, root, sizes, capacity, free_alias):
+def pressure_trace(program, root, sizes, capacity, free_alias, index_words=None):
     """Build independent straight-line traces, without joining branch liveness."""
     materialized = set()
     for op in getattr(program, 'operations', program.root.operations):
         if not free_alias(op) and op.opcode in PACKED_DATA:
             materialized.update(_payload_roots(op.results, root, sizes))
+    index_words = index_words or {}
+    if index_words:
+        sizes = {**sizes, **index_words}
     traces = {}
     for region in _straight_line_regions(program.root):
         operations = [op for op in region.operations if not free_alias(op)]
-        traces.update(_trace_region(region, operations, root, sizes, capacity, materialized))
+        traces.update(_trace_region(region, operations, root, sizes, capacity, materialized, index_words.keys()))
     return traces
 
 
-def _trace_region(region, operations, root, sizes, capacity, materialized):
+def _trace_region(region, operations, root, sizes, capacity, materialized, indices):
     # A value formed before a branch can be live on entry even if the region
     # has no block arguments. Only data with a materializing producer gets
     # this treatment; shape and address expressions remain rematerializable.
@@ -141,7 +156,7 @@ def _trace_region(region, operations, root, sizes, capacity, materialized):
         imported = _payload_roots(op.operands, root, sizes) & materialized
         live_inputs.update(imported - written)
         written.update(root(v.uid) for v in op.results)
-    tracked = set(live_inputs)
+    tracked = set(live_inputs) | indices
     for op in operations:
         # Conversion/arithmetic of a packed data payload can stay live
         # after the load itself dies. Ignoring it models cheap/free
@@ -158,9 +173,10 @@ def _trace_region(region, operations, root, sizes, capacity, materialized):
     def roots(values):
         return tuple(sorted({root(v.uid) for v in values} & tracked))
 
-    accesses = [(op.uid, roots(op.operands), roots(op.results)) for op in operations]
+    accesses = [(op.uid, roots(op.operands), tuple(value for value in roots(op.results) if value not in indices))
+                for op in operations]
     reads = {value for _, operands, _ in accesses for value in operands}
-    return packed_register_trace(accesses, sizes, capacity, sorted(live_inputs & reads))
+    return packed_register_trace(accesses, sizes, capacity, sorted((live_inputs & reads) | indices), indices)
 
 
 def width_adjusted_trace(program, recipe, scalar_load_roots, capacity):
@@ -172,10 +188,10 @@ def width_adjusted_trace(program, recipe, scalar_load_roots, capacity):
     """
     if recipe is None:
         return {}
-    roots, packed, loose, aliases = recipe
+    roots, packed, loose, aliases, index_words = recipe
     sizes = dict(packed)
     for uid in scalar_load_roots:
         value=roots[uid]
         if value in loose:
             sizes[value]=loose[value]
-    return pressure_trace(program,roots.__getitem__,sizes,capacity,lambda op:op.uid in aliases)
+    return pressure_trace(program,roots.__getitem__,sizes,capacity,lambda op:op.uid in aliases,index_words)

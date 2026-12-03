@@ -23,10 +23,21 @@ class SourceIntegerControls(unittest.TestCase):
             %z = arith.constant 0 : i32
             %one = arith.constant 1 : i32
             %two = arith.constant 2 : i32
+            %pid = tt.get_program_id x : i32
+            %base = arith.muli %pid, %two : i32
             %r = scf.for %group = %z to %two step %one iter_args(%prev = %z) -> (i32) {
-              %address = tt.addptr %ends, %group : !tt.ptr<i32>, i32
+              %index = arith.addi %base, %group : i32
+              %address = tt.addptr %ends, %index : !tt.ptr<i32>, i32
               %end = tt.load %address : !tt.ptr<i32>
               %delta = arith.subi %end, %prev : i32
+              %large = arith.cmpi sgt, %delta, %one : i32
+              scf.if %large {
+                scf.yield
+              }
+              %first = arith.cmpi eq, %delta, %two : i32
+              scf.if %first {
+                scf.yield
+              }
               %next = scf.for %iv = %z to %delta step %one iter_args(%cursor = %prev) -> (i32) {
                 %inc = arith.addi %cursor, %one : i32
                 scf.yield %inc : i32
@@ -38,10 +49,13 @@ class SourceIntegerControls(unittest.TestCase):
         }'''
         p = Reader(text).read()
         p.analysis_policy = dict(POLICY)
-        buffers = {'ends': fact([2, 5])}
+        buffers = {'ends': fact([2, 5, 3, 7])}
         instance = {'constant_arguments': buffers}
-        grid = (1, 1, 1)
-        check_control(p, instance, grid)
+        grid = (2, 1, 1)
+        certificate = check_control(p, instance, grid)
+        branch, mixed = [op for op in p.operations if op.opcode == 'scf.if']
+        self.assertEqual(certificate.branches, {branch.uid: True})
+        self.assertEqual(certificate.visits[mixed.uid], 4)
         with self.assertRaises(Unscorable):
             check_control(p, {}, grid)
         ev = Evaluator(p, pid=(0, 0, 0), grid=grid, static_memory=StaticMemory(buffers))

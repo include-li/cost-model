@@ -2,11 +2,22 @@
 import unittest
 from types import SimpleNamespace
 
+from cost_model_ttgir.core.hardware_contract import GFX936
 from cost_model_ttgir.core.source import scalar_narrow_load
 from cost_model_ttgir.models.ttgir.ttgir_pressure import SpillEvent, packed_register_trace, pressure_trace, width_adjusted_trace
 
 
 class TTGIRPressure(unittest.TestCase):
+    def test_cta_wave_capacity_respects_the_simd_register_file(self):
+        self.assertEqual(GFX936.single_cta_vgpr_capacity(8), 256)
+        self.assertEqual(GFX936.single_cta_vgpr_capacity(16), 192)
+
+    def test_hoisted_index_reloads_when_consumed_after_eviction(self):
+        accesses = [(10, (), (2,)), (11, (2,), ()), (12, (1,), ())]
+        trace = packed_register_trace(accesses, {1: 3, 2: 3}, 4,
+                                      live_inputs=(1,), retained_indices=(1,))
+        self.assertEqual(trace, {12: SpillEvent(reloads=((1, 2),))})
+
     def test_independent_ushort_lds_destinations_are_full_registers(self):
         value = SimpleNamespace(typ=SimpleNamespace(shape=(64,), bytes=2))
         op = SimpleNamespace(opcode='ttg.local_load', results=(value,))
@@ -64,7 +75,7 @@ class TTGIRPressure(unittest.TestCase):
         p=SimpleNamespace(root=SimpleNamespace(blocks={},operations=[
             op(10,'hcug.buffer_load',(),(a,)),op(11,'hcug.buffer_load',(),(b,)),
             op(12,'tt.store',(b,),()),op(13,'tt.store',(a,),())]))
-        recipe=({1:1,2:2},{1:2,2:2},{1:4,2:4},frozenset())
+        recipe=({1:1,2:2},{1:2,2:2},{1:4,2:4},frozenset(),{})
         self.assertEqual(width_adjusted_trace(p,recipe,[],4), {})
         self.assertEqual(width_adjusted_trace(p,recipe,[1],4),{
             11:SpillEvent(after=((1,2),)),13:SpillEvent(reloads=((1,2),))})

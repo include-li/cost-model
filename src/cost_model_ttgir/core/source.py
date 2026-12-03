@@ -20,7 +20,6 @@ from . import VERSION
 from .algebra import Work, Loop, Flow, phases, proved_expansion, work_totals
 from .dispatch import WavePlacement, wave_services
 from .hardware import Hardware, normalized_services
-from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
 from .memory import Region, from_geometry
 from .source_lds_address import share_lds_read_bases
 from .source_lds_read_packing import pack_scalar_lds_reads
@@ -89,6 +88,7 @@ def check_control(program, instance, grid):
     # address inference still needs a common induction range for each site.
     envelope = {}
     visits = Counter()
+    branch_outcomes = {}
     collect = False
     nested_series = False
 
@@ -145,6 +145,8 @@ def check_control(program, instance, grid):
                     continue
             if op.opcode == 'scf.if' and predicate is not None:
                 value = condition(predicate,ev)
+                if collect and branch_outcomes.setdefault(op.uid, value) != value:
+                    branch_outcomes[op.uid] = None
                 if value is not None:
                     index = 0 if value else 1
                     if index < len(op.regions):
@@ -168,6 +170,7 @@ def check_control(program, instance, grid):
         certificate = SimpleNamespace(
             loops=envelope if valid else {},
             visits={op.uid: visits[op.uid] for op in program.operations} if valid else {},
+            branches={uid: value for uid, value in branch_outcomes.items() if value is not None} if valid else {},
         )
     if len(cache) >= 64:
         cache.pop(next(iter(cache)))
@@ -604,7 +607,8 @@ def materialization_pressure(hw, nodes, evidence):
     if recipe is None:
         return nodes, None
     scalar=getattr(hw,'scalar_pressure_loads',())
-    events=width_adjusted_trace(hw.p,recipe,scalar,GFX936_PACKED_VGPR_ADDRESSABLE)
+    capacity = hw.cal.contract.single_cta_vgpr_capacity(hw.p.warps)
+    events=width_adjusted_trace(hw.p,recipe,scalar,capacity)
     if not events:
         return nodes, None
     private = {}
@@ -850,6 +854,12 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                 # even when its arithmetic does not consume the loaded value.
                 guard=replace(op,opcode='cf.cond_br',results=[],regions=[])
                 nodes.extend(extract(hw,SimpleNamespace(blocks={},operations=[guard]),evidence,multiplier))
+                predicate = getattr(hw, 'fixed_branch_outcomes', {}).get(op.uid)
+                if predicate is not None:
+                    evidence['conditional_controls'].append({'line': op.source_line, 'kind': 'scf.if',
+                        'taken_arm': 0 if predicate else 1,
+                        'contract': 'same arm at every reachable visit of the fixed case'})
+            if predicate is None:
                 branches=[];facts=[]
                 for index in range(2):
                     child=hw.runtime_context({},hw.eval.evaluation_epoch+((op.uid,'branch',index),))
@@ -1054,6 +1064,7 @@ def score_stage(model, record, instance, grid):
             # derived from all launch points and all nested scalar states;
             # this does not pick the first CTA or guess a runtime trip count.
             hw.fixed_loop_envelope = certificate.loops
+            hw.fixed_branch_outcomes = certificate.branches
         hw.pressure_recipe = kernel.pressure_recipe
         hw.service_waves=effective_waves
         hw.immutable_read_scopes = read_scopes
