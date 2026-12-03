@@ -115,6 +115,12 @@ fast/evidence 使用相同评分和选择；fast 保留逐候选紧凑记录，e
 
 ## gfx936 的发射与访存完成
 
+HCU 的 MMAC lowering 按 batch、M、N 划分每个 wave 的独立累加器，每组沿 K 建立真正的结果依赖。给定独立累加器数 `A`、K 轮数 `K`、发射间隔 `I` 和单链返回时间 `D`，用 `(K - 1) × max(D, A × I) + (A - 1) × I + D` 计算末个结果的就绪时间。`A × K × I` 仍作为该 wave 的矩阵发射端口工作量。尾部小于整块时保留 HCU 会发射的复制 wave。校准取同设备的依赖 MMAC 链和饱和独立累加器链，F16 使用相同形状 BF16 的机制估计。 [HCU MMAC lowering](../../third_party/hcu/lib/TritonHCUGPUToLLVM/DotOpToLLVM/MMAC.cpp) · [本机校准](../../../../microbenchmarks/bw1000/README.md#1-mmac)
+
+矩阵输入的 LDS 前缀只有在布局证明完整覆盖指令操作数时才暴露就绪时钟。每个 wave 的所有权坐标差异须只落在 wave 选择位上，此时验证一个参考 wave 的完整寄存器和 lane 覆盖即可。另一个输入可继续使用完整 SSA 就绪点。LDS 原始发射、bank 服务及分配生命周期保持原有约束。
+
+寄存器压力在可追踪的单块控制区域内计价。循环携带的数据视为活跃输入，写回同一 storage root 时令旧 spill backing 失效。栈访问进入区域自己的 VMEM、通道和 SSA 时钟，循环按已证明的次数重复，分支按可行路径合成。该调度是在 256 个普通 VGPR 名称内的打包物化见证，实际机器分配和 private segment 大小仍由 HCU 后端决定。
+
 Wave64 和每 CU 四个 SIMD 采用 gfx936 公开资源配置。模型把逻辑 wave 的发射和 CU 的共享标量工作分开，混合及访存请求在已有发射量子上计可证明的共同入队，纯向量持续发射继续沿用已有 SIMD 价格。标量组的消费时钟包含最后一个参与 wave 的返回。公开 GCN 资料用于核对发射与返回的关系，数值来自仓库已有的同设备独立原语校准。[FlagGems 海光后端指南](https://flagos-ai.github.io/FlagGems/zh-cn/optimization/hygon/) · [AMD GCN CU 资源说明](https://rocm.docs.amd.com/projects/HIP/en/docs-7.1.1/understand/hardware_implementation.html) · [Vega ISA 等待语义](https://docs.amd.com/api/khub/documents/7wRUzLpZ~JcaXrupC32ZVA/content#page=31)
 
 发射场景区分 CU 仲裁的一轮与同一 wave 所在 SIMD 的再次轮转。后者保留跨指令类别的发射间隔，同时允许其他 wave 使用就绪端口。无显式流水化的定次张量递推在逻辑 wave 已发射的边界上跨步；回包、计数器和跨步 SSA 数据仍由自己的完成边约束。整次启动只有一个地址与控制类别、每个活跃 CU 一个 CTA 且长递推超出展开预算时，紧凑循环按活跃 CU 的持续 HBM 份额执行同一个 max-plus 状态转移。端口排队传给下一步的实际数据消费者，整网格未折算的流量下界同时保留。公开 GCN 资料支持轮转与依赖机制，同设备校准和资源枚举提供数值，份额是可复现的调度场景。[AMD 的发射仲裁说明](https://rocm.docs.amd.com/projects/rocprofiler-compute/en/docs-6.2.2/conceptual/pipeline-descriptions.html) · [智源设备资源记录](../../../../flagos/HARDWARE.md)

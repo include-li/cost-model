@@ -59,3 +59,18 @@ class TTGIRPressure(unittest.TestCase):
         self.assertEqual(width_adjusted_trace(p,recipe,[],4), {})
         self.assertEqual(width_adjusted_trace(p,recipe,[1],4),{
             11:SpillEvent(after=((1,2),)),13:SpillEvent(reloads=((1,2),))})
+
+    def test_loop_carry_competes_with_packed_operands_in_its_body(self):
+        typ = SimpleNamespace(shape=(256,), pointer=False, element='bf16', storage='register')
+        carry, left, right = (SimpleNamespace(uid=i, typ=typ) for i in range(1, 4))
+        operations = [
+            SimpleNamespace(uid=10, opcode='ttg.local_load', operands=(), results=(left,), regions=()),
+            SimpleNamespace(uid=11, opcode='ttg.local_load', operands=(), results=(right,), regions=()),
+            SimpleNamespace(uid=12, opcode='tt.dot', operands=(left, right, carry), results=(carry,), regions=()),
+            SimpleNamespace(uid=13, opcode='scf.yield', operands=(carry,), results=(), regions=()),
+        ]
+        body = SimpleNamespace(arguments=(carry,), blocks={}, operations=operations)
+        loop = SimpleNamespace(opcode='scf.for', regions=(body,))
+        program = SimpleNamespace(root=SimpleNamespace(blocks={}, operations=(loop,)))
+        self.assertEqual(pressure_trace(program, lambda x: x, {1: 4, 2: 2, 3: 2}, 6, lambda _: False), {
+            11: SpillEvent(after=((3, 2),)), 12: SpillEvent(reloads=((3, 2),))})
