@@ -117,6 +117,7 @@ class Work:
     vmem_store_ack: bool = False   # measured enqueue-to-ack clock runs alongside backing service
     loop_issue_boundary: bool = False  # synchronous SCF transfer of the wave PC
     clock_transfers: tuple = ()  # zero-instruction (inputs, output, reporting wave or None) rows
+    scalar_instructions: int = 1  # proved homogeneous SALU instructions per issuing wave
 
 
 @dataclass(frozen=True)

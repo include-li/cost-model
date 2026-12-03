@@ -257,6 +257,7 @@ class WaveExpansion:
     transient_store: bool = False
     fixed_state: bool = False
     state_release_step: int | None = None
+    fallback: object = None
 
     kind = 'wave_local'
     lds_results = ()
@@ -294,7 +295,8 @@ class WaveExpansion:
                 args = result
         else:
             yield replace(work, services=self.services, inputs=args, issue=self.wave_issue, outputs=outputs,
-                          request='', completion=self.completion, source_lowering=None, logical_wave=wave,
+                          request='', completion=self.completion, source_lowering=None, device_expansion=None,
+                          logical_wave=wave,
                           queued_lds_read=self.transient_read or bool(self.read and getattr(work.memory, 'complete', False)),
                           queued_lds_store=self.transient_store or work.queued_lds_store,
                           scratch_begin=False if self.transient_store else work.scratch_begin,
@@ -452,6 +454,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     evidence.append((work.source, waves, bool(previous)))
                     continue
             staged = None
+            compact_circuit = None
             if (op is not None and work.device_expansion is not None and work.source_lowering
                     and not work.lds_results and not work.memory and (time_shared or previous)
                     and work.device_expansion.kind in ('component_circuit', 'shuffle_byte_index')
@@ -460,6 +463,11 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 if kind == 'component_circuit' and not work.request:
                     circuit = work.source_lowering[1].component_circuit
                     staged = wave_local_circuit(work, op.uid, circuit, waves, previous)
+                    if staged is None and work.services.keys() == {'VALU'}:
+                        # A large component graph can still bind independent
+                        # waves. Keep its intra-wave tail and the full issue
+                        # bill instead of reconstructing every component.
+                        compact_circuit = work.device_expansion
                 elif kind == 'shuffle_byte_index' and not partial_lgkm:
                     staged = wave_local_shuffle(work, op.uid, waves, previous)
             if staged is not None:
@@ -473,7 +481,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     load_results.update(work.outputs)
                 evidence.append((work.source, waves, bool(previous)))
                 continue
-            if (op is None or work.device_expansion is not None or work.lds_results
+            if (op is None or (work.device_expansion is not None and compact_circuit is None) or work.lds_results
                     or work.request not in ('', 'lgkm') or (work.request == 'lgkm' and partial_lgkm)):
                 continue
             if work.atomic_wave_release is not None:
@@ -531,7 +539,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             recipe = WaveExpansion(work, waves, frozenset(previous), per_wave, issue, wave_issue,
                                    completion, stages, read, last_shuffle, transient_read=published,
                                    transient_store=scratch_store, fixed_state=fixed_state and bool(stages),
-                                   state_release_step=getattr(plan, 'wave_state_release_step', None))
+                                   state_release_step=getattr(plan, 'wave_state_release_step', None),
+                                   fallback=compact_circuit)
             expansion = None
             if (not work.services and not work.latency and len(work.inputs) == len(work.outputs) == 1
                     and not (work.memory or work.reads or work.writes or work.request or work.counter

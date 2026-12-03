@@ -26,6 +26,17 @@ class SourcePinnedReductionScratchTests(unittest.TestCase):
         if return_hardware:return hardware
         return hardware.plan(next(op for op in hardware.p.operations if op.opcode=='tt.reduce'))
 
+    def test_fused_dpp_retains_all_waves_issue_work(self):
+        hw = self.plan(shape=(16, 512), threads=(1, 64), warps=(8, 1), return_hardware=True)
+        hw.cal.packet_geometry = True
+        op = next(o for o in hw.p.operations if o.opcode == 'tt.reduce')
+        plan = hw.plan(op)
+        self.assertEqual(sum(row['primitive'] == 'dpp_fused_arith.addf' for row in plan.lookups), 5)
+        self.assertEqual(plan.demand, plan.issue_demand)
+        for port, amount in plan.issue_demand.items():
+            for wave in range(8):
+                self.assertAlmostEqual(plan.wave_demand[port, wave], amount / 8)
+
     def test_reduction_cache_reuses_mechanism_but_binds_backend_and_element_width(self):
         calibration=PrimitiveFixture()
         with execution_scope('fast'):

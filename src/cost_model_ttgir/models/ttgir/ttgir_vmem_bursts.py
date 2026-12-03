@@ -3,6 +3,22 @@ from collections import defaultdict
 from .ttgir_memory_contracts import vmem_independent_burst
 
 
+def _add_wave_drain(packet, drains):
+    """Add a wave's burst drain to its report, and keep the isolated RAW."""
+    if not any(drains):
+        return
+    part = packet['plan']
+    transfer = packet.get('transfer_latency', part.latency)
+    raw = packet.get('calibrated_raw', transfer)
+    earlier = packet.get('wave_phase_completion_deltas', (0.,) * len(drains))
+    tails = tuple(phase + drain for phase, drain in zip(earlier, drains, strict=True))
+    tail = max(tails)
+    packet.update(calibrated_raw=raw, phase_completion_delta=tail, wave_phase_completion_deltas=tails)
+    if 'transfer_latency' in packet:
+        packet['transfer_latency'] = raw + tail
+    part.latency = (part.latency - transfer) + (raw + tail)
+
+
 def apply_burst_contract(hw,plan,width):
     packets=plan.issue_packets
     if len(packets)<2:return
@@ -26,6 +42,7 @@ def apply_burst_contract(hw,plan,width):
     for index,(packet,g) in enumerate(zip(packets,geometry)):
         part=packet['plan'];old_issue=part.issue_demand.get('VMEM',0.);old_work=part.demand.get('VMEM',0.)
         before={k:v for k,v in part.wave_demand.items() if k[0]=='VMEM'}
+        drains = [0.] * len(g['waves'])
         for wave,info in enumerate(g['waves']):
             if info['active_lanes']<=0:continue
             contract=contracts.get(wave)
@@ -33,7 +50,8 @@ def apply_burst_contract(hw,plan,width):
             per_request=(baseline+contract['issue_span_after_first'])/counts[wave]
             part.wave_demand['VMEM',wave]=per_request
             if last[wave]==index:
-                part.latency+=max(0.,contract['completion_span_after_first']-contract['issue_span_after_first'])
+                drains[wave] = max(0., contract['completion_span_after_first'] - contract['issue_span_after_first'])
+        _add_wave_drain(packet, drains)
         issue=sum(v for (resource,_),v in part.wave_demand.items() if resource=='VMEM')
         factor=old_work/old_issue if old_issue else 1.
         part.issue_demand['VMEM']=issue;part.demand['VMEM']=issue*factor

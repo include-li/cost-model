@@ -21,6 +21,17 @@ class NarrowAndFusionTests(unittest.TestCase):
         self.assertEqual(proof['per_wave'][0]['requests_per_wave'],4)
         self.assertEqual(proof['per_wave'][0]['instruction'],'buffer_load_ushort')
 
+    def test_last_packet_joins_wave_drains_and_retains_the_single_request_raw(self):
+        text = (copy_ir(1).replace('256', '1024').replace(blocked(1), blocked(1, 4))
+                .replace('"ttg.num-warps" = 1', '"ttg.num-warps" = 4'))
+        hw = HardwareInference(Reader(text).read(), NarrowFixture())
+        load = next(op for op in hw.p.operations if op.opcode == 'hcug.buffer_load')
+        packets = hw.plan(load).issue_packets
+        self.assertEqual(len(packets), 4)
+        self.assertEqual([packet['plan'].latency for packet in packets], [100., 100., 100., 103.])
+        self.assertEqual(packets[-1]['calibrated_raw'], 100.)
+        self.assertEqual(packets[-1]['wave_phase_completion_deltas'], (3.,) * 4)
+
     def test_byte_store_does_not_use_the_unsigned_load_suffix(self):
         text=copy_ir(1).replace('bf16','i8')
         hw=HardwareInference(Reader(text).read(),PrimitiveFixture())
