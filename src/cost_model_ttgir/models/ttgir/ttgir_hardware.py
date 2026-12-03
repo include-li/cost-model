@@ -528,7 +528,7 @@ class HardwareInference:
         kind = ('lds_' if is_lds else '')+('atomic' if atomic else 'store' if store else 'load')
         if not is_lds and not atomic: kind = 'vmem_'+('store' if store else 'load')
         cache,cache_proof = self.cache_scene(base) if not is_lds else ('L2',{})
-        from ..memory_service import (PacketTraffic, Traffic, active_compute_units, attach, bounded_store_footprint,
+        from ..memory_service import (PacketTraffic, Traffic, active_compute_units, attach, bounded_access_footprint,
                                       packet_factors, packet_frontier)
         physical_packets = getattr(self.cal, "packet_geometry", False) and not is_lds and not atomic
         from .memory_access import default_cache
@@ -837,18 +837,19 @@ class HardwareInference:
             else:
                 quantities = packets.quantities(traffic.quantity)
                 request_bytes = sum(quantities.values())
-                writeback = None
-                if store and default_cache(op) and self.p.target == 'hip:gfx936' and len(out.issue_packets) > 1:
+                backing = None
+                if ((store or (op.opcode == 'tt.load' and cache == 'HBM')) and default_cache(op)
+                        and self.p.target == 'hip:gfx936' and len(out.issue_packets) > 1):
                     from ...core.source_grid import resident_capacity
-                    writeback = bounded_store_footprint(
+                    backing = bounded_access_footprint(
                         traffic, request_bytes, math.prod(self.eval.grid), resident_capacity(self.cal))
-                if writeback is not None:
-                    # Keep the issue packets and the alias/completion clock
-                    # of the whole store. A dirty line has no unique
-                    # first issuing packet to which its writeback belongs.
-                    attach(out, self.cal, writeback, direction, cache, units, primitive)
+                if backing is not None:
+                    # The packets retain their issue and RAW/drain costs.
+                    # Charge backing at the whole-access clock, since a
+                    # shared line does not have a proved packet owner.
+                    attach(out, self.cal, backing, direction, cache, units, primitive)
                     quotas = ()
-                    packet_contract = 'whole-store writeback within the calibrated dirty-line window'
+                    packet_contract = 'whole-access backing within the calibrated line window'
                 else:
                     for matched, quantity in quantities.items():
                         attach(out,self.cal,quantity,direction,cache,units,primitive,full_packets=matched)
@@ -865,8 +866,8 @@ class HardwareInference:
                     out.packet_quota = PacketQuota.certify(request_bytes, quotas, out.issue_packets, out.geometry)
                 trace = {'physical_packet_bytes': request_bytes, 'compulsory_footprint_bytes': traffic.quantity,
                          'device_packet_quotas': quotas, 'device_packet_contract': packet_contract}
-                if writeback is not None:
-                    trace['backing_store_bytes'] = writeback
+                if backing is not None:
+                    trace[f'backing_{direction}_bytes'] = backing
                 out.geometry.append(trace)
         if cohort_capable:
             if not atomic_requests:return out

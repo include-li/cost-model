@@ -217,13 +217,13 @@ class PacketTraffic:
         return quantities
 
 
-def bounded_store_footprint(traffic, request_bytes, blocks, cache_bytes):
-    """Dirty lines within one cacheable store, at a common legal base phase.
+def bounded_access_footprint(traffic, request_bytes, blocks, cache_bytes):
+    """Lines of one cacheable access, at a common legal base phase.
 
-    A launch-wide window bounds the concurrently dirty footprint of this
-    store. Request lines still reserve their VMEM service separately.
-    Unresolved addresses or different affine origins cannot certify a
-    shared base phase and retain the per-request backing scenario.
+    A launch-wide window bounds the lines that may fill or become dirty
+    in this access. Request lines still reserve their VMEM service.
+    Unresolved addresses and different affine origins retain the
+    per-request backing scenario.
     """
     if traffic.unknown or traffic.conditional_unknown or traffic.conditional_lines:
         return None

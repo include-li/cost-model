@@ -2,10 +2,19 @@
 import unittest
 from types import SimpleNamespace
 
+from cost_model_ttgir.core.source import scalar_narrow_load
 from cost_model_ttgir.models.ttgir.ttgir_pressure import SpillEvent, packed_register_trace, pressure_trace, width_adjusted_trace
 
 
 class TTGIRPressure(unittest.TestCase):
+    def test_independent_ushort_lds_destinations_are_full_registers(self):
+        value = SimpleNamespace(typ=SimpleNamespace(shape=(64,), bytes=2))
+        op = SimpleNamespace(opcode='ttg.local_load', results=(value,))
+        narrow = {'primitive': 'ds_read_u16', 'kind': 'lds_load'}
+        packed = {'primitive': 'ds_read_b64', 'kind': 'lds_load'}
+        self.assertTrue(scalar_narrow_load(op, SimpleNamespace(lookups=[narrow])))
+        self.assertFalse(scalar_narrow_load(op, SimpleNamespace(lookups=[narrow, packed])))
+
     def test_definitions_only_spill_the_excess_with_a_later_use(self):
         ops = [(10, (), (1,)), (11, (), (2,)), (12, (2,), ()), (13, (1,), ())]
         self.assertEqual(packed_register_trace(ops, {1:3, 2:3}, 4), {
