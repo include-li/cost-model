@@ -57,7 +57,9 @@ local 补位回放可选用不改变分数的上界证书。把端口忙区间�
 
 时钟推进保持同一确定性事件顺序。完成 layout 与 SIMD 槽位绑定后，同一物理端口使用同一整数时钟槽；HBM 并发仲裁只在请求入队/退役时更新下一次完成时钟。local 回放的串行上界只是无影响证明：逐 launch class 按真实整数 CTA 数扣减余量，若超过下界比较所需范围，就停止查证并执行原回放。没有删除任何发射、改变波形、降低图档或替换评分上界。
 
-同一 CTA 内的 dword 及更宽 raw-buffer 读也可能在不同寄存器包命中相同 cache 行，不以 wave 数决定是否可能。对没有跨 wave 重复的场景，仅当所有包的仿射行集合、谓词和先前填充归属均可证明时，才分开冷线填充与 L2 重读；不减 VMEM 发射，不缩短孤立 RAW。定位共同线时遍历对齐和仿射步长允许的基址相位，限制总探查行数，证明失败仍原价。窄于 dword 的冷读规则不变。
+同一 CTA 内的默认 raw-buffer 读可以共享物理缓存行。寄存器包仍按参与 wave 收取 VMEM 发射工作，后端按允许的基址相位计算行集合。窄读默认保留各寄存器包独立冷填充。对能证明运行时谓词等价的跨包访问，已知形状门先排除越界 lane，再用谓词可观察的逻辑坐标区分未知位。共享行只有在每个允许的基址相位上由同一未知位控制时，才可以等待先前包的首填并计作 L2 重读。几何始终覆盖所有可行 lane，实际稀疏率不进入评分。账单按原始 CTA 和寄存器包保全，超出证明或事件预算时选用已证明的较粗路径。[AMD L2 的 pending-line 机制](https://rocm.docs.amd.com/projects/rocprofiler-compute/en/docs-7.14.0/conceptual/cdna/l2-cache.html) · [HCU 的 raw-buffer 掩码寻址](../../third_party/hcu/lib/TritonHCUGPUToLLVM/BufferOpsEmitter.cpp)
+
+共同首填释放传输边，每个 wave 的地址准备、VMEM 发射和结果消费者有各自的就绪时钟。完整 SSA 结果与内存副作用仍等所有相关包完成。只有匹配的默认寻址、指令与宽度才使用已校准的回包价。冷路同时保留隔离 RAW 下界和传输后的返回边。能在所有基址相位证明由先前读取覆盖的包可以使用暖返回价，同时等待证明到的冷填充和 L2 服务。
 
 低位整数地址不用虚拟加法计价：同 layout 的 i64→i32 只读子寄存器；i32→i64 若所有可见使用沿保低 32 位的运算/视图流向截断，扩展的高位不发射。保留原 producer 边，能观测高位的比较、地址或控制使用继续按原价。布局跨 wave 搬运不被视为这种寄存器内别名；上层只去掉有证明的 cast，不删除数据转移。
 
@@ -112,6 +114,8 @@ fast/evidence 使用相同评分和选择；fast 保留逐候选紧凑记录，e
 ## gfx936 的发射与访存完成
 
 Wave64 和每 CU 四个 SIMD 采用 gfx936 公开资源配置。模型把逻辑 wave 的发射和 CU 的共享标量工作分开，混合及访存请求在已有发射量子上计可证明的共同入队，纯向量持续发射继续沿用已有 SIMD 价格。标量组的消费时钟包含最后一个参与 wave 的返回。公开 GCN 资料用于核对发射与返回的关系，数值来自仓库已有的同设备独立原语校准。[FlagGems 海光后端指南](https://flagos-ai.github.io/FlagGems/zh-cn/optimization/hygon/) · [AMD GCN CU 资源说明](https://rocm.docs.amd.com/projects/HIP/en/docs-7.1.1/understand/hardware_implementation.html) · [Vega ISA 等待语义](https://docs.amd.com/api/khub/documents/7wRUzLpZ~JcaXrupC32ZVA/content#page=31)
+
+发射场景区分 CU 仲裁的一轮与同一 wave 所在 SIMD 的再次轮转。后者保留跨指令类别的发射间隔，同时允许其他 wave 使用就绪端口。无显式流水化的定次张量递推在逻辑 wave 已发射的边界上跨步；回包、计数器和跨步 SSA 数据仍由自己的完成边约束。整次启动只有一个地址与控制类别、每个活跃 CU 一个 CTA 且长递推超出展开预算时，紧凑循环按活跃 CU 的持续 HBM 份额执行同一个 max-plus 状态转移。端口排队传给下一步的实际数据消费者，整网格未折算的流量下界同时保留。公开 GCN 资料支持轮转与依赖机制，同设备校准和资源枚举提供数值，份额是可复现的调度场景。[AMD 的发射仲裁说明](https://rocm.docs.amd.com/projects/rocprofiler-compute/en/docs-6.2.2/conceptual/pipeline-descriptions.html) · [智源设备资源记录](../../../../flagos/HARDWARE.md)
 
 默认 raw-buffer 访问按每条实际 wave 请求收取发射工作，并单独计行传输。已有匹配的方向、宽度和相位几何时，使用独立批次的 drain 增量。store 的隔离确认和 backing 服务各有完成时钟，别名发布等两者。cold load 的完成同时受隔离 RAW 和实际传输后返回约束。后段返回价只用命中同一 opcode、寻址及策略的独立校准；暖路还需要完成的填充和容量证明。规则大网格的成组回放缺少共享复用或可重定时返回时，用每 CU 的持续带宽份额执行本地 CTA 日历，整网格的物理字节仍照全量计算。缓存身份或有条件的流式校准可以保留联合设备回放。
 

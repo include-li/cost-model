@@ -5,6 +5,7 @@ from math import gcd
 
 
 _LINE = 64
+MAX_COHORT_WAVE_PACKETS = 128
 
 
 @dataclass(frozen=True, slots=True)
@@ -13,6 +14,7 @@ class WaveLines:
     spans: tuple  # half-open byte spans, ordered by physical wave
     request_lines: tuple  # original relative-geometry request counts
     alignment: int  # alignment of the raw descriptor (not its ABI storage)
+    feasible_mask: bool = False
 
     def translated(self, delta):
         """Rebind addresses, retaining line topology only at the same phase."""
@@ -22,7 +24,7 @@ class WaveLines:
             return None
         return WaveLines(self.terms,
                          tuple(tuple((lo + delta, hi + delta) for lo, hi in row) for row in self.spans),
-                         self.request_lines, self.alignment)
+                         self.request_lines, self.alignment, self.feasible_mask)
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,8 +54,8 @@ class WaveRequests:
         return amounts if sum(amounts) == charged_bytes else None
 
 
-def bind_wave_lines(offsets, active, width, waves, alignment):
-    """Compress exact enabled addresses without guessing an EXEC bit or phase."""
+def bind_wave_lines(offsets, active, width, waves, alignment, *, feasible_mask=False):
+    """Compress exact addresses for the active or all-feasible lane set."""
     alignment = gcd(max(1, alignment), _LINE)
     if not 2 <= len(waves) <= 16 or alignment < 8:
         return None
@@ -62,7 +64,7 @@ def bind_wave_lines(offsets, active, width, waves, alignment):
     terms = None
     spans = []
     for wave, info in enumerate(waves):
-        if info['unknown_lanes'] or info.get('unknown_control_lanes'):
+        if info['unknown_lanes'] or (info.get('unknown_control_lanes') and not feasible_mask):
             return None
         lanes = range(wave * 64, (wave + 1) * 64)
         enabled = []
@@ -89,7 +91,8 @@ def bind_wave_lines(offsets, active, width, waves, alignment):
         spans.append(tuple(intervals))
     if sum(bool(row) for row in spans) < 2:
         return None
-    return WaveLines(terms, tuple(spans), tuple(w['lines'] for w in waves), alignment)
+    alignment = gcd(alignment, *(step for _, step in terms))
+    return WaveLines(terms, tuple(spans), tuple(w['lines'] for w in waves), alignment, feasible_mask)
 
 
 def wave_admissions(proof, charged_bytes):
@@ -113,6 +116,7 @@ def _admissions(spans, requests, alignment, charged_bytes):
     admitted = None
     bounds = [0] * len(spans)
     depends = [set() for _ in spans]
+    needs_fill = set()
     for residue in range(0, _LINE, alignment):
         owners = {}
         bytes_by_wave = [0] * len(spans)
@@ -124,6 +128,7 @@ def _admissions(spans, requests, alignment, charged_bytes):
                 if first is None:
                     owners[line] = w
                     bytes_by_wave[w] += _LINE
+                    needs_fill.add(w)
                 else:
                     depends[w].add(first)
         footprint = _LINE * len(owners)
@@ -131,9 +136,10 @@ def _admissions(spans, requests, alignment, charged_bytes):
             max_union, admitted = footprint, tuple(bytes_by_wave)
     if charged_bytes == max_union and admitted is not None:
         aliases = tuple(tuple(sorted(row)) for row in depends)
-        return admitted, aliases, tuple(bounds)
+        covered = frozenset(w for w, row in enumerate(spans) if row and w not in needs_fill)
+        return admitted, aliases, tuple(bounds), covered
     if charged_bytes == _LINE * sum(requests) and charged_bytes >= max_union:
-        return tuple(_LINE * n for n in requests), ((),) * len(spans), tuple(bounds)
+        return tuple(_LINE * n for n in requests), ((),) * len(spans), tuple(bounds), frozenset()
     return None
 
 

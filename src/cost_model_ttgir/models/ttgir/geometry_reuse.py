@@ -119,10 +119,16 @@ def clone_summary(plan, delta=0, geometry_memo=None, memory_base=None):
         bound = dict(packet, plan=clone_summary(packet['plan'], delta, geometry_memo, memory_base))
         if 'address_setup' in bound:
             bound['address_setup'] = clone_summary(bound['address_setup'], delta, geometry_memo, memory_base)
-        wave_lines = bound.get('wave_line_spans')
-        if delta and wave_lines is not None:
+        if delta:
             # A cached packet's service can survive translation; its
             # absolute cache identity must move with the whole-op region.
-            bound['wave_line_spans'] = wave_lines.translated(delta)
+            for name in ('wave_line_spans', 'feasible_wave_lines'):
+                wave_lines = bound.get(name)
+                if wave_lines is not None:
+                    bound[name] = wave_lines.translated(delta)
+            if bound.get('conditional_line_spans'):
+                bound['conditional_line_spans'] = tuple(
+                    (terms, lo + delta, hi + delta, key)
+                    for terms, lo, hi, key in bound['conditional_line_spans'])
         out.issue_packets.append(bound)
     return out

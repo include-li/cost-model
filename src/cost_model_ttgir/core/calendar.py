@@ -7,7 +7,7 @@ as one conservative interval, without expanding unknown paths or iterations.
 """
 import heapq
 import math
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from itertools import count
 
@@ -109,6 +109,29 @@ def live_in(nodes, defined=None):
     return live, defined
 
 
+def hbm_share(work, scale):
+    """Price an HBM request against one CU's share of the device port."""
+    if 'MEMORY_HBM' not in work.services:
+        return work
+
+    def time(row):
+        if row is None or 'MEMORY_HBM' not in row:
+            return row
+        return dict(row, MEMORY_HBM=row['MEMORY_HBM'] * scale)
+
+    return replace(work, services=time(work.services), issue=time(work.issue),
+                   completion=time(work.completion))
+
+
+def scale_scope_hbm(node, scale):
+    if isinstance(node, Loop):
+        return replace(node, body=[scale_scope_hbm(item, scale) for item in node.body])
+    if isinstance(node, Flow):
+        return replace(node, blocks=tuple((name, [scale_scope_hbm(item, scale) for item in body], parents)
+                                          for name, body, parents in node.blocks))
+    return hbm_share(node, scale)
+
+
 class Timeline(Schedule):
     def __init__(self, nodes, *, expose_loops=False, placement=None, device_queue=False, refinement=False,
                  alias_facts=None, loop_facts=None, hbm_scale=1):
@@ -140,6 +163,8 @@ class Timeline(Schedule):
         self.active_issuers = ()
         self.dispatch_pending = False
         self.wave_state_ready = {}
+        self.loop_issue_ready = {}
+        self.loop_group_ready = {}
         self.whole_issue = {}
         self.wave_issue = {}
         self.opaque = 0
@@ -164,7 +189,7 @@ class Timeline(Schedule):
         start = self.reserve_ports(arrival, services)
         if self.dispatch_pending and services:
             self.dispatch_pending = False
-            admitted = self.shift_clock(start, self.placement.wave_dispatch_quantum)
+            admitted = self.shift_clock(start, self.placement.wave_revisit_ticks)
             for wave in self.active_issuers:
                 self.wave_issue['wave_dispatch', wave] = admitted
         return start
@@ -206,15 +231,22 @@ class Timeline(Schedule):
         return super().service_arrival(start, port, work)
 
     def issue(self, work):
-        if self.hbm_scale != 1 and 'MEMORY_HBM' in work.services:
-            # A local steady-state CU receives this fraction of the
-            # aggregate port. Prices and backing byte counts remain intact.
-            def scale(row):
-                if row is None or 'MEMORY_HBM' not in row:
-                    return row
-                return dict(row, MEMORY_HBM=row['MEMORY_HBM'] * self.hbm_scale)
-            work = replace(work, services=scale(work.services), issue=scale(work.issue),
-                           completion=scale(work.completion))
+        if work.loop_issue_boundary:
+            # A wave can cross the latch once all its previous
+            # instructions have issued. Asynchronous returns remain on
+            # their SSA and counter clocks.
+            clocks = defaultdict(list)
+            for (_, wave), clock in self.wave_issue.items():
+                clocks[wave].append(clock)
+            group = self.checkpoint(self.join_clocks(*self.whole_issue.values()))
+            self.loop_issue_ready = {
+                wave: self.checkpoint(self.join_clocks(group, *clocks[wave]))
+                for wave in range(self.placement.waves)
+            } if self.placement is not None else {None: group}
+            self.loop_group_ready = self.checkpoint(self.join_clocks(*self.loop_issue_ready.values()))
+            return
+        if self.hbm_scale != 1:
+            work = hbm_share(work, self.hbm_scale)
         self.active_wire=work.wire
         if (self.vmem_order_known or self.track_unmatched_vmem) and (
                 work.counter == 'vmem' or work.request == 'vmem' or work.services.get('VMEM', 0.)
@@ -238,10 +270,12 @@ class Timeline(Schedule):
             self.active_wave_report = bool(raw_report and self.wave_vmem_returns is not None
                                            and work.wave_vmem_reply and work.logical_wave is not None
                                            and exact_waves == (work.logical_wave,)
-                                           and self.active_wire.read_key is not None
+                                           and (self.active_wire.read_key is not None or
+                                                self.active_wire.cold_delivery_ticks is not None)
                                            and self.active_wire.l2_reply_ticks is not None)
             self.active_report = qualified and (self.vmem_order_known or (
-                self.active_wire is not None and self.active_wire.read_key is not None
+                self.active_wire is not None and (self.active_wire.read_key is not None or
+                                                  self.active_wire.cold_delivery_ticks is not None)
                 and self.active_wire.l2_reply_ticks is not None))
             self.active_unmatched = self.track_unmatched_vmem and not self.active_report
             if not qualified:
@@ -261,6 +295,8 @@ class Timeline(Schedule):
                 self.whole_issue.clear()
                 self.wave_issue.clear()
                 self.wave_state_ready.clear()
+                self.loop_issue_ready.clear()
+                self.loop_group_ready = {}
         finally:
             self.active_wire=None
             self.active_report=False
@@ -273,7 +309,8 @@ class Timeline(Schedule):
     def memory_completion_lag(self, work, port, completion, reuse_delivery):
         wire = self.active_wire
         if (port == 'MEMORY_HBM' and wire is not None and wire.cold_delivery_ticks is not None
-                and (not self.device_queue or wire.read_key is None) and not wire.port_bytes and not work.writes):
+                and (not self.device_queue or (wire.read_key is None and not (self.active_wave_report or self.active_report)))
+                and not wire.port_bytes and not work.writes):
             # The issue/idle-RAW event remains separate. A congested HBM
             # gate only extends the physical transfer and return leg.
             return completion + wire.cold_delivery_ticks
@@ -343,6 +380,8 @@ class Timeline(Schedule):
             wave = work.logical_wave
             clocks = (self.join_clocks(self.whole_issue.get(p, {}), self.wave_issue.get((p, wave), {}))
                       for p in families)
+        if families and self.loop_issue_ready:
+            clocks = (*clocks, self.loop_issue_ready.get(work.logical_wave, self.loop_group_ready))
         if self.wave_state_ready and families:
             # A modeled phase can leave VCC or another wave-private state
             # live. Explicit owners wait only for their own release. An
@@ -406,6 +445,10 @@ class Timeline(Schedule):
         # Use the same state transfer, including pending counters and carried
         # values. Do not dispatch both sides of an uncertain branch as work.
         scope = self.copy()
+        if self.hbm_scale != 1:
+            # The compact max-plus body does not go through Timeline.issue.
+            # Apply the same port price to its recurrence and reservation.
+            node = scale_scope_hbm(node, self.hbm_scale)
         services = work_totals([node])
         incoming, _ = live_in([node])
         ready = self.join_clocks(self.pc, self.control, *(self.values[v] for v in incoming if v in self.values))
@@ -772,6 +815,7 @@ class ReplayShape:
     opaque: int
     expanded_iterations: int
     dispatch_units: int | None
+    recurrent_hbm_scopes: int
 
 
 class ReplayPreparation:
@@ -797,8 +841,10 @@ class ReplayPreparation:
         if key in self.shapes:
             return self.shapes[key][1]
 
+        recurrent_hbm_scopes = 0
+
         def scan(body, expanding=False):
-            nonlocal budget
+            nonlocal budget, recurrent_hbm_scopes
             opaque = iterations = admissions = 0
             for node in body:
                 if isinstance(node, Flow):
@@ -814,6 +860,11 @@ class ReplayPreparation:
                         size = expanded_work(node, budget) if budget else 1
                         if size > budget:
                             opaque += 1
+                            if (not device_queue and node.count > 1 and node.carried
+                                    and all(isinstance(item, Work) for item in node.body)
+                                    and any(item.reads and item.services.get('MEMORY_HBM')
+                                            for item in node.body)):
+                                recurrent_hbm_scopes += 1
                             continue
                         budget -= size
                     o, i, a = scan(node.body, True)
@@ -834,7 +885,7 @@ class ReplayPreparation:
             return opaque, iterations, admissions
 
         opaque, iterations, admissions = scan(nodes)
-        shape = ReplayShape(opaque, iterations, None if opaque else 2 + admissions)
+        shape = ReplayShape(opaque, iterations, None if opaque else 2 + admissions, recurrent_hbm_scopes)
         self.shapes[key] = (nodes, shape)
         return shape
 
@@ -1308,7 +1359,7 @@ def bind_wire_graphs(timelines, graphs):
             wire = timeline.wire_events.get(id(ports))
             if wire is None:
                 return None, 0
-            if wire.read_key is not None and wire.l2_reply_ticks is not None:
+            if (wire.read_key is not None or wire.cold_delivery_ticks is not None) and wire.l2_reply_ticks is not None:
                 if isinstance(uses, ClockInputs):
                     timed.append(index)
                 elif any(lag < wire.tail for _, lag in uses[index]):
@@ -1619,7 +1670,7 @@ def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2
     amount = single * replicas
     cold = amount, amount - single, False
     delivery = None
-    if (port == 'MEMORY_HBM' and wire is not None and wire.read_key is not None
+    if (port == 'MEMORY_HBM' and wire is not None
             and wire.report_kind in ORDERED_RAW_REPORTS and wire.l2_reply_ticks is not None
             and wire.cold_delivery_ticks is not None and single + wire.cold_delivery_ticks <= wire.tail):
         delivery = wire.cold_delivery_ticks

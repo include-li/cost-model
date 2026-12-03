@@ -17,6 +17,17 @@ def _constant_i32(value):
             and op.opcode=='arith.constant')
 
 
+def synchronous_tensor_recurrence(hw, op, count, body):
+    """A surviving plain SCF loop with no explicit cross-latch pipeline."""
+    return (op.opcode == 'scf.for' and count > 1 and hw.p.target == 'hip:gfx936'
+            and any(arg.typ.shape and arg.typ.element in ('f16', 'bf16', 'f32', 'f64')
+                    for arg in op.loop_arguments)
+            and not any('unroll' in key or 'pipeline' in key for key in op.attrs)
+            and not any(item.regions and item.opcode != 'tt.reduce' or
+                        item.opcode.startswith(('cf.', 'tt.call', 'func.call', 'ttg.warp_specialize'))
+                        or 'async' in item.opcode for item in body.operations))
+
+
 def retained_for_control(hw, op, count, body, replay_work):
     """Recognize a bounded replay of a *runtime* HCU scalar backedge.
 

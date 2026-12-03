@@ -115,6 +115,7 @@ class Work:
     wave_vmem_reply: bool = False   # wave-specific cache reply/result joins hold its prior VMEM reports
     cache_fill_then_reuse: bool = False  # mixed immutable cohort; L2 repeat delivery follows first HBM fill
     vmem_store_ack: bool = False   # measured enqueue-to-ack clock runs alongside backing service
+    loop_issue_boundary: bool = False  # synchronous SCF transfer of the wave PC
 
 
 @dataclass(frozen=True)
@@ -333,6 +334,9 @@ class Schedule:
         return finish
 
     def issue(self, work):
+        if work.loop_issue_boundary:
+            self.control = self.checkpoint(self.join_clocks(self.control, self.pc))
+            return
         join, shift = self.join_clocks, self.shift_clock
         arrival = join(self.control, *(self.values.get(v, self.control) for v in work.inputs))
         if work.in_order:arrival=join(arrival,self.pc)

@@ -61,6 +61,25 @@ class MemoryArbiterTests(unittest.TestCase):
 
 
 class ConcurrentIngressTests(unittest.TestCase):
+    def test_same_wave_revisits_its_simd_after_a_full_cu_rotation(self):
+        place = WavePlacement(4, 2, 2., wave_dispatch_quantum=1., shared_scalar_issue=True)
+        read = Work(1., {'VMEM': 1.}, logical_wave=0, wave_services=(('VMEM', 0, 1.),))
+        alu = Work(1., {'VALU': 1.}, logical_wave=0, wave_services=(('VALU', 0, 1.),))
+        sibling = replace(alu, logical_wave=1, wave_services=(('VALU', 1, 1.),))
+        self.assertEqual(replay([([read, alu], 1.)], 1, 1, placement=place)[0], 5.)
+        self.assertEqual(replay([([read, sibling], 1.)], 1, 1, placement=place)[0], 1.)
+
+    def test_cold_reply_can_have_delivery_with_no_resident_read_identity(self):
+        from cost_model_ttgir.core.source_cache_replay import Wire
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
+
+        wire = Wire(64, 60.).with_buffer_reply(PLAIN_BUFFER, 20., 12.)
+        request = prebind_request('MEMORY_HBM', 12., wire, 1, 0, True, 1./64., frozenset())
+        self.assertEqual(request.cold_return_after_transport, 20.)
+        self.assertIsNone(request.read_token)
+        self.assertIsNone(request.hot)
+        self.assertFalse(request.join_pending)
+
     def test_scalar_issue_service_is_shared_by_the_cu(self):
         place = WavePlacement(4, 2, 4., wave_dispatch_quantum=1., shared_scalar_issue=True)
         lanes = place.lanes((('SALU', 0, 1.), ('SALU', 1, 1.),

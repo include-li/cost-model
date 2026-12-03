@@ -152,7 +152,7 @@ def bind_register_results(expansion, packets):
 
 
 
-def expand_mixed_cohort(work, op, plan, charges, *, wave_claims=(), address_setup=()):
+def expand_mixed_cohort(work, op, plan, charges, *, wave_claims=(), address_setup=(), l2_replies=()):
     """Publish each register packet after its own receive and shared fills.
 
     No second cold latency is chained after a sibling's fill: the consuming
@@ -171,7 +171,7 @@ def expand_mixed_cohort(work, op, plan, charges, *, wave_claims=(), address_setu
         return None
     result = []
     fills, outputs = [], []
-    for i, ((demand, issue), (first, repeat, order)) in enumerate(zip(charges, quotas)):
+    for i, ((demand, issue), (first, repeat, order, covered)) in enumerate(zip(charges, quotas)):
         packet = plan.issue_packets[i]
         lanes = wave_claims[i] if wave_claims else ()
         prep = address_setup[i] if address_setup else None
@@ -188,6 +188,7 @@ def expand_mixed_cohort(work, op, plan, charges, *, wave_claims=(), address_setu
             lanes = tuple((family,wave,amount) for (family,wave),amount in scoped.items())
             result.append(prep)
         demand, issue = dict(demand), dict(issue)
+        warm = l2_replies[i] if l2_replies else None
         hbm_port = 'MEMORY_HBM'
         cost = work.services[hbm_port]*first/billed[hbm_port] if first else 0.
         packet_wire, bill, completion = None, (), {}
@@ -196,6 +197,12 @@ def expand_mixed_cohort(work, op, plan, charges, *, wave_claims=(), address_setu
             completion = {hbm_port:cost}
             bill = (BackingCharge(hbm_port, first),)
             packet_wire = Wire(first, max(cost, raw))
+            if warm is not None:
+                packet_wire = packet_wire.with_buffer_reply(PLAIN_BUFFER, warm, cost)
+        elif covered and warm is not None:
+            # The wave issues before the shared data is ready. Its result
+            # still joins all proved first fills and the queued L2 service.
+            raw = warm
         inflight = ('cohort-enqueued', op.uid, i)
         receive = ('cohort-reply', op.uid, i)
         fills.append(receive)

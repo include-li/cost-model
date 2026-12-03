@@ -80,7 +80,7 @@ class Plan:
     ordered_phases: list = field(default_factory=list)
     backing_charges: tuple = ()  # immutable priced byte counts; diagnostics are consumers only
     packet_quota: object = None  # address-independent PacketQuota
-    mixed_cohort_quota: tuple | None = None  # first/repeated bytes plus earlier producer indices
+    mixed_cohort_quota: tuple | None = None  # first/repeat bytes, earlier fills, and all-phase residency
     access_packets: object = None  # bound after template instantiation, never cached
     bound_region: object = None  # (ABI element width, absolute region) in the live source frame
     cold_raw: float | None = None  # pre-credit RAW tail, for transactional withdrawal
@@ -531,11 +531,17 @@ class HardwareInference:
         packets = PacketTraffic() if physical_packets else None
         wave_ready = [0.] * waves
         argument=self.arguments.get(base)
+        from .ttgir_wave_lines import MAX_COHORT_WAVE_PACKETS
+        bind_cohort_waves = (op.opcode == 'hcug.buffer_load' and width < 4 and default_cache(op)
+                             and getattr(self, 'buffer_cohort_capacity', 0)
+                             and waves * (ll.unique_extent('register') // vector) <= MAX_COHORT_WAVE_PACKETS)
+        from .mask_templates import conditional_line_spans, runtime_mask_partition
+        mask_partition = runtime_mask_partition(self, mask, ll) if bind_cohort_waves else None
         bind_raw_waves = (physical_packets and getattr(self, 'source_operand_frontiers', False)
                           and (raw_buffer_admission is not None or
                                op.opcode == 'hcug.buffer_store' and default_cache(op))
                           and 2 <= waves <= 16 and argument is not None
-                          and ll.unique_extent('register') <= vector * (1 if store else 4)
+                          and (bind_cohort_waves or ll.unique_extent('register') <= vector * (1 if store else 4))
                           and math.gcd(argument.alignment, 64) >= 8)
         bind_request_waves = False
         if (bind_raw_waves and not store and getattr(self.cal, 'price_feasible_memory', False)
@@ -790,11 +796,19 @@ class HardwareInference:
             if physical_packets:
                 packet.update(width=width, footprint_growth=footprint_delta,
                               packet_line_bytes=64*sum(row['lines'] for row in geom['waves']))
+            if mask_partition is not None and geom['unknown_control'] and geom['address_ranges_complete']:
+                packet['conditional_line_spans'] = conditional_line_spans(
+                    mask_partition, request_key[0], offsets, active, width)
             if bind_raw_waves and not geom['unknown_control'] and geom['address_ranges_complete']:
                 from .ttgir_wave_lines import bind_wave_lines
                 packet['wave_line_spans'] = bind_wave_lines(offsets, active, width, geom['waves'], argument.alignment)
                 if geom.get('oob_load_issue_waves'):
                     packet['oob_load_issue_waves'] = geom['oob_load_issue_waves']
+            if (bind_cohort_waves and bind_raw_waves and geom['address_ranges_complete']
+                    and 'runtime_mask_bound' in geom and not geom.get('oob_load_issue_waves')):
+                from .ttgir_wave_lines import bind_wave_lines
+                packet['feasible_wave_lines'] = bind_wave_lines(offsets, active, width, geom['waves'],
+                                                               argument.alignment, feasible_mask=True)
             if (bind_request_waves and packet.get('wave_line_spans') is None
                     and geom['address_ranges_complete'] and not geom.get('oob_load_issue_waves')
                     and (not geom['unknown_control'] or 'runtime_mask_bound' in geom)):

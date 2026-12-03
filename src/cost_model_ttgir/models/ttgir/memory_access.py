@@ -33,15 +33,18 @@ class PacketQuota:
     by_packet: tuple[int, ...]
 
     @classmethod
-    def certify(cls, request_bytes, quotas, packets, geometry):
+    def certify(cls, request_bytes, quotas, packets, geometry, *, feasible_masks=False):
         rows = {g['register_group']: g for g in geometry if 'register_group' in g and 'waves' in g}
         if (not request_bytes or len(rows) != len(quotas) or len(quotas) != len(packets) or len(packets) <= 1
                 or any(n is None or n < 0 for n in quotas) or sum(quotas) != request_bytes):
             return None
         for packet in packets:
             row = rows.get(packet['register_group'])
-            if (row is None or row.get('unknown_control')
-                    or any(w.get('unknown_lanes') or w.get('unknown_control_lanes') for w in row['waves'])):
+            if row is None or any(w.get('unknown_lanes') for w in row['waves']):
+                return None
+            unresolved = row.get('unknown_control') or any(w.get('unknown_control_lanes') for w in row['waves'])
+            if unresolved and not (feasible_masks and row.get('address_ranges_complete')
+                                   and 'runtime_mask_bound' in row):
                 return None
         return cls(int(request_bytes), tuple(quotas))
 

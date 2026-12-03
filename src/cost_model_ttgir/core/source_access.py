@@ -182,16 +182,18 @@ def mixed_register_cohort(plan, packet_bytes, first, alignment, delta):
     for packet in packets:
         reg = packet['register_group']
         row = rows.get(reg, {})
-        if (row.get('unknown_control') or not row.get('address_ranges_complete')
+        conditional = packet.get('conditional_line_spans')
+        if (row.get('unknown_control') and not conditional or not row.get('address_ranges_complete')
                 or not row.get('address_ranges') or not packet_bytes.get(reg) or packet.get('retained_oob')):
             return None
         support = []
-        for span in row['address_ranges']:
-            translation = tuple(tuple(i) for i in span['terms'])
+        spans = conditional or ((tuple(tuple(i) for i in span['terms']), span['lower'], span['upper'], None)
+                                for span in row['address_ranges'])
+        for translation, lo, hi, bit in spans:
             if terms is not None and translation != terms:
                 return None
             terms = translation
-            support.append((span['lower']+delta, span['upper']+delta))
+            support.append((lo + delta, hi + delta, bit))
         supports.append(support)
         upper.append(packet_bytes[reg])
     # The ABI alignment is only the base's phase set. An affine launch
@@ -200,22 +202,29 @@ def mixed_register_cohort(plan, packet_bytes, first, alignment, delta):
     # Bound line visits, not the number of registers: row-strided dword
     # packets can touch the same few lines despite a long register burst.
     # Count an upper bound per span before walking or building line maps.
-    visits = (64 // step) * sum((hi - lo + 126) // 64 for group in supports for lo, hi in group)
+    visits = (64 // step) * sum((hi - lo + 126) // 64 for group in supports for lo, hi, _ in group)
     if visits > 16384:
         return None
     maximum, owned = 0, None
     dependencies = [set() for group in supports]
+    needs_fill = set()
     for phase in range(0, 64, step):
         map_ = {}
         assigned = [0] * len(supports)
         for group, regions in enumerate(supports):
-            for lo, hi in regions:
+            for lo, hi, bit in regions:
                 for line in range((lo + phase)//64, (hi - 1 + phase)//64 + 1):
-                    if line not in map_:
-                        map_[line] = group
+                    owner = map_.get(line)
+                    if owner is None:
+                        map_[line] = group, bit
                         assigned[group] += 64
-                    elif map_[line] != group:
-                        dependencies[group].add(map_[line])
+                        needs_fill.add(group)
+                    elif owner[1] != bit:
+                        # A masked earlier packet cannot supply a later
+                        # request controlled by another runtime bit.
+                        return None
+                    elif owner[0] != group:
+                        dependencies[group].add(owner[0])
         total = 64 * len(map_)
         if total > maximum:
             maximum, owned = total, assigned
@@ -224,7 +233,8 @@ def mixed_register_cohort(plan, packet_bytes, first, alignment, delta):
     repeated = [n - billed for n, billed in zip(upper, owned)]
     if any(n < 0 or n and not d for n,d in zip(repeated, dependencies)):
         return None
-    return tuple((cold, hot, tuple(sorted(deps))) for cold, hot, deps in zip(owned, repeated, dependencies))
+    return tuple((cold, hot, tuple(sorted(deps)), i not in needs_fill)
+                 for i, (cold, hot, deps) in enumerate(zip(owned, repeated, dependencies)))
 
 def price_buffer_cohort(hw, op, plan, region, width):
     """Default raw VMEM: separate wave requests from lower-cache fills.
@@ -246,12 +256,7 @@ def price_buffer_cohort(hw, op, plan, region, width):
     if len(requests) != 1 or plan.oob_buffer_report:
         return plan
     primitive, = requests
-    if primitive in ('buffer_load_ubyte', 'buffer_load_sbyte', 'buffer_load_ushort', 'buffer_load_sshort'):
-        # Sub-dword single-request response measurements do not establish
-        # cross-wave coalescing of fragmented cold packets. A fitting affine
-        # union alone is insufficient: keep the pre-cohort backing charge
-        # and let replay admit only independently proved causal cache reuse.
-        return plan
+    narrow = primitive in ('buffer_load_ubyte', 'buffer_load_sbyte', 'buffer_load_ushort', 'buffer_load_sshort')
     # ABI views can shift the aligned formal pointer relative to the storage
     # in the complete Region. Model both bounds in their respective frames.
     base = plan.memory_base
@@ -268,6 +273,9 @@ def price_buffer_cohort(hw, op, plan, region, width):
     for row in plan.geometry:
         if 'waves' not in row or not any(w['active_lanes'] for w in row['waves']):
             continue
+        if narrow and (not row.get('address_ranges_complete') or
+                       row.get('unknown_control') and 'runtime_mask_bound' not in row):
+            return plan
         spans = ((tuple(tuple(part) for part in s['terms']), s['lower'], s['upper']) for s in row['address_ranges'])
         footprint = _line_union(spans, formal_alignment)
         if not footprint or footprint > local_capacity:
@@ -276,11 +284,22 @@ def price_buffer_cohort(hw, op, plan, region, width):
     intake = sum(packet_bytes.values())
     if not 0 < intake <= request:
         return plan
-    alignment = gcd(formal_alignment, delta)
-    first = _line_union(region.spans, alignment)
-    if not first or first > intake:
-        return plan
-    mixed = mixed_register_cohort(plan, packet_bytes, first, alignment, delta) if first < intake else None
+    correlated = narrow and all(packet.get('conditional_line_spans') for packet in plan.issue_packets)
+    if narrow and not correlated:
+        if intake == request or any(packet.get('retained_oob') for packet in plan.issue_packets):
+            return plan
+        # Each narrow register packet pays its own worst-phase line union.
+        # Different packets may have independent runtime masks and can
+        # need the same line, so leave their cold traffic separate.
+        first, mixed = intake, None
+    else:
+        alignment = gcd(formal_alignment, delta)
+        first = _line_union(region.spans, alignment)
+        if not first or first > intake:
+            return plan
+        mixed = mixed_register_cohort(plan, packet_bytes, first, alignment, delta) if first < intake else None
+        if correlated and mixed is None:
+            first = intake
     # If there is no inter-wave duplication to remove, only pay fewer
     # cold bytes after proving which register packets provide the earlier
     # fills. A fitting but unordered union is not by itself a reuse proof.
@@ -289,12 +308,22 @@ def price_buffer_cohort(hw, op, plan, region, width):
     old = plan
     plan = _replace_backing(hw, plan, (('HBM', first), ('L2', intake - first)), primitive)
     plan.mixed_cohort_quota = mixed
-    if first == intake and old.packet_quota is not None:
+    if first == intake and (narrow or old.packet_quota is not None):
         from ..models.ttgir.memory_access import PacketQuota
         quotas = tuple(packet_bytes.get(row['register_group'], 0) for row in plan.issue_packets)
-        plan.packet_quota = PacketQuota.certify(first, quotas, plan.issue_packets, plan.geometry)
+        plan.packet_quota = PacketQuota.certify(first, quotas, plan.issue_packets, plan.geometry,
+                                                feasible_masks=narrow)
+    if narrow and plan.packet_quota is not None and any(p.get('feasible_wave_lines') for p in plan.issue_packets):
+        # Feasible spans have meaning only in the same joint line-union
+        # scenario. Retain explicit identities only for known enabled lanes.
+        plan.issue_packets = [
+            dict(packet, wave_line_spans=packet['feasible_wave_lines']) if packet.get('feasible_wave_lines') else packet
+            for packet in plan.issue_packets
+        ]
     plan.geometry.append({'buffer_cohort_fill': {'wave_request_bytes': int(request), 'first_fill_bytes': first,
         'cohort_intake_bytes': intake, 'max_cohort_bytes': max(packet_bytes.values()), 'L1_capacity_bytes': local_capacity,
-        'contract': 'one CTA per CU, all-feasible affine packet union, preserved cold RAW',
+        'contract': ('one CTA per CU, equivalent runtime predicates on shared lines' if correlated and mixed
+                     else 'one CTA per CU, intra-packet wave line union, preserved cold RAW' if narrow
+                     else 'one CTA per CU, all-feasible affine packet union, preserved cold RAW'),
         'register_fill_order_proved': mixed is not None}})
     return plan
