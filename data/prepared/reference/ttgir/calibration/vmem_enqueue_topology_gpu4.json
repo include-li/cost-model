@@ -1,0 +1,88 @@
+{
+  "schema": "gfx936-vmem-enqueue-topology.v1",
+  "unit": "clock64_timer_tick",
+  "target": "gfx936",
+  "wave_size": 64,
+  "pci": "0000:85:00.0",
+  "independent_of_operator_timings": true,
+  "source_sha256": "ebac253c80f43a3bfe9b5545ce229ddeb9be667a4d97619ec190d11d5814a78e",
+  "assembly_sha256": "5963aa0253ca1ce350c2c3ecfbcfd1fb9429584d1dc6b9b19b7b6fce7424dbcb",
+  "measurements": [
+    {
+      "geometry": {
+        "path": "global",
+        "op": "store",
+        "state": "HBM",
+        "width_bytes": 2,
+        "active_lanes": 64,
+        "pattern": "contiguous",
+        "lane_stride": 2,
+        "base_mod_64": 0,
+        "lines_touched": 2,
+        "phase32_lines_touched": 2,
+        "instructions": 16
+      },
+      "issue_ticks": [
+        1256,
+        1324,
+        1416,
+        1308,
+        1308,
+        1508,
+        1292,
+        672,
+        1260
+      ],
+      "total_ticks": [
+        1656,
+        1756,
+        1828,
+        1740,
+        1732,
+        1912,
+        1724,
+        1088,
+        1672
+      ],
+      "raw_sha256": "e9f319b31d91437920719b760b3d33580dd69ec020d97bafd0e91ada20f3c639"
+    },
+    {
+      "geometry": {
+        "path": "global",
+        "op": "store",
+        "state": "HBM",
+        "width_bytes": 2,
+        "active_lanes": 64,
+        "pattern": "stride",
+        "lane_stride": 64,
+        "base_mod_64": 0,
+        "lines_touched": 64,
+        "phase32_lines_touched": 64,
+        "instructions": 16
+      },
+      "issue_ticks": [
+        1320,
+        1332,
+        1316,
+        1304,
+        1572,
+        1448,
+        1296,
+        664,
+        1328
+      ],
+      "total_ticks": [
+        2740,
+        2752,
+        2736,
+        2728,
+        3016,
+        2836,
+        2636,
+        2156,
+        2736
+      ],
+      "raw_sha256": "16a0a85dc8a55b51cd3fd8ad8294871bb82d3c142f1fba610fe5e09612ded163"
+    }
+  ]
+}

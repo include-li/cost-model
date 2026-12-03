@@ -6,7 +6,7 @@ from ..calibration_lookup import rows as _calibration_rows
 from .. import bw1000_supplement as supplement
 from .. import bw1000_gpu3 as gpu3
 from ..buffer_l2_feed import load as load_buffer_l2_feed
-from ..primitive_tables import load_tables, cache_plateaus, topology
+from ..primitive_tables import read_enqueue_topology, load_tables, cache_plateaus, topology
 from ..bank_conflicts import memoized_phase_conflict,phase_rows,serialized_bank_price
 from ..resource_scopes import issue_scope, service_scope, counter_for
 from ...core.hardware_contract import HardwareContract
@@ -94,6 +94,7 @@ class Calibration:
         self.device=device if device is not None else json.loads(hardware.read_text())
         names=('lane_local/lane_summary.csv','wave_cross_lane/wave_summary.csv','mma/stats.csv','global_cache_lds/current/lds_core_performance.csv','global_cache_lds/current/lds_extended_performance.csv','global_cache_lds/current/lds_phase_model.csv','global_cache_lds/current/lds_throughput.csv','global_cache_lds/current/cache_capacity_curve.csv','global_cache_lds/current/global_dependent_latency.csv','global_cache_lds/current/global_bandwidth.csv','buffer_global/issue_summary.csv','buffer_global/issue_batches.csv','buffer_global/load_latency.csv','buffer_global/topology_summary.csv','buffer_global/active_lane_summary.csv','buffer_global/alignment_summary.csv','buffer_global/multiwave_summary.csv','barrier_waitcnt/current/barrier_base.csv')
         self.tables,self.hashes,self.measurement_contract=load_tables(self.root,names,InputError)
+        self.enqueue_topology = read_enqueue_topology(self, hardware.parent/'vmem_enqueue_topology_gpu4.json', InputError)
         self.buffer_l2_feed = load_buffer_l2_feed(self.root, self.hashes, self.device, InputError)
         self.buffer_wide_default_reply = load_wide_reply(reference_root()/'calibration'/wide_reply_asset,
                                                         self.device,self.hashes,sha256,InputError)
