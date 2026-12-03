@@ -64,8 +64,7 @@ class ShapeParity(unittest.TestCase):
                                                 placement=place, device_queue=device)
                             self.assertEqual((shape.opaque, shape.expanded_iterations),
                                              (timeline.opaque, timeline.expanded_iterations))
-                            if not shape.opaque:
-                                self.assertEqual(shape.dispatch_units, dispatch_units(timeline.graph(compact=True)))
+                            self.assertEqual(shape.dispatch_units, dispatch_units(timeline.graph(compact=True)))
 
     def test_rejected_proposals_never_compile_or_materialize_waves(self):
         work = Work(3., {'VALU': 8.}, (1,), (2,))
@@ -96,6 +95,21 @@ class ShapeParity(unittest.TestCase):
         full = score()
         self.assertEqual(float(full).hex(), float(score(-1.)).hex())
         self.assertIsNone(score(1.e6))
+
+    def test_unused_launch_classes_do_not_build_timelines_or_change_replay_order(self):
+        place = WavePlacement(4, 2, 1.)
+        flow = Flow((('left', [Work(3., {'VALU': 2.})], ()),
+                     ('right', [Work(4., {'MATRIX': 3.})], ())))
+        bodies = [[flow, Work(float(i), {'VALU': float(i+1)})] for i in range(20)]
+        weights = [1.] * len(bodies)
+        reference = [Timeline(body, placement=place).graph(compact=True) for body in bodies]
+        expected, counts = replay_cohort(reference, weights, 3, 2, placement=place)
+        with patch('cost_model_ttgir.core.calendar.Timeline', wraps=Timeline) as build:
+            score, proof = prepare_cu_replay(list(zip(bodies, weights)), 3, 2, placement=place)
+            build.assert_not_called()
+            self.assertEqual(float(score()).hex(), float(expected).hex())
+            self.assertEqual(build.call_count, sum(bool(count) for count in counts))
+        self.assertEqual(proof['representative_cu_ctas_by_launch_class'], counts)
 
     def test_ordered_resident_bound_skips_the_cold_graph(self):
         place = WavePlacement(4, 2, 1.)

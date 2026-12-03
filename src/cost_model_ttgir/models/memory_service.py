@@ -217,6 +217,26 @@ class PacketTraffic:
         return quantities
 
 
+def bounded_store_footprint(traffic, request_bytes, blocks, cache_bytes):
+    """Dirty lines within one cacheable store, at a common legal base phase.
+
+    A launch-wide window bounds the concurrently dirty footprint of this
+    store. Request lines still reserve their VMEM service separately.
+    Unresolved addresses or different affine origins cannot certify a
+    shared base phase and retain the per-request backing scenario.
+    """
+    if traffic.unknown or traffic.conditional_unknown or traffic.conditional_lines:
+        return None
+    footprint = traffic.quantity
+    if not (0 < footprint < request_bytes and 0 < blocks and blocks * footprint <= cache_bytes):
+        return None
+    lines = traffic.lines[0]
+    terms, _ = next(iter(lines))
+    if any(step % traffic.alignment for _, step in terms) or any(key != terms for key, _ in lines):
+        return None
+    return footprint
+
+
 def attach(plan,calibration,quantity,op,cache,active_cus,opcode=None,conditional_quantity=0., *, full_packets=False):
     if active_cus is None:return
     channel=service(calibration)
