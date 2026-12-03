@@ -114,6 +114,7 @@ class Work:
     oob_buffer_report: bool = False  # no-sampler VMEM issue/reply with no backing bytes
     wave_vmem_reply: bool = False   # wave-specific cache reply/result joins hold its prior VMEM reports
     cache_fill_then_reuse: bool = False  # mixed immutable cohort; L2 repeat delivery follows first HBM fill
+    vmem_store_ack: bool = False   # measured enqueue-to-ack clock runs alongside backing service
 
 
 @dataclass(frozen=True)
@@ -306,6 +307,10 @@ class Schedule:
         self.ports[port] = finish
 
     def memory_completion_lag(self, work, port, completion, reuse_delivery):
+        if port == 'MEMORY_HBM' and work.vmem_store_ack:
+            # finish already includes the measured issue-to-acknowledgment
+            # clock. Keep the backing-byte leg, including queue contention.
+            return completion
         return completion if reuse_delivery else max(completion, work.latency)
 
     def service_arrival(self, start, port, work):

@@ -1,5 +1,6 @@
 """Scope integer quotient reuse to one unbroken source arithmetic block."""
 from .predicate_estimates import compile_literal
+from .scalar_memory import plain_load
 
 
 _INT_DIV = frozenset(('arith.divsi', 'arith.divui', 'arith.remsi', 'arith.remui'))
@@ -30,6 +31,95 @@ def quotient_groups(root):
 def power_of_two_divisor(evaluator, op):
     divisor = compile_literal(evaluator, op.operands[1]) if len(op.operands)>1 else None
     return divisor if type(divisor) is int and divisor > 0 and divisor & (divisor-1) == 0 else None
+
+
+def scalar_operands(hw, op):
+    """A plain scalar load from a uniform address supplies one wave value."""
+    if any(v.typ.shape or v.typ.pointer for v in (*op.operands, *op.results)):
+        return False
+    for value in op.operands:
+        if hw.scalar_uniform(value):
+            continue
+        producer = value.producer
+        if (producer is None or not plain_load(producer)
+                or producer.operands[0].typ.address_space != 1
+                or not hw.scalar_uniform(producer.operands[0])):
+            return False
+    return True
+
+
+def scalar_variable_division(hw, op, waves):
+    """Price the reciprocal/correction route of a wave-uniform quotient.
+
+    The integer arithmetic stays scalar while reciprocal and conversion
+    use vector/SFU instructions. For two-word inputs include sign/limb
+    handling and the width guard before the low-word reciprocal route.
+    This is a nominal source-supported route, without a claim about the
+    device compiler's wide fallback or a proof that runtime inputs fit.
+    """
+    from .ttgir_lowering import ScalarCircuit
+
+    c = ScalarCircuit(hw, 1, waves, uses_fixed_wave_state=True)
+
+    def scalar(opcode, *parents):
+        return c.add(opcode, *parents, kind='salu')
+
+    wide = op.results[0].typ.bits > 32
+    signed = op.opcode.endswith('si')
+    want_quotient = op.opcode.startswith('arith.div')
+
+    def magnitude(value):
+        uniform = None
+        if not hw.scalar_uniform(value):
+            # The already-proved plain load can still return through a
+            # vector register. Price getting the value into scalar words
+            # before the scalar arithmetic, including the high word.
+            uniform = c.add('v_readfirstlane_b32')
+            if wide:
+                uniform = c.add('v_readfirstlane_b32', uniform)
+        if not signed:
+            return uniform, None
+        sign = scalar('s_ashr_i64' if wide else 's_ashr_i32', uniform)
+        added = scalar('s_add_u32', uniform, sign)
+        if wide:
+            added = scalar('s_addc_u32', added)
+        absolute = scalar('s_xor_b64' if wide else 's_xor_b32', added, sign)
+        return absolute, sign
+
+    x, sx = magnitude(op.operands[0])
+    y, sy = magnitude(op.operands[1])
+    guard = None
+    if wide:
+        high = scalar('s_or_b32', x, y)
+        check = scalar('s_cmp_eq_u32', high)
+        guard = scalar('s_cbranch_scc0', check)
+    as_float = c.add('v_cvt_f32_u32', y, guard, kind='conversion')
+    reciprocal = c.add('v_rcp_iflag_f32', as_float, kind='sfu')
+    scaled = c.add('v_mul_f32', reciprocal)
+    estimate_vgpr = c.add('v_cvt_u32_f32', scaled, kind='conversion')
+    estimate = c.add('v_readfirstlane_b32', estimate_vgpr)
+    neg_y = scalar('s_sub_u32', y)
+    product = scalar('s_mul_i32', neg_y, estimate)
+    error = scalar('s_mul_hi_u32', estimate, product)
+    estimate = scalar('s_add_u32', estimate, error)
+    q = scalar('s_mul_hi_u32', x, estimate)
+    product = scalar('s_mul_i32', q, y)
+    r = scalar('s_sub_u32', x, product)
+    for first in (True, False):
+        comparison = scalar('s_cmp_ge_u32', r, y)
+        if want_quotient:
+            q = scalar('s_cselect_b32', comparison, q, scalar('s_add_u32', q))
+        if first or not want_quotient:
+            r = scalar('s_cselect_b32', comparison, r, scalar('s_sub_u32', r, y))
+    answer = q if want_quotient else r
+    if signed:
+        sign = scalar('s_xor_b32', sx, sy) if want_quotient else sx
+        answer = scalar('s_sub_u32', scalar('s_xor_b32', answer, sign), sign)
+    if wide and signed:
+        answer = scalar('s_ashr_i32', answer)
+    return c.result(answer, 'wave-uniform integer division and correction',
+                    source='llvm/lib/Target/AMDGPU/AMDGPUCodeGenPrepare.cpp:expandDivRem32',
+                    commit='f6ded0be897e2878612dd903f7e8bb85448269e5')
 
 
 def order_integer_quotients(hw, operations):

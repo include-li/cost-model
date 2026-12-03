@@ -1,4 +1,4 @@
-"""Exact TTGIR point-score selection for a complete candidate pool."""
+"""TTGIR point scores and selection between unresolved scheduling scenarios."""
 import math
 
 from .storage import identity
@@ -20,6 +20,51 @@ def _tiers(ids, scores):
             tiers.append([])
         tiers[-1].append(cid)
     return tiers
+
+
+def prefer_lower_work(ranking, scores):
+    """Use fewer independently priced resources within a response window.
+
+    A local launch with an unresolved device order cannot distinguish
+    schedules below one independently calibrated raw response. In that
+    interval require a strict reduction in both whole-grid HBM service
+    and front-end issue work. Keep nominal scores intact and disclose the
+    choice; the rule is not an estimate of a statistical confidence band.
+    """
+    if not ranking or len(ranking) == 1:
+        return ranking, None
+
+    def work(cid):
+        replay = scores[cid].get('stage_replay', ())
+        return (replay[0] or {}).get('scheduling_comparison') if len(replay) == 1 else None
+
+    heads = [(cid, work(cid)) for cid in ranking[0]]
+    if any(summary is None for _, summary in heads):
+        return ranking, None
+    first, example = heads[0]
+    for tier in ranking[1:]:
+        point = scores[tier[0]]['score']
+        gap = point - scores[first]['score']
+        lower = []
+        for cid in tier:
+            summary = work(cid)
+            # Ask whether one response of the later candidate can account
+            # for its difference from the observed reference clock.
+            if (summary is not None and gap <= summary['response_window_ticks']
+                    and all(summary['hbm_service_ticks'] < row['hbm_service_ticks']
+                            and summary['frontend_issue_ticks'] < row['frontend_issue_ticks'] for _, row in heads)):
+                lower.append(cid)
+        if lower:
+            selected = set(lower)
+            remainder = [[cid for cid in group if cid not in selected] for group in ranking]
+            return [lower, *(group for group in remainder if group)], {
+                'nominal_best_candidates': [cid for cid, _ in heads],
+                'nominal_gap_ticks': gap,
+                'candidate_response_windows_ticks': {cid: work(cid)['response_window_ticks'] for cid in lower},
+                'nominal_reference': example,
+                'basis': 'lower HBM and issue work inside the independently priced response window',
+            }
+    return ranking, None
 
 
 def stops_operator(row, shared_input=False):
@@ -72,6 +117,9 @@ def select(request, score, *, score_batch=None, require_complete=False):
                for cid, row in scores.items() if cid not in valid or incomparable}
     ranking = _tiers(valid, scores) if not (incomparable or failure) else []
     stopped = stop or failure
+    comparison = None
+    if not stopped and not reasons:
+        ranking, comparison = prefer_lower_work(ranking, scores)
     best = ranking[0] if ranking and not stopped else []
     unknown = dict.fromkeys(ids, stopped) if stopped else reasons
     selected = min(best, key=stable) if best else None
@@ -98,11 +146,13 @@ def select(request, score, *, score_batch=None, require_complete=False):
     result = {'schema': SELECTION_SCHEMA, 'request_id': request['id'], 'request_hash': identity(request),
               'selection_strategy': 'independent-score', 'selected_candidate': selected,
               'best_candidate_set': sorted(best, key=stable), 'candidate_count': len(ids),
-              'not_proven_unique_winner': len(best) != 1 or bool(unknown),
+              'not_proven_unique_winner': len(best) != 1 or bool(unknown) or comparison is not None,
               'winner_scope': 'judged_subset' if unknown else 'full_pool_model_evidence',
               'full_pool_optimality_supported': bool(best) and not unknown,
               'unjudged_layouts': unknown, 'candidate_scores': scores, 'candidate_dispositions': dispositions,
               'ranking': ranking, 'analysis_counts': counts}
+    if comparison is not None:
+        result['scheduling_comparison'] = comparison
     if stop:
         result['operator_stop'] = stop
     if failure:

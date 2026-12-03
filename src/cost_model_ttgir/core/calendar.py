@@ -30,8 +30,8 @@ from ..execution import replay_result
 _DENSE_CONTRACTION_EDGES = 8_000_000
 
 
-def expose_mandatory_blocks(flow):
-    """Expose only blocks that occur on every path through an acyclic Flow.
+def expose_mandatory_blocks(flow, *, active_guard=True):
+    """Keep the timed path of a guard, or expose mandatory blocks.
 
     Between two mandatory nodes all other nodes form a closed path envelope;
     its exit join has the same clocks as the original edges to the next cut.
@@ -40,6 +40,16 @@ def expose_mandatory_blocks(flow):
     blocks = flow.blocks
     dom = {}
     ancestors = {parent for _, _, incoming in blocks for parent in incoming}
+    # An empty exit is a strict prefix of any other path through its parent.
+    # Keep the branch at that parent and charge the feasible active path.
+    # There is no payload assumption, branch frequency, or bypass effect.
+    if active_guard and any(not body and len(parents) == 1 and block not in ancestors
+           for block, body, parents in blocks):
+        active = tuple((block, body, parents) for block, body, parents in blocks
+                       if body or len(parents) != 1 or block in ancestors)
+        if all(parents == (() if i == 0 else (active[i - 1][0],))
+               for i, (_, _, parents) in enumerate(active)):
+            return [node for _, body, _ in active for node in body]
     mandatory = (1 << len(blocks)) - 1
     for i, (block, _, parents) in enumerate(blocks):
         shared = dom[parents[0]] if parents else 0
@@ -101,7 +111,7 @@ def live_in(nodes, defined=None):
 
 class Timeline(Schedule):
     def __init__(self, nodes, *, expose_loops=False, placement=None, device_queue=False, refinement=False,
-                 alias_facts=None, loop_facts=None):
+                 alias_facts=None, loop_facts=None, hbm_scale=1):
         super().__init__({family: min(threshold, COUNTER_MAX.get(family, threshold))
                           for family, threshold in counter_limits(nodes).items()}, alias_facts=alias_facts,
                          loop_facts=loop_facts)
@@ -125,6 +135,7 @@ class Timeline(Schedule):
         self.active_unmatched = False
         self.placement = placement
         self.device_queue = device_queue
+        self.hbm_scale = hbm_scale
         self.active_lanes = {}
         self.active_issuers = ()
         self.dispatch_pending = False
@@ -159,7 +170,7 @@ class Timeline(Schedule):
         return start
 
     def reserve_ports(self, arrival, services):
-        groups = admission_groups(services, self.placement, self.active_lanes)
+        groups = admission_groups(services, self.placement, self.active_lanes, self.active_issuers)
         if not groups:
             return arrival
         if len(groups) > 1:
@@ -195,6 +206,15 @@ class Timeline(Schedule):
         return super().service_arrival(start, port, work)
 
     def issue(self, work):
+        if self.hbm_scale != 1 and 'MEMORY_HBM' in work.services:
+            # A local steady-state CU receives this fraction of the
+            # aggregate port. Prices and backing byte counts remain intact.
+            def scale(row):
+                if row is None or 'MEMORY_HBM' not in row:
+                    return row
+                return dict(row, MEMORY_HBM=row['MEMORY_HBM'] * self.hbm_scale)
+            work = replace(work, services=scale(work.services), issue=scale(work.issue),
+                           completion=scale(work.completion))
         self.active_wire=work.wire
         if (self.vmem_order_known or self.track_unmatched_vmem) and (
                 work.counter == 'vmem' or work.request == 'vmem' or work.services.get('VMEM', 0.)
@@ -253,19 +273,28 @@ class Timeline(Schedule):
     def memory_completion_lag(self, work, port, completion, reuse_delivery):
         wire = self.active_wire
         if (port == 'MEMORY_HBM' and wire is not None and wire.cold_delivery_ticks is not None
-                and wire.read_key is None and not wire.port_bytes and not work.writes):
+                and (not self.device_queue or wire.read_key is None) and not wire.port_bytes and not work.writes):
             # The issue/idle-RAW event remains separate. A congested HBM
             # gate only extends the physical transfer and return leg.
             return completion + wire.cold_delivery_ticks
         return super().memory_completion_lag(work, port, completion, reuse_delivery)
 
     def issue_completion_latency(self, work):
-        if (self.active_report or self.active_wave_report) and self.active_wire is not None and self.active_wire.l2_reply_ticks is not None:
+        if ((self.active_report or self.active_wave_report) and self.active_wire is not None
+                and self.active_wire.read_key is not None and self.active_wire.l2_reply_ticks is not None):
             # The physical-request vertex still supplies the full cold RAW
             # when there is no hit. Do not also anchor that RAW at issue:
             # that would defeat a valid hot response even with no queue.
             return 0.
-        return super().issue_completion_latency(work)
+        latency = super().issue_completion_latency(work)
+        if (self.placement is not None and self.placement.shared_scalar_issue
+                and work.logical_wave is None and 'SALU' in work.services):
+            # Grouped scalar results include the last wave's return. The
+            # issue-span floor separately covers all lane reservations.
+            scalar = [amount for port, _, amount in work.wave_services if port == 'SALU']
+            if len(scalar) > 1:
+                latency += math.fsum(scalar) - max(scalar)
+        return latency
 
     def reported_completion(self, work, finish):
         if work.wave_state_release:
@@ -349,7 +378,7 @@ class Timeline(Schedule):
         if not isinstance(node, (Flow, Loop)):
             return super().run_node(node)
         if isinstance(node, Flow):
-            exposed = expose_mandatory_blocks(node)
+            exposed = expose_mandatory_blocks(node, active_guard=not self.device_queue)
             if exposed is not None:
                 for item in exposed:
                     self.run_node(item)
@@ -681,7 +710,7 @@ _LOOP_WORK_BUDGET = 4096
 _DEVICE_EVENT_BUDGET = 1 << 19
 
 
-def admission_groups(services, placement, lanes):
+def admission_groups(services, placement, lanes, issuers=()):
     """The physical vertices emitted by reserve(), with no dependency clocks."""
     if placement and any(not memory_backend(key) for key in services):
         used = placement.ports(services, lanes)
@@ -689,16 +718,34 @@ def admission_groups(services, placement, lanes):
         used = tuple(sorted((port, amount) for port, amount in services.items() if amount))
     if not used:
         return ()
-    if len(used) > 1 and len(lanes) == len(used) and len({port[0] for port, _ in used}) == 1:
-        return tuple((entry,) for entry in used)
-    return (used,)
+    split = len(used) > 1 and len(lanes) == len(used) and len({port[0] for port, _ in used}) == 1
+    if not issuers or not needs_dispatch_service(services, placement):
+        return tuple((entry,) for entry in used) if split else (used,)
+    # CU dispatch is the admission of a wave, distinct from a bank or an
+    # instruction's execution duration. Charge one start per proved issuer
+    # of a grouped work item, not another rate proportional to its bytes.
+    quantum = placement.wave_dispatch_quantum
+    if split:
+        waves_by_lane = Counter(w % placement.simds for w in issuers)
+        return tuple((entry, ('WAVE_DISPATCH', quantum * waves_by_lane[entry[0][1]])) for entry in used)
+    return ((*used, ('WAVE_DISPATCH', quantum * len(issuers))),)
+
+
+def needs_dispatch_service(services, placement):
+    # The four-way vector issue clock already accounts for sustained
+    # VALU/MATRIX issue. Use an explicit shared start for non-vector or
+    # mixed admissions, whose pressure depends on actual issuing waves.
+    return (placement is not None and placement.shared_scalar_issue
+            and any(key not in ('VALU', 'MATRIX') and not memory_backend(key) for key in services))
 
 
 def work_admissions(work, placement):
     lanes = placement.lanes(work.wave_services) if placement and work.wave_services else {}
     compute = {key: amount for key, amount in work.services.items() if not memory_backend(key)}
+    issuers = (tuple({w for _, w, n in work.wave_services if n > 0})
+               if lanes and placement.wave_dispatch_quantum and needs_dispatch_service(compute, placement) else ())
     occupancy = work.services if work.issue is None else work.issue
-    return len(admission_groups(compute, placement, lanes)) + sum(
+    return len(admission_groups(compute, placement, lanes, issuers)) + sum(
         bool(amount and work.services.get(key)) for key, amount in occupancy.items() if memory_backend(key))
 
 
@@ -729,8 +776,9 @@ class ReplayShape:
 
 class ReplayPreparation:
     """Prepare a launch once. No clocks, queues or cache fills live here."""
-    def __init__(self, placement, expose_loops):
+    def __init__(self, placement, expose_loops, *, hbm_scale=1):
         self.placement = placement
+        self.hbm_scale = hbm_scale
         self.expose_loops = expose_loops
         self.shapes = {}
         self.admissions = {}
@@ -743,9 +791,9 @@ class ReplayPreparation:
             self.materialized[id(nodes)] = nodes, materialize_packets(nodes)
         return self.materialized[id(nodes)][1]
 
-    def describe(self, nodes, refinement):
+    def describe(self, nodes, refinement, device_queue=False):
         budget = _LOOP_WORK_BUDGET * (2 if refinement else 1) if self.expose_loops else 0
-        key = id(nodes), budget
+        key = id(nodes), budget, device_queue
         if key in self.shapes:
             return self.shapes[key][1]
 
@@ -754,7 +802,7 @@ class ReplayPreparation:
             opaque = iterations = admissions = 0
             for node in body:
                 if isinstance(node, Flow):
-                    exposed = expose_mandatory_blocks(node)
+                    exposed = expose_mandatory_blocks(node, active_guard=not device_queue)
                     if exposed is None:
                         opaque += 1
                         continue
@@ -826,7 +874,8 @@ class ReplayGraph:
     @property
     def shapes(self):
         if self._shapes is None:
-            self._shapes = tuple(self.prep.describe(nodes, self.refinement) for nodes, _ in self.domains)
+            self._shapes = tuple(self.prep.describe(nodes, self.refinement, self.device_queue)
+                                 for nodes, _ in self.domains)
         return self._shapes
 
     @property
@@ -835,7 +884,8 @@ class ReplayGraph:
             self._timelines = [Timeline(self.prep.bind(nodes), expose_loops=self.prep.expose_loops,
                                         placement=self.prep.placement, device_queue=self.device_queue,
                                         refinement=self.refinement, alias_facts=self.prep.alias_facts,
-                                        loop_facts=self.prep.loop_facts) for nodes, _ in self.domains]
+                                        loop_facts=self.prep.loop_facts, hbm_scale=self.prep.hbm_scale)
+                               for nodes, _ in self.domains]
         return self._timelines
 
     def compile(self):
@@ -1208,16 +1258,17 @@ class RefillPopulation:
         return RefillPopulation(self.widths, counts)
 
 
-def balanced_refill_population(counts, compute_units, contexts, replicas):
+def balanced_refill_population(counts, compute_units, contexts, replicas, *, budget_pressure=False):
     """Two lockstep groups for the integer balanced regular launch case.
 
     The quotient CUs execute q identical CTAs each; the remainder CUs
     execute q+1. This is a deterministic balanced refill *scenario*,
     not an assertion about a hardware dispatch quota. Do not use it for
     different launch classes or when it would merge a lone CU with a
-    replica read proof. Neither pricing nor artifact size chooses it.
+    replica read proof. First-window launches retain their distinct CUs
+    unless even the coarse device graph exceeds its replay budget.
     """
-    if not contexts or len(counts) != 1 or counts[0] <= compute_units * contexts:
+    if not contexts or len(counts) != 1 or (not budget_pressure and counts[0] <= compute_units * contexts):
         return None
     q, r = divmod(counts[0], compute_units)
     if min(r, compute_units - r) < 2 or 2 * q + 1 >= counts[0] // replicas:
@@ -1257,11 +1308,11 @@ def bind_wire_graphs(timelines, graphs):
             wire = timeline.wire_events.get(id(ports))
             if wire is None:
                 return None, 0
-            if wire.l2_reply_ticks is not None:
+            if wire.read_key is not None and wire.l2_reply_ticks is not None:
                 if isinstance(uses, ClockInputs):
                     timed.append(index)
                 elif any(lag < wire.tail for _, lag in uses[index]):
-                    # Moving a keyed dependency earlier (warm or cold) is
+                    # Moving a dependency earlier (warm or cold) is
                     # only safe if every use is a response edge or later.
                     wire = replace(wire, l2_reply_ticks=None, cold_delivery_ticks=None)
             if wire.read_key is not None:
@@ -1316,8 +1367,8 @@ def has_shared_buffer_feed(nodes):
 def replay_streaming_device(domains, blocks, compute_units, resident, *,
                             reuse_capacity=0, read_capacity=0, l2_rate=0.,
                             allow_cohorts=False, expose_loops=False, placement=None,
-                            coarse_domains=None, without_wave_values=None, preparation=None,
-                            totals=None, fair_hbm_ingress=False):
+                            coarse_domains=None, without_wave_values=None, preparation=None, compact_packets=None,
+                            totals=None, fair_hbm_ingress=False, allow_cu_share=False):
     """Replay CTA work with CU-local resources and shared HBM/L2.
 
     Choose the dispatch population from the bound launch (when its physical
@@ -1331,7 +1382,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     prep = preparation or ReplayPreparation(placement, expose_loops)
     selected = prep.proposal(reference, device_queue=True)
     if any(t.opaque for t in selected.shapes):
-        return None, {'reason': 'opaque control scope has no streaming event order'}
+        return None, {'reason': 'opaque control scope has no streaming event order', 'reason_code': 'opaque_control'}
     admissions = selected.units()
     def visits(sizes, units):
         return sum(n * amount for n, amount in zip(sizes, units))
@@ -1342,7 +1393,9 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     contexts = placement.max_ctas_per_cu if placement is not None else 0
     replicas = (launch_window_replicas(launch_counts, compute_units, contexts) if contexts else
                 cu_replicas(launch_counts, compute_units, load, event_budget))
-    population = (balanced_refill_population(launch_counts, compute_units, contexts, replicas)
+    budget_pressure = allow_cohorts and load // replicas > event_budget
+    population = (balanced_refill_population(launch_counts, compute_units, contexts, replicas,
+                                             budget_pressure=budget_pressure)
                   if fair_hbm_ingress else None)
     paced = bool(population and read_capacity and l2_rate and
                  any(has_shared_buffer_feed(nodes) for nodes, _ in reference))
@@ -1388,6 +1441,14 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         static_cost['balanced_cu_refill_groups'] = tuple(zip(population.widths, population.per_cu_ctas))
     elif replicas > 1:
         static_cost['identical_cu_replicas'] = replicas
+    if (allow_cu_share and budget_pressure and population is not None
+            and not reuse_capacity and not any(
+                getattr(w, 'wire', None) is not None and w.wire.read_key is not None
+                for nodes, _ in domains for w in walk(nodes))):
+        # The cold graph can use an independent CU's physical quota. It
+        # has no keyed route to warm or retime in a lockstep device replay.
+        return None, dict(static_cost, reason_code='per_cu_share',
+                          reason='budgeted cold launch uses a per-CU share of device service')
     if max(widths) > 1:
         if reuse_capacity:
             # Store completion belongs to a particular CTA and cannot be
@@ -1397,10 +1458,19 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     if coarse_domains is not None:
         # The extra budget is for readiness detail only. Every graph uses
         # the same CU replicas, batches and canonical launch class counts.
+        proposals = (('packets_and_waves', domains), ('packets', without_wave_values))
+        if budget_pressure and compact_packets is not None:
+            # The full device graph already exceeded its budget. Preserve
+            # separately timed memory arrivals but use whole circuit tails
+            # for internal scalar ALU nodes. Local replay keeps full detail.
+            condensed, detail = compact_packets()
+            proposals = (('memory_packets', condensed),)
         selected, level, rejected = packet_graphs(
-            selected, (('packets_and_waves', domains), ('packets', without_wave_values)),
+            selected, proposals,
             lambda fine: sum(visits(graph_counts(sizes), fine) for sizes, _ in batches) <= event_budget + coarse_visits)
         static_cost['replay_graph_detail'] = level
+        if level == 'memory_packets':
+            static_cost['budgeted_packet_detail'] = detail
         if rejected:
             static_cost['device_packet_fallback'] = rejected
     timelines, graphs = selected.compile()
@@ -1428,6 +1498,11 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
     by_width = {r: (facts[3] if r == lead else device_facts(variants, wire_graphs, reuse_capacity,
                                                            read_capacity, l2_rate, r)[3])
                 for r in set(widths)}
+    if (allow_cu_share and population is not None and not reuse_capacity
+            and max(population.per_cu_ctas) > resident and batches == ((tuple(batch_counts), 1),)
+            and not any(can_reuse_or_retime(table) for table in by_width.values())):
+        return None, dict(static_cost, reason_code='per_cu_share',
+                          reason='no shared reuse or raw response change in the replicated refill graph')
     compiled = {}
 
     def dispatch(sizes):
@@ -1500,11 +1575,29 @@ class DeviceRequest:
     hot: tuple | None
     hot_feed: float = 0.
     join_pending: bool = False
+    cold_return_after_transport: float | None = None
 
     @property
     def can_retime_earlier(self):
-        return any(not math.isfinite(rate[1]) or rate[1] < 0
-                   for rate in (self.cold, self.hot) if rate is not None)
+        return self.cold_return_after_transport is not None or any(
+            not math.isfinite(rate[1]) or rate[1] < 0 for rate in (self.cold, self.hot) if rate is not None)
+
+
+def can_reuse_or_retime(requests):
+    """An unrepeated CTA-private read cannot warm itself on a later CTA."""
+    for row in requests:
+        seen = set()
+        for request in row:
+            if request is None:
+                continue
+            if request.cold_return_after_transport is not None:
+                return True
+            token = request.read_token
+            if token is not None:
+                if not request.private or request.wire.private_group_covers or token in seen:
+                    return True
+                seen.add(token)
+    return False
 
 
 def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2_rate, common):
@@ -1525,6 +1618,11 @@ def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2
     cold_per_cu_ticks = single
     amount = single * replicas
     cold = amount, amount - single, False
+    delivery = None
+    if (port == 'MEMORY_HBM' and wire is not None and wire.read_key is not None
+            and wire.report_kind in ORDERED_RAW_REPORTS and wire.l2_reply_ticks is not None
+            and wire.cold_delivery_ticks is not None and single + wire.cold_delivery_ticks <= wire.tail):
+        delivery = wire.cold_delivery_ticks
     hot = None
     if token is not None:
         single = l2_rate * wire.bytes
@@ -1542,7 +1640,7 @@ def prebind_request(port, single, wire, replicas, reuse_capacity, allow_read, l2
                         and wire.report_kind == PLAIN_BUFFER)
     return DeviceRequest(port, wire, count, token, private, projected, shared_fill, footprint, other,
                          cold, cold_per_cu_ticks, hot,
-                         wire.l2_feed_ticks * replicas if hot is not None else 0., join_pending)
+                         wire.l2_feed_ticks * replicas if hot is not None else 0., join_pending, delivery)
 
 
 def device_facts(variants, wire_graphs, reuse_capacity, read_capacity, l2_rate, replicas):
@@ -1732,19 +1830,17 @@ def _replay_device_graphs(variants, counts, compute_units, resident, reuse_capac
             # explicit floor at physical completion for subsequent events.
             ready = max(enqueued, transport_done - (amount - extra))
             port_work['MEMORY_HBM'] += amount
+            wire = request.wire
+            delivery = request.cold_return_after_transport
+            if delivery is not None:
+                # Group transport has already paid every CU's bytes. Its
+                # last return observes both the common issue + isolated RAW
+                # and delivery from the completion of the entire group.
+                joined = max(enqueued, transport_done + delivery - wire.tail)
+                if joined < ready:
+                    ready = joined
+                    overlapped_cold_reads += replicas
             if request.read_token is not None:
-                wire = request.wire
-                delivery = wire.cold_delivery_ticks
-                if (replicas == 1 and request.private and wire.l2_reply_ticks is not None
-                        and delivery is not None and delivery + amount <= wire.tail):
-                    # All uses of this vertex are response edges. Keep the
-                    # isolated cold RAW from issue, but join the real byte
-                    # completion with a qualified delivery envelope instead
-                    # of restarting the entire cold turnaround at byte service.
-                    joined = max(enqueued, transport_done + delivery - wire.tail)
-                    if joined < ready:
-                        ready = joined
-                        overlapped_cold_reads += 1
                 read_id = request.read_token
                 if request.private:
                     read_id = (cta, read_id)

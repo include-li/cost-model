@@ -40,6 +40,7 @@ class WavePlacement:
     fluid_capacity: float
     wave_dispatch_quantum: float = 0.  # wave-local admission, not another shared SIMD service
     max_ctas_per_cu: int = 0  # architecture limit, independent of layout residency
+    shared_scalar_issue: bool = False
 
     def slot_offset(self, slot):
         return slot * self.waves % self.simds
@@ -58,6 +59,11 @@ class WavePlacement:
         result = dict(issue)
         for (family, _), amount in lanes.items():
             result[family] = max(result.get(family, 0.), amount)
+        if self.shared_scalar_issue and 'SALU' in issue:
+            # A grouped scalar operation returns after its participating
+            # waves have all had a turn on the scalar execution lane.
+            result['SALU'] = max(result['SALU'],
+                                 math.fsum(n for (p, _), n in lanes.items() if p == 'SALU'))
         return result
 
     def ports(self, services, lanes):
@@ -66,14 +72,21 @@ class WavePlacement:
         for family, amount in sorted(services.items()):
             if not amount:
                 continue
-            if family not in SIMD_RESOURCES:
+            if self.shared_scalar_issue and family == 'SALU':
+                # Keep wave-local issue/readiness, but reserve one common
+                # scalar execution lane with the total wave instruction work.
+                total = (math.fsum(n for (port, _), n in lanes.items() if port == family)
+                         if family in bound else amount * self.fluid_capacity)
+                result.append((family, total))
+            elif family not in SIMD_RESOURCES:
                 result.append((family, amount))
             elif family not in bound:
                 # Keep the anonymous operation's total issue budget, without
                 # guessing its logical wave IDs or disjointness from known work.
                 per_lane = amount * self.fluid_capacity / self.simds
                 result.extend(((family, lane), per_lane) for lane in range(self.simds))
-        result.extend(lanes.items())
+        result.extend((key, amount) for key, amount in lanes.items()
+                      if not (self.shared_scalar_issue and key[0] == 'SALU'))
         return tuple(result)
 
     def rotations(self, graph):

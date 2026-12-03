@@ -331,6 +331,8 @@ def prepare_wave_store(hw, work, op, plan):
     issued = {}
     pending = []
     raw = packet.get('transfer_latency', packet['plan'].latency)
+    phase_tails = packet.get('wave_phase_completion_deltas')
+    base_raw = packet.get('calibrated_raw', raw)
     for w, demand in sorted(split['VMEM'].items()):
         addr_inputs = work.inputs[1:]
         if setup is not None:
@@ -351,7 +353,8 @@ def prepare_wave_store(hw, work, op, plan):
             # The N=1 drain measures a whole wave, not a channel-line
             # completion penalty. Keep this clock at the issuer, parallel
             # to physical line service. Neither alone publishes the store.
-            parts.append(Work(max(0., raw-demand), inputs=(ready,), outputs=(ack,),
+            response = base_raw + phase_tails[w] if phase_tails is not None else raw
+            parts.append(Work(max(0., response-demand), inputs=(ready,), outputs=(ack,),
                               source=work.source, counter=work.counter, logical_wave=w))
             pending.append(ack)
         else:

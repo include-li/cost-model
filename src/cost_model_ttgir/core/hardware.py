@@ -197,7 +197,7 @@ class Hardware:
                 'requested_phase32_lines': phase, 'path': path,
                 'evidence': 'measured_exact_geometry' if exact and refs else 'serialized_transaction_cohorts'}
 
-    def raw_buffer_load_admission(self, width, active_lanes, lines, cache, phase32_lines):
+    def raw_buffer_admission(self, width, active_lanes, lines, cache, phase32_lines, *, store=False):
         """Front-of-wave enqueue only; line service and RAW live elsewhere.
 
         The measured 16-instruction raw-buffer batches keep essentially the
@@ -207,25 +207,24 @@ class Hardware:
         geometry. The packet still incurs the original transfer and return
         costs in the TTGIR device and dependency calendars.
         """
-        evidence = self.topology(width, False, active_lanes, lines, cache,
+        evidence = self.topology(width, store, active_lanes, lines, cache,
                                  phase32_lines=phase32_lines, path='buffer')
         if evidence['evidence'] == 'measured_exact_geometry':
             return evidence['factor']
         return 1. if active_lanes else 0.
 
     @lru_cache(maxsize=512)
-    def raw_buffer_phase_tail(self, width, lines, phases):
+    def raw_buffer_phase_tail(self, width, lines, phases, *, store=False):
         """Bounded per-request drain increment at equal byte footprint.
 
         A matched 16-instruction L2 batch isolates the remaining scatter
         phase work after the same count of raw requests is admitted. Use the
         smaller of total-time and drain differences, amortized over the
-        observed batch. This is not a dependent RAW measurement and is
-        never extrapolated to another width or an unmeasured shape.
+        observed batch. Keep direction, width and line geometry matched.
         """
         if phases <= lines:
             return 0.
-        rows = self.rows('buffer_global/topology_summary.csv', path='buffer', op='load',
+        rows = self.rows('buffer_global/topology_summary.csv', path='buffer', op='store' if store else 'load',
                          state='L2', width_bytes=width, active_lanes=64, lines_touched=lines,
                          base_mod_64=0)
         aligned = [r for r in rows if r['pattern'] == 'contiguous'

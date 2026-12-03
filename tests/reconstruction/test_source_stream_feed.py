@@ -66,4 +66,5 @@ class StreamFeed(unittest.TestCase):
             self.assertEqual(proof['strided_read_feed']['original_ticks_per_cta_range'],[20.,20.])
             self.assertEqual(proof['source_device_replay_ticks'],12.)
             replay.assert_called_once_with(updated,8,2,1,reuse_capacity=0,read_capacity=0,l2_rate=0.,placement=None,
-                                           variants=ANY, preparation=ANY, totals=[{'MEMORY_HBM':5.}], fair_hbm_ingress=False)
+                                           variants=ANY, preparation=ANY, totals=[{'MEMORY_HBM':5.}],
+                                           fair_hbm_ingress=False, allow_cu_share=False)

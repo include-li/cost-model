@@ -18,7 +18,9 @@ class BufferAdmission(unittest.TestCase):
                  {'active_lanes': 0, 'lines': 0, 'phase32_lines': 0}]
         kwargs = dict(width=2, store=False, waves=waves, cache='HBM', path='buffer')
         self.assertEqual(packet_factors(hw, **kwargs), {0: 32.})
-        self.assertEqual(packet_factors(hw, **kwargs, admission=hw.raw_buffer_load_admission), {0: 1.})
+        self.assertEqual(packet_factors(hw, **kwargs, admission=hw.raw_buffer_admission), {0: 1.})
+        self.assertEqual(packet_factors(hw, **dict(kwargs, store=True),
+                                        admission=hw.raw_buffer_admission), {0: 1.})
         traffic = PacketTraffic()
         traffic.add(waves, 2, 1, unknown=True)
         self.assertEqual(traffic.quantities(0), {False: 4096})
@@ -26,7 +28,7 @@ class BufferAdmission(unittest.TestCase):
     def test_condition_matched_enqueue_measurement_is_preserved(self):
         hw = object.__new__(Hardware)
         hw.topology = lambda *a, **k: {'factor': .97, 'evidence': 'measured_exact_geometry'}
-        self.assertEqual(hw.raw_buffer_load_admission(4, 64, 64, 'HBM', 64), .97)
+        self.assertEqual(hw.raw_buffer_admission(4, 64, 64, 'HBM', 64), .97)
 
     def test_phase_drain_uses_only_equal_line_equal_count_rows(self):
         hw = object.__new__(Hardware)
@@ -37,10 +39,11 @@ class BufferAdmission(unittest.TestCase):
                  'total_median': '1310', 'drain_median': '576'},
                 {'pattern': 'permuted', 'phase32_lines_touched': '4', 'instructions': '16',
                  'total_median': '1372', 'drain_median': '674'}]
-        hw.rows = lambda _, **kw: rows if kw['width_bytes'] == 2 and kw['lines_touched'] == 2 else []
+        hw.rows = lambda _, **kw: rows if (kw['width_bytes'], kw['lines_touched'], kw['op']) == (2, 2, 'load') else []
         self.assertEqual(hw.raw_buffer_phase_tail(2, 2, 4), 62 / 16)
         self.assertEqual(hw.raw_buffer_phase_tail(2, 2, 2), 0.)
         self.assertEqual(hw.raw_buffer_phase_tail(4, 2, 4), 0.)
+        self.assertEqual(hw.raw_buffer_phase_tail(2, 2, 4, store=True), 0.)
 
     def test_independent_affine_families_do_not_share_unproved_phase(self):
         self.assertEqual(_line_union([((), 0, 32), ((), 16, 48)], 64), 64)

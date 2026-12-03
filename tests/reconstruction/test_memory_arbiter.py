@@ -4,8 +4,10 @@ import unittest
 from unittest.mock import patch
 
 from cost_model_ttgir.core.memory_arbiter import FairMemoryQueue, ConcurrentIngress
-from cost_model_ttgir.core.algebra import Work
-from cost_model_ttgir.core.calendar import balanced_refill_population, replay_streaming_device
+from cost_model_ttgir.core.algebra import Flow, Work
+from cost_model_ttgir.core.calendar import (
+    admission_groups, balanced_refill_population, can_reuse_or_retime, prebind_request, replay, replay_streaming_device,
+)
 from cost_model_ttgir.core.dispatch import WavePlacement
 
 
@@ -59,6 +61,75 @@ class MemoryArbiterTests(unittest.TestCase):
 
 
 class ConcurrentIngressTests(unittest.TestCase):
+    def test_scalar_issue_service_is_shared_by_the_cu(self):
+        place = WavePlacement(4, 2, 4., wave_dispatch_quantum=1., shared_scalar_issue=True)
+        lanes = place.lanes((('SALU', 0, 1.), ('SALU', 1, 1.),
+                             ('VALU', 0, 4.), ('VALU', 1, 4.)))
+        self.assertEqual(dict(place.ports({'SALU': .5, 'VALU': 2.}, lanes)),
+                         {'SALU': 2., ('VALU', 0): 4., ('VALU', 1): 4.})
+        self.assertEqual(place.ports({'SALU': .5}, {}), (('SALU', 2.),))
+        self.assertEqual(place.issue_floor({'SALU': 1., 'VALU': 4.}, lanes),
+                         {'SALU': 2., 'VALU': 4.})
+        groups = admission_groups({'VMEM': 2.}, place,
+                                  place.lanes((('VMEM', 0, 4.), ('VMEM', 1, 4.))), (0, 1))
+        self.assertEqual(groups, (((('VMEM', 0), 4.), ('WAVE_DISPATCH', 1.)),
+                                  ((('VMEM', 1), 4.), ('WAVE_DISPATCH', 1.))))
+
+    def test_void_guard_keeps_active_path_and_branch_clock(self):
+        guard = Work(5., {'SALU': 1.}, in_order=True, gate=True)
+        write = Work(3., {'MEMORY_HBM': 1.}, writes=True)
+        flow = Flow((('guard', [guard], ()), ('bypass', [], ('guard',)),
+                     ('active', [write], ('guard',))))
+        score, proof = replay([([flow], 1.)], 4, 2)
+        reference, _ = replay([([guard, write], 1.)], 4, 2)
+        self.assertEqual(score, reference)
+        self.assertEqual(proof['opaque_control_scopes'], 0)
+        alternative = replace(flow, blocks=(flow.blocks[0], ('other', [write], ('guard',)), flow.blocks[2]))
+        _, proof = replay([([alternative], 1.)], 4, 2)
+        self.assertEqual(proof['opaque_control_scopes'], 1)
+        score, _ = replay_streaming_device([([flow], 1.)], 4, 4, 1, fair_hbm_ingress=True)
+        self.assertIsNone(score)
+
+    def test_store_ack_overlaps_backing_but_does_not_publish_early(self):
+        from cost_model_ttgir.core.source_cache_replay import Wire
+
+        work = Work(10., {'VMEM': 1., 'MEMORY_HBM': 4.}, writes=True, wire=Wire(64, 10.))
+        args = dict(blocks=4, compute_units=4, resident=1, fair_hbm_ingress=True)
+        elapsed, _ = replay_streaming_device([([work], 1.)], **args)
+        overlapped, proof = replay_streaming_device([([replace(work, vmem_store_ack=True)], 1.)], **args)
+        self.assertEqual(elapsed, 22.)
+        self.assertEqual(overlapped, 16.)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 16.})
+
+    def test_budgeted_first_window_preserves_all_physical_requests(self):
+        place = WavePlacement(4, 1, 1., max_ctas_per_cu=2)
+        write = Work(3., {'MEMORY_HBM': 1.}, writes=True)
+        args = dict(placement=place, fair_hbm_ingress=True, allow_cohorts=True)
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 24):
+            score, proof = replay_streaming_device([([write], 1.)], 14, 8, 2, **args)
+        self.assertGreaterEqual(score, 14.)
+        self.assertEqual(proof['balanced_cu_refill_groups'], ((2, 1), (6, 2)))
+        self.assertEqual(proof['scheduled_ctas'], 14)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 14.})
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 24):
+            score, proof = replay_streaming_device([([write], 1.)], 14, 8, 2, allow_cu_share=True, **args)
+        self.assertIsNone(score)
+        self.assertEqual(proof['reason_code'], 'per_cu_share')
+        self.assertEqual(proof['balanced_cu_refill_groups'], ((2, 1), (6, 2)))
+
+    def test_share_clock_requires_no_potential_reuse_or_cold_retiming(self):
+        from cost_model_ttgir.core.source_cache_replay import Wire
+        from cost_model_ttgir.core.source_read_reuse import ReadScope
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
+
+        wire = Wire(64, 100., read_key='private', read_scope=ReadScope.CTA)
+        bind = lambda raw: prebind_request('MEMORY_HBM', 12., raw, 1, 0, True, 1./64., frozenset())
+        private = bind(wire)
+        self.assertFalse(can_reuse_or_retime(((private,),)))
+        self.assertTrue(can_reuse_or_retime(((private, private),)))
+        self.assertTrue(can_reuse_or_retime(((bind(replace(wire, read_scope=ReadScope.LAUNCH)),),)))
+        self.assertTrue(can_reuse_or_retime(((bind(wire.with_buffer_reply(PLAIN_BUFFER, 30., 12.)),),)))
+
     def test_unequal_groups_arbitrate_by_physical_cu_not_virtual_actor(self):
         channel = ConcurrentIngress((3, 1))
         channel.enqueue(0., 0, 4., 'three CUs')
@@ -189,6 +260,26 @@ class ConcurrentIngressTests(unittest.TestCase):
         _, proof = replay_streaming_device([([read], 1.)], 4, 4, 1, **small)
         self.assertNotIn('exact_pending_fill_waits', proof)
         self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 16.})
+
+    def test_replicated_cold_return_anchors_after_transport_of_all_cus(self):
+        from cost_model_ttgir.core.source_cache_replay import Wire
+        from cost_model_ttgir.core.source_read_reuse import ReadScope
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
+
+        wire = Wire(64, 100., read_key='immutable', read_scope=ReadScope.LAUNCH)
+        wire = wire.with_buffer_reply(PLAIN_BUFFER, 30., 12.)
+        read = Work(100., {'VMEM': 1., 'MEMORY_HBM': 12.}, outputs=(1,), reads=True, wire=wire)
+        old = replace(read, wire=replace(wire, cold_delivery_ticks=None))
+        place = WavePlacement(4, 1, 1., max_ctas_per_cu=2)
+        args = dict(placement=place, read_capacity=1, l2_rate=1./64., fair_hbm_ingress=True,
+                    allow_cohorts=True)
+        with patch('cost_model_ttgir.core.calendar._DEVICE_EVENT_BUDGET', 32):
+            elapsed, proof = replay_streaming_device([([read], 1.)], 14, 8, 2, **args)
+            reference, _ = replay_streaming_device([([old], 1.)], 14, 8, 2, **args)
+        self.assertLess(elapsed, reference)
+        self.assertGreaterEqual(elapsed, 14 * 12. + 30.)
+        self.assertGreater(proof['overlapped_cold_read_responses'], 0)
+        self.assertEqual(proof['device_port_work'], {'MEMORY_HBM': 168.})
 
     def test_private_affine_fills_wait_only_in_the_same_cta(self):
         from cost_model_ttgir.core.source_cache_replay import Wire

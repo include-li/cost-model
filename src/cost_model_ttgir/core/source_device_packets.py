@@ -118,20 +118,20 @@ def expand_memory(work, op, plan, charges, *, wave_claims=(), address_setup=(), 
         if resident_key is None and work.wire and work.wire.read_key is not None:
             resident_key = op.uid, index, work.wire.read_key
         report, l2_reply = replies[index] if replies else ('', None)
+        wire = None
+        if work.wire:
+            wire = Wire(int(amount), max(raw, cost), read_key=resident_key,
+                        read_scope=work.wire.read_scope, immutable_l2_bytes=immutable_l2_bytes,
+                        private_projection=private_projections[index] if private_projections else None,
+                        l2_line_bound=l2_line_bounds[index] if l2_line_bounds else 0,
+                        l2_feed_ticks=l2_feed_ticks[index] if l2_feed_ticks else 0.)
+            wire = wire.with_buffer_reply(report, l2_reply, cost)
         packets.append(Work(raw, services, incoming, (label,),
                             work.memory, reads=work.reads, writes=work.writes, source=work.source,
                             issue=issue, issue_scope=work.issue_scope, service_scope=work.service_scope,
                             counter=work.counter, completion={channel: cost},
                             backing_charges=(BackingCharge(channel, amount),) if amount else (),
-                            wave_services=lanes,
-                            wire=Wire(int(amount), max(raw, cost),
-                                      read_key=resident_key,
-                                      read_scope=work.wire.read_scope, immutable_l2_bytes=immutable_l2_bytes,
-                                      report_kind=report, l2_reply_ticks=l2_reply,
-                                      private_projection=private_projections[index] if private_projections else None,
-                                      l2_line_bound=l2_line_bounds[index] if l2_line_bounds else 0,
-                                      l2_feed_ticks=l2_feed_ticks[index] if l2_feed_ticks else 0.)
-                            if work.wire else None))
+                            wave_services=lanes, wire=wire, vmem_store_ack=work.vmem_store_ack))
     # Full SSA completion still gates all consumers. A store concerns a
     # shared allocation region just as before, not a newly promised alias.
     packets.append(Work(0., inputs=tuple(completion), outputs=work.outputs, source=work.source))
@@ -229,7 +229,7 @@ def attach_memory_packets(work, expansion):
     return replace(work, device_expansion=expansion, wire=wire)
 
 
-def expose_packets(domains, *, include_waves=True, deferred=False):
+def expose_packets(domains, *, include_waves=True, deferred=False, compact_circuits=False):
     """Select complete producer/consumer rewrites within their control scopes.
 
     The same bound packet graph is visible to both replay scopes. An absent
@@ -250,6 +250,10 @@ def expose_packets(domains, *, include_waves=True, deferred=False):
                                                       for name, body, parents in node.blocks)))
                 continue
             expansion = node.device_expansion
+            if compact_circuits and expansion is not None and expansion.kind == 'component_circuit':
+                # This expansion exports only the original whole SSA value.
+                # The parent retains its ports and calibrated isolated tail.
+                expansion = None
             if expansion is not None and expansion.kind == 'wave_local' and not include_waves:
                 fallback = getattr(expansion, 'fallback', None)
                 release = node.wave_memory_release
@@ -295,6 +299,8 @@ def packet_variants(domains, *, deferred=False):
 
 def used_packets(proof, detail, retained):
     level = proof.get('replay_graph_detail')
+    if level == 'memory_packets':
+        return proof['budgeted_packet_detail']
     if level == 'whole':
         return {'source_packet_events': 0, 'packets_budgeted_as_bursts': detail['source_packet_events']}
     if level == 'packets':
@@ -304,7 +310,8 @@ def used_packets(proof, detail, retained):
 
 def device_stream(domains, blocks, compute_units, resident, *,
                   reuse_capacity=0, read_capacity=0, l2_rate=0., placement=None,
-                  variants=None, preparation=None, totals=None, fair_hbm_ingress=False):
+                  variants=None, preparation=None, totals=None, fair_hbm_ingress=False,
+                  allow_cu_share=True):
     """Replay whole-device service even when no CTA needs a refill slot."""
     grouped = []
     proofs = False
@@ -325,6 +332,8 @@ def device_stream(domains, blocks, compute_units, resident, *,
                                               expose_loops=True, allow_cohorts=True, placement=placement,
                                               coarse_domains=grouped if count else None,
                                               without_wave_values=reduced, preparation=preparation,
+                                              compact_packets=lambda: expose_packets(grouped, deferred=True, compact_circuits=True),
                                               totals=totals if count or expanded is grouped else None,
+                                              allow_cu_share=allow_cu_share,
                                               fair_hbm_ingress=fair_hbm_ingress)
     return score, dict(evidence, **used_packets(evidence, packets, retained))

@@ -13,10 +13,12 @@ class OCPFP8SoftwareMechanismTests(unittest.TestCase):
     tt.return'''
         return HardwareInference(Reader(ir(body,blocked(s),args='%p: !tt.ptr<'+source+'>, %out: !tt.ptr<'+destination+'>')).read(),PrimitiveFixture())
     def conversion(self,h):return next(op for op in h.p.operations if op.opcode=='tt.fp_to_fp')
-    def test_narrow_is_32_node_software_circuit_not_native_fp16_cvt(self):
+    def test_narrow_uses_a_software_circuit_with_fused_integer_rounding(self):
         h=self.hardware();p=h.plan(self.conversion(h));g=p.geometry[-1]
-        self.assertEqual(g['scalar_primitive_nodes'],32)
-        self.assertFalse(any(row['primitive'].startswith('v_cvt_') for row in p.lookups))
+        opcodes = {row['primitive'] for row in p.lookups}
+        self.assertEqual(g['scalar_primitive_nodes'],30)
+        self.assertTrue({'v_bfe_u32', 'v_add3_u32'} <= opcodes)
+        self.assertFalse(any(opcode.startswith('v_cvt_') for opcode in opcodes))
         self.assertEqual(sum('LUT select' in node['role'] for node in g['circuit']),8)
         self.assertTrue(any('preserve NaN' in node['role'] for node in g['circuit']))
     def test_widen_includes_software_fp16_intermediate_before_native_widen(self):
@@ -37,11 +39,11 @@ class OCPFP8SoftwareMechanismTests(unittest.TestCase):
     def test_component_dependency_latency_and_resource_work_are_separate(self):
         h=self.hardware();p=h.plan(self.conversion(h));self.assertIsNotNone(p.component_latency)
         self.assertLess(p.component_latency,p.latency)
-        self.assertEqual(p.demand['VALU'],32*4)
+        self.assertEqual(p.demand['VALU'],30*4)
         schedule=IRDependencyScheduler(h).schedule(h.p.root)
         self.assertGreater(schedule.critical,p.component_latency)
     def test_software_circuit_accounts_equal_logical_work_for_layout_pair(self):
         for size in (1,4):
             h=self.hardware(s=size);p=h.plan(self.conversion(h))
-            self.assertEqual(p.geometry[-1]['scalar_primitive_nodes'],32)
-            self.assertEqual(p.demand['VALU'],128)
+            self.assertEqual(p.geometry[-1]['scalar_primitive_nodes'],30)
+            self.assertEqual(p.demand['VALU'],30*4)
