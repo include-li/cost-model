@@ -14,6 +14,7 @@ from .source_circuits import wave_local_circuit, wave_local_shuffle
 from .source_lds_address import literal_lds_read_address
 from .source_view_frontier import view_registers
 from .source_epilogue import _pure as pure_epilogue_prep
+from .source_register_pointwise import split_packet_pointwise
 
 
 def _same_wave_view(hw, op):
@@ -369,6 +370,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
 
     def scope(body, captured=()):
         bound, atomic_results, reduction_results, load_results = set(), set(), set(), set()
+        register_ready = {}
         captured=set(captured)
         out = []
         for position, work in enumerate(body):
@@ -386,6 +388,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                         incoming.difference_update(v for member in walk(work.body) for v in member.outputs)
                 out.append(replace(work, body=scope(work.body,incoming)))
                 bound.clear()
+                register_ready.clear()
                 atomic_results.clear()
                 reduction_results.clear()
                 load_results.clear()
@@ -394,6 +397,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             if isinstance(work, Flow):
                 out.append(replace(work, blocks=tuple((name, scope(block), parents) for name, block, parents in work.blocks)))
                 bound.clear()
+                register_ready.clear()
                 atomic_results.clear()
                 reduction_results.clear()
                 load_results.clear()
@@ -401,6 +405,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                 continue
             out.append(work)
             if work.barrier or work.gate or work.in_order or work.waits:
+                register_ready.clear()
                 if _scratch_fence(work):
                     # A full CTA rendezvous changes the control clock,
                     # not the owner of an already defined SSA register.
@@ -422,6 +427,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             atomic_results.difference_update(work.outputs)
             reduction_results.difference_update(work.outputs)
             load_results.difference_update(work.outputs)
+            for value in work.outputs:
+                register_ready.pop(value, None)
             op = operations.get(work.source_operation)
             if work.wave_memory_release is not None and op is not None:
                 expansion = work.wave_memory_release.admit(work, previous)
@@ -429,6 +436,19 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     out[-1] = replace(work, device_expansion=expansion)
                     bound.update(work.outputs)
                     load_results.update(work.outputs)
+                    if work.wave_memory_release.register_halves:
+                        register_ready[work.outputs[0]] = work.wave_memory_release.register_halves
+                    evidence.append((work.source, waves, bool(previous)))
+                    continue
+            if register_ready and op is not None:
+                split = split_packet_pointwise(hw, work, op, register_ready, previous)
+                if split is not None:
+                    expansion, ready = split
+                    out[-1] = replace(work, device_expansion=expansion)
+                    bound.update(work.outputs)
+                    if follows_load:
+                        load_results.update(work.outputs)
+                    register_ready[work.outputs[0]] = ready
                     evidence.append((work.source, waves, bool(previous)))
                     continue
             staged = None

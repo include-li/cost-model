@@ -62,6 +62,27 @@ class TTGIRHardwareTests(unittest.TestCase):
         h = self.hw(text); p = h.plan(next(o for o in h.p.operations if o.opcode == 'hcug.buffer_load'))
         self.assertEqual(p.geometry[0]['width'],2)
 
+    def test_scalar_predicated_buffer_addresses_keep_distinct_register_offsets(self):
+        body = '''    %r = tt.make_range {start = 0 : i32, end = 256 : i32} : tensor<256xi32, #b>
+    %base = tt.splat %start : i32 -> tensor<256xi32, #b>
+    %index = arith.addi %r, %base : tensor<256xi32, #b>
+    %flag = tt.load %control : !tt.ptr<i32>
+    %zero = arith.constant 0 : i32
+    %enabled = arith.cmpi ne, %flag, %zero : i32
+    %mask = tt.splat %enabled : i1 -> tensor<256xi1, #b>
+    %x = hcug.buffer_load %p[%index], %mask : tensor<256xbf16, #b>
+    hcug.buffer_store %x, %out[%r] : tensor<256xbf16, #b>
+    tt.return'''
+        args = '%p: !tt.ptr<bf16>, %out: !tt.ptr<bf16>, %start: i32, %control: !tt.ptr<i32>'
+        cal = PrimitiveFixture()
+        cal.packet_geometry = True
+        for size, masked, count in ((1, True, 4), (1, False, 1), (2, True, 1)):
+            with self.subTest(size=size, masked=masked):
+                text = body if masked else body.replace('], %mask :', '] :')
+                hw = HardwareInference(Reader(ir(text, blocked(size), args=args)).read(), cal)
+                address = next(op for op in hw.p.operations if op.opcode == 'arith.addi')
+                self.assertEqual(hw.plan(address).lookups[0]['inferred_instructions_per_wave'], count)
+
     def test_memory_requests_are_not_latency_summed(self):
         h = self.hw(copy_ir(1)); p = h.plan(next(o for o in h.p.operations if o.opcode == 'hcug.buffer_load'))
         self.assertEqual(p.latency,103)

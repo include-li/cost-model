@@ -34,7 +34,7 @@ from .source_ticket_packets import ticket_packets
 from .source_vmem_response import buffer_replies, masked_cohort_replies, scalar_global_reply
 from .source_wave_memory import bind_wave_memory
 from .source_epilogue import schedule_store_preparation
-from .source_register_pointwise import POINTWISE_REGISTERS, expose_register_pointwise
+from .source_register_pointwise import PACKET_POINTWISE, POINTWISE_REGISTERS, expose_register_pointwise
 from .source_relative_reads import PrivateReadFrame, repeat_token
 from .source_cache_replay import Wire
 from .source_l2_feed import buffer_l2_feed_ticks
@@ -48,7 +48,7 @@ from .source_wave_frontier import expose_wave_frontiers
 from .source_store_frontier import expose_store_packets
 from .source_smem_packets import combine_entry_smem
 from .source_reduce_frontier import expose_register_reductions, paired_widen_add, scaled_weight_product
-from .source_packed_arithmetic import loop_pairs, packed_arithmetic
+from .source_packed_arithmetic import loop_pairs, packed_arithmetic, widening_source
 from .source_prefetch import (layout_prefetch_body, retime_entry_addresses, retime_entry_scalar_read,
                               retime_loop_entries)
 from .source_stream_feed import matched_read, rectangle_for_launch
@@ -614,6 +614,7 @@ def materialization_pressure(hw, nodes, evidence):
 
 def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
     packed_loads, packed_values = {}, set()
+    widened = {}
     from ..execution import selection_only
     summarize = not selection_only()
     nodes = []
@@ -818,8 +819,21 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                     for source, result in zip(terminal.operands, op.results):
                         nodes.append(Work(0., inputs=(source.uid,), outputs=(result.uid,)))
             continue
-        plan = hw.bound_plan(op)
         operand_frontiers = getattr(hw, 'source_operand_frontiers', False)
+        key = widening_source(hw, op) if operand_frontiers and op.opcode == 'arith.extf' else None
+        if key is not None:
+            value, = op.results
+            if key in widened:
+                original = widened[key]
+                nodes.append(Work(0., inputs=(original,), outputs=(value.uid,),
+                                  source=op.source_line, source_operation=op.uid))
+                evidence.setdefault('reused_widening', []).append(op.source_line)
+                continue
+            layout = hw.layout(value.typ)
+            groups = hw.demand.register_groups(value, layout, hw.p.warps)
+            if all(count == layout.unique_extent('register') for count in groups):
+                widened[key] = value.uid
+        plan = hw.bound_plan(op)
         paired = operand_frontiers and op.opcode == 'arith.addf' and paired_widen_add(op)
         if operand_frontiers and op.opcode in ('arith.addf', 'arith.mulf'):
             plan = packed_arithmetic(hw, op, plan, packed_loads, packed_values, packed_recurrences)
@@ -879,7 +893,8 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                                operand_frontiers and
                                (work.device_expansion or op.opcode in ('tt.dot', 'arith.extf') or square or repack or
                                 keep_wave_proof or paired or weighted or packet_store or
-                                op.opcode in POINTWISE_REGISTERS or plan.register_reduce_suffix is not None)):
+                                op.opcode in POINTWISE_REGISTERS or op.opcode in PACKET_POINTWISE
+                                or plan.register_reduce_suffix is not None)):
                 work.source_lowering = (op, plan)
             if op.opcode == 'ttg.convert_layout' and part.lds_packet_stream is not None and index + 1 == len(parts):
                 work.source_lowering = (op, part)

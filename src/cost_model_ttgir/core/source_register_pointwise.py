@@ -1,5 +1,6 @@
 """Pointwise consumers of already decoded homogeneous raw-register packets."""
 from dataclasses import replace
+import math
 
 from ..models.ttgir.ttgir_lowering import serial_components
 from .algebra import Flow, Loop, Work, proved_expansion, walk
@@ -11,6 +12,8 @@ from .source_store_frontier import store_frontier
 POINTWISE_REGISTERS = frozenset((
     'arith.extf', 'arith.truncf', 'arith.addf', 'arith.subf', 'arith.mulf', 'math.exp', 'math.exp2',
 ))
+
+PACKET_POINTWISE = frozenset(('arith.extf', 'arith.cmpf', 'arith.mulf'))
 
 
 def _layout_type(ty):
@@ -27,6 +30,63 @@ def _packet_partition(hw, ty, pieces):
     if regs > 32 or tuple(r for indices, _ in pieces for r in indices) != tuple(range(regs)):
         return None
     return regs
+
+
+def split_packet_pointwise(hw, work, op, register_ready, previous):
+    """Unblock a ready register span without waiting for the other half."""
+    if (op.opcode not in PACKET_POINTWISE or work.source_lowering is None or
+            work.services.keys() != {'VALU'} or not work.outputs or
+            len(work.outputs) != 1 or work.request or work.memory or work.reads or work.writes):
+        return None
+    readers = {v: register_ready[v] for v in work.inputs if v in register_ready}
+    if not readers:
+        return None
+    half = next(iter(readers.values()))[0]
+    ty = op.results[0].typ
+    if (not ty.shape or hw.layout(ty).extent('register') != 2 * half or
+            any(width != half for width, _ in readers.values()) or
+            any(v.typ.shape and _layout_type(v.typ) != _layout_type(ty) for v in op.operands)):
+        return None
+    waves = hw.p.warps
+    _, plan = work.source_lowering
+    if len(plan.lookups) != 1:
+        return None
+    row, = plan.lookups
+    issued = uniform_wave_issue(work, waves)
+    price = row['price']
+    if (issued is None or issued.keys() != {'VALU'} or row['issued_waves'] != waves
+            or row['inferred_instructions_per_wave'] != 2 * half
+            or not math.isclose(issued['VALU'], 2 * half * price['interval'])):
+        return None
+
+    value, = work.outputs
+    parts, copies, ready = [], [], [[], []]
+    external = set()
+    per_piece = {'VALU': work.services['VALU'] / (2 * waves)}
+    issue = issued['VALU'] / 2
+    for w in range(waves):
+        outputs = []
+        for group in range(2):
+            inputs = []
+            for v in work.inputs:
+                if v in readers:
+                    inputs.extend(readers[v][1][group][w])
+                else:
+                    inputs.append(('wave-value', v, w) if v in previous else v)
+            inputs = tuple(dict.fromkeys(inputs))
+            external.update(inputs)
+            token = ('reg-half', value, w, group)
+            ready[group].append((token,))
+            outputs.append(token)
+            latency = price['latency'] + (half - 1) * price['interval']
+            parts.append(Work(latency, per_piece, inputs, (token,), source=work.source,
+                              issue={'VALU': issue}, logical_wave=w, wave_services=(('VALU', w, issue),)))
+        copies.append((tuple(outputs), ('wave-value', value, w), None))
+    parts.append(Work(0., inputs=tuple(v for ins, _, _ in copies for v in ins),
+                      outputs=(*(out for _, out, _ in copies), value),
+                      clock_transfers=tuple(copies), source=work.source))
+    expansion = proved_expansion(work, parts, 'wave_local', frontier_inputs=external)
+    return (expansion, (half, tuple(tuple(group) for group in ready))) if expansion is not None else None
 
 
 

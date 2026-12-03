@@ -17,6 +17,7 @@ PLAIN_BUFFER = 'gfx936_buffer_nosampler_default'
 PLAIN_GLOBAL_SCALAR = 'gfx936_global_nosampler_scalar_default'
 ORDERED_RAW_REPORTS = (PLAIN_BUFFER, PLAIN_GLOBAL_SCALAR)
 _NARROW_OFFEN = {'buffer_load_ushort': 2, 'buffer_load_sshort': 2, 'buffer_load_sbyte': 1}
+_LOCAL_NARROW_OFFEN = {'buffer_load_ubyte': 1, 'buffer_load_ushort': 2}
 _WIDE_OFFEN = {opcode:width for width,opcode in WIDE_DEFAULT_WIDTHS.items()}
 
 
@@ -116,6 +117,34 @@ def local_packet_reply_envelope(hw, packet, issuing, *, phase_tail=None):
     _, warm = _reply_price(hw, rows[0], raw)
     phase = packet.get('phase_completion_delta', 0.) if phase_tail is None else phase_tail
     return warm + phase if warm is not None else None
+
+
+@lru_cache(maxsize=64)
+def _narrow_l1_reply(calibration, opcode):
+    width = _LOCAL_NARROW_OFFEN[opcode]
+    try:
+        price = calibration.vmem(opcode, width, 'L1', False, 'default', 'offen')
+    except ValueError:
+        return None
+    measured = VmemMeasurement(opcode, width, 'L1', 'default', 'offen', 'dependent_delta_chain')
+    if (price.evidence == 'measured' and getattr(price, 'measurement', None) == measured
+            and isfinite(price.latency) and price.latency > 0.):
+        return price.latency
+    return None
+
+
+def same_packet_l1_reply(hw, packet):
+    """Match the exact local completion envelope for an already shared packet."""
+    if packet.get('width') not in (1, 2):
+        return None
+    row = _whole_raw_row(hw, packet)
+    if row is None or _LOCAL_NARROW_OFFEN.get(row['primitive']) != packet['width']:
+        return None
+    try:
+        local = _narrow_l1_reply(hw.cal, row['primitive'])
+    except TypeError:
+        return None
+    return None if local is None else local + packet.get('phase_completion_delta', 0.)
 
 
 def measured_wave_l2_reply(hw, op, packet, spans, issuing, *, phase_tail=None):
