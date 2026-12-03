@@ -98,18 +98,18 @@ class DevicePackets(unittest.TestCase):
         self.assertEqual(packet_proof(example),(128,128))
 
     def test_writeback_footprint_requires_a_common_phase_and_bounded_population(self):
-        from cost_model_ttgir.models.memory_service import bounded_store_footprint
+        from cost_model_ttgir.models.memory_service import bounded_access_footprint
 
         traffic = Traffic(store=True, alignment=16)
         terms = (('tile', 512),)
         traffic.add([Expr(0, terms), Expr(8, terms)], [True, True], 8)
-        self.assertEqual(bounded_store_footprint(traffic, 128, 4, 256), 64)
-        self.assertIsNone(bounded_store_footprint(traffic, 128, 5, 256))
+        self.assertEqual(bounded_access_footprint(traffic, 128, 4, 256), 64)
+        self.assertIsNone(bounded_access_footprint(traffic, 128, 5, 256))
         traffic.add([Expr(0, (('another_tile', 512),))], [True], 8)
-        self.assertIsNone(bounded_store_footprint(traffic, 256, 1, 256))
+        self.assertIsNone(bounded_access_footprint(traffic, 256, 1, 256))
         uncertain = Traffic(store=True, alignment=16)
         uncertain.add([Expr(0), None], [True, True], 8)
-        self.assertIsNone(bounded_store_footprint(uncertain, 256, 1, 256))
+        self.assertIsNone(bounded_access_footprint(uncertain, 256, 1, 256))
 
     def test_grouped_access_is_still_scheduled_when_split_is_unavailable(self):
         work = Work(40.,{'VMEM':6.,'MEMORY_HBM':12.},reads=True)

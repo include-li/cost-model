@@ -166,7 +166,7 @@ def _trace_region(region, operations, root, sizes, capacity, materialized):
 def width_adjusted_trace(program, recipe, scalar_load_roots, capacity):
     """Use exactly the compiled packet width inferred in this TTGIR frame.
 
-    A scalar byte/ushort VMEM instruction defines a complete VGPR. Keeping
+    A scalar byte/ushort VMEM or LDS read defines a complete VGPR. Keeping
     those discrete values until their consumer is the unpacked witness, not
     an assertion that native register allocation cannot pack earlier.
     """

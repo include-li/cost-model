@@ -570,13 +570,20 @@ def private_work(hw, op, words, inputs, outputs, store):
 
 
 def scalar_narrow_load(op, plan):
-    if op.opcode not in ('tt.load','hcug.buffer_load') or len(op.results)!=1:
+    if op.opcode not in ('tt.load', 'hcug.buffer_load', 'ttg.local_load') or len(op.results) != 1:
         return False
-    typ=op.results[0].typ
-    if not typ.shape or typ.bytes>=4:
+    typ = op.results[0].typ
+    if not typ.shape or typ.bytes >= 4:
         return False
-    loads=[row['primitive'] for row in plan.lookups if row.get('kind')=='vmem_load']
-    return bool(loads) and all(name.endswith(('ubyte','sbyte','ushort','sshort')) for name in loads)
+    if op.opcode == 'ttg.local_load':
+        kind = 'lds_load'
+        narrow = ('ds_read_u8', 'ds_read_i8', 'ds_read_b8',
+                  'ds_read_u16', 'ds_read_i16', 'ds_read_b16')
+    else:
+        kind = 'vmem_load'
+        narrow = ('ubyte', 'sbyte', 'ushort', 'sshort')
+    loads = [row['primitive'] for row in plan.lookups if row.get('kind') == kind]
+    return bool(loads) and all(name.endswith(narrow) for name in loads)
 
 
 
