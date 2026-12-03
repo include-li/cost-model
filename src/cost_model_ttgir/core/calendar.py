@@ -151,8 +151,9 @@ class Timeline(Schedule):
         self.vmem_reply_clock = {}
         self.vmem_unmatched_clock = {}
         self.wave_vmem_returns = ({} if placement and placement.waves > 1 and any(
-            isinstance(w, Work) and (w.oob_buffer_report or w.wave_vmem_reply)
-            and w.logical_wave is not None for w in walk(nodes)) else None)
+            isinstance(w, Work) and ((w.oob_buffer_report or w.wave_vmem_reply) and w.logical_wave is not None
+                                    or any(wave is not None for _, _, wave in w.clock_transfers))
+            for w in walk(nodes)) else None)
         self.active_report = False
         self.active_wave_report = False
         self.active_unmatched = False
@@ -333,6 +334,13 @@ class Timeline(Schedule):
                 latency += math.fsum(scalar) - max(scalar)
         return latency
 
+    def bind_wave_report(self, wave, finish):
+        if self.wave_vmem_returns is None:
+            return finish
+        order = self.checkpoint(self.join_clocks(self.wave_vmem_returns.get(wave, {}), finish))
+        self.wave_vmem_returns[wave] = order
+        return order
+
     def reported_completion(self, work, finish):
         if work.wave_state_release:
             self.wave_state_ready[work.logical_wave] = finish
@@ -358,8 +366,7 @@ class Timeline(Schedule):
             waves = ((work.logical_wave,) if work.logical_wave is not None else
                      tuple(w for p,w,n in work.wave_services if p == 'VMEM' and n > 0.) or range(self.placement.waves))
             for wave in waves:
-                order = self.checkpoint(self.join_clocks(self.wave_vmem_returns.get(wave, {}), finish))
-                self.wave_vmem_returns[wave] = order
+                order = self.bind_wave_report(wave, finish)
                 if work.oob_buffer_report or work.wave_vmem_reply:
                     finish = order
         if self.active_unmatched:
