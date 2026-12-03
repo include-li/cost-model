@@ -22,6 +22,27 @@ def unchanged(events, **_):
 
 
 class CompactClockReplay(unittest.TestCase):
+    def test_reused_contracted_range_preserves_weights_and_uses_its_own_parent_table(self):
+        clocks = ClockRows()
+        original = {i: float(i % 7) for i in range(128)}
+        row = clocks.pack(original)
+        removed = [None] * len(original)
+        removed[42] = {5: 3., 9: 8.}
+        removed[114] = {2: 6., 13: 7.}
+        masks = [0, 1 << 10, 0, 1 << 18]
+        expected = original.copy()
+        for origin in (42, 114):
+            lag = expected.pop(origin)
+            for parent, weight in removed[origin].items():
+                expected[parent] = max(expected[parent], weight + lag)
+        self.assertEqual(dict(clocks.contract(row, removed, masks)), expected)
+        self.assertEqual(dict(clocks.contract(row, removed, masks)), expected)
+        changed = removed.copy()
+        changed[42] = {5: 100.}
+        result = dict(clocks.contract(row, changed, masks))
+        self.assertEqual(result[5], 100. + original[42])
+        self.assertEqual(result[9], original[9])
+
     def test_max_plus_substitution_preserves_delays_and_retirement(self):
         events = [({},()), ({0:3.},(('VMEM',2.),)), ({0:10.,1:8.},()),
                   ({1:5.,2:7.},(('MEMORY_HBM',4.),)), ({2:10.,3:28.},())]

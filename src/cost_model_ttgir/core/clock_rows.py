@@ -23,6 +23,7 @@ RANGE_BLOCK_BITS = 3
 RANGE_BITS = BLOCK_BITS + RANGE_BLOCK_BITS
 _WIDE_ROW = 96
 _CACHE_LIMIT = 1 << 17
+_CONTRACTION_CACHE_EDGES = 1 << 17
 
 
 @dataclass(frozen=True, eq=False, slots=True)
@@ -123,6 +124,9 @@ class ClockRows:
         self.shifts = {}
         self.ranges = {}
         self.range_shifts = {}
+        self.contraction_parents = None
+        self.contracted_ranges = {}
+        self.contracted_edges = 0
 
     def block(self, index, entries, origins=None, *, shift_source=None):
         block = self.blocks.get(entries)
@@ -222,44 +226,87 @@ class ClockRows:
 
     def contract(self, row, removed, masks):
         """Bind earlier eliminated clocks once, at the row's only visit."""
-        substitutions = []
         if isinstance(row, ClockRow):
-            if not any(block.origins & masks[block.index] for block in row.iter_blocks()):
-                return row
-            blocks = {}
-            for block in row.iter_blocks():
-                omitted = block.origins & masks[block.index]
-                if not omitted:
-                    blocks[block.index] = block
-                    continue
-                entries = []
-                for origin, lag in block.entries:
-                    if removed[origin] is None:
-                        entries.append((origin, lag))
-                    else:
-                        substitutions.append((removed[origin], lag))
-                if entries:
-                    blocks[block.index] = self.block(block.index, tuple(entries), block.origins ^ omitted)
-        else:
-            substitutions = [(removed[origin], lag) for origin, lag in row.items() if removed[origin] is not None]
-            if not substitutions:
-                return row
-            narrow = {origin: lag for origin, lag in row.items() if removed[origin] is None}
-            if not any(isinstance(parents, ClockRow) for parents, _ in substitutions):
-                for parents, elapsed in substitutions:
-                    for origin, lag in parents.items():
-                        distance = lag + elapsed
-                        if distance > narrow.get(origin, -math.inf):
-                            narrow[origin] = distance
-                return self.widen(narrow)
-            blocks = {block.index: block for block in self.pack(narrow).iter_blocks()}
+            return self._contract_wide(row, removed, masks)
+        substitutions = [(removed[origin], lag) for origin, lag in row.items() if removed[origin] is not None]
+        if not substitutions:
+            return row
+        narrow = {origin: lag for origin, lag in row.items() if removed[origin] is None}
+        if not any(isinstance(parents, ClockRow) for parents, _ in substitutions):
+            for parents, elapsed in substitutions:
+                for origin, lag in parents.items():
+                    distance = lag + elapsed
+                    if distance > narrow.get(origin, -math.inf):
+                        narrow[origin] = distance
+            return self.widen(narrow)
+        blocks = {block.index: block for block in self.pack(narrow).iter_blocks()}
+        self._merge_substitutions(blocks, substitutions)
+        return self._row(blocks[index] for index in sorted(blocks))
+
+    def _merge_substitutions(self, blocks, substitutions):
         for parents, elapsed in substitutions:
             shifted = self.shift(parents, elapsed)
             if not isinstance(shifted, ClockRow):
                 shifted = self.pack(shifted)
             for block in shifted.iter_blocks():
                 blocks[block.index] = self.merge_blocks(blocks.get(block.index), block)
-        return self._row(blocks[index] for index in sorted(blocks))
+
+    def _contract_range(self, region, omissions, removed):
+        key = region, omissions
+        cached = self.contracted_ranges.get(key)
+        if cached is not None:
+            return cached
+        kept, substitutions = [], []
+        for block, omitted in zip(region.blocks, omissions, strict=True):
+            if not omitted:
+                kept.append(block)
+                continue
+            entries = []
+            for origin, lag in block.entries:
+                if omitted & (1 << (origin % BLOCK_SIZE)):
+                    substitutions.append((removed[origin], lag))
+                else:
+                    entries.append((origin, lag))
+            if entries:
+                kept.append(self.block(block.index, tuple(entries), block.origins ^ omitted))
+        expanded = {}
+        self._merge_substitutions(expanded, substitutions)
+        direct = self._range(region.index, tuple(kept)) if kept else None
+        result = direct, self._row(expanded[index] for index in sorted(expanded))
+        edges = (direct.size if direct is not None else 0) + len(result[1])
+        if self.contracted_edges + max(1, edges) <= _CONTRACTION_CACHE_EDGES:
+            self.contracted_ranges[key] = result
+            self.contracted_edges += max(1, edges)
+        return result
+
+    def _contract_wide(self, row, removed, masks):
+        # A compact_clock_events pass visits events in topological order.
+        # Earlier parents keep their exact shifted clocks for the whole pass.
+        if removed is not self.contraction_parents:
+            self.contracted_ranges.clear()
+            self.contracted_edges = 0
+            self.contraction_parents = removed
+        if not any(block.origins & masks[block.index] for block in row.iter_blocks()):
+            return row
+        direct = {}
+        expansions = []
+        for region in row.ranges:
+            omissions = tuple(block.origins & masks[block.index] for block in region.blocks)
+            if not any(omissions):
+                direct[region.index] = region
+                continue
+            kept, expanded = self._contract_range(region, omissions, removed)
+            if kept is not None:
+                direct[region.index] = kept
+            expansions.append(expanded)
+        # As in the narrow path, all original weights precede substituted
+        # weights. This also preserves the tie rule on identical lags.
+        for expanded in expansions:
+            for region in expanded.ranges:
+                prior = direct.get(region.index)
+                direct[region.index] = region if prior is None else self._merge_ranges(prior, region)
+        regions = tuple(direct[index] for index in sorted(direct))
+        return ClockRow(regions, sum(region.size for region in regions))
 
 
 def successor_links(rows, indices=None):
