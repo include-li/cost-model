@@ -1001,7 +1001,7 @@ class HardwareInference:
                 and not wave_shared and exchange.repetition_count == 1):
             owners = tuple(range(self.p.warps))
             def homogeneous(bursts):
-                return len(bursts) == 1 and bursts[0][1] == 1 and bursts[0][0].owners == owners
+                return len(bursts) == 1 and bursts[0][0].owners == owners
 
             # The pinned lowering takes each store's value from its own
             # wave and publishes that tile before the destination reads.
