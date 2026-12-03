@@ -656,9 +656,9 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
         operations = order_integer_quotients(hw, operations)
         address_motion = getattr(hw, 'entry_address_motion', None)
         if address_motion is not None:
-            operations, late, reserved = retime_entry_addresses(hw, operations, *address_motion)
-            if late:
-                evidence['late_address_lines'] = late
+            operations, addresses, reserved = retime_entry_addresses(hw, operations, *address_motion)
+            if addresses:
+                evidence['retimed_entry_address_lines'] = addresses
             operations, early = retime_entry_scalar_read(hw, operations, *address_motion, reserved=reserved)
             if early:
                 evidence['early_scalar_read_lines'] = early
