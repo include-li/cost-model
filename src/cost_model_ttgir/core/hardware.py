@@ -180,6 +180,8 @@ class Hardware:
         phase = phase32_lines if phase32_lines is not None else lines
         conditions = dict(path=path, op='store' if store else 'load', width_bytes=width, state=cache)
         rows = self.rows('buffer_global/topology_summary.csv', **conditions)
+        rows.extend(row for row in getattr(self, 'enqueue_topology', ())
+                    if all(row[key] == value for key, value in conditions.items()))
         refs = [row for row in rows if row['pattern'] == 'contiguous'
                 and float(row['active_lanes']) == 64 and float(row['lane_stride']) == width
                 and float(row['base_mod_64']) == 0]
@@ -189,7 +191,7 @@ class Hardware:
         if refs and exact:
             factor = max(self.number(row, 'issue_median') for row in exact) / median(
                 self.number(row, 'issue_median') for row in refs)
-            source = 'buffer_global/topology_summary.csv:exact geometry'
+            source = '+'.join(sorted({row.get('source', 'buffer_global/topology_summary.csv') for row in exact})) + ':exact geometry'
         else:
             factor = max(1., phase / max(1., math.ceil(32 * width / 64) * 2)) if active_lanes else 0.
             source = 'address-derived phase transactions / aligned full-wave transaction cohort'

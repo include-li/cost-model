@@ -116,6 +116,31 @@ def load_tables(root, names, error):
     return tables, hashes, contract
 
 
+def read_enqueue_topology(calibration, path, error):
+    """Keep supplemental enqueue observations outside canonical tables."""
+    if not path.is_file() or calibration.device['wave_size'] != 64:
+        return ()
+    raw = path.read_bytes()
+    proof = json.loads(raw)
+    if (proof.get('schema') != 'gfx936-vmem-enqueue-topology.v1'
+            or proof.get('target') != 'gfx936' or proof.get('wave_size') != 64
+            or proof.get('unit') != 'clock64_timer_tick'
+            or proof.get('independent_of_operator_timings') is not True):
+        raise error('Invalid native VMEM enqueue geometry proof')
+    rows = []
+    for measurement in proof['measurements']:
+        issue, total = measurement['issue_ticks'], measurement['total_ticks']
+        if (not issue or len(issue) != len(total)
+                or any(type(a) is not int or type(b) is not int or not 0 < a <= b
+                       for a, b in zip(issue, total, strict=True))):
+            raise error('Invalid native VMEM enqueue samples')
+        # The paired reference uses the same batch size and timer sequence.
+        # Drained intervals belong to the evidence, not the enqueue factor.
+        rows.append(dict(measurement['geometry'], issue_median=median(issue), source=path.name))
+    calibration.hashes[path.name] = hashlib.sha256(raw).hexdigest()
+    return tuple(rows)
+
+
 def cache_plateaus(calibration):
     """Locate the two cache transitions without a fitted departure tolerance.
 

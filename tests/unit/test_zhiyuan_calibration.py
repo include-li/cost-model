@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 
 from cost_model_ttgir._resources import ROOT, prediction_config, reference_root
+from cost_model_ttgir.core.hardware import Hardware
 from cost_model_ttgir.models.primitive_calibration import PrimitiveCalibration
 from cost_model_ttgir.models.ttgir.calibration import Calibration as TTGIR
 from cost_model_ttgir.models.primitive_tables import load_tables, topology, cache_plateaus, capacity_scene
@@ -103,6 +104,14 @@ class CampaignCalibrationTests(unittest.TestCase):
                 expected = float(value['row']['issue_median'])/median(float(r['issue_median']) for r in refs)
                 self.assertAlmostEqual(value['factor'], expected)
                 self.assertNotEqual(value['factor'], 1.)
+
+    def test_global_ushort_store_uses_measured_enqueue_at_equal_mask(self):
+        hardware = Hardware(self.ttgir)
+        store = hardware.topology(2, store=True, active_lanes=64, lines=64,
+                                  cache='HBM', phase32_lines=64, path='global')
+        self.assertEqual(store['evidence'], 'measured_exact_geometry')
+        self.assertAlmostEqual(store['factor'], 1320 / 1308)
+        self.assertIn('vmem_enqueue_topology_gpu4.json', store['source'])
 
 
 class PrimitiveContractTests(unittest.TestCase):
