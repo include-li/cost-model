@@ -121,6 +121,10 @@ Wave64 和每 CU 四个 SIMD 采用 gfx936 公开资源配置。模型把逻辑 
 
 默认 raw-buffer 访问按每条实际 wave 请求收取发射工作，并单独计行传输。已有匹配的方向、宽度和相位几何时，使用独立批次的 drain 增量。store 的隔离确认和 backing 服务各有完成时钟，别名发布等两者。cold load 的完成同时受隔离 RAW 和实际传输后返回约束。后段返回价只用命中同一 opcode、寻址及策略的独立校准；暖路还需要完成的填充和容量证明。规则大网格的成组回放缺少共享复用或可重定时返回时，用每 CU 的持续带宽份额执行本地 CTA 日历，整网格的物理字节仍照全量计算。缓存身份或有条件的流式校准可以保留联合设备回放。
 
+连续且大小相同的两个 VMEM 寄存器区段可分别报告就绪。布局一致且每个寄存器执行同一条指令的宽化、浮点比较和乘法可以消费区段时钟。每个 wave 和完整 SSA 结果仍等待它们各自使用的所有区段。区段受原波发射、端口工作量和展开预算约束。单 CTA 场景中，若同包各 wave 的窄读具有相同缓存行身份并符合本地容量约束，跟随请求可采用相同 opcode 的独立 L1 返回校准，同时等待首填完成。动态谓词源于数据载入的标量 raw-buffer 包需要在 OOB 选择前形成各自的地址，保留其 i32 加法的完整寄存器分量数。 [LLVM VMEM 回包顺序](https://llvm.org/docs/doxygen/SIInsertWaitcnts_8cpp_source.html) · [HCU buffer 地址选择](../../third_party/hcu/lib/TritonHCUGPUToLLVM/BufferOpsEmitter.cpp)
+
+在同一基本块中，完整物化的 BF16 到 FP32 宽化可供后续等值操作复用。带单例维度的视图需保持整个寄存器元组顺序。全 wave 单 FP32 加法规约的四次 DPP 行移位和 BCAST31 采用与加法合并的代价。BCAST15 的行掩码保留单独的路由和加法。 [HCU 规约下降](../../third_party/hcu/lib/TritonHCUGPUToLLVM/TargetInfo.cpp) · [LLVM DPP 合并](https://llvm.org/docs/doxygen/GCNDPPCombine_8cpp_source.html)
+
 低精度转换采用 HCU 的逐元素软件路径。E4M3FN 舍入按固定版 LLVM 可发射的位提取与三操作数加法计费，并保留 NaN 与次正规数选择。单用途 FP32 min/max 的线程内折叠按合法三输入合并计费。wave-uniform 变长整数除法采用标量符号和校正加向量倒数的名义路径。64 位输入计入多字准备与位宽检查，宽值后备分支的实际代价仍受 lowering 证据限制。[HCU 元素下降](../../third_party/hcu/lib/TritonHCUGPUToLLVM/ElementwiseOpToLLVM.cpp) · [LLVM AMDGPU 选择规则](https://github.com/llvm/llvm-project/blob/f6ded0be897e2878612dd903f7e8bb85448269e5/llvm/lib/Target/AMDGPU/SIISelLowering.cpp#L14928) · [LLVM 变长整数除法](https://github.com/llvm/llvm-project/blob/f6ded0be897e2878612dd903f7e8bb85448269e5/llvm/lib/Target/AMDGPU/AMDGPUCodeGenPrepare.cpp#L1122)
 
 ## 当前限制

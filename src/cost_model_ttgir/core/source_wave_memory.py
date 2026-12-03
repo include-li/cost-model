@@ -10,7 +10,7 @@ from .source_cache_replay import Wire
 from .source_frontiers import register_group_budget
 from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
 from .source_vmem_response import (PLAIN_BUFFER, PLAIN_GLOBAL_SCALAR, local_packet_reply_envelope,
-                                   measured_wave_l2_reply)
+                                   measured_wave_l2_reply, same_packet_l1_reply)
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,6 +18,7 @@ class WaveMemoryRelease:
     parts: tuple
     waves: int
     fallback: object = None
+    register_halves: tuple = ()
 
     def admit(self, work, previous):
         # Use each wave's own EXEC, offset and write data. Never borrow
@@ -170,6 +171,13 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None, 
     local_latency = None
     if masked or duplicate:
         local_latency = wire.l2_reply_ticks if shared_reply else local_packet_reply_envelope(hw, packet, len(issuing))
+    duplicate_latency = local_latency
+    if duplicate and exact and shared_reply:
+        # The exact same narrow packet fits in the CU's local read window.
+        # Re-use a matched L1 response but still join the owner's actual fill.
+        l1 = same_packet_l1_reply(hw, packet)
+        if l1 is not None and l1 < duplicate_latency:
+            duplicate_latency = l1
     # The return class can be proved even without a separately matched
     # local price. In that case use the original cold RAW on each zero
     # result, not a fabricated fast acknowledgement.
@@ -240,8 +248,8 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None, 
                               l2_line_bound=projected.line_bound() if projected is not None else 0,
                               l2_feed_ticks=wire.l2_feed_ticks/len(actors) if key is not None else 0.))
         fill = (('vmem-wave-response', site, w),) if depends[w] else wave_value
-        local = w in duplicate and local_latency is not None
-        parts.append(Work(local_latency if local else response, services, inputs, fill,
+        local = w in duplicate and duplicate_latency is not None
+        parts.append(Work(duplicate_latency if local else response, services, inputs, fill,
                           memory=work.memory, reads=True, source=work.source,
                           issue=occupancy, completion=completion, counter=work.counter, logical_wave=w,
                           wave_services=(('VMEM', w, issue),), wire=fill_wire, backing_charges=charge,
@@ -303,6 +311,22 @@ def split_register_packet_waves(hw, work, op, plan, alignment):
     return None
 
 
+def register_halves(packets, waves, ready):
+    """Two ordered register spans with the exact data-ready clocks per wave."""
+    offsets = [0]
+    for packet in packets:
+        width = packet.get('vector_elements', 0)
+        if packet.get('register_group') != offsets[-1] or width <= 0:
+            return ()
+        offsets.append(offsets[-1] + width)
+    half = offsets[-1] // 2
+    if len(packets) < 4 or offsets[-1] != 2 * half or half not in offsets:
+        return ()
+    cut = offsets.index(half)
+    return half, tuple(tuple(tuple(ready(i, w) for i in group) for w in range(waves))
+                       for group in (range(cut), range(cut, len(packets))))
+
+
 def cohort_wave_release(hw, work, op, plan, alignment):
     """Expose one ready value per wave of a bounded raw-buffer burst."""
     fallback = work.device_expansion
@@ -350,7 +374,8 @@ def cohort_wave_release(hw, work, op, plan, alignment):
                          outputs=(('wave-value', value, w),), source=work.source, logical_wave=w)
                     for w in range(waves))
     combined.append(fallback.nodes[-1])
-    result = WaveMemoryRelease(tuple(combined), waves, fallback)
+    halves = register_halves(packets, waves, lambda i, w: ('wave-value', wave_inputs[i], w))
+    result = WaveMemoryRelease(tuple(combined), waves, fallback, halves)
     return result if result.admit(work, ()) is not None else None
 
 
@@ -421,7 +446,8 @@ def mixed_wave_release(hw, work, op, plan):
         inputs = tuple(('cohort-wave', op.uid, i, w) for i in range(len(packets)))
         parts.append(Work(0., inputs=inputs, outputs=(ready,), source=work.source))
     parts.append(Work(0., inputs=wave_values, outputs=work.outputs, source=work.source, memory=work.memory, reads=True))
-    release = WaveMemoryRelease(tuple(parts), waves, fallback)
+    halves = register_halves(packets, waves, lambda i, w: ('cohort-wave', op.uid, i, w))
+    release = WaveMemoryRelease(tuple(parts), waves, fallback, halves)
     return release if release.admit(work, ()) is not None else None
 
 

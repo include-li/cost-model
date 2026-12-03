@@ -12,6 +12,24 @@ from cost_model_ttgir.models.ttgir.linear_layout import LinearLayout
 
 
 class WaveLocalFrontier(unittest.TestCase):
+    def test_packet_pointwise_keeps_two_readiness_spans_per_wave(self):
+        from cost_model_ttgir.core.source_register_pointwise import split_packet_pointwise
+
+        typ = SimpleNamespace(shape=(512,), layout='#blocked')
+        load, wide = (SimpleNamespace(uid=i, typ=typ) for i in (1, 2))
+        op = SimpleNamespace(opcode='arith.extf', operands=(load,), results=(wide,))
+        row = dict(issued_waves=2, inferred_instructions_per_wave=8, price={'latency': 4., 'interval': 4.})
+        plan = SimpleNamespace(lookups=(row,))
+        work = Work(32., {'VALU': 64.}, (1,), (2,), source_lowering=(op, plan),
+                    wave_services=(('VALU', 0, 32.), ('VALU', 1, 32.)))
+        hw = SimpleNamespace(p=SimpleNamespace(warps=2), layout=lambda _: SimpleNamespace(extent=lambda _: 8))
+        first, second = (('w0a',), ('w1a',)), (('w0b',), ('w1b',))
+        expansion, ready = split_packet_pointwise(hw, work, op, {1: (4, (first, second))}, {1})
+        self.assertEqual(ready[0], 4)
+        self.assertEqual(work_totals(expansion.nodes), work_totals([work]))
+        self.assertEqual([n.inputs for n in expansion.nodes[:4]], [(t,) for t in ('w0a', 'w0b', 'w1a', 'w1b')])
+        self.assertEqual([n.latency for n in expansion.nodes[:4]], [16.] * 4)
+
     def test_dispatch_slot_interlocks_only_the_same_wave_and_not_its_writeback(self):
         def issue(port, output, wave, latency):
             return Work(latency, {port: 1.}, outputs=(output,), issue={port: 1.},

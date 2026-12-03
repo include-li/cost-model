@@ -1,6 +1,28 @@
 """Compile-visible FP32 register pairs originating in vectorized BF16 loads."""
 import re
 
+from .source_view_frontier import view_registers
+
+
+def widening_source(hw, op):
+    """Per-register CSE key for widening the same BF16 SSA input."""
+    if op.opcode != 'arith.extf' or len(op.operands) != 1 or len(op.results) != 1:
+        return None
+    narrow, = op.operands
+    wide, = op.results
+    if (narrow.typ.element != 'bf16' or wide.typ.element != 'f32' or not narrow.typ.shape
+            or (narrow.typ.shape, narrow.typ.layout) != (wide.typ.shape, wide.typ.layout)):
+        return None
+    view = narrow.producer
+    if view is not None and view.opcode == 'tt.expand_dims' and len(view.operands) == 1:
+        src, = view.operands
+        # The singleton view must keep the complete unpacked LLVM tuple
+        # in the original order, for all registers, lanes and waves.
+        if view_registers(hw.layout(src.typ), hw.layout(narrow.typ), None) is not None:
+            narrow = src
+    return op.block, narrow.uid, repr(sorted(op.attrs.items()))
+
+
 def _groups(hw, load, plan, registers):
     if (load.opcode != 'hcug.buffer_load' or len(load.operands) not in (2, 3) or
             plan is None or plan.unknown or not plan.issue_packets):

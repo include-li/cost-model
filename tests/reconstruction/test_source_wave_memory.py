@@ -55,6 +55,35 @@ class WaveMemory(unittest.TestCase):
         self.assertEqual(joined.inputs, (peer.outputs[0], owner.outputs[0]))
         self.assertEqual(work_totals(parts), work_totals([work]))
 
+    def test_narrow_same_packet_l1_reply_still_waits_for_owner(self):
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
+        from cost_model_ttgir.models.ttgir.calibration import VmemMeasurement
+
+        class Table:
+            def vmem(self, opcode, width, cache, store, policy, mode):
+                measurement = VmemMeasurement(opcode, width, cache, policy, mode, 'dependent_delta_chain')
+                return NS(evidence='measured', measurement=measurement, latency=40.)
+
+        hw, op, work, plan = fixture()
+        hw.cal = Table()
+        hw.p.target, hw.p.wave_size = 'hip:gfx936', 64
+        op.attrs = {}
+        hw.buffer_cohort_capacity = 64
+        packet, = plan.issue_packets
+        packet['wave_line_spans'] = WaveLines((), (((0, 64),), ((0, 64),)), (1, 1), 64)
+        packet['width'] = 2
+        packet['plan'].lookups = [dict(kind='vmem_load', primitive='buffer_load_ushort', issued_waves=2,
+                                       inferred_instructions_per_wave=1, price={})]
+        wire = Wire(64, 200., read_key='same', immutable_l2_bytes=64).with_buffer_reply(PLAIN_BUFFER, 70., 12.)
+        work = replace(work, wire=wire, backing_charges=(BackingCharge('MEMORY_HBM', 64),))
+        release = prepare_wave_load(hw, work, op, plan, 64)
+        parts = release.admit(work, ()).nodes
+        _, owner, _, peer, joined, _ = parts
+        self.assertEqual(peer.latency, 40.)
+        self.assertIs(owner.wire, wire)
+        self.assertEqual(joined.inputs, (peer.outputs[0], owner.outputs[0]))
+        self.assertEqual(work_totals(parts), work_totals([work]))
+
     def test_repeat_packets_keep_both_wave_and_register_readiness(self):
         hw, op, work, plan = fixture()
         packet, = plan.issue_packets

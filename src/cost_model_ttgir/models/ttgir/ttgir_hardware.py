@@ -216,11 +216,17 @@ class HardwareInference:
         stats['reuses' if facts is not None else 'builds']+=1
         if facts is None:
             symbolic = Evaluator(program, symbolic_runtime=True)
+            from .runtime_estimates import runtime_dependent
+            predicated_offsets = {offset.uid for op in program.operations
+                                  if op.opcode == 'hcug.buffer_load' and len(op.operands) == 3
+                                  for _, offset, mask in (op.operands,)
+                                  if op.results and (offset.typ.shape, offset.typ.layout) ==
+                                  (op.results[0].typ.shape, op.results[0].typ.layout) and runtime_dependent(mask)}
             facts = SimpleNamespace(symbolic=symbolic,
                 demand=ElementDemand(program, symbolic), uniform={}, groups={},
                 uses=Counter(v.uid for op in program.operations for v in op.operands),
                 arguments={v.name.lstrip('%'):v for v in program.arguments},
-                masks={}, load_paths={})
+                masks={}, load_paths={}, predicated_offsets=predicated_offsets)
             family = getattr(program, 'expression_facts', None)
             if family is not None:
                 facts.demand.cache = family.demand
@@ -231,6 +237,7 @@ class HardwareInference:
         self.demand = facts.demand
         self.uniform_cache = facts.uniform; self.component_group_cache = facts.groups
         self.uses = facts.uses; self.arguments = facts.arguments
+        self.predicated_offsets = facts.predicated_offsets
         self.compile_load_value_paths = facts.load_paths
         self.warnings = []; self.issue_arithmetic_groups = {}
         self.compile_proof_stats=owner.proof_stats
@@ -1012,10 +1019,10 @@ class HardwareInference:
         if not combiner:out.add(self.primitive('v_add_f32','valu',count,waves=waves,serial_depth=serial_depth))
         return out
 
-    def dpp_combine(self,combiner,outputs,updates=1,fusion_allowed=True,waves=None):
+    def dpp_combine(self,combiner,outputs,updates=1,fusion_allowed=True,waves=None, *, pinned_form=False):
         move=self.primitive('v_mov_b32_dpp','shuffle',outputs*updates,waves=waves,notes='Pinned ROCDL DPP update before reduction combiner.')
         combine=self.reduction_combiner(combiner,outputs,waves)
-        if self.backend_scenario!='fused_dpp' or not fusion_allowed:
+        if not fusion_allowed or (self.backend_scenario!='fused_dpp' and not pinned_form):
             return move.add(combine)
         if not move.lookups or not combine.lookups:return move.add(combine)
         a,b=move.lookups[0]['price'],combine.lookups[0]['price']
@@ -1066,10 +1073,15 @@ class HardwareInference:
         # overrides generic XOR for a full-wave single-combiner reduction.
         full_wave=single and lane_reduce==64 and self.p.target=='hip:gfx936'
         if full_wave:
+            # LLVM GCNDPPCombine folds a single-use bound-zero move with
+            # all row/bank masks into the f32 add. HCU emits these masks
+            # for the four row shifts and BCAST31. BCAST15 keeps an old
+            # destination in masked rows and is priced separately.
+            pinned = (getattr(self.cal, 'packet_geometry', False) and
+                      typ.element == 'f32' and combiner[0].opcode == 'arith.addf')
             for step in range(6):
-                fuse=legal and step<4;eligible_steps+=int(fuse)
-                # Do not assert fusion of the two masked broadcasts.
-                stage(self.dpp_combine(combiner,outputs,fusion_allowed=fuse))
+                fuse=legal and (step<4 or pinned and step==5);eligible_steps+=int(fuse)
+                stage(self.dpp_combine(combiner,outputs,fusion_allowed=fuse,pinned_form=pinned))
             stage(self.primitive('v_readlane_b32','valu',outputs,notes='Pinned CDNA full-wave DPP reduction broadcasts the last lane with ReadlaneOp.'))
         elif lane_bits:
             lane_positions=[bit for bit,basis in enumerate(ll.bases[1]) if basis[axis]]
@@ -1357,8 +1369,13 @@ class HardwareInference:
             if code not in ('tt.make_range','tt.get_program_id','tt.get_num_programs') and self._demanded_literal(op.results[0],self.layout(typ)):
                 return out
             if code != 'tt.make_range':
-                if typ.pointer or typ.element.startswith('i'): count = min(count,self.physical_groups(op.results[0]))
-                else: count = min(count,self.compiler_component_groups(op.results[0]))
+                # In a scalar raw-buffer packet, the dynamic OOB select
+                # consumes the complete offset before the MUBUF immediate.
+                raw_offset = (code == 'arith.addi' and typ.element == 'i32' and self.p.target == 'hip:gfx936'
+                              and getattr(self.cal, 'packet_geometry', False) and op.results[0].uid in self.predicated_offsets
+                              and self.layout(typ).contiguous_registers() == 1)
+                affine_base = (typ.pointer or typ.element.startswith('i')) and not raw_offset
+                count = min(count, self.compiler_component_groups(op.results[0], ignore_affine_constants=affine_base))
         scalar_integer = not typ.shape and (typ.element.startswith('i') or typ.pointer) and self.scalar_uniform(op.results[0])
 
         if code == 'arith.cmpi' and len(op.operands) == 2 and op.operands[0].typ.element == 'i32':
