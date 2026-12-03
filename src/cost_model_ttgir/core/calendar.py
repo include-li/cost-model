@@ -163,6 +163,7 @@ class Timeline(Schedule):
         self.active_lanes = {}
         self.active_issuers = ()
         self.dispatch_pending = False
+        self.scalar_instructions = 1
         self.wave_state_ready = {}
         self.loop_issue_ready = {}
         self.loop_group_ready = {}
@@ -190,7 +191,7 @@ class Timeline(Schedule):
         start = self.reserve_ports(arrival, services)
         if self.dispatch_pending and services:
             self.dispatch_pending = False
-            admitted = self.shift_clock(start, self.placement.wave_revisit_ticks)
+            admitted = self.shift_clock(start, self.placement.wave_revisit_ticks * self.scalar_instructions)
             for wave in self.active_issuers:
                 self.wave_issue['wave_dispatch', wave] = admitted
         return start
@@ -288,6 +289,7 @@ class Timeline(Schedule):
             if self.placement.wave_dispatch_quantum:
                 self.active_issuers = tuple(sorted({wave for port, wave, amount in work.wave_services if amount > 0.}))
                 self.dispatch_pending = bool(self.active_issuers)
+                self.scalar_instructions = work.scalar_instructions
         try:
             super().issue(work)
             if work.barrier and work.barrier_scope == 'lds_publication':
@@ -306,6 +308,7 @@ class Timeline(Schedule):
             self.active_lanes = {}
             self.active_issuers = ()
             self.dispatch_pending = False
+            self.scalar_instructions = 1
 
     def memory_completion_lag(self, work, port, completion, reuse_delivery):
         wire = self.active_wire
@@ -325,13 +328,16 @@ class Timeline(Schedule):
             # that would defeat a valid hot response even with no queue.
             return 0.
         latency = super().issue_completion_latency(work)
-        if (self.placement is not None and self.placement.shared_scalar_issue
-                and work.logical_wave is None and 'SALU' in work.services):
-            # Grouped scalar results include the last wave's return. The
-            # issue-span floor separately covers all lane reservations.
+        if self.placement is not None and self.placement.shared_scalar_issue and 'SALU' in work.services:
             scalar = [amount for port, _, amount in work.wave_services if port == 'SALU']
-            if len(scalar) > 1:
-                latency += math.fsum(scalar) - max(scalar)
+            if scalar:
+                budget = max(scalar)
+                grouped = math.fsum(scalar) - budget if work.logical_wave is None else 0.
+                # The shared scalar unit can take work each CU turn, but
+                # one wave can issue its next instruction only on a revisit.
+                count = self.scalar_instructions
+                spacing = (count - 1) * (self.placement.wave_revisit_ticks - budget / count)
+                latency += max(grouped, spacing)
         return latency
 
     def bind_wave_report(self, wave, finish):
@@ -771,14 +777,21 @@ def admission_groups(services, placement, lanes, issuers=()):
     split = len(used) > 1 and len(lanes) == len(used) and len({port[0] for port, _ in used}) == 1
     if not issuers or not needs_dispatch_service(services, placement):
         return tuple((entry,) for entry in used) if split else (used,)
-    # CU dispatch is the admission of a wave, distinct from a bank or an
-    # instruction's execution duration. Charge one start per proved issuer
-    # of a grouped work item, not another rate proportional to its bytes.
+    # The selected SIMD can co-issue different instruction categories
+    # from sibling waves. Keep the shared start rate for each category.
     quantum = placement.wave_dispatch_quantum
+    families = tuple(category for key in sorted(services) if (category := dispatch_category(key)) is not None)
     if split:
         waves_by_lane = Counter(w % placement.simds for w in issuers)
-        return tuple((entry, ('WAVE_DISPATCH', quantum * waves_by_lane[entry[0][1]])) for entry in used)
-    return ((*used, ('WAVE_DISPATCH', quantum * len(issuers))),)
+        dispatch, = families
+        return tuple((entry, (dispatch, quantum * waves_by_lane[entry[0][1]])) for entry in used)
+    return ((*used, *((family, quantum * len(issuers)) for family in families)),)
+
+
+def dispatch_category(port):
+    if port not in ('VALU', 'MATRIX') and not memory_backend(port):
+        return 'DISPATCH_' + port
+    return None
 
 
 def needs_dispatch_service(services, placement):
@@ -786,7 +799,7 @@ def needs_dispatch_service(services, placement):
     # VALU/MATRIX issue. Use an explicit shared start for non-vector or
     # mixed admissions, whose pressure depends on actual issuing waves.
     return (placement is not None and placement.shared_scalar_issue
-            and any(key not in ('VALU', 'MATRIX') and not memory_backend(key) for key in services))
+            and any(dispatch_category(key) for key in services))
 
 
 def work_admissions(work, placement):

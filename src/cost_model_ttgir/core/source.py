@@ -376,6 +376,13 @@ def replay_work(hw, op, plan, inputs, outputs):
     services = local_services(hw, plan, hw.service_waves, False)
     issue = local_services(hw, plan, hw.p.warps, True)
     price_rows = [row['price'] for row in plan.lookups if row.get('price')]
+    scalar_instructions = 1
+    if (getattr(hw, 'source_wave_dispatch', False) and issue.keys() == {'SALU'}
+            and not (plan.reads or plan.writes or plan.barriers) and len(plan.lookups) == 1):
+        row, = plan.lookups
+        count = float(row['inferred_instructions_per_wave'])
+        if row['issued_waves'] == hw.p.warps and count.is_integer() and count > 1:
+            scalar_instructions = int(count)
     atomic = 'LDS_ATOMIC_SHARED' in services
     if atomic:
         # The isolated last-enqueue endpoint is a CTA issue bound. Do not
@@ -476,6 +483,7 @@ def replay_work(hw, op, plan, inputs, outputs):
                 cache_fill_then_reuse=(wire is not None and bool(wire.port_bytes)
                                        and any('buffer_cohort_fill' in row for row in plan.geometry)),
                 wave_services=wave_services(plan, hw.p.warps),
+                scalar_instructions=scalar_instructions,
                 relaxed_lds_atomic=(getattr(hw, 'tle_membar', False) and explicit_shared and atomic
                                     and op.opcode == 'tt.atomic_rmw' and op.attrs.get('atomic_order') == 'relaxed'
                                     and op.attrs.get('atomic_scope') == 'cta'),

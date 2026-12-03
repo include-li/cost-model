@@ -69,6 +69,22 @@ class ConcurrentIngressTests(unittest.TestCase):
         self.assertEqual(replay([([read, alu], 1.)], 1, 1, placement=place)[0], 5.)
         self.assertEqual(replay([([read, sibling], 1.)], 1, 1, placement=place)[0], 1.)
 
+    def test_scalar_and_memory_dispatch_can_overlap_on_distinct_waves(self):
+        place = WavePlacement(4, 8, 4., wave_dispatch_quantum=1., shared_scalar_issue=True)
+        scalar = Work(1., {'SALU': 1.}, logical_wave=0, wave_services=(('SALU', 0, 1.),))
+        read = Work(1., {'VMEM': 1.}, logical_wave=4, wave_services=(('VMEM', 4, 1.),))
+        same = replace(read, logical_wave=0, wave_services=(('VMEM', 0, 1.),))
+        self.assertEqual(replay([([scalar, read], 1.)], 1, 1, placement=place)[0], 1.)
+        self.assertEqual(replay([([scalar, same], 1.)], 1, 1, placement=place)[0], 5.)
+
+    def test_scalar_burst_result_waits_for_each_revisit(self):
+        place = WavePlacement(4, 1, 1., wave_dispatch_quantum=1., shared_scalar_issue=True)
+        scalar = Work(3., {'SALU': 3.}, logical_wave=0, wave_services=(('SALU', 0, 3.),),
+                      scalar_instructions=3)
+        read = Work(1., {'VMEM': 1.}, logical_wave=0, wave_services=(('VMEM', 0, 1.),))
+        self.assertEqual(replay([([scalar], 1.)], 1, 1, placement=place)[0], 9.)
+        self.assertEqual(replay([([scalar, read], 1.)], 1, 1, placement=place)[0], 13.)
+
     def test_cold_reply_can_have_delivery_with_no_resident_read_identity(self):
         from cost_model_ttgir.core.source_cache_replay import Wire
         from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
@@ -91,8 +107,8 @@ class ConcurrentIngressTests(unittest.TestCase):
                          {'SALU': 2., 'VALU': 4.})
         groups = admission_groups({'VMEM': 2.}, place,
                                   place.lanes((('VMEM', 0, 4.), ('VMEM', 1, 4.))), (0, 1))
-        self.assertEqual(groups, (((('VMEM', 0), 4.), ('WAVE_DISPATCH', 1.)),
-                                  ((('VMEM', 1), 4.), ('WAVE_DISPATCH', 1.))))
+        self.assertEqual(groups, (((('VMEM', 0), 4.), ('DISPATCH_VMEM', 1.)),
+                                  ((('VMEM', 1), 4.), ('DISPATCH_VMEM', 1.))))
 
     def test_void_guard_keeps_active_path_and_branch_clock(self):
         guard = Work(5., {'SALU': 1.}, in_order=True, gate=True)

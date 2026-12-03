@@ -1032,9 +1032,19 @@ class HardwareInference:
                     a['source']+' + '+b['source'],'mechanism_derived',
                     'Legal DPP source-modifier witness: max(routing, ALU) contracts; no fused-opcode measurement asserted.')
         issued=self.p.warps if waves is None else waves
-        return Plan(latency=price.latency+max(0,outputs-1)*price.interval,demand={'VALU':price.interval*outputs*issued},
-                    lookups=[{'primitive':'dpp_fused_'+combiner[0].opcode,'kind':'valu','inferred_instructions_per_wave':outputs,'issued_waves':issued,
-                              'price':price.as_dict(),'inference':'source-supported backend witness, NOT observed ISA','notes':price.notes}])
+        per_wave = price.interval * outputs
+        demand = {'VALU': per_wave * issued}
+        fused = Plan(latency=price.latency + max(0, outputs - 1) * price.interval,
+                     demand=demand, issue_demand=dict(demand), issue_scope=price.issue_scope,
+                     service_scope=price.service_scope,
+                     lookups=[{'primitive':'dpp_fused_'+combiner[0].opcode,'kind':'valu','inferred_instructions_per_wave':outputs,'issued_waves':issued,
+                               'price':price.as_dict(),'inference':'source-supported backend witness, NOT observed ISA','notes':price.notes}])
+        if issued == self.p.warps:
+            from .ttgir_issue_scope import assign_work
+            assign_work(fused, dict.fromkeys(range(self.p.warps), 1.))
+        else:
+            fused.wave_unknown_peak['VALU'] = per_wave
+        return fused
 
     def local_reduction(self, combiner, typ, outputs, steps):
         if (self.p.target == 'hip:gfx936' and typ.element == 'f32' and steps > 1 and len(combiner) == 1

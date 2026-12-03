@@ -205,6 +205,27 @@ class WaveLocalFrontier(unittest.TestCase):
         wait = Work(0., waits=(('lgkm', 1),))
         self.assertIsNone(expose_wave_frontiers(hw, [work, wait], [], 4)[0].device_expansion)
 
+    def test_large_valu_circuit_keeps_wave_ownership_when_compacted(self):
+        from cost_model_ttgir.core.source_circuits import expose_component_circuit
+        from cost_model_ttgir.models.ttgir.ttgir_lowering import CircuitInstruction, ComponentCircuit
+
+        op = SimpleNamespace(uid=10, opcode='tt.reduce', operands=(), results=(SimpleNamespace(uid=10),))
+        steps = tuple(CircuitInstruction('VALU', 1., 2., (i - 1,) if i else ()) for i in range(9))
+        circuit = ComponentCircuit(steps, 2, 8)
+        plan = SimpleNamespace(component_circuit=circuit, geometry=[{'cross_wave_extent': 1}],
+                               scratch_bytes=0, ordered_phases=())
+        work = Work(20., {'VALU': 36.}, outputs=(10,), source_operation=10, source_lowering=(op, plan),
+                    issue={'VALU': 36.}, wave_services=tuple(('VALU', wave, 18.) for wave in range(8)))
+        work.device_expansion = expose_component_circuit(work, op.uid, circuit)
+        hw = SimpleNamespace(p=SimpleNamespace(warps=8, operations=(op,)))
+        refined, = expose_wave_frontiers(hw, [work], [], 4)
+        expansion = refined.device_expansion
+        self.assertEqual(expansion.kind, 'wave_local')
+        self.assertIs(expansion.fallback, work.device_expansion)
+        self.assertEqual([node.logical_wave for node in expansion.nodes[:-1]], list(range(8)))
+        self.assertTrue(all(node.device_expansion is None for node in expansion.nodes))
+        self.assertEqual(work_totals(expansion.nodes), work_totals([work]))
+
     def test_wait_zero_keeps_latest_wave_and_loop_carry_whole(self):
         scalar = SimpleNamespace(shape=(), layout=None)
         value = lambda uid: SimpleNamespace(uid=uid, typ=scalar)
