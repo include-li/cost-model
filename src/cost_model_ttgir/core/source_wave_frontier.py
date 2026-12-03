@@ -513,6 +513,18 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                                    transient_store=scratch_store, fixed_state=fixed_state and bool(stages),
                                    state_release_step=getattr(plan, 'wave_state_release_step', None))
             expansion = None
+            if (not work.services and not work.latency and len(work.inputs) == len(work.outputs) == 1
+                    and not (work.memory or work.reads or work.writes or work.request or work.counter
+                             or work.issue_results or work.wave_state_release or work.loop_issue_boundary
+                             or work.scratch_begin or work.scratch_end)
+                    and work.inputs[0] in previous):
+                # The view is one zero-instruction clock transfer. Rebinding
+                # the SSA names does not need a scheduled event per wave.
+                pairs = tuple((recipe.args(w)[0], recipe.result(w)[0]) for w in range(waves))
+                ins, outs = zip(*pairs)
+                transfer = Work(0., inputs=ins, outputs=(*outs, *work.outputs), source=work.source,
+                                clock_transfers=tuple(((src,), dst, None) for src, dst in pairs))
+                expansion = proved_expansion(work, (transfer,), 'wave_local', frontier_inputs=ins)
             if fixed_state and stages and getattr(hw, 'single_cta_issue_detail', False):
                 expansion = wave_local_circuit(work, op.uid, getattr(plan, 'wave_private_circuit', None),
                                                waves, previous, fixed_state=True)

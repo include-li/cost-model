@@ -95,7 +95,7 @@ def same_wave_footprint(packet, waves):
             and bool(proof.spans[0]) and all(span == proof.spans[0] for span in proof.spans))
 
 
-def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
+def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None, compact_reports=False):
     """Preserve the folded issue, memory, alias, and result contracts.
 
     A wave with shared cache lines admits its own VMEM request independently.
@@ -178,6 +178,7 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
     # Keep old calibration for VGPR completion, even when sharing a fill.
     # These children are exact task arrivals, not a distinct L2 RAW probe.
     parts, ready, outputs = [], {}, {}
+    reports = []
     frame = getattr(hw, 'private_read_frame', None)
     scopes = getattr(hw, 'immutable_read_scopes', {})
     width = op.results[0].typ.bytes
@@ -250,8 +251,16 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None):
             # A local response is not the data-ready result until every
             # earlier contributing line has arrived. Publish that clock
             # to the wave's report order too, not only to SSA consumers.
-            parts.append(Work(0., inputs=(*fill, *(ready[a] for a in depends[w])), outputs=wave_value,
-                              logical_wave=w, wave_vmem_reply=True))
+            inputs = (*fill, *(ready[a] for a in depends[w]))
+            if compact_reports:
+                reports.append((inputs, wave_value[0], w))
+            else:
+                parts.append(Work(0., inputs=inputs, outputs=wave_value, logical_wave=w, wave_vmem_reply=True))
+    if reports:
+        # No same-wave instruction follows a report inside this packet.
+        # The sibling raw reads still depend only on their own admissions.
+        parts.append(Work(0., inputs=tuple(dict.fromkeys(v for ins, _, _ in reports for v in ins)),
+                          outputs=tuple(out for _, out, _ in reports), clock_transfers=tuple(reports)))
     parts.append(Work(0., inputs=tuple(outputs.values()), outputs=work.outputs))
     missing = tuple(('wave-value', logical_value, w) for w in range(hw.p.warps) if w not in issuing)
     if missing:
@@ -321,7 +330,8 @@ def cohort_wave_release(hw, work, op, plan, alignment):
             part = replace(node, services={**address.services, **node.services},
                            issue={**address.issue, **node.issue}, inputs=address.inputs,
                            wave_services=(*address.wave_services, *node.wave_services))
-        release = prepare_wave_load(hw, part, op, plan, alignment, packet=packet, site=(op.uid, index))
+        release = prepare_wave_load(hw, part, op, plan, alignment, packet=packet, site=(op.uid, index),
+                                    compact_reports=True)
         if release is None:
             return None
         if address is not None:

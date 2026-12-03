@@ -18,6 +18,31 @@ from cost_model_ttgir.models.memory_geometry import _relative_line_bound
 
 
 class ShapeParity(unittest.TestCase):
+    def test_compact_wave_rebinding_keeps_independent_clocks(self):
+        sources = [Work(3., outputs=('early',)), Work(9., outputs=('late',))]
+        pairs = (('early', 'wave0'), ('late', 'wave1'))
+        compact = Work(0., inputs=('early', 'late'), outputs=('wave0', 'wave1', 'whole'),
+                       clock_transfers=tuple(((src,), dst, None) for src, dst in pairs))
+        original = [*(Work(0., inputs=(src,), outputs=(dst,)) for src, dst in pairs),
+                    Work(0., inputs=('wave0', 'wave1'), outputs=('whole',))]
+        for rewrite in ([compact], original):
+            timeline = Timeline(sources + rewrite)
+            self.assertEqual([max(timeline.values[name].values()) for name in ('wave0', 'wave1', 'whole')],
+                             [3., 9., 9.])
+
+    def test_batched_vmem_reports_keep_their_own_wave_order(self):
+        place = WavePlacement(4, 2, 2.)
+        prefix = [Work(9., outputs=('prior',), logical_wave=0, wave_vmem_reply=True),
+                  Work(2., outputs=('local',)), Work(4., outputs=('fill',))]
+        inputs = ('local', 'fill')
+        reports = ((inputs, 'wave0', 0), (inputs, 'wave1', 1))
+        batch = Work(0., inputs=inputs, outputs=('wave0', 'wave1'), clock_transfers=reports)
+        original = [Work(0., inputs=src, outputs=(dst,), logical_wave=wave, wave_vmem_reply=True)
+                    for src, dst, wave in reports]
+        for rewrite in ([batch], original):
+            timeline = Timeline(prefix + rewrite, placement=place)
+            self.assertEqual([max(timeline.values[name].values()) for name in ('wave0', 'wave1')], [9., 4.])
+
     def test_structure_matches_materialized_timeline(self):
         place = WavePlacement(4, 2, 4.)
         issue = Work(3., {'VALU': 2., 'MEMORY_HBM': 8.}, (), (7,),
