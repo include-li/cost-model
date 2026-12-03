@@ -528,7 +528,8 @@ class HardwareInference:
         kind = ('lds_' if is_lds else '')+('atomic' if atomic else 'store' if store else 'load')
         if not is_lds and not atomic: kind = 'vmem_'+('store' if store else 'load')
         cache,cache_proof = self.cache_scene(base) if not is_lds else ('L2',{})
-        from ..memory_service import PacketTraffic, Traffic, active_compute_units, attach, packet_factors, packet_frontier
+        from ..memory_service import (PacketTraffic, Traffic, active_compute_units, attach, bounded_store_footprint,
+                                      packet_factors, packet_frontier)
         physical_packets = getattr(self.cal, "packet_geometry", False) and not is_lds and not atomic
         from .memory_access import default_cache
         raw_buffer_admission = (getattr(self.cal, 'raw_buffer_admission', None)
@@ -835,26 +836,38 @@ class HardwareInference:
                        conditional_quantity=traffic.conditional_quantity)
             else:
                 quantities = packets.quantities(traffic.quantity)
-                for matched, quantity in quantities.items():
-                    attach(out,self.cal,quantity,direction,cache,units,primitive,full_packets=matched)
-                # The packet geometry is pointer-relative. If the ABI only
-                # proves e.g. 16 B alignment, a different 64 B base phase
-                # can grow the compulsory footprint beyond the relative
-                # packet sum. Allocate that envelope to packet arrivals
-                # using first touches at ONE common maximizing phase.
-                if traffic.quantity > sum(packets.bytes.values()) and out.issue_packets:
-                    residue, _ = max(traffic.footprint_counts(),key=lambda row:(row[1],-row[0]))
-                    quotas = tuple(dict(p['footprint_growth']).get(residue, 0) for p in out.issue_packets)
-                    packet_contract = 'first touches at a common maximum-footprint base phase'
-                else:
-                    quotas = tuple(p['packet_line_bytes'] for p in out.issue_packets)
-                    packet_contract = 'physical request lines of each packet'
                 request_bytes = sum(quantities.values())
-                from .memory_access import PacketQuota
-                out.packet_quota = PacketQuota.certify(request_bytes, quotas, out.issue_packets, out.geometry)
-                out.geometry.append({'physical_packet_bytes': request_bytes,
-                                     'compulsory_footprint_bytes': traffic.quantity,
-                                     'device_packet_quotas':quotas,'device_packet_contract':packet_contract})
+                writeback = None
+                if store and default_cache(op) and self.p.target == 'hip:gfx936' and len(out.issue_packets) > 1:
+                    from ...core.source_grid import resident_capacity
+                    writeback = bounded_store_footprint(
+                        traffic, request_bytes, math.prod(self.eval.grid), resident_capacity(self.cal))
+                if writeback is not None:
+                    # Keep the issue packets and the alias/completion clock
+                    # of the whole store. A dirty line has no unique
+                    # first issuing packet to which its writeback belongs.
+                    attach(out, self.cal, writeback, direction, cache, units, primitive)
+                    quotas = ()
+                    packet_contract = 'whole-store writeback within the calibrated dirty-line window'
+                else:
+                    for matched, quantity in quantities.items():
+                        attach(out,self.cal,quantity,direction,cache,units,primitive,full_packets=matched)
+                    # A permitted ABI base phase can expand the line
+                    # footprint beyond the pointer-relative packet sum.
+                    if traffic.quantity > sum(packets.bytes.values()) and out.issue_packets:
+                        residue, _ = max(traffic.footprint_counts(),key=lambda row:(row[1],-row[0]))
+                        quotas = tuple(dict(p['footprint_growth']).get(residue, 0) for p in out.issue_packets)
+                        packet_contract = 'first touches at a common maximum-footprint base phase'
+                    else:
+                        quotas = tuple(p['packet_line_bytes'] for p in out.issue_packets)
+                        packet_contract = 'physical request lines of each packet'
+                    from .memory_access import PacketQuota
+                    out.packet_quota = PacketQuota.certify(request_bytes, quotas, out.issue_packets, out.geometry)
+                trace = {'physical_packet_bytes': request_bytes, 'compulsory_footprint_bytes': traffic.quantity,
+                         'device_packet_quotas': quotas, 'device_packet_contract': packet_contract}
+                if writeback is not None:
+                    trace['backing_store_bytes'] = writeback
+                out.geometry.append(trace)
         if cohort_capable:
             if not atomic_requests:return out
             from .runtime_atomics import atomic_wave_proof, bind_nonreturn_enqueue, direct_local_index, estimate_cohort

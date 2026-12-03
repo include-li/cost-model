@@ -834,7 +834,7 @@ def expanded_work(node, limit):
 class ReplayShape:
     opaque: int
     expanded_iterations: int
-    dispatch_units: int | None
+    dispatch_units: int
     recurrent_hbm_scopes: int
 
 
@@ -863,6 +863,27 @@ class ReplayPreparation:
 
         recurrent_hbm_scopes = 0
 
+        def has_service(node):
+            if isinstance(node, Loop):
+                return bool(node.count and any(has_service(item) for item in node.body))
+            if isinstance(node, Flow):
+                return any(has_service(item) for _, body, _ in node.blocks for item in body)
+            if isinstance(node, Work):
+                return any(node.services.values())
+            # All waves have the same service totals. Inspect one wave
+            # without constructing the Cartesian product of a packet recipe.
+            return any(any(part.services.values()) for part in node.wave(0))
+
+        def opaque_admissions(node):
+            entry = self.admissions.get(id(node))
+            if entry is None:
+                # Timeline reserves a compact scope's complete service at
+                # one admission. Schedule evaluates the internal recurrence
+                # without emitting additional calendar events.
+                entry = node, int(has_service(node))
+                self.admissions[id(node)] = entry
+            return entry[1]
+
         def scan(body, expanding=False):
             nonlocal budget, recurrent_hbm_scopes
             opaque = iterations = admissions = 0
@@ -871,6 +892,7 @@ class ReplayPreparation:
                     exposed = expose_mandatory_blocks(node, active_guard=not device_queue)
                     if exposed is None:
                         opaque += 1
+                        admissions += opaque_admissions(node)
                         continue
                     o, i, a = scan(exposed, expanding)
                 elif isinstance(node, Loop):
@@ -880,6 +902,7 @@ class ReplayPreparation:
                         size = expanded_work(node, budget) if budget else 1
                         if size > budget:
                             opaque += 1
+                            admissions += opaque_admissions(node)
                             if (not device_queue and node.count > 1 and node.carried
                                     and all(isinstance(item, Work) for item in node.body)
                                     and any(item.reads and item.services.get('MEMORY_HBM')
@@ -905,7 +928,7 @@ class ReplayPreparation:
             return opaque, iterations, admissions
 
         opaque, iterations, admissions = scan(nodes)
-        shape = ReplayShape(opaque, iterations, None if opaque else 2 + admissions, recurrent_hbm_scopes)
+        shape = ReplayShape(opaque, iterations, 2 + admissions, recurrent_hbm_scopes)
         self.shapes[key] = (nodes, shape)
         return shape
 
@@ -940,7 +963,9 @@ class ReplayGraph:
     def __init__(self, prep, domains, refinement, device_queue, compact):
         self.prep, self.domains = prep, domains
         self.refinement, self.device_queue, self.compact = refinement, device_queue, compact
-        self._shapes = self._timelines = self._compiled = None
+        self._shapes = None
+        self._timelines = {}
+        self._compiled = {}
 
     @property
     def shapes(self):
@@ -949,25 +974,29 @@ class ReplayGraph:
                                  for nodes, _ in self.domains)
         return self._shapes
 
-    @property
-    def timelines(self):
-        if self._timelines is None:
-            self._timelines = [Timeline(self.prep.bind(nodes), expose_loops=self.prep.expose_loops,
-                                        placement=self.prep.placement, device_queue=self.device_queue,
-                                        refinement=self.refinement, alias_facts=self.prep.alias_facts,
-                                        loop_facts=self.prep.loop_facts, hbm_scale=self.prep.hbm_scale)
-                               for nodes, _ in self.domains]
-        return self._timelines
+    def timelines(self, counts=None):
+        result = []
+        for index, (nodes, _) in enumerate(self.domains):
+            if counts is not None and not counts[index]:
+                result.append(None)
+                continue
+            if index not in self._timelines:
+                self._timelines[index] = Timeline(
+                    self.prep.bind(nodes), expose_loops=self.prep.expose_loops,
+                    placement=self.prep.placement, device_queue=self.device_queue,
+                    refinement=self.refinement, alias_facts=self.prep.alias_facts,
+                    loop_facts=self.prep.loop_facts, hbm_scale=self.prep.hbm_scale)
+            result.append(self._timelines[index])
+        return result
 
-    def compile(self):
-        if self._compiled is None:
-            timelines = self.timelines
-            self._compiled = timelines, [t.graph(compact=self.compact, defer_zero=self.compact) for t in timelines]
-        return self._compiled
+    def compile(self, counts=None):
+        timelines = self.timelines(counts)
+        for index, timeline in enumerate(timelines):
+            if timeline is not None and index not in self._compiled:
+                self._compiled[index] = timeline.graph(compact=self.compact, defer_zero=self.compact)
+        return timelines, [self._compiled[i] if t is not None else None for i, t in enumerate(timelines)]
 
     def units(self):
-        if any(shape.opaque for shape in self.shapes):
-            return tuple(dispatch_units(graph) for graph in self.compile()[1])
         return tuple(shape.dispatch_units for shape in self.shapes)
 
 
@@ -1018,7 +1047,7 @@ def prepare_cu_replay(domains, blocks, resident, *, expose_loops=False, placemen
         def run(ceiling=None):
             if ceiling is not None and not proof['opaque_control_scopes'] and all(
                     cu_resident_is_bounded((timeline,), (0,), placement, ceiling)
-                    for timeline in selected.timelines):
+                    for timeline in selected.timelines()):
                 return None
             scores = []
             for graph in selected.compile()[1]:
@@ -1040,18 +1069,19 @@ def prepare_cu_replay(domains, blocks, resident, *, expose_loops=False, placemen
         proof.pop('refill_upper_bound_used', None)
         envelope = None
         if ceiling is not None and not proof['opaque_control_scopes']:
+            timelines = selected.timelines(classes)
             if blocks == resident:
                 slots = tuple(launch_classes(weights, blocks))
-                if cu_resident_is_bounded(selected.timelines, slots, placement, ceiling):
+                if cu_resident_is_bounded(timelines, slots, placement, ceiling):
                     return None
             else:
                 batches = ((initial_classes, count),) + (((last_classes, 1),) if remainder else ())
-                envelope = refill_envelope(selected.timelines, classes, ceiling)
-                if envelope is not None and cu_refill_is_bounded(selected.timelines, batches, resident, ceiling,
+                envelope = refill_envelope(timelines, classes, ceiling)
+                if envelope is not None and cu_refill_is_bounded(timelines, batches, resident, ceiling,
                                                                    envelope=envelope):
                     proof['refill_upper_bound_used'] = 'busy ports and per-resident idle path upper bound'
                     return None
-        _, graphs = selected.compile()
+        _, graphs = selected.compile(classes)
         if ceiling is not None and ceiling >= 0.:
             # Limit the certificate, not the schedule. Once one class
             # exhausts the remaining integer horizon, a succession of
@@ -1159,10 +1189,15 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None, certific
     calendar, active = [], {}
     launched = end = 0
     used_classes = [0] * len(graphs)
-    variants = [placement.rotations(graph) for graph in graphs] if placement else [(g,) for g in graphs]
+    counts = apportion_classes(weights, blocks)
+    variants = []
+    for graph, count in zip(graphs, counts):
+        if not count:
+            variants.append(())
+        else:
+            variants.append(placement.rotations(graph) if placement else (graph,))
     variants, port_count = bind_port_indices(variants)
     ports = [0.] * port_count
-    counts = apportion_classes(weights, blocks)
     unfinished = list(counts) if certificate is not None else None
     launched_class = {} if certificate is not None else None
     reservations = unissued = None
