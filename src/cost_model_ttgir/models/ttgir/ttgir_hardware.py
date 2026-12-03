@@ -524,8 +524,8 @@ class HardwareInference:
         from ..memory_service import PacketTraffic, Traffic, active_compute_units, attach, packet_factors, packet_frontier
         physical_packets = getattr(self.cal, "packet_geometry", False) and not is_lds and not atomic
         from .memory_access import default_cache
-        raw_buffer_admission = (getattr(self.cal, 'raw_buffer_load_admission', None)
-                                if op.opcode == 'hcug.buffer_load' and self.p.target == 'hip:gfx936'
+        raw_buffer_admission = (getattr(self.cal, 'raw_buffer_admission', None)
+                                if op.opcode in ('hcug.buffer_load', 'hcug.buffer_store') and self.p.target == 'hip:gfx936'
                                 and self.p.wave_size == 64 and default_cache(op) else None)
         matched_packets = True
         packets = PacketTraffic() if physical_packets else None
@@ -724,7 +724,7 @@ class HardwareInference:
                 geom['wave_issue_factors'] = factors
                 phase_price = getattr(self.cal, 'raw_buffer_phase_tail', None) if raw_buffer_admission else None
                 if phase_price is not None and not geom['unknown_control'] and geom['address_ranges_complete']:
-                    phase_tails = tuple(phase_price(width, w['lines'], w['phase32_lines'])
+                    phase_tails = tuple(phase_price(width, w['lines'], w['phase32_lines'], store=store)
                                         if w['active_lanes'] == 64 and w['groups'] == 1 and w['offset_min'] % 64 == 0
                                         else 0. for w in geom['waves'])
                     phase_tail = max(phase_tails, default=0.)
@@ -1015,6 +1015,20 @@ class HardwareInference:
                     lookups=[{'primitive':'dpp_fused_'+combiner[0].opcode,'kind':'valu','inferred_instructions_per_wave':outputs,'issued_waves':issued,
                               'price':price.as_dict(),'inference':'source-supported backend witness, NOT observed ISA','notes':price.notes}])
 
+    def local_reduction(self, combiner, typ, outputs, steps):
+        if (self.p.target == 'hip:gfx936' and typ.element == 'f32' and steps > 1 and len(combiner) == 1
+                and combiner[0].opcode in ('arith.maxnumf', 'arith.minnumf')):
+            # HCU ReduceOpToLLVM folds each output from left to right.
+            # LLVM performMinMaxCombine joins two single-use binary combines
+            # into its ternary opcode on FP32. The other steps still serialize.
+            pairs, tail = divmod(steps, 2)
+            key = 'v_max3_f32' if combiner[0].opcode == 'arith.maxnumf' else 'v_min3_f32'
+            packed = self.primitive(key, 'valu', outputs * pairs, serial_depth=pairs,
+                                    notes='LLVM performMinMaxCombine on the single-use FP32 register accumulator.')
+            if not packed.unknown:
+                return packed.add(self.reduction_combiner(combiner, outputs)) if tail else packed
+        return self.reduction_combiner(combiner, outputs * steps, serial_depth=steps)
+
     def reduction(self,op):
         typ=op.operands[0].typ;ll=self.layout(typ);axis=op.attrs.get('axis',0)
         rank=lambda a:len(_span_solver([v[axis] for v in ll.bases[AXES.index(a)]]))
@@ -1032,7 +1046,7 @@ class HardwareInference:
             out.add(part)
             shuffle_steps.append(part)
 
-        local_fold = (self.reduction_combiner(combiner, outputs*(register_reduce-1), serial_depth=register_reduce-1)
+        local_fold = (self.local_reduction(combiner, typ, outputs, register_reduce - 1)
                       if register_reduce>1 else None)
         # Pinned TargetUtils classifies gfx936 as CDNA3; TargetInfo::warpReduce
         # overrides generic XOR for a full-wave single-combiner reduction.
@@ -1381,6 +1395,7 @@ class HardwareInference:
                 out.add(self.primitive(key,'sfu',count,waves=waves)); return out
             return self.primitive('v_and_b32' if code == 'math.absf' else 'v_ceil_f32','valu',count,waves=waves)
         if code in ('arith.divsi','arith.divui','arith.remsi','arith.remui'):
+            from .ttgir_division import scalar_operands, scalar_variable_division
             group = self.integer_division_quotients.get(op.uid)
             own = 'div' if code.startswith('arith.div') else 'rem'
             if group and group[own][0].uid != op.uid:
@@ -1390,13 +1405,28 @@ class HardwareInference:
             if divisor is not None:
                 return self.primitive('s_lshr_b32' if scalar_integer else 'v_lshrrev_b32','salu' if scalar_integer else 'valu',0 if divisor == 1 and 'div' in code else count,waves=waves,notes='Power-of-two integer division/remainder is strength-reduced; uniform integer arguments use scalar ALU.')
             out.fixed_wave_math = self.p.target == 'hip:gfx936'
+            scalar_route = out.fixed_wave_math and scalar_operands(self, op)
             if own == 'rem' and group and group['div']:
                 out.integer_quotient = group['div'][0].results[0].uid
                 # A remainder reads the computed quotient, not just the
                 # original address inputs. Keep the old physical count.
+                if scalar_route:
+                    # The quotient is scalar. Keep both product/subtract
+                    # limbs for an i64 remainder and retain its old SSA edge.
+                    wide = typ.bits > 32
+                    out.add(self.primitive('s_mul_i32', 'salu', 3 if wide else 1, waves=waves))
+                    if wide:
+                        out.add(self.primitive('s_mul_hi_u32', 'salu', waves=waves))
+                        out.add(self.primitive('s_add_u32', 'salu', waves=waves))
+                    out.add(self.primitive('s_sub_u32', 'salu', waves=waves))
+                    if wide:
+                        out.add(self.primitive('s_subb_u32', 'salu', waves=waves))
+                    return out
                 out.add(self.primitive('v_mul_lo_u32','valu',count,waves=waves,serial_depth=2,
                                        notes='Multiply the shared same-block integer quotient.'))
                 out.add(self.primitive('v_sub_u32','valu',count,waves=waves)); return out
+            if scalar_route:
+                return scalar_variable_division(self, op, waves)
             out.add(self.primitive('v_rcp_iflag_f32','sfu',count,waves=waves,notes='Opaque wave-local quotient chain.'))
             out.add(self.primitive('v_mul_lo_u32','valu',count*4,waves=waves,serial_depth=4)); return out
         if code == 'arith.divf':

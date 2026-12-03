@@ -151,7 +151,7 @@ def fast_prediction(result):
               'candidate_count', 'analysis_counts',
               'code_hash', 'config_hash', 'effective_config_hash', 'calibration_identity', 'analysis_seconds',
               'operator_stop','ranking',
-              'execution_status','execution_failure','parallel_execution')
+              'execution_status','execution_failure','parallel_execution','scheduling_comparison')
     out = {k: result[k] for k in fields if k in result}
     out['unjudged_layouts'] = result.get('unjudged_layouts', {})
     compact_fields = ( 'status', 'score', 'execution_status', 'reason_code', 'reason',

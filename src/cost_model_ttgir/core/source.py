@@ -449,12 +449,17 @@ def replay_work(hw, op, plan, inputs, outputs):
                 packet = plan.issue_packets[0]
                 if 'address_setup' not in packet:
                     report, hot = replies[0]
-                    wire = replace(wire, report_kind=report, l2_reply_ticks=hot)
+                    wire = wire.with_buffer_reply(report, hot, issue.get('MEMORY_HBM', 0.))
             elif (op.opcode == 'tt.load' and wire.read_key is not None and plan.cold_raw is None
                   and set(services) == {'VMEM', 'MEMORY_HBM'}):
                 report, hot = scalar_global_reply(hw, op, plan)
                 if report:
                     wire = replace(wire, report_kind=report, l2_reply_ticks=hot)
+    store_ack = False
+    if plan.writes and op.opcode in ('hcug.buffer_store', 'tt.store') and hw.p.target == 'hip:gfx936':
+        store_prices = [row for row in plan.lookups if row['kind'] == 'vmem_store']
+        store_ack = (default_cache(op) and bool(store_prices)
+                     and all('completion_contract' in row for row in store_prices))
     work = Work(plan.latency, services, inputs, outputs, region if not plan.oob_buffer_report else '',
                 plan.reads and not plan.oob_buffer_report, plan.writes,
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
@@ -467,6 +472,7 @@ def replay_work(hw, op, plan, inputs, outputs):
                 barrier_scope='lds_publication' if publication else '', source_operation=op.uid,
                 wire=wire, cold_raw=plan.cold_raw, backing_charges=plan.backing_charges,
                 oob_buffer_report=plan.oob_buffer_report,
+                vmem_store_ack=store_ack,
                 cache_fill_then_reuse=(wire is not None and bool(wire.port_bytes)
                                        and any('buffer_cohort_fill' in row for row in plan.geometry)),
                 wave_services=wave_services(plan, hw.p.warps),
@@ -656,16 +662,26 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
         operations = order_integer_quotients(hw, operations)
         address_motion = getattr(hw, 'entry_address_motion', None)
         if address_motion is not None:
-            operations, addresses, reserved = retime_entry_addresses(hw, operations, *address_motion)
-            if addresses:
-                evidence['retimed_entry_address_lines'] = addresses
-            operations, early = retime_entry_scalar_read(hw, operations, *address_motion, reserved=reserved)
-            if early:
-                evidence['early_scalar_read_lines'] = early
+            ordered = []
+            for _, block in groupby(operations, key=lambda op: op.block):
+                # Each control successor has its own entry issue window.
+                # Keep the gate and all cross-block dependences in place.
+                local, addresses, reserved = retime_entry_addresses(hw, tuple(block), *address_motion)
+                local, early = retime_entry_scalar_read(hw, local, *address_motion, reserved=reserved)
+                if addresses:
+                    evidence.setdefault('retimed_entry_address_lines', []).extend(addresses)
+                if early:
+                    evidence.setdefault('early_scalar_read_lines', []).extend(early)
+                ordered.extend(local)
+            operations = ordered
         operations, entries = retime_loop_entries(hw, operations)
         if entries:
             evidence.setdefault('loop_entry_layouts', []).extend(entries)
     for op in operations:
+        if op.opcode == 'tt.return' and not op.operands:
+            # Retirement already joins the issued work. A void return has
+            # no additional timed instruction or SSA transfer in this graph.
+            continue
         if op.opcode in ('scf.for', 'scf.while', 'scf.if'):
             window = getattr(hw, 'local_read_window', None)
             if window is not None:
@@ -921,7 +937,8 @@ def score_stage(model, record, instance, grid):
     placement = WavePlacement(physical.simd_per_cu, program.warps,
                               physical.issue_capacity('VALU', effective_waves),
                               scalar_issue_quantum(model.cal) if program.target == 'hip:gfx936' else 0.,
-                              max_ctas_per_cu=physical.max_blocks_per_cu)
+                              max_ctas_per_cu=physical.max_blocks_per_cu,
+                              shared_scalar_issue=program.target == 'hip:gfx936')
     strided_feed = rectangle_for_launch(model.cal, program, instance, tuple(grid)) if launch_blocks > resident * units else None
     window = AccessWindow(program, instance, grid)
     windows = window.prove()

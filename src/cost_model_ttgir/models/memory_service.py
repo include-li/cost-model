@@ -172,7 +172,7 @@ def packet_factors(calibration, *, width, store, waves, cache, path, admission=N
         if not lanes:
             continue
         phases = row.get('phase32_lines', lines)
-        factors[wave] = (admission(width, lanes, lines, cache, phases) if admission is not None else
+        factors[wave] = (admission(width, lanes, lines, cache, phases, store=store) if admission is not None else
                          calibration.topology(width, store, lanes, lines, cache=cache,
                                               phase32_lines=phases, path=path)['factor'])
     return factors

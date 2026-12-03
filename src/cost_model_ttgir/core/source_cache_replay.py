@@ -36,6 +36,12 @@ class Wire:
     l2_feed_ticks: float = 0.  # independent full-wave raw read feed, only on a confirmed L2 route
     cold_delivery_ticks: float | None = None  # bounded return leg after a separately replayed cold fill
 
+    def with_buffer_reply(self, report, warm, transfer):
+        # A measured warm RAW is an envelope for delivery after backing
+        # service. The complete isolated cold RAW remains a lower clock.
+        delivery = warm if warm is not None and transfer > 0. and transfer + warm <= self.tail else None
+        return replace(self, report_kind=report, l2_reply_ticks=warm, cold_delivery_ticks=delivery)
+
     def port(self, resource):
         if not self.port_bytes:
             return self

@@ -2,11 +2,30 @@
 import math
 
 from ..execution import selection_only
-from .algebra import work_totals
+from .algebra import walk, work_totals
 from .calendar import ReplayPreparation, prepare_cu_replay
-from .source_device_packets import device_stream, packet_variants, used_packets
+from .source_device_packets import device_stream, expose_packets, packet_variants, used_packets
 from .source_grid import compose, resident_capacity
 from .source_stream_feed import apply_feed
+from ..models.resource_scopes import SIMD_RESOURCES
+
+
+def scheduling_comparison(domains, totals, blocks, placement, hbm):
+    """Resources that do not depend on the guessed inter-CU phase order."""
+    turnaround = 0.
+    for nodes, _ in domains:
+        for work in walk(nodes):
+            if not getattr(work, 'reads', False):
+                continue
+            wire = getattr(work, 'wire', None)
+            if wire is not None and wire.cold_delivery_ticks is not None:
+                turnaround = max(turnaround, wire.tail)
+    if not turnaround or not hbm or placement is None:
+        return None
+    issue = math.fsum(blocks * weight * placement.fluid_capacity *
+                     math.fsum(work.get(port, 0.) for port in SIMD_RESOURCES)
+                     for (_, weight), work in zip(domains, totals))
+    return dict(response_window_ticks=turnaround, hbm_service_ticks=hbm, frontend_issue_ticks=issue)
 
 
 def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=True, placement=None,
@@ -30,7 +49,8 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
                                       reuse_capacity=capacity, read_capacity=read_capacity,
                                       l2_rate=reference[1] if reference else 0.,
                                       placement=placement, variants=adjusted_packets,
-                                      preparation=preparation, totals=adjusted_totals, fair_hbm_ingress=fair_hbm_ingress)
+                                      preparation=preparation, totals=adjusted_totals, fair_hbm_ingress=fair_hbm_ingress,
+                                      allow_cu_share=feed is None)
     # A failed device replay does not authorize the adjusted feed price.
     if duration is not None or feed is None:
         domains, variants, totals = adjusted, adjusted_packets, adjusted_totals
@@ -38,12 +58,35 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         variants = packet_variants(domains, deferred=True)
         totals = [work_totals(nodes) for nodes, _ in domains]
 
+    compact = selection_only()
+    _, proof = compose(cal, domains, grid, 0., windows, totals=totals)
+    port = max(proof['grid_memory_service_ticks'].values(), default=0.)
+    credited = duration is not None and (device.get('forwarded_load_bytes') or device.get('stationary_read_l2_bytes'))
+    population = device.get('balanced_cu_refill_groups')
+    whole_population = (population is not None and device.get('mode') == 'replicated_device_ports'
+                        and device.get('scheduled_ctas') == blocks)
+    lockstep_refill = whole_population and any(quota > resident for _, quota in population)
+    # In a recurrent launch without a demonstrated shared cache/response
+    # benefit, let one CU admit memory against its sustained fair share of
+    # the calibrated device port. Its own CTA slots turn over independently
+    # of all other CUs and memory congestion remains on the dependency path.
+    refill_envelope = lockstep_refill and not credited and not device.get('overlapped_cold_read_responses')
+    first_window = whole_population and not lockstep_refill
+    budget_share = device.get('reason_code') == 'per_cu_share'
+    if refill_envelope or budget_share:
+        preparation = ReplayPreparation(placement, expose_loops=True, hbm_scale=min(blocks, units))
+    compact_control = device.get('reason_code') == 'opaque_control'
+    if compact_control:
+        condensed, detail = expose_packets(domains, deferred=True, compact_circuits=True)
+        variants = (condensed, None, detail, variants[3])
     expanded, reduced, packets, retained = variants
     run_local, local_proof = prepare_cu_replay(
         expanded, blocks_per_cu, resident, expose_loops=True, placement=placement,
         coarse_domains=domains if packets['source_packet_events'] else None, without_wave_values=reduced,
         preparation=preparation)
     local_proof.update(used_packets(local_proof, packets, retained))
+    if compact_control:
+        local_proof['local_component_circuits'] = 'whole'
     # The local replay anchors the complete isolated cold RAW after byte
     # service. That is not a lower bound on the joint clock when delivery
     # overlaps transport, or when a cache fill shortens a RAW dependency.
@@ -56,22 +99,18 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
                     and local_proof.get('mode') in ('single_cta', 'port_events')
                     and local_proof.get('replay_graph_detail') == device.get('replay_graph_detail')
                     and local_proof.get('expanded_iterations') == device.get('expanded_iterations'))
-    compact = selection_only()
-    _, proof = compose(cal, domains, grid, 0., windows, totals=totals)
-    port = max(proof['grid_memory_service_ticks'].values(), default=0.)
-    credited = duration is not None and (device.get('forwarded_load_bytes') or device.get('stationary_read_l2_bytes'))
     bounds = {}
-    if duration is not None:
+    if duration is not None and not refill_envelope:
         bounds['device'] = duration
     if not credited:
         bounds['grid_memory'] = port
-    if compact and replace_cold:
+    if compact and (replace_cold or first_window):
         local = None
-    elif compact and duration is not None:
+    elif compact and 'device' in bounds:
         local = run_local(max(bounds.values()))
     else:
         local = run_local()
-    if local is not None and not replace_cold:
+    if local is not None and not (replace_cold or first_window):
         bounds['local'] = local
     winner = max(bounds, key=bounds.get)
     proof['replay_choice'] = {
@@ -90,6 +129,17 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         proof['replay_choice']['local_certificate'] = local_proof['refill_upper_bound_used']
     if 'balanced_cu_refill_groups' in device:
         proof['replay_choice']['replica_groups'] = device['balanced_cu_refill_groups']
+    if refill_envelope or budget_share:
+        proof['replay_choice']['hbm_service_scene'] = 'sustained per-CU share'
+    if compact_control:
+        proof['replay_choice']['local_component_circuits'] = 'whole'
+    active_guard = (device.get('reason_code') == 'opaque_control'
+                    and local_proof.get('opaque_control_scopes') == 0)
+    if winner == 'local' and (refill_envelope or active_guard or budget_share):
+        comparison = scheduling_comparison(expanded, totals, blocks, placement,
+                                          proof['grid_memory_service_ticks'].get('MEMORY_HBM', 0.))
+        if comparison is not None:
+            proof['replay_choice']['scheduling_comparison'] = comparison
     if 'balanced_refill_unavailable' in device:
         proof['replay_choice']['replica_group_boundary'] = device['balanced_refill_unavailable']
     proof['local_replay_ticks'] = local

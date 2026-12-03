@@ -19,6 +19,23 @@ def bad(reason='missing'):
 
 
 class SelectionTests(unittest.TestCase):
+    def test_scheduling_resolution_requires_both_lower_resources_and_a_complete_pool(self):
+        def uncertain(score, hbm, issue, window):
+            profile = dict(response_window_ticks=window, hbm_service_ticks=hbm, frontend_issue_ticks=issue)
+            return good(score, stage_replay=[{'scheduling_comparison': profile}])
+
+        rows = {'0': uncertain(100., 60., 50., 6.), '1': uncertain(105., 60., 40., 10.),
+                '2': uncertain(108., 50., 40., 10.)}
+        run = lambda: select(request(), lambda candidate: rows[candidate['id']])
+        result = run()
+        self.assertEqual(result['selected_candidate'], '2')
+        self.assertEqual(result['candidate_scores']['2']['score'], 108.)
+        self.assertEqual(result['scheduling_comparison']['nominal_best_candidates'], ['0'])
+        rows['2'] = uncertain(108., 50., 40., 7.)
+        self.assertEqual(run()['selected_candidate'], '0')
+        rows.update({'1': bad(), '2': uncertain(108., 50., 40., 10.)})
+        self.assertEqual(run()['selected_candidate'], '0')
+
     def test_point_score_only_and_exact_ties(self):
         req = request()
         req['candidates'][0]['layout_identity'] = 'last'
