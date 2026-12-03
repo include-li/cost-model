@@ -142,6 +142,74 @@ class EntryAddressPrefetch(unittest.TestCase):
         self.assertEqual(blocked, (old, (), 0))
 
 
+class EntryReadWindow(unittest.TestCase):
+    def plan(self, *, load_dependent=False, boundary=None, pressure_limit=None, escape_mask=False):
+        from collections import Counter
+        from unittest.mock import patch
+        from cost_model_ttgir.core.source_prefetch import retime_entry_addresses
+
+        index = Box(shape=(64,), element='i32', pointer=False)
+        f32 = Box(shape=(64,), element='f32', pointer=False)
+        ptr = Box(uid=51, typ=Box(address_space=1))
+        base, mask, a, b, y, shift, addr = [Box(uid=i, typ=typ) for i,typ in enumerate(
+            (index,index,index,index,f32,index,index), 60)]
+        def node(uid, code, args=(), outputs=()):
+            return Box(uid=uid, opcode=code, operands=args, results=outputs, block='entry',
+                       regions=(), source_line=uid)
+        ops = [node(1, 'tt.make_range', outputs=(base,)),
+               node(2, 'arith.cmpi', (base, base), (mask,)),
+               node(3, 'hcug.buffer_load', (ptr, base), (a,)),
+               node(4, 'hcug.buffer_load', (ptr, base), (b,)),
+               node(5, 'arith.extf', (a,), (y,))]
+        if boundary:
+            ops.append(node(6, boundary))
+        ops += [node(7, 'arith.addi', (b if load_dependent else base, base), (shift,)),
+                node(8, 'arith.muli', (shift, base), (addr,)),
+                node(9, 'hcug.buffer_store', (y, ptr, addr, mask))]
+        counts = Counter(v.uid for op in ops for v in op.operands)
+        if escape_mask:
+            counts[mask.uid] += 1
+        calls = []
+        def occupancy(estimate):
+            calls.append(estimate['vgpr'])
+            return 1 if pressure_limit is not None and estimate['vgpr'] > pressure_limit else 4
+        hw = Box(p=Box(arguments=(ptr,)), uses=counts,
+                 plan=lambda _: Box(temporary_registers=(0, 0)),
+                 cal=Box(contract=Box(balanced_occupancy=occupancy)))
+        with patch('cost_model_ttgir.models.ttgir.ttgir_hardware.register_words', return_value=2):
+            return ops, retime_entry_addresses(hw, ops, {'vgpr':15}, 2), calls
+
+    def test_only_independent_writeback_preparation_moves_into_read_window(self):
+        before, (after, lines, _), _ = self.plan()
+        self.assertEqual([o.uid for o in after], [1,3,4,2,7,8,5,9])
+        self.assertEqual(lines, (2,7,8))
+        self.assertEqual([o.uid for o in before if o.opcode.startswith('hcug.')],
+                         [o.uid for o in after if o.opcode.startswith('hcug.')])
+
+    def test_wait_for_loaded_operand_keeps_its_address_outside_the_window(self):
+        _, (after, lines, _), _ = self.plan(load_dependent=True)
+        self.assertEqual([o.uid for o in after], [1,3,4,2,5,7,8,9])
+        self.assertEqual(lines, (2,))
+
+    def test_reject_unseen_uses_and_do_not_hoist_across_scratch(self):
+        for boundary in ('ttg.convert_layout', 'gpu.barrier'):
+            with self.subTest(boundary=boundary):
+                _, (after, _, _), _ = self.plan(boundary=boundary)
+                ids = [o.uid for o in after]
+                self.assertLess(ids.index(6), ids.index(7))
+                self.assertLess(ids.index(6), ids.index(8))
+        _, (after, lines, _), _ = self.plan(escape_mask=True)
+        self.assertEqual([o.uid for o in after], [1,2,3,4,7,8,5,9])
+        self.assertEqual(lines, (7,8))
+
+    def test_pressure_veto_preserves_existing_sink_order(self):
+        _, (after, lines, extra), calls = self.plan(pressure_limit=19)
+        self.assertEqual([o.uid for o in after], [1,3,4,5,7,8,2,9])
+        self.assertEqual(lines, (2,))
+        self.assertEqual(extra, 4)
+        self.assertGreater(calls[0], calls[-1])
+
+
 class EntryIndependentScalarRead(unittest.TestCase):
     def plan(self, *, middle=None, dependent=False, bound=True, reserved=0):
         from unittest.mock import patch

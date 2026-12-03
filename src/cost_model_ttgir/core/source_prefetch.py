@@ -145,40 +145,29 @@ def _address_operand(op, number):
             and op.operands[0].typ.address_space == 1)
 
 
-def retime_entry_addresses(hw, operations, estimate, resident):
-    """Do not make an early global read wait for a separate address DAG.
+def _entry_read_gap(operations, first, fence):
+    """Slot after independent global reads issue, before consuming a report."""
+    loaded = set()
+    for i in range(first, min(fence + 1, len(operations))):
+        op = operations[i]
+        if any(v.uid in loaded for v in op.operands):
+            # Even if this consumer is itself a dependent load or a scratch
+            # conversion, the earlier, independent reads can already issue.
+            return i
+        if i == fence:
+            break
+        if global_load(op):
+            loaded.update(v.uid for v in op.results)
+        elif not _address_value(op) and op.opcode != 'arith.constant':
+            # Unknown/opportunistic scheduling beyond a non-address
+            # instruction is not proof of an exposed entry read window.
+            break
+    return None
 
-    Find integer address/mask-only chains before the first read; sink a
-    late-only tensor chain to its first consumer in the same straight-line
-    segment. No data arithmetic or memory order moves. Unseen uses, a
-    control/scratch boundary, or inadequate pressure slack keep the old plan.
-    """
-    from collections import defaultdict
-    from ..models.ttgir.ttgir_hardware import register_words
-    from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
 
-    if not operations:
-        return operations, (), 0
-    block = operations[0].block
-    end = next((i for i, op in enumerate(operations) if op.block != block or motion_boundary(op)
-                or op.opcode in LIFETIME or op.opcode.startswith(('ttg.local_', 'tle.'))
-                or 'atomic' in op.opcode), len(operations))
-    # A convert can introduce a publication not yet explicit in TTGIR.
-    # We may prove its later address consumers in the same straight-line
-    # block, but no motion takes an instruction *across* the conversion.
-    fence = next((i for i in range(end) if operations[i].opcode == 'ttg.convert_layout'), end)
-    first = next((i for i in range(fence) if global_load(operations[i])), fence)
-    if first == fence or not any(_address_value(op) and op.results[0].typ.shape for op in operations[:first]):
-        return operations, (), 0
-    uses = defaultdict(list)
-    values = {}
-    for i, op in enumerate(operations[:end]):
-        values.update((v.uid, v) for v in op.results)
-        for number, value in enumerate(op.operands):
-            uses[value.uid].append((i, number))
-            values[value.uid] = value
-
-    typed = set()
+def _entry_address_placement(operations, uses, visible, first, fence, end, gap, arguments):
+    """Pure address ordering: preserve load issue, then use the RAW window."""
+    typed, stores = set(), set()
     moved = {}
     for i in range(end - 1, -1, -1):
         op = operations[i]
@@ -186,23 +175,56 @@ def retime_entry_addresses(hw, operations, estimate, resident):
             continue
         value, = op.results
         consumers = uses[value.uid]
-        if (not consumers or len(consumers) != hw.uses[value.uid]
+        if (not consumers or value.uid not in visible
                 or any(j <= i or (j not in typed and not _address_operand(operations[j], number))
                        for j, number in consumers)):
             continue
         typed.add(i)
+        if all(j in stores or (operations[j].opcode in ('tt.store', 'hcug.buffer_store')
+                               and _address_operand(operations[j], number))
+               for j, number in consumers):
+            stores.add(i)
         if i < first and value.typ.shape:
             destination = min(fence, min(moved.get(j, j) for j, _ in consumers))
+            if i in stores and gap is not None:
+                # This chain was already available at entry. Keep it out
+                # of the input issue prefix, but don't sink it through the
+                # consumer of the input (and lose the load-return overlap).
+                destination = min(destination, gap)
             if destination > first:
                 moved[i] = destination
-    if not moved:
-        return operations, (), 0
 
-    # Compute only the extra live range, using original coordinates for
-    # untouched ops and an ordered sub-slot for ops before their target.
-    # Definitions slide right; count moved results (including a range
-    # spanning two targets), their temps, and extensions of unmoved inputs.
-    # The baseline occupancy estimate is left intact as an upper bound.
+    if gap is not None:
+        available = {v.uid for v in arguments}
+        for i, op in enumerate(operations[:gap]):
+            # An issued global read has NOT produced its register value.
+            # Only the pure prefix rooted in live-ins is available for
+            # the independent work placed into this issue window.
+            pure = (_address_value(op) or op.opcode.startswith('arith.')
+                    or op.opcode in ('tt.get_program_id', 'tt.get_num_programs', 'tt.addptr'))
+            if (pure and moved.get(i, i) <= gap
+                    and all(v.uid in available for v in op.operands)):
+                available.update(v.uid for v in op.results)
+        for i in range(gap + 1, fence):
+            op = operations[i]
+            if op.opcode in ('tt.store', 'hcug.buffer_store'):
+                break
+            if i not in stores or not all(v.uid in available for v in op.operands):
+                continue
+            moved[i] = gap
+            available.update(v.uid for v in op.results)
+    return moved
+
+
+def _address_motion_pressure(hw, operations, uses, values, moved):
+    """Retain the conservative VGPR/lifetime budget for the chosen schedule."""
+    from collections import defaultdict
+    from ..models.ttgir.ttgir_hardware import register_words
+
+    # Use original coordinates for untouched ops and an ordered sub-slot
+    # for ops before their target. Count the entire moved range and temps,
+    # not only the interval outside the old range. The baseline bound is
+    # left intact, so none of these changes assumes freed register space.
     stride = len(operations) + 1
     def at(i):
         return moved[i] * stride + i if i in moved else (i + 1) * stride - 1
@@ -214,14 +236,16 @@ def retime_entry_addresses(hw, operations, estimate, resident):
 
     moved_values = set()
     outer_values = set()
+    definitions = {v.uid:i for i, op in enumerate(operations) for v in op.results}
     for i in moved:
         op = operations[i]
         value, = op.results
         moved_values.add(value.uid)
         start = at(i)
         last = max(at(j) for j, _ in uses[value.uid])
-        if any(at(j) < start for j, _ in uses[value.uid]):
-            return operations, (), 0  # no SSA use may move ahead of its producer
+        if (any(at(j) < start for j, _ in uses[value.uid])
+                or any(v.uid in definitions and at(definitions[v.uid]) >= start for v in op.operands)):
+            return None  # no SSA use may move ahead of its producer
         add_range(start, last, max(1, register_words(hw.p, value.typ)))
         temps = hw.plan(op).temporary_registers
         if temps and temps[-1]:
@@ -238,9 +262,56 @@ def retime_entry_addresses(hw, operations, estimate, resident):
     for _, change in sorted(pressure.items()):
         current += change
         extra = max(extra, current)
-    vgpr = max(estimate['vgpr'], estimate.get('vgpr_upper', estimate['vgpr'])) + extra
-    if (vgpr > GFX936_PACKED_VGPR_ADDRESSABLE
-            or hw.cal.contract.balanced_occupancy(dict(estimate, vgpr=vgpr)) < resident):
+    return extra
+
+
+def retime_entry_addresses(hw, operations, estimate, resident):
+    """Schedule independent integer address work while entry VMEM is pending.
+
+    Late-only operands must not hold up earlier reads. Once those reads
+    have issued, output address and predicate work need not wait for data
+    return. The original memory/effect order, active wave costs and
+    lifetimes at control or scratch fences are not rewritten.
+    """
+    from collections import defaultdict
+    from .hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
+
+    if not operations:
+        return operations, (), 0
+    block = operations[0].block
+    end = next((i for i, op in enumerate(operations) if op.block != block or motion_boundary(op)
+                or op.opcode in LIFETIME or op.opcode.startswith(('ttg.local_', 'tle.'))
+                or 'atomic' in op.opcode), len(operations))
+    # A convert can introduce a publication not yet explicit in TTGIR.
+    # We may prove later uses in the block but never hoist over such a fence.
+    fence = next((i for i in range(end) if operations[i].opcode == 'ttg.convert_layout'), end)
+    first = next((i for i in range(fence) if global_load(operations[i])), fence)
+    if first == fence:
+        return operations, (), 0
+    gap = _entry_read_gap(operations, first, fence)
+    if gap is None and not any(_address_value(op) and op.results[0].typ.shape for op in operations[:first]):
+        return operations, (), 0
+    uses = defaultdict(list)
+    values = {}
+    for i, op in enumerate(operations[:end]):
+        values.update((v.uid, v) for v in op.results)
+        for number, value in enumerate(op.operands):
+            uses[value.uid].append((i, number))
+            values[value.uid] = value
+    visible = {uid for uid, consumers in uses.items() if len(consumers) == hw.uses[uid]}
+    arguments = getattr(hw.p, 'arguments', ())
+    for slot in ((gap, None) if gap is not None else (None,)):
+        moved = _entry_address_placement(operations, uses, visible, first, fence, end, slot, arguments)
+        if not moved:
+            return operations, (), 0
+        extra = _address_motion_pressure(hw, operations, uses, values, moved)
+        if extra is None:
+            continue
+        vgpr = max(estimate['vgpr'], estimate.get('vgpr_upper', estimate['vgpr'])) + extra
+        if (vgpr <= GFX936_PACKED_VGPR_ADDRESSABLE
+                and hw.cal.contract.balanced_occupancy(dict(estimate, vgpr=vgpr)) >= resident):
+            break
+    else:
         return operations, (), 0
 
     slots = defaultdict(list)
