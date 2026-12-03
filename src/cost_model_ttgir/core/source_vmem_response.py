@@ -126,6 +126,18 @@ def measured_wave_l2_reply(hw, op, packet, spans, issuing, *, phase_tail=None):
     return local_packet_reply_envelope(hw, packet, issuing, phase_tail=phase_tail)
 
 
+def masked_cohort_replies(hw, op, plan):
+    """Match delivery for a bounded packet while leaving EXEC unknown."""
+    replies = []
+    for packet in plan.issue_packets:
+        lines = packet.get('feasible_wave_lines') or packet.get('wave_line_spans')
+        if packet.get('conditional_line_spans') and lines is not None and all(lines.spans):
+            replies.append(measured_wave_l2_reply(hw, op, packet, lines.spans[0], len(lines.spans)))
+        else:
+            replies.append(None)
+    return tuple(replies)
+
+
 @lru_cache(maxsize=16)
 def _scalar_global_ushort_pair(calibration):
     """The independent GPU3 default-cache envelope over both native modes."""

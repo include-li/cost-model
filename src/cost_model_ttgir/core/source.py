@@ -31,7 +31,7 @@ from .source_membar import (large_conversion_at_zero, local_barriers, only_trans
 from .source_frontiers import register_group_budget
 from .source_device_packets import attach_memory_packets, expand_memory, expand_mixed_cohort, packet_proof, single_masked_reply_quota
 from .source_ticket_packets import ticket_packets
-from .source_vmem_response import buffer_replies, scalar_global_reply
+from .source_vmem_response import buffer_replies, masked_cohort_replies, scalar_global_reply
 from .source_wave_memory import bind_wave_memory
 from .source_epilogue import schedule_store_preparation
 from .source_register_pointwise import POINTWISE_REGISTERS, expose_register_pointwise
@@ -53,7 +53,7 @@ from .source_prefetch import (layout_prefetch_body, retime_entry_addresses, reti
                               retime_loop_entries)
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
-from .source_loop_control import retained_for_control
+from .source_loop_control import retained_for_control, synchronous_tensor_recurrence
 from .control import condition, flow, loop_bindings, incoming_values, prepare_loop_bindings
 from .source_grid import AccessWindow, resident_capacity
 from ..models.ttgir.ttgir_integer_loops import resolve as fixed_integer_loop
@@ -516,7 +516,8 @@ def replay_work(hw, op, plan, inputs, outputs):
         read_rows = packet_read_geometry(hw, op, plan) if work.wire and (work.wire.read_key is not None
                                                                        or work.wire.l2_line_bound) else ()
         if plan.mixed_cohort_quota is not None:
-            expansion = expand_mixed_cohort(work, op, plan, charges, wave_claims=owners, address_setup=prep)
+            expansion = expand_mixed_cohort(work, op, plan, charges, wave_claims=owners, address_setup=prep,
+                                            l2_replies=masked_cohort_replies(hw, op, plan))
         else:
             expansion = expand_memory(work, op, plan, charges, wave_claims=owners, address_setup=prep,
                                       read_keys=tuple(k for k, _, _ in read_rows) if work.wire and work.wire.read_key is not None else (),
@@ -713,6 +714,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
             iteration_body, latch_conversions = (layout_prefetch_body(hw, op, body, terminal)
                                                   if count > 1 else (body, ()))
             runtime_control = retained_for_control(hw, op, count, iteration_body, replay_work)
+            issue_boundary = runtime_control is None and synchronous_tensor_recurrence(hw, op, count, iteration_body)
             if runtime_control is not None:
                 nodes.extend(runtime_control.entry)
             binding_recipe = prepare_loop_bindings(hw.p, op, hw.eval, int(count), proof)
@@ -766,6 +768,8 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                                              packed_recurrences=recurrence_pairs))
                     if runtime_control is not None:
                         cycle.extend(runtime_control.latch)
+                    elif issue_boundary:
+                        cycle.append(Work(0., source=op.source_line, loop_issue_boundary=True))
                 bindings_ready=tuple((arg,result if previous else initial,yielded,result) for arg,initial,yielded,result in carries)
                 nodes.append(Loop(cycle, repetitions, bindings_ready, op.source_line,
                                   token if parent_frame is not None else None));previous=True
@@ -778,6 +782,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                 nodes.extend(extract(child,op.regions[0],evidence,multiplier))
             evidence['loops'].append({'line': op.source_line, 'count': count, 'latch_layout_lines':latch_conversions,
                                       'retained_wave_pc': runtime_control is not None,
+                                      'synchronous_issue_boundary': issue_boundary,
                                       'geometry': 'proved affine/residue classes' if groups[0][0][0] is not None else 'common affine iteration with bounded unknown carries',
                                       'geometry_classes':sum(len(indices) for indices,_ in groups)})
             continue

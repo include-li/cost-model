@@ -38,9 +38,15 @@ class WavePlacement:
     simds: int
     waves: int
     fluid_capacity: float
-    wave_dispatch_quantum: float = 0.  # wave-local admission, not another shared SIMD service
+    wave_dispatch_quantum: float = 0.  # one CU arbitration turn
     max_ctas_per_cu: int = 0  # architecture limit, independent of layout residency
     shared_scalar_issue: bool = False
+
+    @property
+    def wave_revisit_ticks(self):
+        # The scheduler selects one SIMD per arbitration turn. Other
+        # waves can use different ports while this wave waits its turn.
+        return self.wave_dispatch_quantum * (self.simds if self.shared_scalar_issue else 1)
 
     def slot_offset(self, slot):
         return slot * self.waves % self.simds

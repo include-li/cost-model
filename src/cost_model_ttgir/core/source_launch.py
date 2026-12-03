@@ -76,9 +76,19 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
     if refill_envelope or budget_share:
         preparation = ReplayPreparation(placement, expose_loops=True, hbm_scale=min(blocks, units))
     compact_control = device.get('reason_code') == 'opaque_control'
+    recurrent_window = False
     if compact_control:
         condensed, detail = expose_packets(domains, deferred=True, compact_circuits=True)
         variants = (condensed, None, detail, variants[3])
+        if placement is not None and 1 < blocks <= units and len(domains) == 1:
+            shape = preparation.describe(domains[0][0], refinement=False)
+            recurrent_window = shape.opaque > 0 and shape.opaque == shape.recurrent_hbm_scopes
+            if recurrent_window:
+                # Identical active CTAs encounter the same recurrence on
+                # separate CUs. Use a sustained shared-port schedule when
+                # their individual requests exceed the joint replay budget.
+                # Its memory queue delays the consuming loop operations.
+                preparation = ReplayPreparation(placement, expose_loops=True, hbm_scale=blocks)
     expanded, reduced, packets, retained = variants
     run_local, local_proof = prepare_cu_replay(
         expanded, blocks_per_cu, resident, expose_loops=True, placement=placement,
@@ -129,7 +139,7 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         proof['replay_choice']['local_certificate'] = local_proof['refill_upper_bound_used']
     if 'balanced_cu_refill_groups' in device:
         proof['replay_choice']['replica_groups'] = device['balanced_cu_refill_groups']
-    if refill_envelope or budget_share:
+    if refill_envelope or budget_share or recurrent_window:
         proof['replay_choice']['hbm_service_scene'] = 'sustained per-CU share'
     if compact_control:
         proof['replay_choice']['local_component_circuits'] = 'whole'

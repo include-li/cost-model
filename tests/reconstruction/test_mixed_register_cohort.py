@@ -7,6 +7,7 @@ from cost_model_ttgir.core.memory import Region
 from cost_model_ttgir.core.source_access import mixed_register_cohort
 from cost_model_ttgir.core.source_cache_replay import Wire
 from cost_model_ttgir.core.source_device_packets import expand_mixed_cohort
+from cost_model_ttgir.core.source_wave_memory import mixed_wave_release
 from cost_model_ttgir.models.memory_service import BackingCharge
 
 
@@ -17,7 +18,7 @@ class MixedRegisterCohort(TestCase):
                  'address_ranges':[{'terms':(), 'lower':0, 'upper':64}]} for i in range(2)]
         plan = NS(issue_packets=packets, geometry=rows)
         plan.mixed_cohort_quota = mixed_register_cohort(plan, {0:64,1:64}, 64, 64, 0)
-        self.assertEqual(plan.mixed_cohort_quota, ((64,0,()), (0,64,(0,))))
+        self.assertEqual(plan.mixed_cohort_quota, ((64,0,(),False), (0,64,(0,),True)))
         a = Region('global:a', (((), 0, 64),), True)
         services = {'VMEM':4., 'MEMORY_HBM':6., 'MEMORY_L2':4.}
         parent = Work(20., services, (1,), (2,), memory=a, reads=True,
@@ -35,6 +36,25 @@ class MixedRegisterCohort(TestCase):
         self.assertEqual(at(('cohort-l2-delivery',20,1)), 24.)
         self.assertEqual(at(2), 24.)
         self.assertEqual(at(3), 24.)
+        overlapped = expand_mixed_cohort(parent, NS(uid=20), plan, charges, l2_replies=(8., 8.))
+        self.assertEqual(overlapped.nodes[0].wire.cold_delivery_ticks, 8.)
+        repeat_reply = next(w for w in overlapped.nodes if w.outputs == (('cohort-reply', 20, 1),))
+        self.assertEqual(repeat_reply.latency, 8.)
+        self.assertEqual(max(Schedule().run(overlapped.nodes).values[2].values()), 24.)
+
+        for packet in packets:
+            packet.update(conditional_line_spans=True, feasible_wave_lines=True)
+        op = NS(uid=20)
+        owners = (('VMEM', 0, 1.), ('VMEM', 1, 1.))
+        parent.device_expansion = expand_mixed_cohort(parent, op, plan, charges,
+                                                      wave_claims=(owners, owners), l2_replies=(8., 8.))
+        release = mixed_wave_release(NS(p=NS(warps=2)), parent, op, plan)
+        self.assertIsNotNone(release)
+        wave = release.admit(parent, (1,))
+        self.assertEqual(work_totals([parent]), work_totals(wave.nodes))
+        self.assertEqual(wave.nodes[-1].inputs, (('wave-value', 2, 0), ('wave-value', 2, 1)))
+        self.assertEqual([w.inputs for w in wave.nodes if w.logical_wave == 1 and w.reads],
+                         [(('wave-value', 1, 1),)] * 2)
 
     def test_unproved_phase_cannot_assign_warm_bytes(self):
         packets = [{'register_group':0}, {'register_group':1}]
@@ -53,4 +73,4 @@ class MixedRegisterCohort(TestCase):
                 for r, (lo, hi) in enumerate(spans)]
         plan = NS(issue_packets=packets, geometry=rows)
         self.assertEqual(mixed_register_cohort(plan, {0:64,1:64}, 128, 64, 0),
-                         ((64, 0, ()), (64, 0, (0,))))
+                         ((64, 0, (), False), (64, 0, (0,), False)))

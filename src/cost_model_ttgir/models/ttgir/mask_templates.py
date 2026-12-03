@@ -1,6 +1,8 @@
 """Separate address translation from coordinate and runtime-data predicates."""
+from collections import defaultdict
+
 from .ttgir_ir import known
-from .runtime_estimates import runtime_dependent
+from .runtime_estimates import coordinate_axes, runtime_dependent
 
 
 def mask_signature(hw,value,facts,memo=None,active=None):
@@ -57,3 +59,55 @@ def bounded_geometry(hw,mask,coordinates,offsets,active,width,geometry):
         'SSA_equality_and_complements_retained':True,
         'probability_assumed':False,'tensor_contents_observed':False}
     return result
+
+
+def runtime_mask_partition(hw, mask, layout):
+    """Identify data-dependent bits shared by register packets.
+
+    In a conjunction, a compile-only condition can remove lanes. The
+    remaining lanes share an opaque predicate when they have identical
+    coordinates on every axis that its dynamic operands can observe.
+    """
+    if mask is None or not runtime_dependent(mask):
+        return None
+    pending, dynamic, fixed = [mask], [], []
+    while pending:
+        value = pending.pop()
+        op = value.producer
+        if not runtime_dependent(value):
+            fixed.append(value)
+        elif op is not None and op.opcode == 'arith.andi':
+            pending.extend(op.operands)
+        else:
+            dynamic.append(value)
+    axes = tuple(sorted(set().union(*(coordinate_axes(value, hw.p) for value in dynamic))))
+    if not any(any(basis) and all(not basis[axis] for axis in axes) for basis in layout.bases[0]):
+        return None
+    from .predicate_estimates import estimates
+    evaluator = estimates(hw)
+    return axes, tuple(evaluator.literal_node(value) for value in fixed)
+
+
+def conditional_line_spans(partition, coordinates, offsets, active, width):
+    axes, gates = partition
+    by_key = defaultdict(set)
+    for coord, offset, enabled in zip(coordinates, offsets, active):
+        if not enabled:
+            continue
+        if offset is None or any(gate(coord) != 1 for gate in gates):
+            return None
+        key = tuple(coord[axis] for axis in axes)
+        by_key[tuple(offset.terms), key].add(offset.const)
+
+    spans = []
+    for (terms, key), starts in by_key.items():
+        lo = hi = None
+        for start in sorted(starts):
+            if hi is not None and start > hi:
+                spans.append((terms, lo, hi, key))
+                lo = None
+            if lo is None:
+                lo = start
+            hi = start + width
+        spans.append((terms, lo, hi, key))
+    return tuple(spans)

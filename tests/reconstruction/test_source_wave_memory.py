@@ -9,9 +9,9 @@ from cost_model_ttgir.core.calendar import replay
 from cost_model_ttgir.core.dispatch import WavePlacement
 from cost_model_ttgir.core.memory import Region
 from cost_model_ttgir.core.source_cache_replay import Wire
-from cost_model_ttgir.core.source_device_packets import packet_variants
+from cost_model_ttgir.core.source_device_packets import expand_memory, packet_variants
 from cost_model_ttgir.core.source_wave_frontier import expose_wave_frontiers
-from cost_model_ttgir.core.source_wave_memory import bind_wave_memory, prepare_wave_load, prepare_wave_store
+from cost_model_ttgir.core.source_wave_memory import bind_wave_memory, cohort_wave_release, prepare_wave_load, prepare_wave_store
 from cost_model_ttgir.models.memory_service import BackingCharge
 from cost_model_ttgir.models.ttgir.geometry import Expr
 from cost_model_ttgir.models.ttgir.ttgir_buffer_oob import masked_load_issue_waves, masked_vaddr_diverges
@@ -37,12 +37,62 @@ def fixture():
 
 
 class WaveMemory(unittest.TestCase):
+    def test_wave_broadcast_uses_the_original_ordered_fill(self):
+        from cost_model_ttgir.core.source_vmem_response import PLAIN_BUFFER
+
+        hw, op, work, plan = fixture()
+        hw.buffer_cohort_capacity = 64
+        packet, = plan.issue_packets
+        packet['wave_line_spans'] = WaveLines((), (((0, 64),), ((0, 64),)), (1, 1), 64)
+        wire = Wire(64, 200., read_key='same', immutable_l2_bytes=64).with_buffer_reply(PLAIN_BUFFER, 70., 12.)
+        work = replace(work, wire=wire, backing_charges=(BackingCharge('MEMORY_HBM', 64),))
+        release = prepare_wave_load(hw, work, op, plan, 64)
+        self.assertIsNotNone(release)
+        parts = release.admit(work, ()).nodes
+        _, owner, _, peer, joined, _ = parts
+        self.assertIs(owner.wire, wire)
+        self.assertEqual(peer.latency, 70.)
+        self.assertEqual(joined.inputs, (peer.outputs[0], owner.outputs[0]))
+        self.assertEqual(work_totals(parts), work_totals([work]))
+
+    def test_repeat_packets_keep_both_wave_and_register_readiness(self):
+        hw, op, work, plan = fixture()
+        packet, = plan.issue_packets
+        lines = replace(packet['wave_line_spans'], feasible_mask=True)
+        plan.issue_packets = [
+            dict(packet, register_group=i, vector_elements=1, wave_line_spans=lines, feasible_wave_lines=lines)
+            for i in range(2)
+        ]
+        plan.packet_quota = NS(by_packet=(192, 192))
+        compute = {'VMEM': 2., 'VALU': 3.}
+        service = dict(compute, MEMORY_HBM=12.)
+        work = replace(work, services={k:2*v for k,v in service.items()}, wire=Wire(384, 204.),
+                       backing_charges=(BackingCharge('MEMORY_HBM', 384),),
+                       wave_services=tuple((p,w,2*v) for p,w,v in work.wave_services))
+        address = tuple(
+            Work(4., {'VALU':3.}, (2,), (('address', i),), issue={'VALU':3.},
+                 wave_services=(('VALU',0,3.),('VALU',1,3.))) for i in range(2)
+        )
+        work.device_expansion = expand_memory(work, op, plan, [(compute, compute)]*2,
+                                              wave_claims=(fixture()[2].wave_services,)*2, address_setup=address)
+        release = cohort_wave_release(hw, work, op, plan, 16)
+        self.assertIsNotNone(release)
+        self.assertIs(release.fallback, work.device_expansion)
+        parts = release.admit(work, (2,)).nodes
+        self.assertEqual(parts[-1].outputs, (1,))
+        self.assertEqual(parts[-2].outputs, (('wave-value', 1, 1),))
+        self.assertEqual(len(parts[-2].inputs), 2)
+        self.assertEqual(work_totals(parts), work_totals([work]))
+        self.assertTrue(all(p.wire.read_key is None for p in parts if p.wire))
+        self.assertEqual(sum(p.wire.bytes for p in parts if p.wire), 384)
+
     def test_worst_common_phase_charges_shared_line_once(self):
         proof = WaveLines((), (((0, 64),), ((64, 128),), ((0, 64),), ()), (1, 1, 1, 0), 16)
-        admitted, depends, bounds = wave_admissions(proof, 192)
+        admitted, depends, bounds, covered = wave_admissions(proof, 192)
         self.assertEqual(admitted, (128, 64, 0, 0))
         self.assertEqual(depends, ((), (0,), (0,), ()))
         self.assertEqual(bounds, (128, 128, 128, 0))
+        self.assertEqual(covered, {2})
         self.assertIsNone(wave_admissions(proof, 128))
 
     def test_enumerated_addresses_keep_uniform_symbolic_origin(self):

@@ -83,6 +83,55 @@ class BufferAdmission(unittest.TestCase):
         hw.buffer_cohort_capacity = 32
         self.assertIs(price_buffer_cohort(hw, op, plan, region, 4), plan)
 
+    def test_narrow_wave_reuse_preserves_feasible_mask_and_cold_return(self):
+        def service(count, direction, level, units, primitive):
+            return 'MEMORY_' + level, count / 64, {'physical_channel_lower_ticks': count / 64}
+
+        hw = SimpleNamespace(buffer_cohort_capacity=64, active_cus=1,
+            instance={'provenance': {'compiler_buffer_bindings': {'input': {'storage': 'input'}}}},
+            arguments={'input': SimpleNamespace(alignment=64)},
+            cal=SimpleNamespace(memory_service_contract=SimpleNamespace(bound=service)))
+        op = SimpleNamespace(opcode='hcug.buffer_load', attrs={})
+        geometry = [
+            {'waves': [{'active_lanes': 1}] * 4, 'register_group': group, 'unknown_control': True,
+             'runtime_mask_bound': {'upper_activation': 'all non-excluded owners'},
+             'address_ranges_complete': True,
+             'address_ranges': [{'terms': (), 'lower': address, 'upper': address + 8}]}
+            for group, address in enumerate((0, 128))
+        ]
+        plan = Plan(latency=440., demand={'VMEM': 8., 'MEMORY_HBM': 8.}, memory_base='input', reads=True,
+                    lookups=[{'kind': 'vmem_load', 'primitive': 'buffer_load_ushort'}], geometry=geometry,
+                    issue_packets=[{'register_group': 0}, {'register_group': 1}],
+                    backing_charges=(BackingCharge('MEMORY_HBM', 512),))
+        region = Region('global:input', (((), 0, 8), ((), 128, 136)), True)
+        priced = price_buffer_cohort(hw, op, plan, region, 2)
+        self.assertEqual(priced.backing_charges, (BackingCharge('MEMORY_HBM', 128),))
+        self.assertEqual(priced.latency, 440.)
+        self.assertEqual(priced.demand['VMEM'], 8.)
+        self.assertIs(priced.issue_packets, plan.issue_packets)
+        self.assertEqual(priced.packet_quota.by_packet, (64, 64))
+
+        # A second register request may have a different predicate and
+        # cannot use the first as evidence of a completed line fill.
+        overlapping = replace(plan, geometry=[geometry[0], dict(geometry[1], address_ranges=geometry[0]['address_ranges'])])
+        separate = price_buffer_cohort(hw, op, overlapping, Region(region.storage, (((), 0, 8),), True), 2)
+        self.assertEqual(separate.backing_charges, (BackingCharge('MEMORY_HBM', 128),))
+        self.assertEqual(separate.packet_quota.by_packet, (64, 64))
+        self.assertIsNone(separate.mixed_cohort_quota)
+
+        shared = replace(overlapping, issue_packets=[
+            dict(packet, conditional_line_spans=(((), 0, 8, (0,)),))
+            for packet in overlapping.issue_packets
+        ])
+        shared_region = Region(region.storage, (((), 0, 8),), True)
+        reused = price_buffer_cohort(hw, op, shared, shared_region, 2)
+        self.assertEqual(reused.backing_charges, (BackingCharge('MEMORY_HBM', 64), BackingCharge('MEMORY_L2', 64)))
+        self.assertEqual(reused.mixed_cohort_quota, ((64, 0, (), False), (0, 64, (0,), True)))
+        distinct = replace(shared, issue_packets=[shared.issue_packets[0],
+                           dict(shared.issue_packets[1], conditional_line_spans=(((), 0, 8, (1,)),))])
+        self.assertEqual(price_buffer_cohort(hw, op, distinct, shared_region, 2).backing_charges,
+                         separate.backing_charges)
+
     def test_single_wave_register_packets_keep_their_issue_but_reuse_proved_lines(self):
         def service(count, direction, level, units, primitive):
             return 'MEMORY_' + level, count / 64, {'physical_channel_lower_ticks': count / 64}
@@ -101,7 +150,7 @@ class BufferAdmission(unittest.TestCase):
         region = Region('global:device-input', (((), 0, 64),), True)
         priced = price_buffer_cohort(hw, op, plan, region, 4)
         self.assertEqual(priced.backing_charges, (BackingCharge('MEMORY_HBM', 64), BackingCharge('MEMORY_L2', 960)))
-        self.assertEqual(priced.mixed_cohort_quota, ((64, 0, ()),) + ((0, 64, (0,)),)*15)
+        self.assertEqual(priced.mixed_cohort_quota, ((64, 0, (), False),) + ((0, 64, (0,), True),)*15)
         self.assertEqual(priced.latency, plan.latency)
         self.assertEqual(priced.demand['VMEM'], plan.demand['VMEM'])
         self.assertIs(priced.issue_packets, plan.issue_packets)

@@ -50,6 +50,32 @@ def read_program():
 }''').read()
 
 
+class CompactRecurrence(unittest.TestCase):
+    def test_wave_latch_waits_for_own_issue_without_waiting_for_its_result(self):
+        placement = WavePlacement(4, 2, 2., max_ctas_per_cu=16)
+        read = Work(20., {'VMEM': 1.}, outputs=(1,), logical_wave=0, wave_services=(('VMEM', 0, 1.),))
+        consumer = Work(80., {'VALU': 1.}, inputs=(1,), logical_wave=0, wave_services=(('VALU', 0, 1.),))
+        branch = Work(0., loop_issue_boundary=True)
+        later = Work(100., {'LGKM': 1.}, logical_wave=0, wave_services=(('LGKM', 0, 1.),))
+        sibling = replace(later, logical_wave=1, wave_services=(('LGKM', 1, 1.),))
+        self.assertEqual(replay([([read, consumer, later], 1.)], 1, 1, placement=placement)[0], 100.)
+        self.assertEqual(replay([([read, consumer, branch, later], 1.)], 1, 1, placement=placement)[0], 121.)
+        self.assertEqual(replay([([read, consumer, branch, sibling], 1.)], 1, 1, placement=placement)[0], 100.)
+
+    def test_shared_hbm_delay_survives_compact_loop_carried_transfer(self):
+        cal = SimpleNamespace(cache_knees={}, vmem_store_reload_window=0)
+        placement = WavePlacement(4, 1, 1., max_ctas_per_cu=16)
+        read = Work(3., {'MEMORY_HBM': 2.}, inputs=(1,), outputs=(2,), reads=True)
+        consume = Work(2., inputs=(2,), outputs=(3,))
+        loop = Loop([read, consume], 3, ((1, 0, 3, 4),))
+        with patch('cost_model_ttgir.core.calendar._LOOP_WORK_BUDGET', 4):
+            _, score, _, proof = price_launch(cal, [([loop], 1.)], (2,), 2, 1, None,
+                                              placement=placement, allow_feed=False)
+        self.assertEqual(score, 18.)  # Three times the shared-port reply (4) and the dependent work (2).
+        self.assertEqual(proof['grid_memory_service_ticks']['MEMORY_HBM'], 12.)
+        self.assertEqual(proof['replay_choice']['hbm_service_scene'], 'sustained per-CU share')
+
+
 class SourceBinding(unittest.TestCase):
     def test_translated_template_never_carries_old_address_packets(self):
         p = read_program()
