@@ -1044,6 +1044,12 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None, certific
     counts = apportion_classes(weights, blocks)
     unfinished = list(counts) if certificate is not None else None
     launched_class = {} if certificate is not None else None
+    reservations = unissued = None
+    if certificate is not None:
+        envelope, _ = certificate
+        reservations = envelope.consume_table(graphs, counts)
+        if reservations is not None:
+            unissued = envelope.port_work(counts)
     instructions = [ClockProgram.compile(graph, share_clocks=n >= 4, cut_events=(), pull=n <= 2)
                     if n > 1 or (n and isinstance(graph[0], ClockInputs)) else None
                     for graph, n in zip(graphs, counts)]
@@ -1079,6 +1085,8 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None, certific
                 continue
             for port, amount in admission:
                 ports[port] = start + amount
+            if unissued is not None:
+                unissued -= reservations[launched_class[cta]][index]
             ready = start
         if index == len(services) - 1:
             del active[cta]
@@ -1087,7 +1095,8 @@ def replay_cohort(graphs, weights, blocks, resident, *, placement=None, certific
                 unfinished[launched_class.pop(cta)] -= 1
                 envelope, ceiling = certificate
                 if ((active or launched < blocks) and
-                        envelope.bounds_at_retirement(unfinished, resident, end, max(ports, default=0.), ceiling)):
+                        envelope.bounds_at_retirement(unfinished, resident, end, max(ports, default=0.), ceiling,
+                                                      unissued=unissued)):
                     return None, used_classes
             launch(ready, state.slot)
             continue
