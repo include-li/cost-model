@@ -2,10 +2,10 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_ttgir.core.algebra import Loop, Work
+from cost_model_ttgir.core.algebra import Flow, Loop, Work
 from cost_model_ttgir.core.hardware_contract import GFX936
 from cost_model_ttgir.core.source import backing_read_alignment, local_services
-from cost_model_ttgir.core.source_grid import AccessWindow, compose
+from cost_model_ttgir.core.source_grid import AccessWindow, compose, fixed_case_memory_service
 from cost_model_ttgir.core.source_launch import price_launch
 from cost_model_ttgir.core.memory import Region, cache_line_coverage
 from cost_model_ttgir.core.source_read_reuse import ReadScope, immutable_load_scopes, read_key
@@ -36,6 +36,14 @@ BODY = '''  %last = scf.for %i = %zero to %n step %one iter_args(%pos = %row) ->
 
 
 class SourceGridTests(unittest.TestCase):
+    def test_fixed_case_counts_reachable_accesses_without_repeating_every_loop_maximum(self):
+        block = [Work(0., {'MEMORY_HBM': 4.}, source_operation=1),
+                 Work(0., {'MEMORY_HBM': 2.}, source_operation=1)]
+        other = [Work(0., {'MEMORY_HBM': 30.}, source_operation=2)]
+        branch = Flow(((0, block, ()), (1, other, ())))
+        nodes = [Work(0., {'MEMORY_HBM': 1.}), Loop([Loop([branch], 4)], 8)]
+        self.assertEqual(fixed_case_memory_service(nodes, 2, {1: 5, 2: 0}), {'MEMORY_HBM': 32.})
+
     def prove(self, body, store='b'):
         ir = Reader(PRELUDE + body + ' tt.return\n }\n}').read()
         instance = {'provenance': {'compiler_buffer_bindings': {'src': {'storage': 'a'}, 'dst': {'storage': store}}}}

@@ -85,19 +85,22 @@ def check_control(program, instance, grid):
     key=identity((instance,grid))
     if key in cache:return cache[key]
     evaluator = Evaluator(program, instance.get('sizes', {}), coordinates(None, grid or (1,)), grid or (1,),static_memory=bind_static_memory(instance))
-    # Only the exhaustive fallback populates this certificate. Each entry
-    # carries the greatest reached count and the common induction origin/step.
+    # Only the exhaustive fallback supplies a launch-wide visit count. Local
+    # address inference still needs a common induction range for each site.
     envelope = {}
+    visits = Counter()
     collect = False
     nested_series = False
 
-    def walk(region, ev):
+    def walk(region, ev, repetitions=1):
         nonlocal nested_series
         if len(region.blocks)>1:
             _,_,_,reachable,_,_=flow(region,ev)
             operations=[op for block in region.blocks if block in reachable for op in region.blocks[block]]
         else:operations=region.operations
         for op in operations:
+            if collect:
+                visits[op.uid] += repetitions
             predicate = None
             if op.opcode in ('scf.if', 'cf.cond_br', 'scf.condition') and op.operands:
                 predicate = op.operands[0]
@@ -131,22 +134,24 @@ def check_control(program, instance, grid):
                                 nested_series = True
                             for i, bindings in enumerate(resolved.states):
                                 child_ev = ev.fork(bindings, ev.evaluation_epoch+((op.uid, 'control', i),))
-                                for child in op.regions:walk(child,child_ev)
+                                for child in op.regions:
+                                    walk(child, child_ev, repetitions)
                             continue
                     bindings,bounds,_=loop_bindings(program,op,ev,count,proof)
                     child_ev=ev.fork(bindings,ev.evaluation_epoch+((op.uid,'control'),))
                     child_ev.symbol_bounds=bounds
-                    for child in op.regions:walk(child,child_ev)
+                    for child in op.regions:
+                        walk(child, child_ev, repetitions * count)
                     continue
             if op.opcode == 'scf.if' and predicate is not None:
                 value = condition(predicate,ev)
                 if value is not None:
                     index = 0 if value else 1
                     if index < len(op.regions):
-                        walk(op.regions[index], ev)
+                        walk(op.regions[index], ev, repetitions)
                     continue
             for child in op.regions:
-                walk(child, ev)
+                walk(child, ev, repetitions)
     certificate = None
     try:
         walk(program.root, evaluator)
@@ -159,7 +164,11 @@ def check_control(program, instance, grid):
         for point in range(math.prod(grid or (1,))):
             walk(program.root, Evaluator(program, instance.get('sizes', {}), coordinates(point, grid or (1,)),
                                          grid or (1,), static_memory=evaluator.static_memory))
-        certificate = envelope if nested_series and all(row is not None for row in envelope.values()) else {}
+        valid = nested_series and all(row is not None for row in envelope.values())
+        certificate = SimpleNamespace(
+            loops=envelope if valid else {},
+            visits={op.uid: visits[op.uid] for op in program.operations} if valid else {},
+        )
     if len(cache) >= 64:
         cache.pop(next(iter(cache)))
     cache[key]=certificate
@@ -556,7 +565,8 @@ def private_work(hw, op, words, inputs, outputs, store):
     budget[channel] = issue[channel] = ticks
     tail = price.latency + (words - 1) * price.interval
     return Work(tail, budget, inputs, outputs, Region('global:private-cta'), not store, store,
-                source=op.source_line, issue=issue, issue_scope='simd_issue', service_scope='device_shared', counter='vmem')
+                source=op.source_line, source_operation=op.uid, issue=issue, issue_scope='simd_issue',
+                service_scope='device_shared', counter='vmem')
 
 
 def scalar_narrow_load(op, plan):
@@ -1017,7 +1027,7 @@ def score_stage(model, record, instance, grid):
     pressure = False
     certificate = check_control(program, instance, grid) if instance.get('constant_arguments') else None
     scenes = domain_scenes(tuple(grid), program, instance)
-    use_envelope = bool(certificate) and scenes == (None,)
+    use_envelope = certificate is not None and bool(certificate.loops) and scenes == (None,)
     if certificate is not None and not use_envelope and scenes == (None,):
         scenes = domain_scenes(tuple(grid), program, instance, finite_fallback=True)
     for scene in scenes:
@@ -1036,7 +1046,7 @@ def score_stage(model, record, instance, grid):
             # Keep the unresolved address geometry symbolic. The bounds are
             # derived from all launch points and all nested scalar states;
             # this does not pick the first CTA or guess a runtime trip count.
-            hw.fixed_loop_envelope = certificate
+            hw.fixed_loop_envelope = certificate.loops
         hw.pressure_recipe = kernel.pressure_recipe
         hw.service_waves=effective_waves
         hw.immutable_read_scopes = read_scopes
@@ -1107,7 +1117,8 @@ def score_stage(model, record, instance, grid):
     domains, cost, replay_proof, memory_proof = price_launch(
         model.cal, domains, grid, units, resident, None if pressure else windows,
         allow_feed=strided_feed is not None and not pressure, placement=placement,
-        fair_hbm_ingress=program.target == 'hip:gfx936')
+        fair_hbm_ingress=program.target == 'hip:gfx936',
+        fixed_case_visits=certificate.visits if use_envelope else None)
     control_contract = ('fixed-case per-loop maximum and symbolic address envelope' if use_envelope else
                         'feasible-path upper envelope' if any(row['conditional_controls'] for row in reports) else
                         'statically bound control')
@@ -1150,8 +1161,8 @@ def score_stage(model, record, instance, grid):
     result['projected_pressure']=[row['projected_pressure'] for row in reports if 'projected_pressure' in row]
     result['control_cost_contract'] = control_contract
     if use_envelope:
-        result['fixed_loop_envelope'] = [dict(line=op.source_line, max_count=certificate[op.uid][0])
-                                         for op in program.operations if op.uid in certificate]
+        result['fixed_loop_envelope'] = [dict(line=op.source_line, max_count=certificate.loops[op.uid][0])
+                                         for op in program.operations if op.uid in certificate.loops]
     if evidence_enabled():
         result['facts'] = reports
     return result
