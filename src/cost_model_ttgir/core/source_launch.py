@@ -79,10 +79,13 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
     # of all other CUs and memory congestion remains on the dependency path.
     refill_envelope = lockstep_refill and not credited and not device.get('overlapped_cold_read_responses')
     first_window = whole_population and not lockstep_refill
-    budget_share = device.get('reason_code') == 'per_cu_share'
+    reason = device.get('reason_code')
+    budget_share = reason == 'per_cu_share' or (
+        reason == 'event_budget' and fair_hbm_ingress and blocks > units * resident
+        and feed is None and proof['grid_memory_service_ticks'].get('MEMORY_HBM', 0.) > 0.)
     if refill_envelope or budget_share:
         preparation = ReplayPreparation(placement, expose_loops=True, hbm_scale=min(blocks, units))
-    compact_control = device.get('reason_code') == 'opaque_control'
+    compact_control = reason == 'opaque_control'
     recurrent_window = False
     if compact_control:
         condensed, detail = expose_packets(domains, deferred=True, compact_circuits=True)

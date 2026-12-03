@@ -264,6 +264,21 @@ class ShapeParity(unittest.TestCase):
                 self.assertEqual(score[3]['pre_response_cold_local_ticks'], 19.)
                 local.assert_called_once_with()
 
+    def test_event_budget_preserves_cold_ingress_pressure_during_refills(self):
+        cal = SimpleNamespace(cache_knees={})
+        domains = [([Work(2., {'MEMORY_HBM': 1.})], .5),
+                   ([Work(3., {'MEMORY_HBM': 2.})], .5)]
+        prepare = Mock(return_value=(lambda: 70., {'mode': 'port_events'}))
+        with patch('cost_model_ttgir.core.source_launch.prepare_cu_replay', prepare), \
+                patch('cost_model_ttgir.core.source_launch.device_stream',
+                      return_value=(None, {'reason_code': 'event_budget'})):
+            _, score, _, proof = price_launch(cal, domains, (40,), 4, 2, None,
+                                              allow_feed=False, fair_hbm_ingress=True)
+        self.assertEqual(prepare.call_args.kwargs['preparation'].hbm_scale, 4)
+        self.assertEqual(proof['replay_choice']['hbm_service_scene'], 'sustained per-CU share')
+        self.assertEqual(proof['grid_memory_service_ticks']['MEMORY_HBM'], 60.)
+        self.assertEqual(score, 70.)
+
     def test_a_matched_cold_return_uses_the_joint_calendar_with_refill(self):
         local = Mock(return_value=19.)
         cal = SimpleNamespace(cache_knees={})
