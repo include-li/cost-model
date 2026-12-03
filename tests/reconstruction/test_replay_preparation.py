@@ -172,6 +172,20 @@ class ShapeParity(unittest.TestCase):
             self.assertFalse(cu_refill_is_bounded(timelines, batches, resident, math.nextafter(sum(timed), 0.)))
             self.assertTrue(cu_refill_is_bounded(timelines, batches, resident, 10000.))
 
+    def test_subtract_only_already_committed_port_reservations(self):
+        timeline = Timeline([Work(20., {'VALU': 3.}, outputs=('value',))])
+        graph = timeline.graph(compact=True)
+        envelope = refill_envelope((timeline,), (4,), 100.)
+        self.assertIsNotNone(envelope)
+        row = envelope.consume_table((graph,), (4,))[0]
+        self.assertEqual(sum(row), envelope.busy[0])
+        changed = graph[:2] + ([() for _ in graph[2]],)
+        self.assertIsNone(envelope.consume_table((changed,), (4,)))
+        # An already-issued reservation cannot be discarded if its tail
+        # still extends over the certificate. The unissued budget is zero.
+        self.assertFalse(envelope.bounds_at_retirement((0,), 1, 15., 40., 30., unissued=0))
+        self.assertTrue(envelope.bounds_at_retirement((0,), 1, 15., 40., 42., unissued=0))
+
     def test_contextual_clock_bound_is_not_a_cached_point_score(self):
         session = RequestAnalysisSession()
         with execution_scope('fast', session=session, selection_only=True):

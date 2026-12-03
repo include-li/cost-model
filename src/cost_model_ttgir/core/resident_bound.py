@@ -241,27 +241,61 @@ class RefillEnvelope:
     busy: tuple[int, ...]
     paths: tuple[int, ...]
 
-    def remaining(self, counts, resident):
-        busy = sum(n * work for n, work in zip(counts, self.busy))
+    def port_work(self, counts):
+        return sum(n * work for n, work in zip(counts, self.busy))
+
+    def idle(self, counts, resident):
         tail = max((span for n, span in zip(counts, self.paths) if n), default=0)
         if sum(counts) <= resident:
-            return busy + tail
+            return tail
         occupied = sum(n * span for n, span in zip(counts, self.paths))
-        idle = (occupied + (resident - 1) * tail + resident - 1) // resident
-        return busy + idle
+        return (occupied + (resident - 1) * tail + resident - 1) // resident
 
-    def bounds_at_retirement(self, counts, resident, now, ports_end, ceiling):
+    def remaining(self, counts, resident):
+        return self.port_work(counts) + self.idle(counts, resident)
+
+    def consume_table(self, graphs, counts):
+        """Bind raw port budgets to preserved physical event reservations.
+
+        Zero-clock contraction and SIMD rotation are not a second budget.
+        If anything changed the per-CTA total, do not decrement the raw
+        certificate from this graph.
+        """
+        rows = []
+        for graph, n, total in zip(graphs, counts, self.busy):
+            if not n:
+                rows.append(())
+                continue
+            row = tuple(reservation_bound(ports) for ports in graph[2])
+            if any(amount is None for amount in row) or sum(row) != total:
+                return None
+            rows.append(row)
+        return tuple(rows)
+
+    def bounds_at_retirement(self, counts, resident, now, ports_end, ceiling, *, unissued=None):
         # Already committed reservations can extend over the retirement
         # event. Account for their whole remaining union separately from
-        # the unretired CTAs' full (therefore conservative) work budgets.
+        # the work that has not yet been admitted.
         origin = _slack_ticks(now)
         held = _slack_ticks(max(0., ports_end - now))
-        return (origin is not None and held is not None
-                and origin + held + self.remaining(counts, resident) <= _limit(ceiling))
+        busy = self.port_work(counts) if unissued is None else unissued
+        return (origin is not None and held is not None and busy >= 0
+                and origin + held + busy + self.idle(counts, resident) <= _limit(ceiling))
 
 
 def _limit(ceiling):
     return math.floor(min(ceiling, _MAX_CLOCK) * _SCALE)
+
+
+def reservation_bound(ports):
+    longest = 0
+    for _, duration in ports:
+        amount = _slack_ticks(duration)
+        if amount is None:
+            return None
+        if amount > longest:
+            longest = amount
+    return longest
 
 
 def refill_envelope(timelines, counts, ceiling):
@@ -272,13 +306,10 @@ def refill_envelope(timelines, counts, ceiling):
     for timeline, n in zip(timelines, counts):
         work = 0
         for _, ports in timeline.events if n else ():
-            longest = 0
-            for _, duration in ports:
-                amount = _slack_ticks(duration)
-                if amount is None:
-                    return None
-                longest = max(longest, amount)
-            work += longest
+            duration = reservation_bound(ports)
+            if duration is None:
+                return None
+            work += duration
             if work > limit:
                 return None
         path = _idle_path_bound(timeline.events, limit) if n else 0
