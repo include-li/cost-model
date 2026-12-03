@@ -538,7 +538,7 @@ def replay_work(hw, op, plan, inputs, outputs):
     return bind_wave_memory(hw, work, op, plan, alignment) if wire is not None else work
 
 
-def private_work(hw, op, event, inputs, outputs, store, evidence, multiplier):
+def private_work(hw, op, words, inputs, outputs, store):
     """Price an unproved private-cache scene via independent VMEM primitives.
 
     A private dword is lane-interleaved within a wave on gfx936. One grouped
@@ -546,7 +546,6 @@ def private_work(hw, op, event, inputs, outputs, store, evidence, multiplier):
     slot width, L2 residency or actual spilled instruction is assumed.
     """
     opcode = 'scratch_store_dword' if store else 'scratch_load_dword'
-    words = sum(count for _, count in event)
     price = hw.cal.vmem(opcode, 4, 'HBM', store)
     requests = words * hw.p.warps
     occupancy = requests * price.interval
@@ -556,8 +555,6 @@ def private_work(hw, op, event, inputs, outputs, store, evidence, multiplier):
         'store' if store else 'load', 'HBM', 1)
     budget[channel] = issue[channel] = ticks
     tail = price.latency + (words - 1) * price.interval
-    evidence['instructions'][opcode] += multiplier * requests
-    evidence['primitives'].add(opcode)
     return Work(tail, budget, inputs, outputs, Region('global:private-cta'), not store, store,
                 source=op.source_line, issue=issue, issue_scope='simd_issue', service_scope='device_shared', counter='vmem')
 
@@ -574,37 +571,73 @@ def scalar_narrow_load(op, plan):
 
 
 def restore_cold_reads(nodes):
-    return [replace(work, latency=work.cold_raw, cold_raw=None) if work.cold_raw is not None else work
-            for work in nodes]
+    restored = []
+    for node in nodes:
+        if isinstance(node, Loop):
+            node = replace(node, body=restore_cold_reads(node.body))
+        elif isinstance(node, Flow):
+            node = Flow(tuple((key, restore_cold_reads(body), parents) for key, body, parents in node.blocks))
+        elif node.cold_raw is not None:
+            node = replace(node, latency=node.cold_raw, cold_raw=None)
+        restored.append(node)
+    return restored
 
 def materialization_pressure(hw, nodes, evidence):
     recipe=getattr(hw, 'pressure_recipe', None)
-    if recipe is None or not all(isinstance(node,Work) for node in nodes):
+    if recipe is None:
         return nodes, None
     scalar=getattr(hw,'scalar_pressure_loads',())
     events=width_adjusted_trace(hw.p,recipe,scalar,GFX936_PACKED_VGPR_ADDRESSABLE)
     if not events:
         return nodes, None
-    out=[]
-    for uid,batch in groupby(nodes,key=lambda work:work.source_operation):
-        group=list(batch); pressure=events.get(uid)
-        if pressure is None:
-            out.extend(group);continue
-        op=SimpleNamespace(uid=uid,source_line=group[0].source)
-        prerequisite=()
-        if pressure.before:
-            prerequisite=(('pressure-eviction',uid),)
-            out.append(private_work(hw,op,pressure.before,tuple(v for v,_ in pressure.before),prerequisite,True,evidence,1))
-        if pressure.reloads:
-            done=(('pressure-refill',uid),)
-            out.append(private_work(hw,op,pressure.reloads,prerequisite,done,False,evidence,1))
-            # Keep this access grouped in device replay so a split request
-            # cannot bypass its newly exposed register refill dependency.
-            group[0]=replace(group[0],inputs=group[0].inputs+done,device_expansion=None)
-        out.extend(group)
-        if pressure.after:
-            inputs=group[-1].outputs+tuple(v for v,_ in pressure.after)
-            out.append(private_work(hw,op,pressure.after,inputs,(),True,evidence,1))
+    private = {}
+
+    def transfer(op, event, inputs, outputs, store):
+        words = sum(count for _, count in event)
+        work = private_work(hw, op, words, inputs, outputs, store)
+        private[id(work)] = {'stores' if store else 'reloads': words}
+        return work
+
+    def project(body):
+        out = []
+        for uid, batch in groupby(body, key=lambda node: node.source_operation if isinstance(node, Work) else None):
+            group = list(batch)
+            pressure = events.get(uid)
+            if pressure is None:
+                for node in group:
+                    if isinstance(node, Loop):
+                        node = replace(node, body=project(node.body))
+                    elif isinstance(node, Flow):
+                        node = Flow(tuple((key, project(arm), parents) for key, arm, parents in node.blocks))
+                    out.append(node)
+                continue
+            op = SimpleNamespace(uid=uid, source_line=group[0].source)
+            prerequisite = ()
+            if pressure.before:
+                prerequisite = (('pressure-eviction', uid),)
+                out.append(transfer(op, pressure.before, tuple(v for v, _ in pressure.before), prerequisite, True))
+            if pressure.reloads:
+                done = (('pressure-refill', uid),)
+                out.append(transfer(op, pressure.reloads, prerequisite, done, False))
+                prerequisite = done
+            if prerequisite:
+                # Split requests must keep any newly exposed register dependency.
+                group[0] = replace(group[0], inputs=group[0].inputs + prerequisite, device_expansion=None)
+            out.extend(group)
+            if pressure.after:
+                inputs = group[-1].outputs + tuple(v for v, _ in pressure.after)
+                out.append(transfer(op, pressure.after, inputs, (), True))
+        return out
+
+    out = project(nodes)
+    if not private:
+        return nodes, None
+    pressure_summary = {'stores': 0, 'reloads': 0, **work_totals(out, measure=lambda work: private.get(id(work), {})),
+                        'scalar_memory_results': len(scalar)}
+    for key, opcode in (('stores', 'scratch_store_dword'), ('reloads', 'scratch_load_dword')):
+        if pressure_summary[key]:
+            evidence['instructions'][opcode] += pressure_summary[key] * hw.p.warps
+            evidence['primitives'].add(opcode)
     # The L1 witness counted all visible VMEM traffic before this pass.
     # Synthetic private requests are additional traffic, so withdraw the
     # short return latency rather than treating it as prefix-proved.
@@ -615,8 +648,6 @@ def materialization_pressure(hw, nodes, evidence):
         if returns:
             row['latency'] = returns[0]['previous_raw_ticks']
             row['geometry'] = [item for item in row['geometry'] if 'local_read_return' not in item]
-    pressure_summary = {'stores':sum(w for e in events.values() for _,w in (*e.before,*e.after)),
-        'reloads':sum(w for e in events.values() for _,w in e.reloads), 'scalar_memory_results':len(scalar)}
     return out, pressure_summary
 
 
@@ -979,6 +1010,10 @@ def score_stage(model, record, instance, grid):
     tle_membar = program.target == 'hip:gfx936' and any(op.opcode.startswith('tle.') for op in program.operations)
     combined = []
     reports, domains = [], []
+    # Each representative has fresh SSA bindings and memory history. Its
+    # register/layout lowering and translation-certified packet templates
+    # belong to the same launch, including across different trip counts.
+    mechanism_templates = {}
     pressure = False
     certificate = check_control(program, instance, grid) if instance.get('constant_arguments') else None
     scenes = domain_scenes(tuple(grid), program, instance)
@@ -996,6 +1031,7 @@ def score_stage(model, record, instance, grid):
         if needs_private and private_frame is None:
             private_frame = PrivateReadFrame(window)
         hw = Inference(program, model.cal, instance, coordinates(point, grid), grid)
+        hw.mechanism_facts = mechanism_templates
         if use_envelope:
             # Keep the unresolved address geometry symbolic. The bounds are
             # derived from all launch points and all nested scalar states;

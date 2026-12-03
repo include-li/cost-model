@@ -1,6 +1,6 @@
 """TTGIR witnesses of early DS returns consumed by HCU matrix fragments.
 
-Only accept directly fed, full 16x16x16 BF16 instructions and exact wave
+Only accept directly fed, full 16x16x16 half-precision instructions and exact wave
 ownership. The original bank and issue reservations of each DS burst stay
 whole. A read prefix exposes an additional RAW clock, never another charge or
 a release of the LDS allocation. No native instruction order is an input.
@@ -25,7 +25,7 @@ def _fragments(layout, registers, vector_mask, wave_count, non_k, tile_reps, k_r
         return None
     if layout.extent('warp') != wave_count or layout.extent('lane') != 64:
         return None
-    if len(registers) * (1 << vector_mask.bit_count()) * wave_count > 512:
+    if len(registers) * (1 << vector_mask.bit_count()) > 512:
         return None
     k_axis = 1 - non_k
     across = layout.shape[non_k]
@@ -40,30 +40,33 @@ def _fragments(layout, registers, vector_mask, wave_count, non_k, tile_reps, k_r
         if vector_mask & (1 << i):
             subregs.extend(r | (1 << i) for r in tuple(subregs))
     expected = (1 << 256) - 1
-    for w in range(wave_count):
-        base = layout.apply(0, 0, w)
+    for wave in range(wave_count):
+        base = layout.apply(0, 0, wave)
         if base[k_axis] or base[non_k] % 16 or base[non_k] >= 16 * axis_waves:
             return None
-        wave_tile = base[non_k] // 16
-        offsets.add(wave_tile)
-        coverage = dict.fromkeys(positions, 0)
-        for position, reg in enumerate(registers, 1):
-            if reg & vector_mask:
-                return None
-            for lane in range(64):
-                for j in subregs:
-                    c = layout.apply(reg | j, lane, w)
-                    part, lane_coord = divmod(c[non_k], 16)
-                    k, k_coord = divmod(c[k_axis], 16)
-                    t, owner = divmod(part, axis_waves)
-                    key = (t, k)
-                    if owner != wave_tile or key not in coverage:
-                        return None
-                    coverage[key] |= 1 << (16 * lane_coord + k_coord)
-                    positions[key] = max(positions[key], position)
-        if any(value != expected for value in coverage.values()):
+        offsets.add(base[non_k] // 16)
+    if len(offsets) != axis_waves or axis_waves & (axis_waves - 1):
+        return None
+    # All other wave maps XOR only the owner bits between the lane tile and
+    # the outer repetitions. Prove coverage once in wave zero.
+    coverage = dict.fromkeys(positions, 0)
+    for position, reg in enumerate(registers, 1):
+        if reg & vector_mask:
             return None
-    return tuple(sorted(positions.items())) if len(offsets) == axis_waves else None
+        for lane in range(64):
+            for j in subregs:
+                c = layout.apply(reg | j, lane, 0)
+                part, lane_coord = divmod(c[non_k], 16)
+                k, k_coord = divmod(c[k_axis], 16)
+                t, owner = divmod(part, axis_waves)
+                key = (t, k)
+                if owner or key not in coverage:
+                    return None
+                coverage[key] |= 1 << (16 * lane_coord + k_coord)
+                positions[key] = max(positions[key], position)
+    if any(value != expected for value in coverage.values()):
+        return None
+    return tuple(sorted(positions.items()))
 
 
 def _mode(hw, work):
@@ -72,7 +75,7 @@ def _mode(hw, work):
         return None
     a, b, c = op.operands
     result = op.results[0]
-    if (a.typ.element != 'bf16' or b.typ.element != 'bf16' or c.typ != result.typ or
+    if (a.typ.element not in ('bf16', 'f16') or b.typ.element != a.typ.element or c.typ != result.typ or
             result.typ.element != 'f32' or any(len(v.typ.shape) != 2 for v in (a, b, result))):
         return None
     fields = hw.p.layouts.fields(result.typ.layout)
@@ -89,7 +92,7 @@ def _mode(hw, work):
         return None
     metadata = (m // (16 * warps[0]), n // (16 * warps[1]), k // 16)
     row = plan.lookups[0]
-    if row['primitive'] != 'v_mmac_f32_16x16x16_bf16' or row['inferred_instructions_per_wave'] != math.prod(metadata):
+    if row['primitive'] != f'v_mmac_f32_16x16x16_{a.typ.element}' or row['inferred_instructions_per_wave'] != math.prod(metadata):
         return None
     for i, v in enumerate((a, b)):
         fields = hw.p.layouts.fields(v.typ.layout)
@@ -123,24 +126,25 @@ def expose_frontiers(hw, nodes, evidence, replay_work, normalized):
         if op.opcode != 'tt.dot' or len(op.operands) != 3:
             continue
         parents = [reads.get(v.uid) for v in op.operands[:2]]
-        if any(parent is None or id(parent) in replaced for parent in parents):
+        if not any(parent is not None and id(parent) not in replaced for parent in parents):
             continue
         mode = _mode(hw, node)
         if mode is None:
             continue
         _, primitive, warps, (mt, nt, kt) = mode
         frontiers = []
-        for i, (value, parent, tiles) in enumerate(zip(op.operands, parents, (mt, nt))):
+        for i, (value, parent, tiles) in enumerate(zip(op.operands[:2], parents, (mt, nt), strict=True)):
+            full = (None, {(t, k): value.uid for t in range(tiles) for k in range(kt)})
+            if parent is None or id(parent) in replaced:
+                frontiers.append(full)
+                continue
             stream = parent.source_lowering[1].lds_packet_stream
             mapping = _fragments(hw.layout(value.typ), stream.registers, stream.vector_mask,
                                  hw.p.warps, i, tiles, kt, warps[i])
-            if mapping is None:
-                break
-            result = lds_read_frontier(hw, parent, dict(mapping), stream, normalized)
-            if result is None:
-                break
-            frontiers.append(result)
-        if len(frontiers) != 2 or not any(p.lds_results for p, _ in frontiers):
+            result = None if mapping is None else lds_read_frontier(hw, parent, dict(mapping), stream, normalized)
+            frontiers.append(result if result is not None and result[0].lds_results else full)
+        qualified = [(parent, work) for parent, (work, _) in zip(parents, frontiers, strict=True) if work is not None]
+        if not qualified:
             continue
         part = hw.primitive(primitive, 'matrix', 1)
         if part.unknown:
@@ -162,10 +166,10 @@ def expose_frontiers(hw, nodes, evidence, replay_work, normalized):
         expanded = proved_expansion(node, instructions, 'matrix_fragments', frontier_inputs=(*a.values(), *b.values()))
         if expanded is None:
             continue
-        for parent, (qualified, _) in zip(parents, frontiers):
-            replaced[id(parent)] = (qualified,)
+        for parent, work in qualified:
+            replaced[id(parent)] = (work,)
         replaced[id(node)] = expanded.nodes
-        evidence.append({'dot_line': node.source, 'read_lines': [p.source for p in parents],
+        evidence.append({'dot_line': node.source, 'read_lines': [p.source for p, _ in qualified],
                          'independent_accumulator_tiles_per_wave': mt * nt,
-                         'k_fragments': kt, 'ds_prefix_results': sum(len(p.lds_results) for p, _ in frontiers)})
+                         'k_fragments': kt, 'ds_prefix_results': sum(len(work.lds_results) for _, work in qualified)})
     return [entry for node in nodes for entry in replaced.get(id(node), (node,))]

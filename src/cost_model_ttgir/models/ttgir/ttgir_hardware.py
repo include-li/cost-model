@@ -1273,22 +1273,46 @@ class HardwareInference:
                              'source':'pinned HCU ScanOpToLLVM.cpp and ScanLoweringHelper; no operator name or measurement used'})
         return out
 
-    def matrix(self,op):
-        out = Plan(); typ = op.results[0].typ; fields = self.p.layouts.fields(typ.layout)
-        if 'amd_mfma' not in self.p.layouts.raw(typ.layout): out.unknown['unmodeled_dot_encoding'] = 1; return out
-        instr = fields.get('instrShape',[16,16,16]); waves = fields.get('warpsPerCTA',[self.p.warps,1]); tiles = fields.get('tilesPerWarp',[1]*len(typ.shape))
-        m,n = typ.shape[-2:]; k = op.operands[0].typ.shape[-1]
-        # Matrix work is emitted even in replicated waves when the tensor is
-        # smaller than warpsPerCTA*instruction shape. It is not divided away.
-        mt = max(1,math.ceil(m/(instr[0]*waves[-2]))); nt = max(1,math.ceil(n/(instr[1]*waves[-1])))
-        kt = math.ceil(k/instr[2]); per_wave = mt*nt*kt
+    def matrix(self, op):
+        typ = op.results[0].typ
+        if 'amd_mfma' not in self.p.layouts.raw(typ.layout):
+            return Plan(unknown={'unmodeled_dot_encoding': 1})
+        fields = self.p.layouts.fields(typ.layout)
+        instr = fields.get('instrShape', [16, 16, 16])
+        waves = fields.get('warpsPerCTA', [self.p.warps, 1])
+        tiles = fields.get('tilesPerWarp', [1] * len(typ.shape))
+        m, n = typ.shape[-2:]
+        k = op.operands[0].typ.shape[-1]
+        # getRepForOperand tiles the M and N replicas separately. A wave
+        # still executes its replica when the tensor covers fewer wave tiles.
+        mt = max(1, m // (instr[0] * waves[-2] * tiles[-2])) * tiles[-2]
+        nt = max(1, n // (instr[1] * waves[-1] * tiles[-1])) * tiles[-1]
+        batches = max(1, typ.shape[0] // waves[0]) if len(typ.shape) == 3 else 1
+        kt = math.ceil(k / instr[2])
+        chains = batches * mt * nt
+        per_wave = chains * kt
         element = op.operands[0].typ.element
-        key = 'v_mmac_'+('i32_16x16x16_i8' if element in ('i8','u8') else 'f32_16x16x16_bf16')
-        out.add(self.primitive(key,'matrix',per_wave,serial_depth=kt,notes='Instruction tile, K recurrence, independent accumulator tiles and real wave replication from TTGIR.'))
+        accumulator = 'i32' if element in ('i8', 'u8') else 'f32'
+        key = f'v_mmac_{accumulator}_{instr[0]}x{instr[1]}x{instr[2]}_{element}'
+        out = self.primitive(key, 'matrix', per_wave,
+                             notes='MMAC.cpp accumulator tiles, K recurrence and wave replication from TTGIR.')
+        if out.unknown:
+            return out
+        price = out.lookups[0]['price']
+        issue, raw = price['interval'], price['latency']
+        # Each K round issues one instruction per independent accumulator.
+        # The next round waits both for a free port and for that accumulator.
+        round_spacing = max(raw, chains * issue)
+        out.latency = (kt - 1) * round_spacing + (chains - 1) * issue + raw
         ll = self.layout(typ)
-        out.geometry.append({'matrix_tile':instr,'per_wave_accumulator_tiles':[mt,nt],'k_recurrence':kt,'instructions_per_wave':per_wave,
-                             'issued_waves':self.p.warps,'unique_output_waves':ll.unique_extent('warp'),'replicated_work_waves':self.p.warps/max(ll.unique_extent('warp'),1),
-                             'input_format':element,'price_family':'measured HCU same-shape MMAC family'})
+        unique_waves = ll.unique_extent('warp')
+        out.geometry.append({
+            'matrix_tile': instr, 'per_wave_accumulator_tiles': [mt, nt],
+            'batch_replicas': batches, 'k_recurrence': kt, 'instructions_per_wave': per_wave,
+            'k_round_spacing': round_spacing, 'issued_waves': self.p.warps,
+            'unique_output_waves': unique_waves, 'replicated_work_waves': self.p.warps / max(unique_waves, 1),
+            'input_format': element, 'price_family': 'measured HCU MMAC family',
+        })
         return out
 
     def _select_registers(self,op,layout):
@@ -1788,4 +1812,4 @@ class HardwareInference:
                                              'allocator_exact':False,
                                              'packed_private_traffic_witness':{'store_words_per_lane':writes,'reload_words_per_lane':reloads,
                                                   'physical_vgpr_namespace':GFX936_PACKED_VGPR_ADDRESSABLE,
-                                                  'contract':'single-block packed data materialization, not observed spill placement'}}}, recipe)
+                                                  'contract':'straight-line packed data materialization per control region'}}}, recipe)

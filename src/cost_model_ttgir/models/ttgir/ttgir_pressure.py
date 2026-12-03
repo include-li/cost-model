@@ -1,8 +1,9 @@
 """A bounded TTGIR packed-register materialization witness.
 
-Not an estimate of the backend's exact register allocation. Only a single
-straight-line block is covered; descriptors, address scaffolding, constants
-and cheap/rematerializable operations do not consume these packed data slots.
+Each straight-line region has its own packed working set. Descriptors,
+address scaffolding and rematerializable values do not consume these slots.
+Loop-carried data enters its body as a live input, and each dynamic visit
+uses the same source materialization witness.
 """
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -27,7 +28,7 @@ class SpillEvent:
     after: tuple = ()
 
 
-def packed_register_trace(operations, sizes, capacity):
+def packed_register_trace(operations, sizes, capacity, live_inputs=()):
     """Schedule whole SSA tile accesses with packed, partially evictable ranges.
 
     Each tuple is (op, touched slots, newly produced slots). Values are SSA:
@@ -41,7 +42,8 @@ def packed_register_trace(operations, sizes, capacity):
             uses[value].append(i)
     if capacity < 1:
         raise ValueError('Register trace requires a positive capacity')
-    live, backing = {}, {}
+    live = {value: sizes[value] for value in live_inputs}
+    backing = {}
     result = {}
 
     def evict(protected, to_fit=0):
@@ -65,14 +67,15 @@ def packed_register_trace(operations, sizes, capacity):
                 break
         return writes
 
+    entry_spills = evict(set())
     for i, (operation, operands, definitions) in enumerate(operations):
         # Very large operands can be streamed by the backend. Charge the
         # already-evicted fragments once, but don't force all operands to be
         # simultaneously assigned on the refill side of this witness.
         reloads = tuple((v, sizes[v] - live.get(v, 0)) for v in operands
                         if v in live and sizes[v] > live[v])
-        before = evict(set(operands), sum(words for _, words in reloads))
-        available = capacity - sum(live.values())
+        before = (entry_spills if i == 0 else []) + evict(set(operands), sum(words for _, words in reloads))
+        available = max(0, capacity - sum(live.values()))
         for value, words in reloads:
             kept = min(words, max(0, available))
             live[value] += kept
@@ -84,6 +87,9 @@ def packed_register_trace(operations, sizes, capacity):
                 backing.pop(value, None)
         for value in definitions:
             if uses[value]:
+                # A loop backedge or tied matrix output can define the same
+                # storage root. Earlier backing belongs to the old contents.
+                backing.pop(value, None)
                 live[value] = sizes[value]
         after = evict(set())
         if before or reloads or after:
@@ -91,19 +97,42 @@ def packed_register_trace(operations, sizes, capacity):
     return result
 
 
+def _straight_line_regions(region):
+    if len(region.blocks) > 1:
+        return
+    structured = [op for op in region.operations if op.regions and op.opcode not in ('tt.reduce', 'tt.scan')]
+    if not structured:
+        yield region
+    for op in structured:
+        if op.opcode in ('scf.for', 'scf.while', 'scf.if'):
+            for child in op.regions:
+                yield from _straight_line_regions(child)
+
+
 def can_trace_pressure(program):
-    return len(program.root.blocks)<=1 and not any(
-        op.regions and op.opcode not in ('tt.reduce','tt.scan') for op in program.root.operations)
+    return next(_straight_line_regions(program.root), None) is not None
 
 
 def pressure_trace(program, root, sizes, capacity, free_alias):
-    """Build the source-supported schedule, or leave pressure time unknown."""
-    if not can_trace_pressure(program):
-        return {}
+    """Build independent straight-line traces, without joining branch liveness."""
+    traces = {}
+    for region in _straight_line_regions(program.root):
+        operations = [op for op in region.operations if not free_alias(op)]
+        traces.update(_trace_region(region, operations, root, sizes, capacity))
+    return traces
+
+
+def _trace_region(region, operations, root, sizes, capacity):
     tracked = set()
-    for op in program.root.operations:
-        if free_alias(op):
-            continue
+    def packed(values):
+        return {root(v.uid) for v in values if v.typ.shape and not v.typ.pointer and v.typ.element != 'i1'
+                and v.typ.storage == 'register' and sizes.get(root(v.uid), 0) > 0}
+
+    # Only admit loop arguments whose physical payload participates in this
+    # frame. Outside values can be rematerialized or sunk by the compiler.
+    live_inputs = packed(getattr(region, 'arguments', ()))
+    tracked.update(live_inputs)
+    for op in operations:
         # Conversion/arithmetic of a packed data payload can stay live
         # after the load itself dies. Ignoring it models cheap/free
         # rematerialization without its now-dead operand. Affine address
@@ -112,17 +141,16 @@ def pressure_trace(program, root, sizes, capacity, free_alias):
         derived = (op.opcode in PACKED_ARITH or op.opcode.startswith('math.')) and any(
             root(v.uid) in tracked for v in op.operands)
         if op.opcode in PACKED_DATA or derived:
-            tracked.update(root(v.uid) for v in op.results if v.typ.shape and not v.typ.pointer and v.typ.element != 'i1'
-                           and v.typ.storage == 'register' and sizes.get(root(v.uid), 0) > 0)
+            tracked.update(packed(op.results))
     if sum(sizes[x] for x in tracked) <= capacity:
         return {}
 
     def roots(values):
         return tuple(sorted({root(v.uid) for v in values} & tracked))
 
-    operations = [(op.uid, roots(op.operands), roots(op.results)) for op in program.root.operations
-                  if not free_alias(op)]
-    return packed_register_trace(operations, sizes, capacity)
+    accesses = [(op.uid, roots(op.operands), roots(op.results)) for op in operations]
+    reads = {value for _, operands, _ in accesses for value in operands}
+    return packed_register_trace(accesses, sizes, capacity, sorted(live_inputs & reads))
 
 
 def width_adjusted_trace(program, recipe, scalar_load_roots, capacity):
