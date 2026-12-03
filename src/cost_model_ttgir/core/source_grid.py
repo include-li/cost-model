@@ -1,5 +1,6 @@
 """TTGIR-only launch service separated from a CTA's local completion clocks."""
 from collections import Counter, defaultdict
+from itertools import groupby
 import math
 
 from ..models.grid_domain import coordinates
@@ -7,7 +8,7 @@ from ..models.ttgir.geometry import Expr
 from ..models.ttgir.memory_access import default_cache
 from ..models.ttgir.runtime_facts import AffineBinding, SSAValueBinding
 from ..models.ttgir.ttgir_ir import Evaluator
-from .algebra import work_totals
+from .algebra import Flow, Loop, Work, work_totals
 from .control import loop_bindings
 
 
@@ -206,6 +207,42 @@ def compose(calibration, domains, grid, local_ticks, windows, *, totals=None):
                                         'fits': sum(windows.values()) <= limit}
     evidence['grid_memory_service_ticks'] = dict(service)
     return max([local_ticks, *service.values()]), evidence
+
+
+def fixed_case_memory_service(nodes, blocks, visits):
+    """Apply reachable visit counts to symbolic per-access channel work.
+
+    Regions that share a source op may use different packet shapes. Take
+    their maximum per visit before applying the launch-wide count. Work
+    without a source identity keeps its original launch envelope.
+    """
+    channels = defaultdict(Counter)
+
+    def collect(body):
+        for uid, batch in groupby(body, key=lambda node: node.source_operation if isinstance(node, Work) else None):
+            if uid in visits:
+                amount = Counter()
+                for work in batch:
+                    amount.update({key: cost for key, cost in work.services.items() if key.startswith('MEMORY_')})
+                channels[uid] |= amount
+                continue
+            for node in batch:
+                if isinstance(node, Loop) and node.count:
+                    collect(node.body)
+                elif isinstance(node, Flow):
+                    for _, arm, _ in node.blocks:
+                        collect(arm)
+
+    collect(nodes)
+    service = Counter({
+        port: amount * blocks
+        for port, amount in work_totals(nodes, include=lambda work: work.source_operation not in visits).items()
+        if port.startswith('MEMORY_')
+    })
+    for uid, amounts in channels.items():
+        for port, amount in amounts.items():
+            service[port] += amount * visits[uid]
+    return dict(service)
 
 
 def resident_capacity(calibration):

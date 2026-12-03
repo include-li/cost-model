@@ -5,7 +5,7 @@ from ..execution import selection_only
 from .algebra import walk, work_totals
 from .calendar import ReplayPreparation, prepare_cu_replay
 from .source_device_packets import device_stream, expose_packets, packet_variants, used_packets
-from .source_grid import compose, resident_capacity
+from .source_grid import compose, fixed_case_memory_service, resident_capacity
 from .source_stream_feed import apply_feed
 from ..models.resource_scopes import SIMD_RESOURCES
 
@@ -29,7 +29,7 @@ def scheduling_comparison(domains, totals, blocks, placement, hbm):
 
 
 def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=True, placement=None,
-                 fair_hbm_ingress=False):
+                 fair_hbm_ingress=False, fixed_case_visits=None):
     """Return the effective domain work, cost, and the two clock witnesses.
 
     A capacity bound is not a heat or arrival-order proof. Every launch
@@ -60,6 +60,13 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
 
     compact = selection_only()
     _, proof = compose(cal, domains, grid, 0., windows, totals=totals)
+    if fixed_case_visits and duration is None and len(domains) == 1:
+        reachable = fixed_case_memory_service(domains[0][0], blocks, fixed_case_visits)
+        streaming = proof['grid_memory_service_ticks']
+        proof['grid_memory_service_ticks'] = {
+            port: min(amount, reachable.get(port, amount)) for port, amount in streaming.items()
+        }
+        proof['fixed_control_memory_service_ticks'] = reachable
     port = max(proof['grid_memory_service_ticks'].values(), default=0.)
     credited = duration is not None and (device.get('forwarded_load_bytes') or device.get('stationary_read_l2_bytes'))
     population = device.get('balanced_cu_refill_groups')
