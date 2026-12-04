@@ -228,7 +228,11 @@ def local_transfer(hw, op):
             for group in groups:
                 append_packet(bursts, group)
             geometry.append({'lds_phase': proof, 'register': register})
-    out = issue_bursts(hw, kind, bursts)
+    uniform_read = (getattr(hw, 'source_operand_frontiers', False) and not store
+                    and packets.invariant_bank_shape and dtype.allocation_shape[-len(dtype.shape):] == dtype.shape
+                    and len(bursts) == 1 and bursts[0][0].owners == tuple(range(hw.p.warps))
+                    and bursts[0][1] == len(packets.registers))
+    out = issue_bursts(hw, kind, bursts, measure_short_read=uniform_read)
     out.add(paired,serial=False)
     out.geometry.extend(geometry)
     out.geometry.append({'shared_access': {'shape': list(typ.shape), 'width': packets.width,
@@ -238,10 +242,9 @@ def local_transfer(hw, op):
                                           'allocation': base,
                                           'address_map': 'composed shared offset GF(2) tile'},
                          'width': packets.width, 'kind': kind})
-    if (getattr(hw, 'source_operand_frontiers', False) and not store and packets.invariant_bank_shape and
-            dtype.allocation_shape[-len(dtype.shape):] == dtype.shape and
-            value.typ.element == 'bf16' and 'dot_op<' in hw.p.layouts.raw(typ.layout) and
-            len(bursts) == 1 and bursts[0][1] == len(packets.registers) and bursts[0][1] > 1):
+    out.local_load_wave_read = uniform_read
+    if (uniform_read and bursts[0][1] > 1 and typ.element in ('bf16', 'f16')
+            and 'dot_op<' in hw.p.layouts.raw(typ.layout)):
         # SharedMemoryObject::getMaskSpanOffsets returns zero when only the
         # leading stage dimension can differ. This proof concerns lowering
         # of a tile, not the absolute LDS address or resolution of aliasing.

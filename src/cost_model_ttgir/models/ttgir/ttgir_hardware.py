@@ -96,6 +96,7 @@ class Plan:
     wave_steps: tuple = ()  # (latency, issue family, work per logical wave)
     wave_state_release_step: int | None = None  # phase containing the last wave-private state read
     scalar_reduction_broadcast: bool = False  # One identical final LDS result read per logical wave
+    local_load_wave_read: bool = False  # Homogeneous explicit LDS read with wave-owned VGPR destinations
     layout_scratch_wave_read: bool = False  # Homogeneous destination burst after publication
     layout_scratch_wave_store: bool = False  # Homogeneous source burst before publication
     atomic_wave_release: object = None  # whole-source SSA/alias joins kept in the calendar
@@ -973,7 +974,6 @@ class HardwareInference:
         # not a list of drained single-request calibration scenes.
         from .ttgir_lds_requests import append_packet, issue_bursts, packet_profiles
         from .ttgir_local_lds import ds_opcode
-        from .lds_broadcast_calibration import apply_conflict_free_b128_price
         directions = {True: defaultdict(list), False: defaultdict(list)}
         phase_evidence = []
         for is_store, layout in ((True, a), (False, b)):
@@ -996,12 +996,8 @@ class HardwareInference:
                 phase(self.primitive('s_barrier', 'barrier'))
             for is_store in (True, False):
                 bursts = directions[is_store][repetition]
-                plan = issue_bursts(self, 'lds_store' if is_store else 'lds_load', bursts)
-                if not is_store and len(bursts) == 1 and self.p.target == 'hip:gfx936':
-                    burst, count = bursts[0]
-                    if (burst.opcode == 'ds_read_b128' and burst.owners == owners
-                            and burst.phases and all(degree == 1 for degree in burst.phases)):
-                        apply_conflict_free_b128_price(self.cal, plan, self.p.warps, count)
+                plan = issue_bursts(self, 'lds_store' if is_store else 'lds_load', bursts,
+                                    measure_short_read=not is_store)
                 phase(plan)
                 if is_store and not wave_shared:
                     phase(self.primitive('s_barrier', 'barrier'))
@@ -1766,7 +1762,9 @@ class HardwareInference:
             packed_words[key]=max(packed_words.get(key,0),min(words,register_words(self.p,value.typ,packed=True)))
             remaining[key] += self.uses[uid]
         from .ttgir_shared_liveness import live_shared
-        from .ttgir_pressure import allocate_index_slots, can_trace_pressure, loop_index_ranges, pressure_trace
+        from .ttgir_pressure import (allocate_index_slots, can_trace_pressure, captured_loop_indices,
+                                     loop_index_ranges, pressure_trace)
+        from .expression_reuse import coordinate_constancy
         from ...core.hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
         shared_live, largest_allocation = live_shared(self.p)
         index_words = {}
@@ -1775,6 +1773,11 @@ class HardwareInference:
             if any(any(basis) for axis in ll.bases[1:3] for basis in axis):
                 uid = root(value.uid)
                 index_words[uid] = max(index_words.get(uid, 0), register_words(self.p, value.typ))
+        for value in captured_loop_indices(self.p, root, register_alias):
+            ll = self.layout(value.typ)
+            if any(map(any, ll.bases[1])) and not coordinate_constancy(self, value)[1]:
+                uid = value.uid
+                index_words[uid] = max(index_words.get(uid, 0), storage_words[uid])
         live = {}; peak = 0; packed_peak = 0; scratch_peak = 0
         live_words = live_packed = 0
         live_data_words = data_peak = 0
