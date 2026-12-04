@@ -125,6 +125,8 @@ HCU 的 MMAC lowering 按 batch、M、N 划分每个 wave 的独立累加器，�
 
 矩阵输入的 LDS 前缀只有在布局证明完整覆盖指令操作数时才暴露就绪时钟。每个 wave 的所有权坐标差异须只落在 wave 选择位上，此时验证一个参考 wave 的完整寄存器和 lane 覆盖即可。另一个输入可继续使用完整 SSA 就绪点。LDS 原始发射、bank 服务及分配生命周期保持原有约束。
 
+gfx936 行内 FP32 加法规约使用 HCU 的逐分量 XOR 降法。对保留 DPP 更新的路径，先拷贝旧目标，保留原累加值供加法读取。互补 ROW 更新之间要传递第一个更新的结果。依赖间隔取同设备的 ALU→DPP→ALU 组合测量，扣除三条指令本身的依赖延迟。wave 内的重复分量共用旧目标，下一分量在末次加法发射后可以写入该临时寄存器。末个结果按自己的返回时间完成。 [组合测量](../data/microbench/gfx936-zhiyuan-20261026/wave_cross_lane/wave_summary.csv) · [HCU XOR lowering](../../third_party/hcu/lib/TritonHCUGPUToLLVM/Utility.cpp)
+
 寄存器压力在可追踪的单块控制区域内计价。循环携带的数据与外围已物化且在本区域读取的数据都作为活跃输入。写回同一 storage root 时令旧 spill backing 失效。栈访问进入区域自己的 VMEM、通道和 SSA 时钟，循环按已证明的次数重复，分支按可行路径合成。该调度是在 256 个普通 VGPR 名称内的打包物化见证，实际机器分配和 private segment 大小仍由 HCU 后端决定。
 
 循环内的 lane 或 warp 相关范围表按布局展开为入环时可复用的索引。循环外已经生成、在循环体中反复读取的 lane 相关整数表也参与分配，零指令视图共用同一个表。在单 CTA 的满载 SIMD 上，单 wave 寄存器预算取架构命名空间与该 SIMD 可分寄存器数的较小值。先给整段程序的打包数据峰值留出空间，再按源引用次数分配索引驻留槽位。索引表在使用它的控制区域占用寄存器或 backing，每次使用未驻留的字时计私有重载。
