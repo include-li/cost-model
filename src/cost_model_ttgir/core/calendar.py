@@ -1004,6 +1004,8 @@ def packet_graphs(reference, proposals, fits):
     """Choose detail before compiling a single candidate event graph."""
     rejected = {}
     for level, domains in proposals:
+        if callable(domains):
+            domains = domains()
         if domains is None:
             continue
         proposal = reference.prep.proposal(domains, refinement=True, device_queue=reference.device_queue)

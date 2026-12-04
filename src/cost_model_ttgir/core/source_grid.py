@@ -10,6 +10,7 @@ from ..models.ttgir.runtime_facts import AffineBinding, SSAValueBinding
 from ..models.ttgir.ttgir_ir import Evaluator
 from .algebra import Flow, Loop, Work, work_totals
 from .control import loop_bindings
+from .memory import storage_byte_offset
 
 
 class AccessWindow:
@@ -27,6 +28,7 @@ class AccessWindow:
 
     def __init__(self, program, instance, grid):
         self.program = program
+        self.instance = instance
         self.grid = tuple(grid)
         self.bindings = instance.get('provenance', {}).get('compiler_buffer_bindings', {})
         self.eval = Evaluator(program, instance.get('sizes', {}), coordinates(None, grid), grid)
@@ -135,7 +137,7 @@ class AccessWindow:
         if limits is None or limits[0] < 0:
             return False
         width = value.typ.bytes
-        origin = int(bound.get('offset', 0)) * width
+        origin = storage_byte_offset(self.instance, base.name, width)
         lo, hi = origin + width * limits[0], origin + width * (limits[1] + 1)
         if lo < 0 or hi - origin >= (1 << 31):
             return False  # HCU raw-buffer byte offset is signed-i32 bounded.

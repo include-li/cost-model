@@ -41,6 +41,10 @@ class AddressAnalysis:
     def evaluate(self, value, coordinate=()):
         if value is None:
             return self.eval.evaluate(value, coordinate)
+        compiled = self.nodes.get(value.uid)
+        if compiled is not None:
+            # The compiled node already normalizes descriptor coordinates.
+            return compiled(coordinate)
         coordinate = tuple(coordinate) if value.typ.shape else ()
         if len(coordinate) != len(value.typ.shape):
             coordinate = (0,) * len(value.typ.shape)

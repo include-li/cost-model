@@ -298,9 +298,19 @@ def packet_variants(domains, *, deferred=False):
     expanded, detail = expose_packets(domains, deferred=deferred)
     wave = detail.get('source_wave_packet_events', 0)
     if wave:
-        reduced, retained = expose_packets(domains, include_waves=False, deferred=deferred)
-        if retained['source_packet_events']:
-            return expanded, reduced, detail, retained
+        from functools import cache
+
+        @cache
+        def without_waves():
+            reduced, retained = expose_packets(domains, include_waves=False, deferred=deferred)
+            return (reduced if retained['source_packet_events'] else None), retained
+
+        if deferred:
+            # Both calendars can try this graph. Only build it after the
+            # detailed graph is declined, and materialize it once per launch.
+            return expanded, lambda: without_waves()[0], detail, lambda: without_waves()[1]
+        reduced, retained = without_waves()
+        return expanded, reduced, detail, retained
     return expanded, None, detail, {'source_packet_events': 0}
 
 
@@ -311,7 +321,8 @@ def used_packets(proof, detail, retained):
     if level == 'whole':
         return {'source_packet_events': 0, 'packets_budgeted_as_bursts': detail['source_packet_events']}
     if level == 'packets':
-        return dict(retained, packets_budgeted_as_bursts=detail['source_wave_packet_events'])
+        return dict(retained() if callable(retained) else retained,
+                    packets_budgeted_as_bursts=detail['source_wave_packet_events'])
     return detail
 
 

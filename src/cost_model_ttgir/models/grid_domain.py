@@ -429,11 +429,13 @@ def launch_classes(domain,program=None,instance=None,*,finite_fallback=False):
     return result
 
 
-def domain_scenes(domain,program=None,instance=None,*,finite_fallback=False):
+def domain_scenes(domain,program=None,instance=None,*,finite_fallback=False, diagnostics=None):
     """Return proved classes, or a single symbolic upper-bound scene."""
     try:return launch_classes(domain,program,instance,finite_fallback=finite_fallback)
     except DomainError as error:
         if program is None:raise
+        if diagnostics is not None:
+            diagnostics['exhaustive' if finite_fallback else 'classified'] = str(error)
         bounds=getattr(program,'launch_domain_bounds',None)
         if bounds is None:bounds={};program.launch_domain_bounds=bounds
         bounds[tuple(domain)]=str(error)

@@ -4,6 +4,7 @@ Human-readable kinds remain stable in exported evidence. Only this boundary
 maps legacy records to semantic categories; selection consumes explicit fields.
 """
 from dataclasses import dataclass, field
+from math import fsum
 
 
 RUNTIME_ESTIMATE_KINDS = frozenset(('runtime-data loop bound',))
@@ -13,6 +14,41 @@ RUNTIME_BOUND_KINDS = frozenset((
     'runtime-data LDS atomic service bound','runtime-data structural address/value abstraction',
     'runtime-data nonlinear SSA abstraction'))
 LOOP_SUMMARY_KIND = 'bounded_loop_phase_summary'
+
+
+def shadow_comparison(result):
+    """Compare like clock witnesses within the production comparison domain.
+
+    Missing witnesses stay missing. Alternative clocks are sensitivity
+    scenarios; their range is not a confidence interval on GPU latency.
+    """
+    selection = result.get('selected_candidate')
+    scores = result['candidate_scores']
+    summary = {'selected_candidate': selection, 'scenarios': {}, 'unjudged': len(result['unjudged_layouts'])}
+    if selection is None:
+        return summary
+    chosen = scores[selection]
+    comparable = {cid: row for cid, row in scores.items() if row['status'] == 'scored'
+                  and row.get('comparability_key') == chosen.get('comparability_key')}
+    nominal_minimum = min(row['score'] for row in comparable.values())
+    summary['nominal_leaders'] = sorted(cid for cid, row in comparable.items() if row['score'] == nominal_minimum)
+    summary['comparable_candidates'] = len(comparable)
+    for name in ('local', 'device'):
+        points = {}
+        for cid, row in comparable.items():
+            stages = row.get('comparison_evidence', ())
+            if stages and all(stage is not None and stage['clocks'][name] is not None for stage in stages):
+                points[cid] = fsum(stage['clocks'][name] for stage in stages)
+        minimum = min(points.values(), default=None)
+        heads = sorted(cid for cid, ticks in points.items() if ticks == minimum)
+        comparison = {'coverage': len(points), 'leaders': heads, 'selection_ticks': points.get(selection),
+                      'rank_reversals_against_selection': []}
+        if selection in points:
+            comparison['rank_reversals_against_selection'] = sorted(
+                cid for cid, ticks in points.items()
+                if (ticks - points[selection]) * (comparable[cid]['score'] - chosen['score']) < 0.)
+        summary['scenarios'][name] = comparison
+    return summary
 
 
 @dataclass

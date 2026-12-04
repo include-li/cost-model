@@ -8,6 +8,7 @@ from ..models.ttgir.geometry import Expr
 from ..models.ttgir.memory_access import AccessPackets, default_cache
 from ..models.ttgir.ttgir_ir import Pointer, known
 from ..models.ttgir.vmem_line_burst import paired_line_fill
+from .memory import storage_byte_offset
 
 
 def wire_kind(op, primitive):
@@ -43,8 +44,7 @@ def bind_packets(hw, op, plan, kind):
     offsets = {}
     predicates = {}
     base = plan.memory_base
-    backing = hw.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
-    delta = backing.get('offset', 0) * typ.bytes
+    delta = storage_byte_offset(hw.instance, base, typ.bytes)
     alignment = gcd(64, getattr(hw.arguments.get(base), 'alignment', 1), delta)
     packets = []
     for packet in plan.issue_packets:
@@ -265,7 +265,7 @@ def price_buffer_cohort(hw, op, plan, region, width):
         return plan
     argument = hw.arguments[base]
     formal_alignment = argument.alignment
-    delta = bound.get('offset', 0) * width
+    delta = storage_byte_offset(hw.instance, base, width)
     request = sum(c.bytes for c in plan.backing_charges)
     if request <= 0:
         return plan

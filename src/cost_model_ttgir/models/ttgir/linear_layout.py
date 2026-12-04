@@ -348,20 +348,22 @@ class LinearLayout:
                     if axis in fixed and index < len(sb): residual ^= self.flatten(sb[index])
                     if _solve(pivots,residual) is None: return False
             return True
-        if possible(('register',), ('lane','warp','block')): reachable = 'register'
-        elif possible(('register','lane'), ('warp','block')): reachable = 'wave'
-        elif possible(('register','lane','warp'), ('block',)): reachable = 'workgroup'
-        else: reachable = 'cluster'
         zero=(0,)*len(self.shape)
         def fixed_equal(axis):
             source=self.bases[AXES.index(axis)];dest=destination.bases[AXES.index(axis)]
             return all((source[i] if i<len(source) else zero)==(dest[i] if i<len(dest) else zero)
                        for i in range(max(len(source),len(dest))))
         block_same=fixed_equal('block');warp_same=fixed_equal('warp');lane_same=fixed_equal('lane')
-        if block_same and warp_same and lane_same and possible(('register',), ('lane','warp','block')):kind='register'
-        elif block_same and warp_same and possible(('register','lane'), ('warp','block')):kind='wave'
-        elif block_same and possible(('register','lane','warp'), ('block',)):kind='workgroup'
-        else:kind='cluster'
+        reachable = kind = 'cluster'
+        for scope, count, static in (('register', 1, block_same and warp_same and lane_same),
+                                     ('wave', 2, block_same and warp_same),
+                                     ('workgroup', 3, block_same)):
+            if possible(AXES[:count], AXES[count:]):
+                if reachable == 'cluster':
+                    reachable = scope
+                if static:
+                    kind = scope
+                    break
         return {'kind':kind, 'source':self.as_dict(), 'destination':destination.as_dict(),
                 'mathematical_reachability_kind':reachable,
                 'fixed_hardware_dimensions_identical':{'lane':lane_same,'warp':warp_same,'block':block_same},

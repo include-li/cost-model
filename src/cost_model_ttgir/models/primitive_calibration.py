@@ -3,7 +3,7 @@ from .._resources import primitive_root, prediction_config
 from .calibration_lookup import rows as _calibration_rows
 from . import bw1000_supplement as supplement
 from . import bw1000_gpu3 as gpu3
-from .primitive_tables import load_tables, cache_plateaus
+from .primitive_tables import PrimitiveMeasurements, cache_plateaus
 from .lds_wave_cohorts import derive_wave_cohorts
 from pathlib import Path
 from dataclasses import dataclass,asdict
@@ -52,18 +52,18 @@ class Price:
         return asdict(self)
 
 class PrimitiveCalibration:
-    def __init__(self,root,device=None):
+    def __init__(self, root, device=None, *, measurements=None):
         self.root=allowed_path(prediction_config({'calibration_root':str(root)})['calibration_root'])
         if not (self.root/'manifest.json').is_file() and 'microbench' not in str(self.root):
             raise InputError('Legacy primitive tables require a declared microbenchmark root')
-        self.tables={};self.hashes={}
         hardware=primitive_root()/'calibration/hardware_profile.json'
         self.device=device if device is not None else json.loads(hardware.read_text())
-        names=('lane_local/lane_summary.csv','wave_cross_lane/wave_summary.csv','mma/stats.csv','global_cache_lds/current/lds_core_performance.csv','global_cache_lds/current/lds_extended_performance.csv','global_cache_lds/current/lds_phase_model.csv','global_cache_lds/current/lds_throughput.csv','global_cache_lds/current/cache_capacity_curve.csv','global_cache_lds/current/global_dependent_latency.csv','global_cache_lds/current/global_bandwidth.csv','buffer_global/issue_summary.csv','buffer_global/issue_batches.csv','buffer_global/load_latency.csv','buffer_global/topology_summary.csv','buffer_global/active_lane_summary.csv','buffer_global/alignment_summary.csv','buffer_global/multiwave_summary.csv','barrier_waitcnt/current/barrier_base.csv')
-        self.tables,self.hashes,self.measurement_contract=load_tables(self.root,names,InputError)
-        self.bw1000_narrow, self.bw1000_smem, self.bw1000_barrier = supplement.load(
-            self.root, self.hashes, self.device, InputError)
-        self.gpu3_narrow, self.gpu3_smem, self.gpu3_smem_cohorts = gpu3.load(self.root, self.hashes, self.device, InputError)
+        self.measurements = PrimitiveMeasurements.for_root(self.root, self.device, InputError, measurements)
+        self.tables = self.measurements.tables
+        self.hashes = dict(self.measurements.hashes)
+        self.measurement_contract = self.measurements.contract
+        self.bw1000_narrow, self.bw1000_smem, self.bw1000_barrier = self.measurements.supplement
+        self.gpu3_narrow, self.gpu3_smem, self.gpu3_smem_cohorts = self.measurements.gpu3
         if device is None:self.hashes['declared_target_hardware_profile']=sha256(hardware)
         sfu_path=primitive_root()/'calibration/sfu_measurements.json'
         self.sfu={}

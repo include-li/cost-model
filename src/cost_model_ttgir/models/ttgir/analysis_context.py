@@ -15,6 +15,7 @@ class ProgramFacts:
     selection: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
     packet_ownership: dict = field(default_factory=dict)
+    conversions: dict = field(default_factory=dict)
     integer: object = None
 
 

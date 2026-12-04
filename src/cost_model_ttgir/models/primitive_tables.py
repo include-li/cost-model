@@ -4,6 +4,7 @@ Canonical files use timer ticks. Legacy *_cycles aliases exist only inside
 the model; they never assert equivalence with core execution cycles.
 """
 import csv
+from dataclasses import dataclass
 import hashlib
 import json
 import math
@@ -62,6 +63,59 @@ def atomic_price(cal,price_type,opcode,operands,unique_addresses=None):
     return price_type(latency if returned else issue,issue,'LDS_ATOMIC_SHARED' if space=='LDS' else 'VMEM',
         source+':'+space+':'+semantics,'measured_contention_envelope' if len(rows)>1 else 'measured_sequence_scene',
         'Measured feasible unique-address conditions; no uniform-address prior or fitted routing probability.')
+
+
+@dataclass(frozen=True)
+class PrimitiveMeasurements:
+    """Read-only source rows shared by the two pricing policies of one scorer.
+
+    The guarded loader checks content hashes. A new scorer reads new snapshots,
+    while each pricing policy owns its own lookup caches and provenance map.
+    """
+    root: object
+    wave_size: int | None
+    tables: dict
+    hashes: dict
+    contract: dict
+    supplement: tuple
+    gpu3: tuple
+
+    @classmethod
+    def for_root(cls, root, device, error, existing=None):
+        from . import bw1000_gpu3, bw1000_supplement
+
+        wave_size = device.get('wave_size')
+        if existing is not None and existing.root == root:
+            if existing.wave_size == wave_size:
+                return existing
+            tables, hashes, contract = existing.tables, existing.hashes, existing.contract
+        else:
+            tables, hashes, contract = load_tables(root, _PRIMITIVE_TABLES, error)
+        return cls(root, wave_size, tables, hashes, contract,
+                   bw1000_supplement.load(root, hashes, device, error),
+                   bw1000_gpu3.load(root, hashes, device, error))
+
+
+_PRIMITIVE_TABLES = (
+    'lane_local/lane_summary.csv',
+    'wave_cross_lane/wave_summary.csv',
+    'mma/stats.csv',
+    'global_cache_lds/current/lds_core_performance.csv',
+    'global_cache_lds/current/lds_extended_performance.csv',
+    'global_cache_lds/current/lds_phase_model.csv',
+    'global_cache_lds/current/lds_throughput.csv',
+    'global_cache_lds/current/cache_capacity_curve.csv',
+    'global_cache_lds/current/global_dependent_latency.csv',
+    'global_cache_lds/current/global_bandwidth.csv',
+    'buffer_global/issue_summary.csv',
+    'buffer_global/issue_batches.csv',
+    'buffer_global/load_latency.csv',
+    'buffer_global/topology_summary.csv',
+    'buffer_global/active_lane_summary.csv',
+    'buffer_global/alignment_summary.csv',
+    'buffer_global/multiwave_summary.csv',
+    'barrier_waitcnt/current/barrier_base.csv',
+)
 
 
 def load_tables(root, names, error):

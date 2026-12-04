@@ -4,6 +4,7 @@ import unittest
 from cost_model_ttgir.core.algebra import Loop, Schedule, Work
 from cost_model_ttgir.core.source import POLICY, check_control
 from cost_model_ttgir.core.source_fixed_control import LoopVisits, loop_segments, specialize_control_paths
+from cost_model_ttgir.execution import execution_scope
 from cost_model_ttgir.models.grid_domain import DomainFacts, domain_points, domain_scenes, launch_classes
 from cost_model_ttgir.models.static_memory import StaticMemory
 from cost_model_ttgir.models.ttgir.ttgir_integer_loops import resolve
@@ -71,6 +72,20 @@ class SourceIntegerControls(unittest.TestCase):
         self.assertEqual(len(fixed.paths), 2)
         self.assertEqual(fixed.visits[inner.uid], 4)
         inner_count, _ = fixed.loops[inner.uid]
+        with execution_scope('fast') as session:
+            variants = [Reader(code).read() for code in (text, text.replace('= 1 : i32', '= 4 : i32', 1)
+                         .replace('%pid =', '%dead = arith.constant 0 : i32\n            %pid =', 1))]
+            for variant in variants:
+                variant.analysis_policy = dict(POLICY)
+                proof = check_control(variant, {'constant_arguments': {'ends': fact([3, 7, 5, 8])}}, grid)
+                loops = [op for op in variant.operations if op.opcode == 'scf.for']
+                self.assertEqual(proof.loops[loops[-1].uid][0], inner_count)
+                self.assertEqual(proof.visits[loops[-1].uid], 4)
+            self.assertEqual(len(session.controls), 1)
+            variant = variants[-1]
+            self.assertEqual(check_control(variant, instance, grid).branches,
+                             {next(op.uid for op in variant.operations if op.opcode == 'scf.if'): True})
+            self.assertEqual(len(session.controls), 2)
         body = [Work(2., inputs=(2,), outputs=(3,))]
         nested = Loop(body, inner_count, ((2, 1, 3, 4),), control_site=inner.uid)
         envelope = [Work(1., outputs=(0,)), Loop([nested], 2, ((1, 0, 4, 5),), control_site=outer.uid)]
