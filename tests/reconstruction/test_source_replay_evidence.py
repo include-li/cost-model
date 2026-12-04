@@ -23,7 +23,9 @@ class ReplayEvidence(unittest.TestCase):
         circuit = WaveCircuit(parent, 1, 2, frozenset(), template, None)
         prepared = ReplayPreparation(None, expose_loops=False)
         shape = prepared.describe([Loop([circuit], 2)], refinement=False)
-        self.assertEqual((shape.opaque, shape.dispatch_units), (1, 1))
+        empty = prepared.describe([Loop([], 2)], refinement=False)
+        self.assertEqual(shape.opaque, 1)
+        self.assertEqual(shape.dispatch_units, empty.dispatch_units + 1)
         self.assertNotIn('nodes', vars(circuit))
 
     def test_single_wave_shared_conversion_binds_original_element_type(self):
