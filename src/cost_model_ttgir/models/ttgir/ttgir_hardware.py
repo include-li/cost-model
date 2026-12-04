@@ -956,7 +956,7 @@ class HardwareInference:
         return a, b, *facts[key]
 
     def conversion(self,op):
-        dest = op.results[0].typ
+        source, dest = op.operands[0].typ, op.results[0].typ
         a, b, proof, decomposition = self.conversion_facts(op)
         kind = proof['kind']
         out = Plan(reason=proof['proof']); out.geometry.append({'ownership_conversion':proof})

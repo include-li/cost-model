@@ -15,6 +15,25 @@ from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 class ReplayEvidence(unittest.TestCase):
+    def test_single_wave_shared_conversion_binds_original_element_type(self):
+        from cost_model_ttgir.api import Predictor
+        from cost_model_ttgir.core.source import Inference
+        from cost_model_ttgir.models.ttgir.ttgir_ir import Reader
+
+        program = Reader('''#a = #ttg.linear<{register = [[64], [128], [256], [512], [1024], [2048]], lane = [[1], [2], [4], [8], [16], [32]], warp = [], block = []}>
+#b = #ttg.linear<{register = [[1], [2], [4], [512], [1024], [2048]], lane = [[8], [16], [32], [64], [128], [256]], warp = [], block = []}>
+module attributes {"ttg.num-warps" = 1 : i32} {
+  tt.func public @exchange(%value: tensor<4096xf32, #a>) {
+    %permuted = ttg.convert_layout %value : tensor<4096xf32, #a> -> tensor<4096xf32, #b>
+    tt.return
+  }
+}''').read()
+        with Predictor() as predictor:
+            hw = Inference(program, predictor.model.cal)
+            plan = hw.conversion(program.operations[0])
+        self.assertGreater(plan.scratch_bytes, 0)
+        self.assertTrue(any(row.get('warp_synchronous') for row in plan.geometry))
+
     def test_view_cast_keeps_raw_war_and_waw_in_storage_bytes(self):
         instance = {'tensor_shapes': {'a': {'dtype': 'fp32'}, 'b': {'dtype': 'i8'}},
                     'provenance': {'compiler_buffer_bindings': {'a': {'storage': 'x', 'offset': 4},
