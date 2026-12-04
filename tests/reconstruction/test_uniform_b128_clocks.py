@@ -13,13 +13,23 @@ class UniformB128Tests(unittest.TestCase):
         p = Plan(latency=62., demand={'LGKM': 84., 'LDS_MEMORY': 272.}, issue_demand={'LGKM': 84.})
         cal = SimpleNamespace(lds_uniform_b128={1: UniformRead(60., 60., 16., True),
                                               4: UniformRead(60., 80., 32., True)})
-        self.assertFalse(apply_conflict_free_b128_price(cal, p, 2, 4))
-        self.assertFalse(apply_conflict_free_b128_price(cal, p, 4, 2))
+        self.assertFalse(apply_conflict_free_b128_price(cal, p, 8, 4))
+        self.assertFalse(apply_conflict_free_b128_price(cal, p, 4, 5))
         self.assertTrue(apply_conflict_free_b128_price(cal, p, 4, 4))
         self.assertEqual(p.issue_demand, {'LGKM': 84.})
         self.assertEqual(p.demand['LDS_MEMORY'], 128.)
         self.assertEqual(p.latency, 108.)
         self.assertEqual(p.lds_completion_tail, 48.)
+
+    def test_short_group_interpolates_only_between_matched_wave_anchors(self):
+        p = Plan(demand={'LGKM': 40., 'LDS_MEMORY': 200.})
+        cal = SimpleNamespace(lds_uniform_b128={1: UniformRead(60., 60., 16., True),
+                                              4: UniformRead(60., 80., 32., True)})
+        self.assertTrue(apply_conflict_free_b128_price(cal, p, 2, 2))
+        self.assertEqual(p.latency, 76.)
+        self.assertAlmostEqual(p.demand['LDS_MEMORY'], 128. / 3)
+        self.assertAlmostEqual(p.demand['LDS_MEMORY'] + p.lds_completion_tail, 88.)
+        self.assertEqual(p.geometry[-1]['wave_anchors'], (1, 4))
 
     def test_preserves_enqueue_and_separates_group_endpoint_from_raw_floor(self):
         p=Plan(latency=62.,demand={'LGKM':64.,'LDS_MEMORY':288.},issue_demand={'LGKM':64.,'LDS_MEMORY':288.})

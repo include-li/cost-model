@@ -27,7 +27,7 @@ class SpillEvent:
     after: tuple = ()
 
 
-def packed_register_trace(operations, sizes, capacity, live_inputs=(), retained_indices=()):
+def packed_register_trace(operations, sizes, capacity, live_inputs=(), resident_indices=None):
     """Schedule whole SSA tile accesses with packed, partially evictable ranges.
 
     Each tuple is (op, touched slots, newly produced slots). Values are SSA:
@@ -39,14 +39,16 @@ def packed_register_trace(operations, sizes, capacity, live_inputs=(), retained_
     for i, (_, operands, _) in enumerate(operations):
         for value in operands:
             uses[value].append(i)
-    for value in retained_indices:
+    resident_indices = resident_indices or {}
+    for value in resident_indices:
         uses[value].append(len(operations))  # Live at the surrounding loop boundary.
     if capacity < 1:
         raise ValueError('Register trace requires a positive capacity')
     live = {value: sizes[value] for value in live_inputs}
+    live.update(resident_indices)
     # Immutable indices can use backing initialized at the loop preheader.
     # This body clock measures their private reloads at use.
-    backing = {value: sizes[value] for value in retained_indices}
+    backing = {value: sizes[value] for value in resident_indices}
     result = {}
 
     def evict(protected, to_fit=0):
@@ -80,6 +82,8 @@ def packed_register_trace(operations, sizes, capacity, live_inputs=(), retained_
         before = (entry_spills if i == 0 else []) + evict(set(operands), sum(words for _, words in reloads))
         available = max(0, capacity - sum(live.values()))
         for value, words in reloads:
+            if value in resident_indices:
+                continue  # The extra words are temporary operands of this use.
             kept = min(words, max(0, available))
             live[value] += kept
             available -= kept
@@ -125,28 +129,40 @@ def loop_index_ranges(region, repeated=False):
             yield from loop_index_ranges(child, repeated or op.opcode in ('scf.for', 'scf.while'))
 
 
+def allocate_index_slots(index_words, uses, available):
+    """Choose one persistent index allocation against the shader's data peak."""
+    slots = {}
+    for uid in sorted(index_words, key=lambda key: (-uses[key], key)):
+        words = index_words[uid]
+        resident = min(available, words)
+        slots[uid] = words, resident
+        available -= resident
+    return slots
+
+
 def _payload_roots(values, root, sizes):
     return {root(v.uid) for v in values if v.typ.shape and not v.typ.pointer and v.typ.element != 'i1'
             and v.typ.storage == 'register' and sizes.get(root(v.uid), 0) > 0}
 
 
-def pressure_trace(program, root, sizes, capacity, free_alias, index_words=None):
+def pressure_trace(program, root, sizes, capacity, free_alias, index_slots=None):
     """Build independent straight-line traces, without joining branch liveness."""
     materialized = set()
     for op in getattr(program, 'operations', program.root.operations):
         if not free_alias(op) and op.opcode in PACKED_DATA:
             materialized.update(_payload_roots(op.results, root, sizes))
-    index_words = index_words or {}
-    if index_words:
-        sizes = {**sizes, **index_words}
+    index_slots = index_slots or {}
+    resident_indices = {uid: resident for uid, (_, resident) in index_slots.items()}
+    if index_slots:
+        sizes = {**sizes, **{uid: words for uid, (words, _) in index_slots.items()}}
     traces = {}
     for region in _straight_line_regions(program.root):
         operations = [op for op in region.operations if not free_alias(op)]
-        traces.update(_trace_region(region, operations, root, sizes, capacity, materialized, index_words.keys()))
+        traces.update(_trace_region(region, operations, root, sizes, capacity, materialized, resident_indices))
     return traces
 
 
-def _trace_region(region, operations, root, sizes, capacity, materialized, indices):
+def _trace_region(region, operations, root, sizes, capacity, materialized, resident_indices):
     # A value formed before a branch can be live on entry even if the region
     # has no block arguments. Only data with a materializing producer gets
     # this treatment; shape and address expressions remain rematerializable.
@@ -156,7 +172,7 @@ def _trace_region(region, operations, root, sizes, capacity, materialized, indic
         imported = _payload_roots(op.operands, root, sizes) & materialized
         live_inputs.update(imported - written)
         written.update(root(v.uid) for v in op.results)
-    tracked = set(live_inputs) | indices
+    tracked = set(live_inputs) | resident_indices.keys()
     for op in operations:
         # Conversion/arithmetic of a packed data payload can stay live
         # after the load itself dies. Ignoring it models cheap/free
@@ -167,16 +183,17 @@ def _trace_region(region, operations, root, sizes, capacity, materialized, indic
             root(v.uid) in tracked for v in op.operands)
         if op.opcode in PACKED_DATA or derived:
             tracked.update(_payload_roots(op.results, root, sizes))
-    if sum(sizes[x] for x in tracked) <= capacity:
+    if (sum(sizes[x] for x in tracked) <= capacity
+            and all(sizes[uid] == resident for uid, resident in resident_indices.items())):
         return {}
 
     def roots(values):
         return tuple(sorted({root(v.uid) for v in values} & tracked))
 
-    accesses = [(op.uid, roots(op.operands), tuple(value for value in roots(op.results) if value not in indices))
+    accesses = [(op.uid, roots(op.operands), tuple(value for value in roots(op.results) if value not in resident_indices))
                 for op in operations]
     reads = {value for _, operands, _ in accesses for value in operands}
-    return packed_register_trace(accesses, sizes, capacity, sorted((live_inputs & reads) | indices), indices)
+    return packed_register_trace(accesses, sizes, capacity, sorted(live_inputs & reads), resident_indices)
 
 
 def width_adjusted_trace(program, recipe, scalar_load_roots, capacity):
@@ -188,10 +205,10 @@ def width_adjusted_trace(program, recipe, scalar_load_roots, capacity):
     """
     if recipe is None:
         return {}
-    roots, packed, loose, aliases, index_words = recipe
+    roots, packed, loose, aliases, index_slots = recipe
     sizes = dict(packed)
     for uid in scalar_load_roots:
         value=roots[uid]
         if value in loose:
             sizes[value]=loose[value]
-    return pressure_trace(program,roots.__getitem__,sizes,capacity,lambda op:op.uid in aliases,index_words)
+    return pressure_trace(program,roots.__getitem__,sizes,capacity,lambda op:op.uid in aliases,index_slots)

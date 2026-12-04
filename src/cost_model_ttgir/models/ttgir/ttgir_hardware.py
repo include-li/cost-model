@@ -1766,9 +1766,18 @@ class HardwareInference:
             packed_words[key]=max(packed_words.get(key,0),min(words,register_words(self.p,value.typ,packed=True)))
             remaining[key] += self.uses[uid]
         from .ttgir_shared_liveness import live_shared
+        from .ttgir_pressure import allocate_index_slots, can_trace_pressure, loop_index_ranges, pressure_trace
+        from ...core.hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
         shared_live, largest_allocation = live_shared(self.p)
+        index_words = {}
+        for value in loop_index_ranges(self.p.root):
+            ll = self.layout(value.typ)
+            if any(any(basis) for axis in ll.bases[1:3] for basis in axis):
+                uid = root(value.uid)
+                index_words[uid] = max(index_words.get(uid, 0), register_words(self.p, value.typ))
         live = {}; peak = 0; packed_peak = 0; scratch_peak = 0
         live_words = live_packed = 0
+        live_data_words = data_peak = 0
         explicit_peak = max(shared_live.values(), default=0)
         shared_peak = explicit_peak
         for op in self.p.operations:
@@ -1781,7 +1790,10 @@ class HardwareInference:
                 if remaining[key] <= 0 and key in live:
                     words = live.pop(key)
                     live_words -= words
-                    live_packed -= packed_words.get(key, words)
+                    packed = packed_words.get(key, words)
+                    live_packed -= packed
+                    if key not in index_words:
+                        live_data_words -= packed
             if not register_alias(op) and op.opcode not in ('arith.constant','ub.poison'):
                 for value in op.results:
                     key = root(value.uid)
@@ -1789,9 +1801,13 @@ class HardwareInference:
                             and remaining[key] > 0 and key not in live):
                         words = live[key] = storage_words[key]
                         live_words += words
-                        live_packed += packed_words.get(key, words)
+                        packed = packed_words.get(key, words)
+                        live_packed += packed
+                        if key not in index_words:
+                            live_data_words += packed
             peak = max(peak, live_words)
             packed_peak = max(packed_peak, live_packed)
+            data_peak = max(data_peak, live_data_words)
             scratch = 0
             if op.opcode=='tle.exclusive_cumsum' and op.operands:
                 value=op.operands[0]
@@ -1815,20 +1831,19 @@ class HardwareInference:
             shared_peak = max(shared_peak, shared_live.get(op.uid, 0) + scratch)
         # Integer addresses/ranges already participate in typed liveness. No
         # fixed reserve and no automatic halfword packing are allocation facts.
-        from .ttgir_pressure import can_trace_pressure, loop_index_ranges, pressure_trace
-        from ...core.hardware_contract import GFX936_PACKED_VGPR_ADDRESSABLE
         capacity = self.contract.single_cta_vgpr_capacity(self.p.warps)
-        index_words = {}
-        for value in loop_index_ranges(self.p.root):
-            ll = self.layout(value.typ)
-            if any(any(basis) for axis in ll.bases[1:3] for basis in axis):
-                uid = root(value.uid)
-                index_words[uid] = max(index_words.get(uid, 0), register_words(self.p, value.typ))
         index_upper = sum(index_words.values())
+        index_uses = Counter()
+        if index_words:
+            for uid, uses in self.uses.items():
+                key = root(uid)
+                if key in index_words:
+                    index_uses[key] += uses
+        index_slots = allocate_index_slots(index_words, index_uses, max(0, capacity - data_peak))
         recipe = (({uid:root(uid) for uid in self.p.values}, packed_words, storage_words,
-                   frozenset(op.uid for op in self.p.operations if register_alias(op)), index_words)
+                   frozenset(op.uid for op in self.p.operations if register_alias(op)), index_slots)
                   if peak + index_upper > capacity and can_trace_pressure(self.p) else None)
-        pressure_events = (pressure_trace(self.p, root, packed_words, capacity, register_alias, index_words)
+        pressure_events = (pressure_trace(self.p, root, packed_words, capacity, register_alias, index_slots)
                            if packed_peak + index_upper > capacity else {})
         events = pressure_events.values()
         writes = sum(words for e in events for _, words in (*e.before, *e.after))
@@ -1842,4 +1857,5 @@ class HardwareInference:
                                              'packed_private_traffic_witness':{'store_words_per_lane':writes,'reload_words_per_lane':reloads,
                                                   'physical_vgpr_namespace':GFX936_PACKED_VGPR_ADDRESSABLE,
                                                   'single_cta_wave_capacity':capacity,'hoisted_index_words_per_lane':index_upper,
+                                                  'resident_index_words_per_lane':sum(resident for _, resident in index_slots.values()),
                                                   'contract':'straight-line packed data materialization per control region'}}}, recipe)

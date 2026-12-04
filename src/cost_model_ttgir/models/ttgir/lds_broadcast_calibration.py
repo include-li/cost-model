@@ -88,20 +88,37 @@ def apply_uniform_price(cal, plan, waves):
 
 
 def apply_conflict_free_b128_price(cal, plan, waves, requests):
-    """Price a complete, conflict-free CTA read phase at a measured endpoint."""
+    """Price a complete conflict-free read within the measured short-window domain."""
     profiles = getattr(cal, 'lds_uniform_b128', {})
-    group = profiles.get(waves)
     solo = profiles.get(1)
-    if requests not in COUNTS[1:] or not (group and solo and group.dense_matched and solo.dense_matched):
+    if requests not in range(1, COUNTS[-1] + 1) or not (solo and solo.dense_matched):
         return False
+    group = profiles.get(waves)
+    if group is None:
+        anchors = sorted(w for w, sample in profiles.items() if sample.dense_matched)
+        pair = next(((lo, hi) for lo, hi in zip(anchors, anchors[1:]) if lo < waves < hi), None)
+        if pair is None:
+            return False
+        lo, hi = pair
+        a, b = profiles[lo], profiles[hi]
+        weight = (waves - lo) / (hi - lo)
+        first = a.endpoint + weight * (b.endpoint - a.endpoint)
+        interval = a.bank_work + weight * (b.bank_work - a.bank_work)
+        anchors = pair
+    else:
+        if not group.dense_matched:
+            return False
+        first, interval = group.endpoint, group.bank_work
+        anchors = (waves,)
     preceding = requests - 1
     raw = solo.raw_one_wave + preceding * solo.bank_work
-    endpoint = group.endpoint + preceding * group.bank_work
-    bank_work = requests * group.bank_work
+    endpoint = first + preceding * interval
+    bank_work = requests * interval
     if not _apply_price(plan, raw, endpoint, bank_work):
         return False
     plan.geometry.append({'conflict_free_b128_source': NAME, 'waves': waves, 'requests_per_wave': requests,
-                          'raw_floor_ticks': raw, 'group_endpoint_ticks': endpoint, 'bank_work_ticks': bank_work})
+                          'wave_anchors': anchors, 'raw_floor_ticks': raw,
+                          'group_endpoint_ticks': endpoint, 'bank_work_ticks': bank_work})
     return True
 
 
