@@ -89,7 +89,7 @@ def active_compute_units(calibration,grid):
 
 
 class Traffic:
-    """Union load lines within one SSA access, retain store payload bytes.
+    """Union 64-byte backing lines within one SSA access in either direction.
 
     Lanes whose active bit comes from runtime data cannot be counted as known
     traffic, yet their bytes are feasible. They feed the conditional quantity:
@@ -98,12 +98,12 @@ class Traffic:
     """
 
     def __init__(self,store=False,alignment=1):
-        self.store=store;self.alignment=math.gcd(max(1,int(alignment)),64)
-        self.lines=defaultdict(set);self.bytes=set();self.unknown=0
-        self.conditional_lines=defaultdict(set);self.conditional_bytes=set();self.conditional_unknown=0
+        self.alignment=math.gcd(max(1,int(alignment)),64)
+        self.lines=defaultdict(set);self.unknown=0
+        self.conditional_lines=defaultdict(set);self.conditional_unknown=0
         self._seen = set()
 
-    def _record(self,lane_store,lane_lines,offset,width):
+    def _record(self,lane_lines,offset,width):
         # Loads fetch and stores dirty whole 64-byte lines at the channel;
         # both directions are line-granular, never payload-byte-granular.
         key=tuple(offset.terms)
@@ -141,8 +141,8 @@ class Traffic:
             if key in self._seen:
                 continue
             self._seen.add(key)
-            if runtime:self._record(self.conditional_bytes,self.conditional_lines,offset,width)
-            else:self._record(self.bytes,self.lines,offset,width)
+            if runtime:self._record(self.conditional_lines,offset,width)
+            else:self._record(self.lines,offset,width)
 
     def footprint_counts(self):
         """The current line-union bytes for every admissible base phase."""
@@ -150,20 +150,19 @@ class Traffic:
                      for residue in range(0, 64, self.alignment))
 
     @staticmethod
-    def _quantity(store,unknown,bytes_set,lines):
+    def _quantity(unknown,lines):
         return unknown+64*max(map(len,lines.values()),default=0)
 
     @property
     def quantity(self):
-        return self._quantity(self.store,self.unknown,self.bytes,self.lines)
+        return self._quantity(self.unknown,self.lines)
 
     @property
     def conditional_quantity(self):
         # A runtime lane may touch lines already covered by compile-proven
         # lanes; the dense union minus the known union is the honest feasible
         # increment, never a second copy of known traffic.
-        dense=self._quantity(self.store,self.unknown+self.conditional_unknown,
-                             self.bytes|self.conditional_bytes,
+        dense=self._quantity(self.unknown+self.conditional_unknown,
                              {residue:self.lines[residue]|self.conditional_lines[residue]
                               for residue in set(self.lines)|set(self.conditional_lines)})
         return max(0.,dense-self.quantity)
@@ -201,11 +200,14 @@ def packet_frontier(ready, owners, latency, issue_demand, *, issue_only=()):
     if not owners:
         return 0.
     arrival = max(ready[wave] for wave in owners)
+    spans = {}
+    for (_, wave), value in issue_demand.items():
+        spans[wave] = max(spans.get(wave, value), value)
     for wave in owners:
-        ready[wave] += max((value for (key, index), value in issue_demand.items() if index == wave), default=0.)
+        ready[wave] += spans.get(wave, 0.)
     finish = arrival + latency
     for wave in issue_only:
-        ready[wave] += max((value for (key, index), value in issue_demand.items() if index == wave), default=0.)
+        ready[wave] += spans.get(wave, 0.)
         finish = max(finish, ready[wave])
     return finish
 

@@ -26,6 +26,20 @@ def default_cache(op):
 
 
 @dataclass(frozen=True)
+class VmemReturnGeometry:
+    """The layout and request facts needed to reprice a completion."""
+
+    opcode: str
+    width: int
+    condition: tuple | None
+    waves: tuple
+    issue_only: tuple
+    issued: int
+    phase_tail: float
+    raw_buffer_admission: bool
+
+
+@dataclass(frozen=True)
 class PacketQuota:
     """Conservation proof for assigning all backing bytes to request events."""
 

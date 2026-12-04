@@ -172,6 +172,12 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
             proof['replay_choice']['scheduling_comparison'] = comparison
     if 'balanced_refill_unavailable' in device:
         proof['replay_choice']['replica_group_boundary'] = device['balanced_refill_unavailable']
+    from ..execution import shadow_enabled
+    if shadow_enabled():
+        proof['shadow_clocks'] = {'local': local, 'device': duration, 'grid_memory_service': port,
+                                  'used_clocks': tuple(bounds), 'device_reason': reason,
+                                  'local_replaced_by_device': replace_cold or first_window,
+                                  'local_dominated': bool(local_proof.get('refill_upper_bound_used'))}
     proof['local_replay_ticks'] = local
     if duration is None:
         proof['source_device_replay'] = dict(device, mode='independent_port_envelope')

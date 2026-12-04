@@ -17,7 +17,7 @@ def main():
     command.add_argument('--output', required=True, type=Path)
     command.add_argument('-j', '--jobs', type=int, help='Maximum TTGIR CPU workers')
     command.add_argument('--diagnostics', choices=('full', 'minimal'), default='full')
-    command.add_argument('--output-mode', choices=('fast', 'evidence'), default='evidence')
+    command.add_argument('--output-mode', choices=('fast', 'evidence', 'shadow'), default='evidence')
     command.add_argument('--ttgir-timeout', type=float, help='Positive candidate budget (default: 180 seconds)')
     args = parser.parse_args()
     if args.output.exists():

@@ -61,14 +61,22 @@ def affine(value):
     return None
 
 
-def rectangle_for_launch(cal, program, instance, grid):
-    if (not getattr(cal, 'vmem_strided_feed', None) or program.target != 'hip:gfx936' or
-            program.wave_size != 64 or program.warps not in WAVES or len(grid) != 3 or math.prod(grid) < PROBE_CTAS):
+def rectangle_for_launch(cal, program, instance, grid, *, diagnostics=None):
+    def decline(reason):
+        if diagnostics is not None:
+            diagnostics['status'] = reason
         return None
+
+    if not getattr(cal, 'vmem_strided_feed', None) or program.target != 'hip:gfx936' or program.wave_size != 64:
+        return decline('target or calibration unavailable')
+    if program.warps not in WAVES:
+        return decline('wave count outside calibration')
+    if len(grid) != 3 or math.prod(grid) < PROBE_CTAS:
+        return decline('grid outside calibration')
     gx, gy, gz = grid
     pitch = gx * gz * ROW_BYTES
     if pitch not in PITCHES or gx != (1 if pitch == ROW_BYTES else 2):
-        return None
+        return decline('pitch or CTA stripe outside calibration')
     # Keep the measured feed independent of other read streams, asynchronous
     # DMA, and loop-carried warm state. A disjoint output still pays its own
     # store service in replay.
@@ -77,34 +85,34 @@ def rectangle_for_launch(cal, program, instance, grid):
     if len(reads) != 1 or any(op.opcode.startswith(('scf.', 'cf.', 'ttg.warp_specialize')) or
         op.opcode in ('tt.load', 'tt.store', 'tt.call', 'tt.extern_elementwise', 'tt.elementwise_inline_asm') or
         any(x in op.opcode for x in ('atomic', 'async', 'load_to_local')) for op in ops):
-        return None
+        return decline('multiple or unsupported memory streams')
     op, = reads
     if len(op.operands) < 2 or len(op.results) != 1:
-        return None
+        return decline('unsupported load form')
     base, offset = op.operands[:2]
     typ = op.results[0].typ
     if not base.argument or not base.typ.pointer or base.typ.loaded().bytes != typ.bytes:
-        return None
+        return decline('non-ABI base or mismatched element width')
     columns = ROW_BYTES // typ.bytes
     if tuple(typ.shape) != (ROWS, columns) or columns * typ.bytes != ROW_BYTES:
-        return None
+        return decline('tile shape outside calibration')
     window = AccessWindow(program, instance, grid)
     binding = window.bindings.get(base.name.lstrip('%'))
     if not binding or not binding.get('storage') or binding.get('offset', 0) != 0:
-        return None
+        return decline('unknown storage or nonzero view offset')
     alignment = math.gcd(64, base.alignment)
     if alignment < 16 or not separable(window, offset, {}):
-        return None
+        return decline('alignment or address separability unproved')
     if not window.record(window.eval, op):
-        return None
+        return decline('unbounded read window')
     volume = gy * ROWS * pitch
     if window.spans.get((binding['storage'], 'load')) != (0, volume):
-        return None
+        return decline('read window differs from the full rectangle')
     for store in (node for node in ops if node.opcode == 'hcug.buffer_store'):
         if not window.record(window.eval, store):
-            return None
+            return decline('unbounded store window')
     if (binding['storage'], 'store') in window.spans:
-        return None
+        return decline('load and store may alias')
     # Per-row/lane contribution is invariant by separability. Prove the CTA
     # origin for every x/z stripe with an exact affine y (not sampled grid
     # corners used as a general proof for indirect indices).
@@ -114,7 +122,9 @@ def rectangle_for_launch(cal, program, instance, grid):
         for x in range(gx):
             evaluator = Evaluator(program, instance.get('sizes', {}), (x, y, z), grid)
             if affine(evaluator.evaluate(offset, (0, 0))) != (terms, (z * gx + x) * ROW_BYTES // typ.bytes):
-                return None
+                return decline('CTA stripe origin unproved')
+    if diagnostics is not None:
+        diagnostics.update(status='rectangle proved', pitch_bytes=pitch, alignment=alignment)
     return Rectangle(op.uid, pitch, alignment, program.warps, columns, typ.bytes)
 
 

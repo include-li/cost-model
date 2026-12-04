@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from ..models.memory_service import BackingCharge
 from ..models.ttgir.ttgir_wave_lines import MAX_COHORT_WAVE_PACKETS, wave_admissions, wave_store_groups
 from .algebra import Work, proved_expansion
-from .memory import CACHE_LINE_BYTES, Region
+from .memory import CACHE_LINE_BYTES, Region, storage_byte_offset
 from .source_cache_replay import Wire
 from .source_frontiers import register_group_budget
 from .source_read_reuse import ReadScope, immutable_footprint_bound, read_key
@@ -190,8 +190,7 @@ def prepare_wave_load(hw, work, op, plan, alignment, *, packet=None, site=None, 
     frame = getattr(hw, 'private_read_frame', None)
     scopes = getattr(hw, 'immutable_read_scopes', {})
     width = op.results[0].typ.bytes
-    binding = hw.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(plan.memory_base.lstrip('%'), {})
-    delta = binding.get('offset', 0) * width
+    delta = storage_byte_offset(hw.instance, plan.memory_base, width)
     logical_value = work.outputs[0]
     for w in sorted(issuing):
         wave_value = (('wave-value', logical_value, w),)

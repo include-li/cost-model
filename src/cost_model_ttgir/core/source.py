@@ -20,7 +20,7 @@ from . import VERSION
 from .algebra import Work, Loop, Flow, phases, proved_expansion, work_totals
 from .dispatch import WavePlacement, wave_services
 from .hardware import Hardware, normalized_services
-from .memory import Region, from_geometry
+from .memory import Region, from_geometry, storage_byte_offset
 from .source_lds_address import share_lds_read_bases
 from .source_lds_read_packing import pack_scalar_lds_reads
 from .source_scalar_controls import prove_scalar_controls
@@ -30,7 +30,7 @@ from .source_membar import (large_conversion_at_zero, local_barriers, only_trans
 from .source_frontiers import register_group_budget
 from .source_device_packets import attach_memory_packets, expand_memory, expand_mixed_cohort, packet_proof, single_masked_reply_quota
 from .source_ticket_packets import ticket_packets
-from .source_vmem_response import buffer_replies, masked_cohort_replies, scalar_global_reply
+from .source_vmem_response import buffer_replies, masked_cohort_replies, priced_return, scalar_global_reply
 from .source_wave_memory import bind_wave_memory
 from .source_epilogue import schedule_store_preparation
 from .source_register_pointwise import PACKET_POINTWISE, POINTWISE_REGISTERS, expose_register_pointwise
@@ -52,7 +52,8 @@ from .source_prefetch import (layout_prefetch_body, retime_entry_addresses, reti
                               retime_loop_entries)
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
-from .source_fixed_control import LoopVisits, MAX_REPLAY_PATHS, loop_segments
+from .source_fixed_control import (LoopVisits, MAX_REPLAY_PATHS, control_shape, freeze_control,
+                                   loop_segments, rebind_control)
 from .source_loop_control import retained_for_control, synchronous_tensor_recurrence
 from .control import condition, flow, loop_bindings, incoming_values, prepare_loop_bindings
 from .source_grid import AccessWindow, resident_capacity
@@ -61,6 +62,7 @@ from ..models.ttgir.ttgir_integer_loops import resolve as fixed_integer_loop
 
 POLICY = dict(runtime_data_estimates=True, sample_loop_geometry=True,
               nonlinear_runtime_value_atoms=True)
+_UNCHECKED_CONTROL = object()
 
 
 def _region_operations(region):
@@ -82,7 +84,7 @@ def check_control(program, instance, grid):
     prepare_dependencies(program)
     cache=getattr(program,'control_checks',None)
     if cache is None:cache={};program.control_checks=cache
-    key=identity((instance,grid))
+    key=identity((instance,grid,getattr(program,'analysis_policy',{})))
     if key in cache:return cache[key]
     evaluator = Evaluator(program, instance.get('sizes', {}), coordinates(None, grid or (1,)), grid or (1,),static_memory=bind_static_memory(instance))
     # Only the exhaustive fallback supplies a launch-wide visit count. Local
@@ -181,22 +183,34 @@ def check_control(program, instance, grid):
             raise
         if math.prod(grid or (1,)) > MAX_DOMAIN_CLASSES:
             raise
-        collect = True
-        paths = Counter()
-        for point in range(math.prod(grid or (1,))):
-            path = [] if retain_paths else None
-            walk(program.root, Evaluator(program, instance.get('sizes', {}), coordinates(point, grid or (1,)),
-                                         grid or (1,), static_memory=evaluator.static_memory), path=path)
-            if retain_paths:
-                paths[tuple(path)] += 1
-                retain_paths = len(paths) <= MAX_REPLAY_PATHS
-        valid = nested_series and all(row is not None for row in envelope.values())
-        certificate = SimpleNamespace(
-            loops=envelope if valid else {},
-            visits={op.uid: visits[op.uid] for op in program.operations} if valid else {},
-            branches={uid: value for uid, value in branch_outcomes.items() if value is not None} if valid else {},
-            paths=dict(paths) if valid and retain_paths else {},
-        )
+        from ..execution import control_facts
+        shared = control_facts()
+        form = control_shape(program) if shared is not None else None
+        reusable = (form[0], key) if form is not None else None
+        if reusable is not None and reusable in shared:
+            shared.move_to_end(reusable)
+            certificate = rebind_control(shared[reusable], *form[1:])
+        else:
+            collect = True
+            paths = Counter()
+            for point in range(math.prod(grid or (1,))):
+                path = [] if retain_paths else None
+                walk(program.root, Evaluator(program, instance.get('sizes', {}), coordinates(point, grid or (1,)),
+                                             grid or (1,), static_memory=evaluator.static_memory), path=path)
+                if retain_paths:
+                    paths[tuple(path)] += 1
+                    retain_paths = len(paths) <= MAX_REPLAY_PATHS
+            valid = nested_series and all(row is not None for row in envelope.values())
+            certificate = SimpleNamespace(
+                loops=envelope if valid else {},
+                visits={op.uid: visits[op.uid] for op in program.operations} if valid else {},
+                branches={uid: value for uid, value in branch_outcomes.items() if value is not None} if valid else {},
+                paths=dict(paths) if valid and retain_paths else {},
+            )
+            if reusable is not None and valid:
+                if len(shared) >= 64:
+                    shared.popitem(last=False)
+                shared[reusable] = freeze_control(certificate, *form[1:])
     if len(cache) >= 64:
         cache.pop(next(iter(cache)))
     cache[key]=certificate
@@ -211,10 +225,13 @@ class SourceModel(TTGIRProgramModel):
         self.cal = Hardware(self.cal)
         self.analysis_policy = dict(POLICY)
 
-    def kernel(self, record, instance):
-        program = self.program(record)
-        if program.resource_estimate is None:
+    def kernel(self, record, instance, *, program=None):
+        if program is None:
+            program = self.program(record)
+        policy = tuple(sorted(getattr(program, 'analysis_policy', {}).items()))
+        if program.resource_estimate is None or getattr(program, 'resource_estimate_policy', None) != policy:
             program.resource_estimate = Inference(program, self.cal).analyze_resources()
+            program.resource_estimate_policy = policy
         return program, SimpleNamespace(resources=dict(program.resource_estimate.estimate),
                                         pressure_recipe=program.resource_estimate.pressure_recipe, hashes=program.hashes, metadata={})
 
@@ -223,7 +240,6 @@ class Inference(HardwareInference):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.eval.static_memory = bind_static_memory(self.instance)
-        self.current_scene = 'HBM'
         self.mechanism_facts = {}
         from ..models.memory_service import active_compute_units
         self.active_cus = active_compute_units(self.cal, self.eval.grid)
@@ -246,26 +262,20 @@ class Inference(HardwareInference):
             self.prime_stores.clear()
 
     def cache_scene(self, base):
-        return self.current_scene, {'evidence': ('proved_source_readiness' if self.current_scene != 'HBM'
-                                                 else 'backing_memory_without_reuse_proof'),
-                                    'capacity_source': self.cal.cache_knees['source']}
+        return 'HBM', {'evidence': 'backing_memory_without_reuse_proof',
+                       'capacity_source': self.cal.cache_knees['source']}
 
-    def credit_return(self, op, plan, scene, witness):
+    def credit_return(self, plan, scene, witness):
         # Reprice only a measured RAW tail. Cache service is a separate
         # channel decision and is not paid a second time here.
-        self.current_scene = scene
-        try:
-            hot = self._build_plan(op)
-        finally:
-            self.current_scene = 'HBM'
-        prices = [r['price'] for r in hot.lookups if r['kind'] == 'vmem_load']
-        if (not prices or hot.unknown or hot.latency >= plan.latency or
-                not all(p['evidence'] == 'measured' and repr(scene) in p['source'] for p in prices)):
+        response = priced_return(self, plan, scene)
+        if response is None or response[0] >= plan.latency:
             return plan
+        latency, source = response
         cold = plan.latency if plan.cold_raw is None else plan.cold_raw
         proof = dict(witness, scene=scene, previous_raw_ticks=cold,
-                     proved_cu_raw_ticks=hot.latency, timing_source=prices[0]['source'])
-        return replace(plan, latency=hot.latency, cold_raw=cold,
+                     proved_cu_raw_ticks=latency, timing_source=source)
+        return replace(plan, latency=latency, cold_raw=cold,
                        geometry=[*(row for row in plan.geometry if 'local_read_return' not in row),
                                  {'local_read_return': proof}])
 
@@ -310,12 +320,11 @@ class Inference(HardwareInference):
             if (causal is not None and plan.reads and not plan.writes and traffic and default_cache(op)
                     and region.complete and not any(row.get('unknown_control') for row in plan.geometry)):
                 argument = self.arguments.get(base)
-                binding = self.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
-                align = math.gcd(64, getattr(argument, 'alignment', 1), binding.get('offset', 0) * typ.bytes)
+                align = math.gcd(64, getattr(argument, 'alignment', 1), storage_byte_offset(self.instance, base, typ.bytes))
                 load = region, align, op.source_line
                 proof = causal.price(region, inputs)
                 if proof is not None:
-                    plan = self.credit_return(op, plan, 'L2', proof)
+                    plan = self.credit_return(plan, 'L2', proof)
         if causal is not None:
             if unknown or device_effect and plan.writes:
                 self.causal_read_window = CausalReadWindow()
@@ -324,7 +333,7 @@ class Inference(HardwareInference):
         if local:
             proof = window.price(words) if not unknown and window.prefix + traffic <= window.capacity else None
             if proof is not None:
-                plan = self.credit_return(op, plan, 'L1', proof)
+                plan = self.credit_return(plan, 'L1', proof)
             # An ordered store consumes its data before publication. A plain
             # barrier with no operand path never primes a VMEM return.
             phases = plan.ordered_phases
@@ -336,14 +345,22 @@ class Inference(HardwareInference):
 
 
 def _facts(details):
-    return {'details':details,'operations':[],'loops':[],'instructions':Counter(),
-            'primitives':set(),'widths':set(),'banks':set(),'conditional_controls':[]}
+    from ..execution import shadow_enabled
+    result = {'details': details, 'operations': [], 'loops': [], 'instructions': Counter(),
+              'primitives': set(), 'widths': set(), 'banks': set(), 'conditional_controls': []}
+    if shadow_enabled():
+        result['approximation_kinds'] = set()
+        result['price_evidence'] = set()
+    return result
 
 
 def _merge_facts(target, rows, instruction_counts=None):
     """Path envelope for counts; union diagnostic locations and mechanisms."""
     for field in ('primitives','widths','banks'):
         target[field].update(value for row in rows for value in row[field])
+    if 'approximation_kinds' in target:
+        for field in ('approximation_kinds', 'price_evidence'):
+            target[field].update(value for row in rows for value in row[field])
     for field in ('operations','loops','conditional_controls','local_read_returns','read_line_bursts','loop_entry_layouts'):
         values = [value for row in rows for value in row.get(field, ())]
         if values:
@@ -376,8 +393,7 @@ def backing_read_alignment(hw, base):
     argument = hw.arguments.get(base)
     if argument is None:
         return 1
-    binding = hw.instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(base.lstrip('%'), {})
-    offset = int(binding.get('offset', 0)) * argument.typ.loaded().bytes
+    offset = storage_byte_offset(hw.instance, base, argument.typ.loaded().bytes)
     return math.gcd(argument.alignment, offset)
 
 
@@ -443,6 +459,9 @@ def replay_work(hw, op, plan, inputs, outputs):
         bound = getattr(plan, 'bound_region', None)
         region = (bound[1] if bound is not None and bound[0] == width else
                   from_geometry(plan.memory_base, plan.geometry, hw.instance, element_bytes=width))
+    elif (plan.reads or plan.writes) and op.opcode in MEMORY_OPS:
+        _, (pointer, _), _, _, _ = hw._memory_spec(op)
+        region = Region('shared:?' if pointer.typ.address_space == 3 else 'global:?')
     # LDS and SMEM share the gfx936 LGKM counter. An aggregate plan is
     # represented by its latest completion; this is sufficient for cnt(0),
     # but not for claiming a candidate's exact partial wait instruction.
@@ -1014,23 +1033,43 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
             services = local_services(hw, plan, hw.service_waves, False)
             evidence['operations'].append({'line': op.source_line, 'opcode': op.opcode,
                 'latency': plan.latency, 'services': services, 'lookups': plan.lookups, 'geometry': plan.geometry})
+        if 'approximation_kinds' in evidence:
+            for row in plan.geometry:
+                evidence['approximation_kinds'].update(item['kind'] for item in row.get('domain_analysis_approximations', ())
+                                                       if 'kind' in item)
+                for name in ('analysis_approximation', 'runtime_mask_bound', 'runtime_address_estimate'):
+                    if name in row:
+                        evidence['approximation_kinds'].add(row[name].get('kind', name))
+                if row.get('memory_service_contract', {}).get('opcode_condition_matched') is False:
+                    evidence['approximation_kinds'].add('shared channel service reference')
+            evidence['price_evidence'].update(row['price']['evidence'] for row in plan.lookups
+                                              if row.get('price', {}).get('evidence'))
     return nodes
 
 
-def score_stage(model, record, instance, grid):
-    from ..execution import evidence_enabled, selection_only
+def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECKED_CONTROL):
+    from ..execution import evidence_enabled, selection_only, shadow_enabled
     if grid is None:
         raise Unscorable('Graph replay needs a bound launch grid', 'unbound_grid')
-    program = model.program(record)
+    if program is None:
+        program = model.program(record)
     target = {'arch': program.target, 'source': 'default' if program.target_defaulted else 'module'}
     if math.prod(grid) == 0:
-        return {'target_proof': target, 'score': 0., 'zero_grid': True, 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path}
-    program, kernel = model.kernel(record, instance)
+        row = {'target_proof': target, 'score': 0., 'zero_grid': True, 'artifact_hashes': program.hashes,
+               'selected_artifact': program.selected_path}
+        if shadow_enabled():
+            row['comparison_evidence'] = {'clocks': {'local': 0., 'device': 0.}, 'grid': grid, 'zero_grid': True}
+        return row
     physical = model.cal.contract
+    threads = program.warps * program.wave_size
+    if threads > physical.max_threads_per_workgroup or threads > physical.max_threads_per_cu:
+        raise Unscorable('Launch exceeds gfx936 workgroup thread capacity', 'resource_capacity_exceeded',
+                         {'workgroup_threads': threads, 'max_threads_per_workgroup': physical.max_threads_per_workgroup,
+                          'max_threads_per_cu': physical.max_threads_per_cu})
+    program, kernel = model.kernel(record, instance, program=program)
     estimate = kernel.resources
-    if (program.warps > physical.max_waves_per_cu or
-            estimate['resource_estimate_details']['largest_explicit_allocation'] > physical.lds_bytes_per_cu):
-        raise Unscorable('An explicit launch/allocation exceeds physical LDS or wave capacity',
+    if estimate['resource_estimate_details']['largest_explicit_allocation'] > physical.workgroup_lds_ceiling:
+        raise Unscorable('An explicit LDS allocation exceeds the workgroup capacity',
                          'resource_capacity_exceeded', estimate)
     resident = physical.balanced_occupancy(estimate)
     residency = 'estimated_occupancy' if resident else 'single_cta_scenario'
@@ -1052,7 +1091,12 @@ def score_stage(model, record, instance, grid):
                               scalar_issue_quantum(model.cal) if program.target == 'hip:gfx936' else 0.,
                               max_ctas_per_cu=physical.max_blocks_per_cu,
                               shared_scalar_issue=program.target == 'hip:gfx936')
-    strided_feed = rectangle_for_launch(model.cal, program, instance, tuple(grid)) if launch_blocks > resident * units else None
+    shadow = shadow_enabled()
+    feed_domain = {} if shadow else None
+    strided_feed = (rectangle_for_launch(model.cal, program, instance, tuple(grid), diagnostics=feed_domain)
+                    if launch_blocks > resident * units else None)
+    if shadow and not feed_domain:
+        feed_domain['status'] = 'single resident window'
     window = AccessWindow(program, instance, grid)
     windows = window.prove()
     resident_reads = windows and sum(windows.values()) <= resident_capacity(model.cal)
@@ -1069,11 +1113,14 @@ def score_stage(model, record, instance, grid):
     # belong to the same launch, including across different trip counts.
     mechanism_templates = {}
     pressure = False
-    certificate = check_control(program, instance, grid) if instance.get('constant_arguments') else None
-    scenes = domain_scenes(tuple(grid), program, instance)
+    certificate = control if instance.get('constant_arguments') else None
+    if certificate is _UNCHECKED_CONTROL:
+        certificate = check_control(program, instance, grid)
+    grid_gaps = {} if shadow else None
+    scenes = domain_scenes(tuple(grid), program, instance, diagnostics=grid_gaps)
     use_envelope = certificate is not None and bool(certificate.loops) and scenes == (None,)
     if certificate is not None and not use_envelope and scenes == (None,):
-        scenes = domain_scenes(tuple(grid), program, instance, finite_fallback=True)
+        scenes = domain_scenes(tuple(grid), program, instance, finite_fallback=True, diagnostics=grid_gaps)
     for scene in scenes:
         point, weight, fixed = ((scene.point, scene.cardinality / launch_blocks, scene.fixed_control)
                                 if scene is not None else (None, 1., ()))
@@ -1141,7 +1188,7 @@ def score_stage(model, record, instance, grid):
             nodes = expose_register_pointwise(hw, nodes, evidence.setdefault('register_pointwise_frontiers', []),
                                                replay_work, local_services)
         if program.warps > 1:
-            nodes, sites = local_barriers(nodes, model.cal.barrier(program.warps).latency)
+            nodes, sites = local_barriers(nodes, lambda: model.cal.barrier(program.warps).latency)
             evidence['implicit_lds_publication'] = sites
         if refine_ready:
             nodes = pack_scalar_lds_reads(hw, nodes, evidence.setdefault('lds_scalar_read_packets', []), replay_work)
@@ -1171,7 +1218,22 @@ def score_stage(model, record, instance, grid):
                         'feasible-path upper envelope' if any(row['conditional_controls'] for row in reports) else
                         'statically bound control')
     if selection_only():
-        return {'score': cost, 'target_proof': target, 'residency_contract': residency, 'replay_choice': memory_proof['replay_choice'], 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path, 'control_cost_contract': control_contract}
+        row = {'score': cost, 'target_proof': target, 'residency_contract': residency,
+               'replay_choice': memory_proof['replay_choice'], 'artifact_hashes': program.hashes,
+               'selected_artifact': program.selected_path, 'control_cost_contract': control_contract}
+        if shadow:
+            row['comparison_evidence'] = {
+                'grid': grid, 'proved_classes': None if scenes == (None,) else len(scenes),
+                'grid_proof_gaps': grid_gaps, 'clocks': memory_proof['shadow_clocks'],
+                'grid_memory_service_ticks': memory_proof['grid_memory_service_ticks'],
+                'resident_ctas': resident, 'warps': program.warps, 'vgpr_pressure_scenario': (estimate['vgpr_lower'], estimate['vgpr_upper']),
+                'resident_ctas_by_vgpr_pressure': physical.estimated_resident_ctas(estimate),
+                'lds_bytes_estimate': estimate['shared_bytes'], 'native_allocation': estimate['native_allocation'],
+                'strided_feed': dict(feed_domain, applied='strided_read_feed' in memory_proof),
+                'approximations': sorted({item for report in reports for item in report['approximation_kinds']}),
+                'price_evidence': sorted({item for report in reports for item in report['price_evidence']}),
+            }
+        return row
     replay_proof['wave_placement'] = 'balanced resident SIMD slots; refills inherit freed slots'
     for nodes, weight in domains:
         for index, row in enumerate(phases(nodes)):

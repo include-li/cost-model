@@ -182,6 +182,10 @@ def local_barriers(nodes, latency):
 
     analyze(nodes, empty)
 
+    if not sites:
+        return nodes, ()
+    ticks = latency() if callable(latency) else latency
+
     def render(sequence):
         out = []
         for item in sequence:
@@ -191,11 +195,9 @@ def local_barriers(nodes, latency):
                 out.append(Flow(tuple((block, render(body), parents) for block, body, parents in item.blocks)))
             else:
                 if id(item) in sites:
-                    out.append(Work(latency, barrier=True, source=item.source, waits=(('lgkm', 0),),
+                    out.append(Work(ticks, barrier=True, source=item.source, waits=(('lgkm', 0),),
                                     barrier_scope='lds_publication', gate=True))
                 out.append(item)
         return out
 
-    if not sites:
-        return nodes, ()
     return render(nodes), tuple(sites.values())

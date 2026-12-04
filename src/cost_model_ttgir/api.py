@@ -45,7 +45,10 @@ class Predictor(CandidateScoring):
         self._code_read_files = frozenset(str(p.resolve()) for p in code_files(include_bytecode=True))
         with read_guard([*files, *self._code_read_files]) as opened:
             calibration = Calibration(primitive_tables, read_json(reference_root() / 'calibration/hardware_profile.json'))
-            primitive = PrimitiveCalibration(primitive_tables, read_json(primitive_root() / 'calibration/hardware_profile.json'))
+            primitive = PrimitiveCalibration(
+                primitive_tables, read_json(primitive_root() / 'calibration/hardware_profile.json'),
+                measurements=calibration.measurements,
+            )
             calibration.attach_independent_calibration(primitive)
             model = model_factory(calibration)
             if 'runtime_analysis' in config:
@@ -68,8 +71,11 @@ class Predictor(CandidateScoring):
         from .execution import execution_scope, fast_prediction
         with execution_scope(output_mode, selection_only=True):
             result = self._predict(request, diagnostics=diagnostics, jobs=jobs)
-        if output_mode == 'fast':
-            result = fast_prediction(result)
+        if output_mode == 'shadow':
+            from .decision_facts import shadow_comparison
+            result['shadow_comparison'] = shadow_comparison(result)
+        if output_mode in ('fast', 'shadow'):
+            result = fast_prediction(result, output_mode)
             selected = result['selected_candidate']
             if selected is not None:
                 result['selected_layout_identity'] = next(c['layout_identity'] for c in request['candidates']

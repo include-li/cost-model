@@ -9,6 +9,7 @@ import re
 
 
 CACHE_LINE_BYTES = 64
+_ABI_DTYPE_BITS = re.compile(r'^(?:[iuf]|fp|bf|int|uint|float|bfloat)(8|16|32|64|128)$')
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,22 @@ class Region:
         return sum(hi-lo for _,lo,hi in self.spans) if self.complete else None
 
 
+def storage_byte_offset(instance, base, element_bytes):
+    """A view's storage offset is in the ABI tensor's elements, before casts."""
+    name = base.lstrip('%')
+    binding = instance.get('provenance', {}).get('compiler_buffer_bindings', {}).get(name, {})
+    offset = int(binding.get('offset', 0))
+    if not offset:
+        return 0
+    dtype = str(instance.get('tensor_shapes', {}).get(name, {}).get('dtype', '')).removeprefix('torch.')
+    match = _ABI_DTYPE_BITS.fullmatch(dtype)
+    if match is not None:
+        element_bytes = int(match[1]) // 8
+    elif dtype in ('bool', 'i1', 'float4_e2m1fn_x2') or dtype.startswith(('fp8', 'float8')):
+        element_bytes = 1
+    return offset * element_bytes
+
+
 def from_geometry(base, geometry, instance, *, shared=False, element_bytes=1):
     if base.startswith('shared:'):
         storage=base;offset=0
@@ -78,7 +95,7 @@ def from_geometry(base, geometry, instance, *, shared=False, element_bytes=1):
             # Offsets relative to different unknown bases cannot prove disjointness.
             return Region('global:?')
         storage=('shared:' if shared else 'global:')+str(binding.get('storage',base or '?'))
-        offset=binding.get('offset',0)*element_bytes
+        offset=storage_byte_offset(instance, base, element_bytes)
     rows=geometry if isinstance(geometry,list) else [geometry] if geometry else []
     local_spans = [row['lds_region_span'] for row in rows if 'lds_region_span' in row]
     if local_spans and storage.startswith('shared:'):

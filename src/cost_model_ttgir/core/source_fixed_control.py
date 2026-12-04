@@ -1,7 +1,10 @@
 """Replay proved loop trip counts using the symbolic address schedule."""
 from dataclasses import dataclass, replace
 from itertools import groupby
+from types import SimpleNamespace
 
+from ..models.ttgir.ttgir_integer_loops import scalar_integer
+from ..storage import identity
 from .algebra import Flow, Loop, Work
 
 
@@ -14,6 +17,119 @@ MAX_REPLAY_PATHS = 8
 class LoopVisits:
     operation: int
     segments: tuple  # (repetitions, child loop visits for one cycle)
+
+
+class _UnshareableControl(Exception):
+    pass
+
+
+def control_shape(program):
+    """Identify the structured scalar slice used by the fixed-case walker.
+
+    A layout-dependent value, opaque producer, or CFG edge declines sharing.
+    Region order matters, including regions whose bodies contain no controls.
+    Each value gets a local SSA number so equal expressions cannot erase an
+    edge or confuse two independent loop carries.
+    """
+    regions, controls, loop_slots = [], [], {}
+    arguments = {value.uid: index for index, value in enumerate(program.arguments)}
+    values, expressions = {}, []
+
+    def index(region):
+        if len(region.blocks) > 1:
+            raise _UnshareableControl
+        regions.append(region)
+        structure = []
+        for op in region.operations:
+            if op.opcode in ('scf.for', 'scf.if'):
+                slot = len(controls)
+                controls.append(op)
+                if op.opcode == 'scf.for':
+                    loop_slots[op.induction.uid] = slot, 'index', 0
+                    for position, carry in enumerate(op.loop_arguments):
+                        loop_slots[carry.uid] = slot, 'carry', position
+                structure.append((op.opcode, slot, tuple(index(child) for child in op.regions)))
+            elif op.opcode.startswith(('scf.', 'cf.')) and op.opcode != 'scf.yield':
+                raise _UnshareableControl
+            elif op.regions:
+                structure.append((op.opcode, tuple(index(child) for child in op.regions)))
+        return tuple(structure)
+
+    def expression(value):
+        if value is None or value.typ.shape or value.typ.storage != 'register':
+            raise _UnshareableControl
+        prior = values.get(value.uid)
+        if prior is not None:
+            return prior
+        ordinal = values[value.uid] = len(expressions)
+        expressions.append(None)
+        op = value.producer
+        if value.uid in arguments:
+            form = 'argument', arguments[value.uid], value.name, value.alignment
+        elif value.uid in loop_slots:
+            form = loop_slots[value.uid]
+        elif op is None:
+            raise _UnshareableControl
+        elif op.opcode in ('scf.for', 'scf.if'):
+            form = 'result', control_indices[op.uid], value.result_index
+        elif op.opcode.startswith('arith.') or op.opcode in (
+                'tt.get_program_id', 'tt.get_num_programs', 'tt.addptr', 'tt.load', 'hcug.buffer_load'):
+            form = op.opcode, op.attrs, value.result_index, tuple(expression(v) for v in op.operands)
+        else:
+            raise _UnshareableControl
+        expressions[ordinal] = value.typ.element, form
+        return ordinal
+
+    try:
+        structure = index(program.root)
+        control_indices = {op.uid: slot for slot, op in enumerate(controls)}
+        control_edges = []
+        for op in controls:
+            if op.opcode == 'scf.for':
+                # Exact integer transfer eligibility is itself part of the
+                # proof. Tensor carries do not enter the scalar evaluator.
+                integer_carries = bool(op.loop_arguments) and all(map(scalar_integer, op.loop_arguments))
+                slots = tuple(expression(v.initial) if not v.typ.shape else None for v in op.loop_arguments)
+                control_edges.append((tuple(map(expression, op.bounds)), slots, integer_carries))
+            else:
+                control_edges.append(tuple(map(expression, op.operands)))
+            for child in op.regions:
+                terminal = child.operations[-1] if child.operations else None
+                if terminal is None or terminal.opcode != 'scf.yield':
+                    raise _UnshareableControl
+                control_edges.append(tuple(expression(v) if not v.typ.shape else None for v in terminal.operands))
+    except _UnshareableControl:
+        return None
+    signature = identity((program.target, program.wave_size, getattr(program, 'analysis_policy', {}),
+                          structure, control_edges, expressions))
+    return signature, tuple(op.uid for op in controls), tuple(regions)
+
+
+def _rebind_paths(paths, sites):
+    def visits(nodes):
+        return tuple(LoopVisits(sites[node.operation], tuple(
+            (count, tuple(visits(iteration) for iteration in cycle))
+            for count, cycle in node.segments)) for node in nodes)
+
+    return {visits(path): count for path, count in paths.items()}
+
+
+def freeze_control(certificate, sites, regions):
+    slots = {uid: slot for slot, uid in enumerate(sites)}
+    return (tuple((slots[uid], value) for uid, value in certificate.loops.items()),
+            tuple((slots[uid], value) for uid, value in certificate.branches.items()),
+            tuple(certificate.visits.get(region.operations[0].uid, 0) if region.operations else 0
+                  for region in regions),
+            _rebind_paths(certificate.paths, slots))
+
+
+def rebind_control(proof, sites, regions):
+    loops, branches, region_visits, paths = proof
+    return SimpleNamespace(loops={sites[slot]: value for slot, value in loops},
+                           branches={sites[slot]: value for slot, value in branches},
+                           visits={op.uid: count for region, count in zip(regions, region_visits, strict=True)
+                                   for op in region.operations},
+                           paths=_rebind_paths(paths, sites))
 
 
 def _period(sequence):

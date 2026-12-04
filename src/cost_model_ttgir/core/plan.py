@@ -26,17 +26,20 @@ def score_plan(model, spec, instance):
               for record, bound, grid in stages]
     # Check every call before scoring any stage: a price gap in an earlier
     # kernel must not hide tensor-dependent control in a later kernel.
+    checked = []
     for index, (record, bound, grid) in enumerate(stages):
         try:
-            check_control(model.program(record), bound, grid)
+            program = model.program(record)
+            checked.append((program, check_control(program, bound, grid)))
         except Unscorable as error:
             error.details['failed_stage_index'] = index
             raise
     rows = []
     for index, (record, bound, grid) in enumerate(stages):
+        program, control = checked[index]
         try:
             row = memoized_stage(model, record, bound, grid,
-                                  lambda: compute(model, record, bound, grid))
+                                  lambda: compute(model, record, bound, grid, program=program, control=control))
         except Unscorable as error:
             error.details.update(failed_stage_index=index)
             raise
@@ -75,7 +78,7 @@ def score_plan(model, spec, instance):
     control = next((kind for kind in ('fixed-case per-loop maximum and symbolic address envelope',
                                       'fixed-case correlated loop counts and symbolic address envelope',
                                       'feasible-path upper envelope') if kind in controls), 'statically bound control')
-    return {'score': total, 'unit': 'independent primitive timer ticks (ranking cost)',
+    result = {'score': total, 'unit': 'independent primitive timer ticks (ranking cost)',
             'stages': rows, 'stage_replay': [row.get('replay_choice') for row in rows], 'common_terms': common,
             'comparability_key': comparison_domain(common, compiler_graph=compiler_graph),
             'scope': 'complete serial graph replay', 'ranking_version': VERSION,
@@ -87,3 +90,6 @@ def score_plan(model, spec, instance):
                                          'Fixed source/ABI graph dispatch is an unpriced common additive term'],
             'mechanism': 'TTGIR dependency clocks and measured resource service; algebraic finite repetition',
             'empirical_weights': None, 'not_a_complete_elapsed_time_prediction': True}
+    if any('comparison_evidence' in row for row in rows):
+        result['comparison_evidence'] = [row.get('comparison_evidence') for row in rows]
+    return result

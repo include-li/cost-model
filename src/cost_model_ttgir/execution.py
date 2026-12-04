@@ -33,6 +33,7 @@ class RequestAnalysisSession:
         self.mechanisms = OrderedDict()
         self.memory = OrderedDict()
         self.packets = OrderedDict()
+        self.controls = OrderedDict()
         self.replays = OrderedDict()
         self.replay_bytes = 0
 
@@ -40,6 +41,7 @@ class RequestAnalysisSession:
         self.mechanisms.clear()
         self.memory.clear()
         self.packets.clear()
+        self.controls.clear()
         self.replays.clear()
         self.replay_bytes = 0
 
@@ -64,6 +66,12 @@ def packet_facts():
     """Request-local immutable topology; incoming execution state is rebound."""
     session = _session.get()
     return session.packets if session is not None else None
+
+
+def control_facts():
+    """Fixed scalar control proofs, with SSA names rebound by each program."""
+    session = _session.get()
+    return session.controls if session is not None else None
 
 
 def replay_result(kind, bindings, compute):
@@ -108,6 +116,10 @@ def evidence_enabled():
     return _mode.get() == 'evidence'
 
 
+def shadow_enabled():
+    return _mode.get() == 'shadow'
+
+
 def selection_only():
     """The caller consumes a compact TTGIR-only selection, not stage evidence."""
     return _selection_only.get()
@@ -115,8 +127,8 @@ def selection_only():
 
 @contextmanager
 def output_scope(mode):
-    if mode not in ('fast', 'evidence'):
-        raise ValueError('output_mode must be fast or evidence')
+    if mode not in ('fast', 'evidence', 'shadow'):
+        raise ValueError('output_mode must be fast, evidence or shadow')
     token = _mode.set(mode)
     try:
         yield
@@ -131,7 +143,7 @@ def execution_scope(mode, *, session=None, selection_only=False):
     if owned:
         session = RequestAnalysisSession()
     token = _session.set(session)
-    compact = _selection_only.set(mode == 'fast' and selection_only)
+    compact = _selection_only.set(mode in ('fast', 'shadow') and selection_only)
     try:
         with output_scope(mode):
             yield session
@@ -142,7 +154,7 @@ def execution_scope(mode, *, session=None, selection_only=False):
             session.clear()
 
 
-def fast_prediction(result):
+def fast_prediction(result, mode='fast'):
     """Keep the selection contract, not the per-candidate explanation graph."""
     fields = ('schema', 'request_id', 'request_hash', 'selection_strategy',
               'selected_candidate', 'best_candidate_set',
@@ -151,11 +163,14 @@ def fast_prediction(result):
               'candidate_count', 'analysis_counts',
               'code_hash', 'config_hash', 'effective_config_hash', 'calibration_identity', 'analysis_seconds',
               'operator_stop','ranking',
-              'execution_status','execution_failure','parallel_execution','scheduling_comparison')
+              'execution_status','execution_failure','parallel_execution','scheduling_comparison',
+              'shadow_comparison')
     out = {k: result[k] for k in fields if k in result}
     out['unjudged_layouts'] = result.get('unjudged_layouts', {})
     compact_fields = ( 'status', 'score', 'execution_status', 'reason_code', 'reason',
                       'comparability_key', 'analysis_seconds', 'cache_hit', 'analysis_invoked', 'control_cost_contract', 'stage_replay', 'stage_input_proofs')
+    if mode == 'shadow':
+        compact_fields += ('comparison_evidence', 'evidence_gaps')
     out['candidate_scores'] = {cid: {key: row[key] for key in compact_fields if key in row}
                                for cid, row in result.get('candidate_scores', {}).items()}
     selected=result.get('selected_candidate')
@@ -166,7 +181,7 @@ def fast_prediction(result):
         if estimates:
             out['selected_score']['analysis_approximations']={'count':len(estimates),
                 'kinds':sorted({str(item.get('kind','runtime-analysis estimate')) for item in estimates})}
-    out['output_mode'] = 'fast'
+    out['output_mode'] = mode
     out['diagnostics'] = {'full_evidence_included': False,
                           'ranking_unchanged': True, 'reproduce_with': 'output_mode=evidence'}
     return out

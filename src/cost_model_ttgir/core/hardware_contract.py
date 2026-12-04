@@ -17,6 +17,8 @@ class HardwareContract:
     compute_units: int = 80
     max_waves_per_cu: int = 40
     max_threads_per_cu: int = 2560
+    max_threads_per_workgroup: int = 1024  # gfx936 HSA Workgroup Max Size
+    lds_bytes_per_workgroup: int | None = None  # no separate verified limit in the frozen profile
     lds_bytes_per_cu: int = 65536
     l2_bytes: int = 8388608
     vgpr_words_per_cu: int = 196608
@@ -37,8 +39,11 @@ class HardwareContract:
         if self.max_threads_per_cu != self.max_waves_per_cu * self.wave_size:
             raise ValueError("Thread and wave residency limits disagree")
         if any(value <= 0 for value in (self.compute_units, self.max_waves_per_cu,
-                                        self.lds_bytes_per_cu, self.vgpr_words_per_cu)):
+                                        self.max_threads_per_workgroup, self.lds_bytes_per_cu,
+                                        self.vgpr_words_per_cu)):
             raise ValueError("Hardware capacities must be positive")
+        if self.lds_bytes_per_workgroup is not None and not 0 < self.lds_bytes_per_workgroup <= self.lds_bytes_per_cu:
+            raise ValueError('Invalid LDS allocation limit for one workgroup')
         if self.timer_unit != 'clock64_timer_tick':
             raise ValueError("Calibration clock domain must remain explicit")
         return self
@@ -59,6 +64,9 @@ class HardwareContract:
             compute_units=int(data.get("compute_units", data.get("multi_processor_count", 80))),
             max_waves_per_cu=int(data.get("max_waves_per_cu", 40)),
             max_threads_per_cu=int(data.get("max_threads_per_cu", 2560)),
+            max_threads_per_workgroup=int(data.get('max_threads_per_workgroup', data.get('max_workgroup_size', 1024))),
+            lds_bytes_per_workgroup=(int(data['lds_bytes_per_workgroup'])
+                                     if data.get('lds_bytes_per_workgroup') is not None else None),
             lds_bytes_per_cu=int(data.get("lds_bytes_per_cu", data.get("lds_bytes", 65536))),
             l2_bytes=int(data.get("l2_bytes", 8388608)),
             vgpr_words_per_cu=int(data.get("vgpr_words_per_cu", 196608)),
@@ -93,6 +101,10 @@ class HardwareContract:
         granule = self.allocation_granule_vgpr
         return (vgpr + granule - 1) // granule * granule
 
+    @property
+    def workgroup_lds_ceiling(self):
+        return self.lds_bytes_per_workgroup or self.lds_bytes_per_cu
+
     def occupancy(self, resource):
         vgpr = self._allocated_vgprs(resource)
         waves = max(1, int(resource.get("num_waves", 1)))
@@ -116,6 +128,11 @@ class HardwareContract:
         slots = min(self.max_waves_per_cu // self.simd_per_cu, per_simd // (vgpr * self.wave_size))
         waves = max(1, int(resource.get('num_waves', 1)))
         return min(self.occupancy(resource), self.simd_per_cu * slots // waves)
+
+    def estimated_resident_ctas(self, resource):
+        """Pressure sensitivity using the existing packed and unpacked facts."""
+        return tuple(self.balanced_occupancy(dict(resource, vgpr=resource[field]))
+                     for field in ('vgpr_upper', 'vgpr_lower'))
 
     def single_cta_vgpr_capacity(self, waves):
         """Per-wave VGPR budget when the fullest SIMD holds this CTA."""

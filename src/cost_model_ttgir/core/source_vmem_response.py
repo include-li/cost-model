@@ -11,6 +11,7 @@ from ..models.ttgir.abstract_addresses import evaluate as address_value
 from ..models.ttgir.memory_access import default_cache
 from ..models.ttgir.ttgir_ir import Expr
 from ..models.ttgir.wide_reply_calibration import WIDTHS as WIDE_DEFAULT_WIDTHS
+from ..models.memory_service import packet_factors, packet_frontier
 
 
 PLAIN_BUFFER = 'gfx936_buffer_nosampler_default'
@@ -19,6 +20,49 @@ ORDERED_RAW_REPORTS = (PLAIN_BUFFER, PLAIN_GLOBAL_SCALAR)
 _NARROW_OFFEN = {'buffer_load_ushort': 2, 'buffer_load_sshort': 2, 'buffer_load_sbyte': 1}
 _LOCAL_NARROW_OFFEN = {'buffer_load_ubyte': 1, 'buffer_load_ushort': 2}
 _WIDE_OFFEN = {opcode:width for width,opcode in WIDE_DEFAULT_WIDTHS.items()}
+
+
+def priced_return(hw, plan, scene):
+    """Replay the same packet RAW frontier with a qualified cache return.
+
+    The packet geometry and address setup belong to the bound access. The
+    backing service and publication dependencies survive unchanged. The
+    scene can affect the admission span used to time sibling packets.
+    """
+    if plan.unknown or not plan.issue_packets:
+        return None
+    ready = [0.] * hw.p.warps
+    longest, source = 0., None
+    for index, packet in enumerate(plan.issue_packets):
+        request = packet.get('return_geometry')
+        if request is None:
+            # The only VMEM packet without this geometry is an issue-only OOB
+            # request. It cannot witness a complete measured cache return.
+            return None
+        count = request.issued + len(request.issue_only)
+        price = hw.primitive_price(request.opcode, 'vmem_load', request.width, count, scene,
+                                   memory_condition=request.condition)
+        if price is None or price.evidence != 'measured' or repr(scene) not in price.source:
+            return None
+        if source is None:
+            source = price.source
+        setup = packet.get('address_setup')
+        latency = (setup.latency if setup is not None else 0.) + (price.latency + request.phase_tail)
+        if not request.waves:
+            interval = max((row['price']['interval'] for row in setup.lookups), default=0.) if setup is not None else 0.
+            finish = latency + index * max(price.interval, interval)
+        else:
+            owners = {wave: 1. for wave, row in enumerate(request.waves) if row['active_lanes']}
+            factors = packet_factors(hw.cal, width=request.width, store=False, waves=request.waves, cache=scene,
+                                     path='buffer' if request.opcode.startswith('buffer') else 'global',
+                                     admission=hw.cal.raw_buffer_admission if request.raw_buffer_admission else None)
+            factors.update(dict.fromkeys(request.issue_only, 1.))
+            work = dict(setup.wave_demand) if setup is not None else {}
+            admission = price.interval * count / count
+            work.update({(price.resource, wave): admission * factor for wave, factor in factors.items()})
+            finish = packet_frontier(ready, owners, latency, work, issue_only=request.issue_only)
+        longest = max(longest, finish)
+    return longest, source
 
 
 @lru_cache(maxsize=16)
