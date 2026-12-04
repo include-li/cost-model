@@ -1617,6 +1617,17 @@ class HardwareInference:
                         'unfused_resource_work_retained':True,'actual_backend_packing_observed':False,
                         'eliminable_resource_work':{'VALU':saved}}})
             return out
+        if code == 'tt.addptr':
+            from .ttgir_codegen import wide_global_gep
+            chain = wide_global_gep(self, op)
+            if chain:
+                # The same physical register groups already used for the GEP
+                # own the widened address. Consumers pay for memory issue
+                # and any masking, without a second address charge.
+                for key in chain:
+                    out.add(self.primitive(key, 'valu', count, waves=waves,
+                                           notes='Signed global GEP: extend element index, scale in bytes and propagate carry.'))
+                return out
         if code in ('tt.addptr','tle.local_pointers'):
             return self.primitive('s_add_u32' if scalar_integer else 'v_add_u32','salu' if scalar_integer else 'valu',count*(1 if code == 'tle.local_pointers' else 2),waves=waves)
         if code == 'tt.clampf': return self.primitive('v_med3_f32','valu',count,waves=waves)
