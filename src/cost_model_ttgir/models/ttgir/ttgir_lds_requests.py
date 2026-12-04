@@ -72,9 +72,13 @@ def issue_bursts(hw, kind, bursts, notes='', *, measure_short_read=False):
     if measure_short_read and kind == 'lds_load' and len(bursts) == 1 and hw.p.target == 'hip:gfx936':
         burst, count = bursts[0]
         if (burst.opcode == 'ds_read_b128' and burst.owners == tuple(range(hw.p.warps))
-                and burst.phases and all(degree == 1 for degree in burst.phases)):
-            from .lds_broadcast_calibration import apply_conflict_free_b128_price
-            apply_conflict_free_b128_price(hw.cal, out, hw.p.warps, count)
+                and burst.phases and all(degree == burst.phases[0] for degree in burst.phases)):
+            from .lds_broadcast_calibration import apply_conflict_free_b128_price, apply_conflicted_b128_price
+            degree = burst.phases[0]
+            if degree == 1:
+                apply_conflict_free_b128_price(hw.cal, out, hw.p.warps, count)
+            elif degree in (2, 4, 8):
+                apply_conflicted_b128_price(hw.cal, out, degree, hw.p.warps, count)
     out._issue_scope_ready = True
     return out
 

@@ -127,6 +127,8 @@ HCU 的 MMAC lowering 按 batch、M、N 划分每个 wave 的独立累加器，�
 
 gfx936 行内 FP32 加法规约使用 HCU 的逐分量 XOR 降法。对保留 DPP 更新的路径，先拷贝旧目标，保留原累加值供加法读取。互补 ROW 更新之间要传递第一个更新的结果。依赖间隔取同设备的 ALU→DPP→ALU 组合测量，扣除三条指令本身的依赖延迟。wave 内的重复分量共用旧目标，下一分量在末次加法发射后可以写入该临时寄存器。末个结果按自己的返回时间完成。 [组合测量](../data/microbench/gfx936-zhiyuan-20261026/wave_cross_lane/wave_summary.csv) · [HCU XOR lowering](../../third_party/hcu/lib/TritonHCUGPUToLLVM/Utility.cpp)
 
+gfx936 普通 32 位掩码全局读在 lowering 的分支合流中为关闭的 lane 保留零值。对有 lane 依赖、编译期未常真的谓词，结果每个 dword 的预置进入同一发射计划，保留访存包和缓存行账目。对直接窄化为 MMAC F16 输入布局的分量，每两项需要一次寄存器打包。 [掩码读 lowering](../../third_party/hcu/lib/TritonHCUGPUToLLVM/MaskedOpsToLLVM.cpp) · [MMAC lowering](../../third_party/hcu/lib/TritonHCUGPUToLLVM/DotOpToLLVM/MMAC.cpp)
+
 寄存器压力在可追踪的单块控制区域内计价。循环携带的数据与外围已物化且在本区域读取的数据都作为活跃输入。写回同一 storage root 时令旧 spill backing 失效。栈访问进入区域自己的 VMEM、通道和 SSA 时钟，循环按已证明的次数重复，分支按可行路径合成。该调度是在 256 个普通 VGPR 名称内的打包物化见证，实际机器分配和 private segment 大小仍由 HCU 后端决定。
 
 循环内的 lane 或 warp 相关范围表按布局展开为入环时可复用的索引。循环外已经生成、在循环体中反复读取的 lane 相关整数表也参与分配，零指令视图共用同一个表。在单 CTA 的满载 SIMD 上，单 wave 寄存器预算取架构命名空间与该 SIMD 可分寄存器数的较小值。先给整段程序的打包数据峰值留出空间，再按源引用次数分配索引驻留槽位。索引表在使用它的控制区域占用寄存器或 backing，每次使用未驻留的字时计私有重载。
@@ -144,6 +146,8 @@ gfx936 行内 FP32 加法规约使用 HCU 的逐分量 XOR 降法。对保留 DP
 Wave64 和每 CU 四个 SIMD 采用 gfx936 公开资源配置。模型把逻辑 wave 的发射和 CU 的共享标量工作分开，混合及访存请求在已有发射量子上计可证明的共同入队，纯向量持续发射继续沿用已有 SIMD 价格。标量组的消费时钟包含最后一个参与 wave 的返回。公开 GCN 资料用于核对发射与返回的关系，数值来自仓库已有的同设备独立原语校准。[FlagGems 海光后端指南](https://flagos-ai.github.io/FlagGems/zh-cn/optimization/hygon/) · [AMD GCN CU 资源说明](https://rocm.docs.amd.com/projects/HIP/en/docs-7.1.1/understand/hardware_implementation.html) · [Vega ISA 等待语义](https://docs.amd.com/api/khub/documents/7wRUzLpZ~JcaXrupC32ZVA/content#page=31)
 
 共享布局交换的一个发布周期内，若所有 wave 有相同的一组 LDS 请求，单 wave 可以在该组的自身响应结束后交付寄存器。显式 LDS 读根据分配 tile、地址映射和逐相位 bank 形状证明同一性质。每个 wave 的数值转换和矩阵指令可以使用自己的寄存器就绪点。整次读取仍登记在同一 shared allocation 上，别名写和 LGKM 清空需要等所有 wave，部分计数等待沿用整组模型。复用 scratch 的屏障继续约束其生命周期。对全 CTA、逐相位无冲突的 `ds_read_b128` 短读组，采用已核对的 1 到 4 次请求窗口，要求相同 wave 数的 uniform 与 lane-dense 对照终点一致。匹配的包数和波数之间可插值。海光 GPU3 的 4-wave 读组中，1 和 4 次请求的实测终点为 80 和 176 ticks，因此四包的 bank 工作为 128 ticks、其后返回为 48 ticks，单波的原始响应下界为 108 ticks。 [LDS 原语样本](../data/prepared/reference/ttgir/calibration/lds_uniform_b128_gpu3/samples.csv)
+
+对逐相位冲突度一致、覆盖全 CTA 的 `ds_read_b128`，有冲突的短组采用同冲突度的 1、2、4 包独立原语终点。包数和波数只在已测点之间插值，保留 LGKM 发射量。先由组内增量区分排队工作与最后返回，再把单 wave 和整组的完成点交给时钟回放。 [独立原语证据](../data/prepared/reference/primitive/calibration/lds_native_complete_evidence-885788.json)
 
 发射场景区分 CU 仲裁的一轮与同一 wave 所在 SIMD 的再次轮转。后者保留跨指令类别的发射间隔，同时允许其他 wave 使用就绪端口。无显式流水化的定次张量递推在逻辑 wave 已发射的边界上跨步；回包、计数器和跨步 SSA 数据仍由自己的完成边约束。整次启动只有一个地址与控制类别、每个活跃 CU 一个 CTA 且长递推超出展开预算时，紧凑循环按活跃 CU 的持续 HBM 份额执行同一个 max-plus 状态转移。端口排队传给下一步的实际数据消费者，整网格未折算的流量下界同时保留。公开 GCN 资料支持轮转与依赖机制，同设备校准和资源枚举提供数值，份额是可复现的调度场景。[AMD 的发射仲裁说明](https://rocm.docs.amd.com/projects/rocprofiler-compute/en/docs-6.2.2/conceptual/pipeline-descriptions.html) · [智源设备资源记录](../../../../flagos/HARDWARE.md)
 

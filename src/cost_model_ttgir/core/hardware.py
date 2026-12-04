@@ -66,6 +66,10 @@ class Hardware:
         raw = getattr(self.base, 'independent_calibration', None)
         return matching_wave_cohort(getattr(raw, 'lds_wave_cohorts', {}), opcode, phases, waves)
 
+    def source_lds_short_read(self, opcode, degree):
+        raw = getattr(self.base, 'independent_calibration', None)
+        return getattr(raw, 'lds_wave_cohorts', {}).get((opcode, degree))
+
     def source_lds_price(self, inst, phases):
         """Service of a static wave packet, decomposed into bank phases.
 

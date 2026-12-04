@@ -122,6 +122,36 @@ def apply_conflict_free_b128_price(cal, plan, waves, requests):
     return True
 
 
+def apply_conflicted_b128_price(cal, plan, degree, waves, requests):
+    """Use the native short burst with the same fully occupied bank degree."""
+    lookup = getattr(cal, 'source_lds_short_read', None)
+    if requests not in (1, 2, 3, 4) or lookup is None:
+        return False
+    profile = lookup('ds_read_b128', degree)
+    if profile is None:
+        return False
+    solo, group = profile.short_read(1), profile.short_read(waves)
+    if solo is None or group is None:
+        return False
+
+    def endpoint(values):
+        one, two, four = values
+        return (one, two, (two + four) / 2., four)[requests - 1]
+
+    completion = endpoint(group)
+    interval = ((completion - group[0]) / (requests - 1) if requests > 1
+                else group[1] - group[0])
+    tail = max(0., group[0] - interval)
+    raw = endpoint(solo)
+    if not _apply_price(plan, raw, completion, completion - tail):
+        return False
+    plan.geometry.append({'conflicted_b128_short_read': {'bank_degree': degree, 'waves': waves,
+                           'requests_per_wave': requests, 'raw_floor_ticks': raw,
+                           'group_endpoint_ticks': completion, 'bank_work_ticks': completion - tail,
+                           'source': 'Independent native LDS complete probe 885788'}})
+    return True
+
+
 def _apply_price(plan, raw, endpoint, bank_work):
     if (plan.unknown or set(plan.demand) != {'LDS_MEMORY', 'LGKM'}
             or not all(math.isfinite(x) for x in (raw, endpoint, bank_work))
