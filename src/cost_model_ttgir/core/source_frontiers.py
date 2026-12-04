@@ -27,7 +27,7 @@ def lds_read_frontier(hw, work, mapping, prefix_plan, normalized, *, scratch_pha
         if count == n:
             marks[count] = work.outputs[0]
             continue
-        part = issue_bursts(hw, 'lds_load', ((prefix_plan.burst, count),))
+        part = issue_bursts(hw, 'lds_load', ((prefix_plan.burst, count),), measure_short_read=True)
         issue = normalized(hw, part, hw.p.warps, True)
         bank = issue.get('LDS_MEMORY', 0.)
         raw = max(part.latency, max((t for k, t in issue.items() if k in ('LGKM', 'SALU', 'VALU')), default=0.))

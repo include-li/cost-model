@@ -62,17 +62,21 @@ def _same_wave_view(hw, op):
     return True
 
 
-def _scalar_lds_read(hw, op, work):
-    pointer = op.operands[0].producer if plain_load(op) else None
-    address_proved = (work.uniform_lds_packet or
-                      pointer is not None and work.outputs == tuple(v.uid for v in op.results)
-                      and literal_lds_read_address(hw, pointer) is not None)
-    return (address_proved and len(work.shared_allocations) == 1 and work.memory
+def _explicit_lds_read(work):
+    return (len(work.shared_allocations) == 1 and work.memory
             and work.reads and not work.writes and work.request == 'lgkm'
             and work.lds_completion_tail is not None
             and set(work.services) == {'LGKM', 'LDS_MEMORY'}
             and work.completion is not None and 'LDS_MEMORY' in work.completion
             and work.issue is not None and 'LDS_MEMORY' in work.issue)
+
+
+def _scalar_lds_read(hw, op, work):
+    pointer = op.operands[0].producer if plain_load(op) else None
+    return _explicit_lds_read(work) and (
+        work.uniform_lds_packet or
+        pointer is not None and work.outputs == tuple(v.uid for v in op.results)
+        and literal_lds_read_address(hw, pointer) is not None)
 
 
 def _implicit_scratch_packet(work):
@@ -350,8 +354,8 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
 
     A CTA with more waves than SIMD slots time-shares those slots. Keeping
     each wave's production/consumption chain lets a ready wave issue while
-    its sibling waits. Literal scalar LDS reads, the published scalar result
-    of a reduction, and a proved same-word atomic can supply waves separately.
+    its sibling waits. Homogeneous local loads, literal scalar LDS reads,
+    published reductions and proved same-word atomics can supply waves separately.
     Their bank work and complete LGKM join remain visible to publication,
     memory hazards and control. Collective issue phases are useful even for one wave: another
     resident CTA may use the other port.
@@ -362,8 +366,10 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
     if (not time_shared and not any(op.opcode in ('tt.scan', 'tt.reduce', 'tt.atomic_rmw') or
                                     (waves > 1 and op.opcode == 'tt.dot') for op in operations.values())
             and not any(w.wave_memory_release is not None or
-                        (w.scratch_end and w.source_lowering is not None and
-                         getattr(w.source_lowering[1], 'layout_scratch_wave_read', False)) for w in walk(nodes))):
+                        (w.source_lowering is not None and (
+                            w.scratch_end and getattr(w.source_lowering[1], 'layout_scratch_wave_read', False)
+                            or waves > 1 and getattr(w.source_lowering[1], 'local_load_wave_read', False)))
+                        for w in walk(nodes))):
         return nodes
     # Whole completion can stand for identical per-wave requests at cnt(0).
     # A partial wait would require distinct outstanding queues, which this
@@ -521,15 +527,17 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             if fixed_state and not getattr(hw, 'source_wave_dispatch', False):
                 recipe = ()
             published = _published_scratch_read(op, work, out[-2] if len(out) > 1 else None)
+            local_load = (waves > 1 and op.opcode == 'ttg.local_load'
+                          and getattr(plan, 'local_load_wave_read', False) and _explicit_lds_read(work))
             scratch_store = bool(previous and work.scratch_begin
                                  and _published_scratch_store(op, work, body, position, operations))
             matrix = (waves > 1 and op.opcode == 'tt.dot' and plan is not None
                       and (time_shared or previous or not scratch_inputs.isdisjoint(work.outputs))
                       and matrix_mode(hw, work) is not None)
-            if not (time_shared or recipe or follows_atomic or published or scratch_store
+            if not (time_shared or recipe or follows_atomic or published or local_load or scratch_store
                     or follows_reduction or follows_load or matrix):
                 continue
-            read = published or _scalar_lds_read(hw, op, work)
+            read = published or local_load or _scalar_lds_read(hw, op, work)
             lds_payload = read or scratch_store
             if not lds_payload and (work.memory or work.reads or work.writes or work.shared_allocations
                                     or not (matrix or _wave_local(hw, op, work))):
@@ -542,7 +550,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
             wave_issue = dict(issue, LDS_MEMORY=work.issue['LDS_MEMORY'] / waves) if lds_payload else issue
             completion = {'LDS_MEMORY': work.completion['LDS_MEMORY'] / waves} if lds_payload else None
             stages = collective_steps(work, waves, issue, recipe) if recipe else None
-            if not (time_shared or stages or follows_atomic or published or scratch_store
+            if not (time_shared or stages or follows_atomic or published or local_load or scratch_store
                     or follows_reduction or follows_load or matrix):
                 continue
             last_shuffle = max((k for k, (_, port, _, _) in enumerate(stages or ()) if port == 'LGKM'), default=-1)
@@ -579,7 +587,7 @@ def expose_wave_frontiers(hw, nodes, evidence, simds):
                     atomic_results.update(work.outputs)
                 if published or follows_reduction:
                     reduction_results.update(work.outputs)
-                if follows_load:
+                if local_load or follows_load:
                     load_results.update(work.outputs)
                 evidence.append((work.source, waves, bool(previous)))
         return out

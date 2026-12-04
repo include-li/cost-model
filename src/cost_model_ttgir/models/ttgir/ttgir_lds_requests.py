@@ -49,7 +49,7 @@ def append_packet(queue, packet, count=1):
         queue.append((packet, count))
 
 
-def issue_bursts(hw, kind, bursts, notes=''):
+def issue_bursts(hw, kind, bursts, notes='', *, measure_short_read=False):
     from .ttgir_hardware import Plan
     out = Plan()
     clocks = defaultdict(float)
@@ -69,6 +69,12 @@ def issue_bursts(hw, kind, bursts, notes=''):
         out.geometry.append({'lds_request_burst': {'primitive': opcode, 'requests_per_wave': count,
                             'issuing_waves': list(owners), 'active_phase_degrees': profile,
                             'bank_conflict': factor, 'completion_paid_once': True}})
+    if measure_short_read and kind == 'lds_load' and len(bursts) == 1 and hw.p.target == 'hip:gfx936':
+        burst, count = bursts[0]
+        if (burst.opcode == 'ds_read_b128' and burst.owners == tuple(range(hw.p.warps))
+                and burst.phases and all(degree == 1 for degree in burst.phases)):
+            from .lds_broadcast_calibration import apply_conflict_free_b128_price
+            apply_conflict_free_b128_price(hw.cal, out, hw.p.warps, count)
     out._issue_scope_ready = True
     return out
 

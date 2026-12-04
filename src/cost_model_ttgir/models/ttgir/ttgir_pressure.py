@@ -1,8 +1,7 @@
 """A bounded TTGIR packed-register materialization witness.
 
 Each straight-line region has its own packed working set. Loop-carried data
-and hoisted lane-index tables enter it as live inputs. Other address
-expressions remain rematerializable in the source witness.
+and captured or hoisted lane-index tables enter it as live inputs.
 """
 from collections import defaultdict, deque
 from dataclasses import dataclass
@@ -104,16 +103,16 @@ def packed_register_trace(operations, sizes, capacity, live_inputs=(), resident_
     return result
 
 
-def _straight_line_regions(region):
+def _straight_line_regions(region, loop_body=False):
     if len(region.blocks) > 1:
         return
     structured = [op for op in region.operations if op.regions and op.opcode not in ('tt.reduce', 'tt.scan')]
     if not structured:
-        yield region
+        yield region, loop_body
     for op in structured:
         if op.opcode in ('scf.for', 'scf.while', 'scf.if'):
             for child in op.regions:
-                yield from _straight_line_regions(child)
+                yield from _straight_line_regions(child, op.opcode in ('scf.for', 'scf.while'))
 
 
 def can_trace_pressure(program):
@@ -127,6 +126,23 @@ def loop_index_ranges(region, repeated=False):
             yield from op.results
         for child in op.regions:
             yield from loop_index_ranges(child, repeated or op.opcode in ('scf.for', 'scf.while'))
+
+
+def captured_loop_indices(program, root, free_alias):
+    """Integer tables already materialized before a repeated body."""
+    for region, loop_body in _straight_line_regions(program.root):
+        if not loop_body:
+            continue
+        definitions = {root(value.uid) for value in region.arguments}
+        definitions.update(root(value.uid) for op in region.operations if not free_alias(op)
+                           for value in op.results)
+        uses = {root(value.uid) for op in region.operations for value in op.operands}
+        for uid in uses - definitions:
+            value = program.values[uid]
+            producer = value.producer
+            if (producer is not None and producer.opcode in PACKED_ARITH and value.typ.shape
+                    and value.typ.element.startswith('i') and value.typ.bits > 1):
+                yield value
 
 
 def allocate_index_slots(index_words, uses, available):
@@ -156,7 +172,7 @@ def pressure_trace(program, root, sizes, capacity, free_alias, index_slots=None)
     if index_slots:
         sizes = {**sizes, **{uid: words for uid, (words, _) in index_slots.items()}}
     traces = {}
-    for region in _straight_line_regions(program.root):
+    for region, _ in _straight_line_regions(program.root):
         operations = [op for op in region.operations if not free_alias(op)]
         traces.update(_trace_region(region, operations, root, sizes, capacity, materialized, resident_indices))
     return traces
@@ -172,6 +188,9 @@ def _trace_region(region, operations, root, sizes, capacity, materialized, resid
         imported = _payload_roots(op.operands, root, sizes) & materialized
         live_inputs.update(imported - written)
         written.update(root(v.uid) for v in op.results)
+    used_indices = {root(value.uid) for op in operations for value in op.operands} & resident_indices.keys()
+    resident_indices = {uid: resident_indices[uid] for uid in used_indices}
+    live_inputs.difference_update(resident_indices)
     tracked = set(live_inputs) | resident_indices.keys()
     for op in operations:
         # Conversion/arithmetic of a packed data payload can stay live

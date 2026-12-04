@@ -4,7 +4,9 @@ from types import SimpleNamespace
 
 from cost_model_ttgir.core.hardware_contract import GFX936
 from cost_model_ttgir.core.source import scalar_narrow_load
-from cost_model_ttgir.models.ttgir.ttgir_pressure import SpillEvent, packed_register_trace, pressure_trace, width_adjusted_trace
+from cost_model_ttgir.models.ttgir.ttgir_pressure import (
+    SpillEvent, captured_loop_indices, packed_register_trace, pressure_trace, width_adjusted_trace,
+)
 
 
 class TTGIRPressure(unittest.TestCase):
@@ -21,6 +23,29 @@ class TTGIRPressure(unittest.TestCase):
         accesses = [(10, (1,), ()), (11, (1,), ())]
         trace = packed_register_trace(accesses, {1: 3}, 4, resident_indices={1: 1})
         self.assertEqual(trace, {10: SpillEvent(reloads=((1, 2),)), 11: SpillEvent(reloads=((1, 2),))})
+
+    def test_captured_index_table_only_charges_regions_that_use_it(self):
+        typ = SimpleNamespace(shape=(128,), pointer=False, element='i64', bits=64, storage='register')
+        index, alias, other = (SimpleNamespace(uid=uid, typ=typ) for uid in range(1, 4))
+
+        def op(uid, opcode, operands=(), results=(), regions=()):
+            return SimpleNamespace(uid=uid, opcode=opcode, operands=operands, results=results, regions=regions)
+
+        def region(*operations):
+            return SimpleNamespace(blocks={}, arguments=(), operations=operations)
+
+        index.producer = op(10, 'arith.muli', results=(index,))
+        view = op(11, 'tt.broadcast', operands=(index,), results=(alias,))
+        use = op(12, 'tt.load', operands=(alias,))
+        sibling = region(op(13, 'tt.load', results=(other,)), op(14, 'tt.store', operands=(other,)))
+        program = SimpleNamespace(values={value.uid: value for value in (index, alias, other)},
+                                  root=region(index.producer, op(15, 'scf.for', regions=(region(view, use),)),
+                                              op(16, 'scf.for', regions=(sibling,))))
+        root = lambda uid: index.uid if uid == alias.uid else uid
+        free_alias = lambda operation: operation.opcode == 'tt.broadcast'
+        self.assertEqual(list(captured_loop_indices(program, root, free_alias)), [index])
+        trace = pressure_trace(program, root, {1: 3, 3: 4}, 4, free_alias, index_slots={1: (3, 1)})
+        self.assertEqual(trace, {use.uid: SpillEvent(reloads=((1, 2),))})
 
     def test_independent_ushort_lds_destinations_are_full_registers(self):
         value = SimpleNamespace(typ=SimpleNamespace(shape=(64,), bytes=2))
