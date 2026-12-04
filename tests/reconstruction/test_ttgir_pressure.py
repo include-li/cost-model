@@ -14,9 +14,13 @@ class TTGIRPressure(unittest.TestCase):
 
     def test_hoisted_index_reloads_when_consumed_after_eviction(self):
         accesses = [(10, (), (2,)), (11, (2,), ()), (12, (1,), ())]
-        trace = packed_register_trace(accesses, {1: 3, 2: 3}, 4,
-                                      live_inputs=(1,), retained_indices=(1,))
+        trace = packed_register_trace(accesses, {1: 3, 2: 3}, 4, resident_indices={1: 3})
         self.assertEqual(trace, {12: SpillEvent(reloads=((1, 2),))})
+
+    def test_spilled_index_words_keep_their_backing_at_each_use(self):
+        accesses = [(10, (1,), ()), (11, (1,), ())]
+        trace = packed_register_trace(accesses, {1: 3}, 4, resident_indices={1: 1})
+        self.assertEqual(trace, {10: SpillEvent(reloads=((1, 2),)), 11: SpillEvent(reloads=((1, 2),))})
 
     def test_independent_ushort_lds_destinations_are_full_registers(self):
         value = SimpleNamespace(typ=SimpleNamespace(shape=(64,), bytes=2))
