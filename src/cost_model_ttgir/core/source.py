@@ -237,6 +237,7 @@ class SourceModel(TTGIRProgramModel):
 
 
 class Inference(HardwareInference):
+    bind_vmem_return_geometry = True
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.eval.static_memory = bind_static_memory(self.instance)

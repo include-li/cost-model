@@ -811,7 +811,7 @@ class HardwareInference:
             part._issue_scope_ready = True
             issued_positions += 1; out.add(part,serial=False); out.geometry.append(geom)
             packet = {'register_group':reg,'vector_elements':vector,'plan':part}
-            if kind == 'vmem_load':
+            if kind == 'vmem_load' and getattr(self, 'bind_vmem_return_geometry', False):
                 packet['return_geometry'] = VmemReturnGeometry(
                     primitive, width, condition, tuple(geom['waves']) if physical_packets else (),
                     issue_only_waves, issued, phase_tail, bool(raw_buffer_admission))
