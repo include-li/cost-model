@@ -1099,7 +1099,16 @@ class HardwareInference:
         # Pinned TargetUtils classifies gfx936 as CDNA3; TargetInfo::warpReduce
         # overrides generic XOR for a full-wave single-combiner reduction.
         full_wave=single and lane_reduce==64 and self.p.target=='hip:gfx936'
-        if full_wave:
+        lane_positions = [bit for bit, basis in enumerate(ll.bases[1]) if basis[axis]]
+        row_dpp = None
+        if (getattr(self.cal, 'packet_geometry', False) and self.p.target == 'hip:gfx936'
+                and self.backend_scenario == 'separate_dpp' and single and typ.element == 'f32'
+                and combiner[0].opcode == 'arith.addf' and lane_positions and lane_positions[-1] < 4):
+            from .ttgir_lowering import row_dpp_reduction
+            row_dpp = row_dpp_reduction(self, lane_positions, outputs)
+        if row_dpp is not None:
+            stage(row_dpp)
+        elif full_wave:
             # LLVM GCNDPPCombine folds a single-use bound-zero move with
             # all row/bank masks into the f32 add. HCU emits these masks
             # for the four row shifts and BCAST31. BCAST15 keeps an old
@@ -1111,7 +1120,6 @@ class HardwareInference:
                 stage(self.dpp_combine(combiner,outputs,fusion_allowed=fuse,pinned_form=pinned))
             stage(self.primitive('v_readlane_b32','valu',outputs,notes='Pinned CDNA full-wave DPP reduction broadcasts the last lane with ReadlaneOp.'))
         elif lane_bits:
-            lane_positions=[bit for bit,basis in enumerate(ll.bases[1]) if basis[axis]]
             for bit in reversed(lane_positions):
                 stride=1<<bit
                 if stride>=16:
@@ -1130,7 +1138,7 @@ class HardwareInference:
         warp_plan = out
         if local_fold is not None:
             out = Plan().add(local_fold).add(warp_plan)
-        if legal:
+        if legal and row_dpp is None:
             # ReduceOpToLLVM's per-thread combine and TargetInfo's warp
             # shuffle each reduce one independent output at a time. Protect
             # the full SSA result and cross-wave publication below; do not

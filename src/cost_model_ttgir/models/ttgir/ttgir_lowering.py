@@ -50,6 +50,59 @@ def serial_components(plan, count):
     return ComponentCircuit(tuple(instructions), count, len(instructions) - 1)
 
 
+def row_dpp_reduction(hw, positions, outputs):
+    """Price one retained XOR reduction chain and reuse its DPP destination.
+
+    Utility.cpp ties the old destination to each update. ReduceOpToLLVM
+    lowers one accumulator at a time, so a seed preserves the unshuffled
+    input for the add. A ROW SHR/SHL pair uses the first result as the
+    second update's old destination.
+    """
+    from .ttgir_hardware import Plan
+
+    table = 'wave_cross_lane/wave_summary.csv'
+    lookup = getattr(hw.cal, 'rows', None)
+    if lookup is None:
+        return None
+    rows = lookup(table, category='combo', instruction='valu_dpp_valu',
+                  pattern='quad_xor1', streams=1, waves=1)
+    if len(rows) != 1:
+        return None
+    elapsed = hw.cal.number(rows[0], 'ticks_per_instruction')
+    if elapsed is None or elapsed <= 0:
+        return None
+
+    seed = hw.primitive('v_mov_b32', 'valu', len(positions) * outputs,
+                        notes='Preserve the input for the combine while seeding a tied DPP destination.')
+    updates = sum(1 if bit < 2 else 2 for bit in positions)
+    routing = hw.primitive('v_mov_b32_dpp', 'shuffle', updates * outputs,
+                           notes='One quad update or two dependent, complementary ROW updates.')
+    combine = hw.primitive('v_add_f32', 'valu', len(positions) * outputs,
+                           notes='Use the original value and the routed destination.')
+    add = hw.primitive('v_add_u32', 'valu', operands='v0, v0, 1')
+    xor = hw.primitive('v_xor_b32', 'valu', operands='v0, 0x9e3779b9, v0')
+    if any(plan.unknown or len(plan.lookups) != 1 for plan in (seed, routing, combine, add, xor)):
+        return None
+
+    seed_price, route_price, add_price = (plan.lookups[0]['price'] for plan in (seed, routing, combine))
+    # The dependent DPP probe subtracts its explicit s_nop. The combo probe
+    # retains the dependent VALU -> DPP -> VALU spacing once per sequence.
+    gap = elapsed - add.latency - route_price['latency'] - xor.latency
+    if not math.isfinite(gap) or gap <= 0:
+        return None
+    completion = (len(positions) * (seed_price['latency'] + add_price['latency'])
+                  + updates * (route_price['latency'] + gap))
+    # The next component can overwrite the routed temporary after the last
+    # add issues. Its destination writes back on its own result clock.
+    period = completion - add_price['latency'] + add_price['interval']
+    plan = Plan().add(seed).add(routing).add(combine)
+    plan.latency = (outputs - 1) * period + completion
+    plan.geometry.append({'row_dpp_reduction': {'outputs_per_wave': outputs, 'updates_per_output': updates,
+                                              'vgpr_wait_ticks': gap, 'repeat_ticks': period,
+                                              'completion_ticks': completion, 'reference': table}})
+    return plan
+
+
 class ScalarCircuit:
     def __init__(self,hardware,count,waves, *, uses_fixed_wave_state=False):
         self.hw=hardware;self.count=count;self.waves=waves;self.nodes=[]
