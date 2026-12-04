@@ -42,6 +42,28 @@ class CompilerComponentCSETests(unittest.TestCase):
         self.assertEqual(h.compiler_component_groups(self.value(h,'%data')),2)
         self.assertEqual(h.compiler_component_groups(self.value(h,'%exp')),2)
 
+    def test_wide_global_gep_reuses_address_components(self):
+        body = '''    %r = tt.make_range {start = 0 : i32, end = 256 : i32} : tensor<256xi32, #b>
+    %n0 = tt.splat %n : i32 -> tensor<256xi32, #b>
+    %offset = arith.addi %n0, %r : tensor<256xi32, #b>
+    %base = tt.splat %p : !tt.ptr<i32> -> tensor<256x!tt.ptr<i32>, #b>
+    %address = tt.addptr %base, %offset : tensor<256x!tt.ptr<i32>, #b>, tensor<256xi32, #b>
+    %data = tt.load %address : tensor<256x!tt.ptr<i32>, #b>
+    hcug.buffer_store %data, %out[%r] : tensor<256xi32, #b>
+    tt.return'''
+        for offset, expected in (
+                ('%offset', ['v_ashrrev_i32', 'v_lshlrev_b64', 'v_add_co_u32', 'v_addc_co_u32']),
+                ('%r', ['v_add_u32'])):
+            with self.subTest(offset=offset):
+                h = self.hardware(body.replace('%base, %offset', f'%base, {offset}'), sizes={'n': 1024})
+                address = self.value(h, '%address').producer
+                plan = h.plan(address)
+                self.assertEqual([row['primitive'] for row in plan.lookups], expected)
+                if offset == '%offset':
+                    self.assertEqual([row['inferred_instructions_per_wave'] for row in plan.lookups], [1.] * 4)
+                    load = self.value(h, '%data').producer
+                    self.assertTrue(all(row['primitive'] not in expected for row in h.plan(load).lookups))
+
     def test_dynamic_signed_loop_bound_does_not_prove_nonnegative_dividend(self):
         body=self.quotient_body().replace('to %end step','to %n step')
         h=self.hardware(body,sizes={'n':1024})

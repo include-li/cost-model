@@ -129,6 +129,8 @@ gfx936 行内 FP32 加法规约使用 HCU 的逐分量 XOR 降法。对保留 DP
 
 gfx936 普通 32 位掩码全局读在 lowering 的分支合流中为关闭的 lane 保留零值。对有 lane 依赖、编译期未常真的谓词，结果每个 dword 的预置进入同一发射计划，保留访存包和缓存行账目。对直接窄化为 MMAC F16 输入布局的分量，每两项需要一次寄存器打包。 [掩码读 lowering](../../third_party/hcu/lib/TritonHCUGPUToLLVM/MaskedOpsToLLVM.cpp) · [MMAC lowering](../../third_party/hcu/lib/TritonHCUGPUToLLVM/DotOpToLLVM/MMAC.cpp)
 
+对共同基址上随 lane 变化、编译期无范围的有符号 i32 全局地址索引，LLVM GEP 先扩展符号，再按元素字节数缩放，最后用带进位的两步加法形成指针。GLOBAL 的 SGPR 基址形式只接收零扩展的 VGPR 字节偏移。沿用 SSA 已证明的寄存器分组，将地址工作在 `tt.addptr` 计一次。捕获尺寸和访存掩码不作为选用窄地址形式的 lowering 证明。 [GEP lowering](../../lib/Conversion/TritonGPUToLLVM/ElementwiseOpToLLVM.cpp)
+
 寄存器压力在可追踪的单块控制区域内计价。循环携带的数据与外围已物化且在本区域读取的数据都作为活跃输入。写回同一 storage root 时令旧 spill backing 失效。栈访问进入区域自己的 VMEM、通道和 SSA 时钟，循环按已证明的次数重复，分支按可行路径合成。该调度是在 256 个普通 VGPR 名称内的打包物化见证，实际机器分配和 private segment 大小仍由 HCU 后端决定。
 
 循环内的 lane 或 warp 相关范围表按布局展开为入环时可复用的索引。循环外已经生成、在循环体中反复读取的 lane 相关整数表也参与分配，零指令视图共用同一个表。在单 CTA 的满载 SIMD 上，单 wave 寄存器预算取架构命名空间与该 SIMD 可分寄存器数的较小值。先给整段程序的打包数据峰值留出空间，再按源引用次数分配索引驻留槽位。索引表在使用它的控制区域占用寄存器或 backing，每次使用未驻留的字时计私有重载。

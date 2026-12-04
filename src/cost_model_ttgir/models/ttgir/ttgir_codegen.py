@@ -1,5 +1,37 @@
 """Compile-visible register grouping for ordinary arithmetic lowering."""
 from .linear_layout import projected_owner_pairs
+from .ttgir_ir import parse_type
+
+
+def wide_global_gep(hw, operation):
+    """Infer the address chain for a lane-varying signed i32 GEP.
+
+    LLVM sign-extends the element index before scaling it. A global request
+    with an SGPR base accepts a zero-extended byte offset, so it cannot
+    encode the general signed i32 case. Use static proofs only: a captured
+    positive stride or an active mask does not narrow the GEP in the IR.
+    """
+    pointer = operation.results[0].typ
+    if hw.p.target != 'hip:gfx936' or pointer.address_space != 1 or not pointer.shape:
+        return ()
+    base, offset = operation.operands
+    if offset.typ.element != 'i32' or offset.typ.shape != pointer.shape:
+        return ()
+    if not hw.symbolic.compile_facts.no_coordinate_bounds(offset):
+        return ()
+    from .runtime_estimates import coordinate_axes
+    axes = coordinate_axes(offset, hw.p)
+    if not any(any(basis[axis] for axis in axes) for basis in hw.layout(pointer).bases[1]):
+        return ()
+    if coordinate_axes(base, hw.p):
+        # A divergent base may already represent a wide address or admit a
+        # different reassociation. Keep the existing generic address cost.
+        return ()
+    size = parse_type(pointer.pointee).bytes
+    if size not in (1, 2, 4, 8, 16):
+        return ()
+    scale = ('v_lshlrev_b64',) if size > 1 else ()
+    return ('v_ashrrev_i32', *scale, 'v_add_co_u32', 'v_addc_co_u32')
 
 
 def predicate_components(hw,value):
