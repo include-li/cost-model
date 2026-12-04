@@ -1,11 +1,14 @@
 """Raw primitive probes: no layout pool, timing labels, or backend input."""
 import unittest
+from types import SimpleNamespace
 
 from cost_model_ttgir.models.lds_wave_cohorts import derive_wave_cohorts, matching_wave_cohort
+from cost_model_ttgir.models.ttgir.lds_broadcast_calibration import apply_conflicted_b128_price
+from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
-def probe(waves, start, finish):
-    for n, increment in ((8, start), (16, finish)):
+def probe(waves, start, finish, short=()):
+    for n, increment in (*short, (8, start), (16, finish)):
         for w in range(waves):
             for mode in ('control', 'test'):
                 yield dict(N=n, waves=waves, wave=w, mode=mode,
@@ -46,3 +49,22 @@ class ConcurrentLDS(unittest.TestCase):
         d = self.evidence()
         d['ops'][0]['statistics'].pop(6)
         self.assertNotIn(('ds_read_b64', 1), derive_wave_cohorts(d))
+
+    def test_short_b128_preserves_the_measured_completion_and_enqueue_work(self):
+        evidence = self.evidence()
+        evidence['ops'].append({
+            'verified': True, 'opcode': 'ds_read_b128', 'nominal_bank_degree': 2,
+            'statistics': [*probe(1, 200, 408, ((1, 28), (2, 48), (4, 96))),
+                           *probe(4, 568, 1164, ((1, 64), (2, 132), (4, 276)))],
+        })
+        curves = derive_wave_cohorts(evidence)
+        profile = curves['ds_read_b128', 2]
+        self.assertEqual(profile.short_read(2), (40., 76., 156.))
+        self.assertIsNone(profile.short_read(8))
+        cal = SimpleNamespace(source_lds_short_read=lambda op, degree: curves.get((op, degree)))
+        plan = Plan(demand={'LGKM': 16., 'LDS_MEMORY': 170.},
+                    issue_demand={'LGKM': 16., 'LDS_MEMORY': 170.})
+        self.assertTrue(apply_conflicted_b128_price(cal, plan, 2, 2, 4))
+        self.assertEqual(plan.demand['LGKM'], 16.)
+        self.assertEqual(plan.demand['LDS_MEMORY'] + plan.lds_completion_tail, 156.)
+        self.assertEqual(plan.latency, 96.)

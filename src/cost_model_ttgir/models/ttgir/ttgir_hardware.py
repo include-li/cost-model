@@ -532,6 +532,15 @@ class HardwareInference:
         from ..memory_service import (PacketTraffic, Traffic, active_compute_units, attach, bounded_access_footprint,
                                       packet_factors, packet_frontier)
         physical_packets = getattr(self.cal, "packet_geometry", False) and not is_lds and not atomic
+        flat_seed = False
+        if (physical_packets and self.p.target == 'hip:gfx936' and op.opcode == 'tt.load'
+                and typ.bits == 32 and mask is not None and mask.typ.shape == typ.shape):
+            from .predicate_estimates import uniform_compile_literal
+            from .runtime_estimates import coordinate_axes
+            axes = coordinate_axes(mask, self.p)
+            flat_seed = (any(any(basis[axis] for axis in axes) for basis in ll.bases[1])
+                         and (len(op.operands) == 2 or
+                              uniform_compile_literal(self.symbolic, op.operands[2]) == (True, 0.)))
         from .memory_access import default_cache
         raw_buffer_admission = (getattr(self.cal, 'raw_buffer_admission', None)
                                 if op.opcode in ('hcug.buffer_load', 'hcug.buffer_store') and self.p.target == 'hip:gfx936'
@@ -777,6 +786,14 @@ class HardwareInference:
                     address_setup = self.primitive('v_cndmask_b32','valu',1,waves=issued+len(issue_only_waves),notes='Pinned HCU buffer emitter masks byte offsets with a select to the OOB sentinel; one select per vector request.')
                     part = Plan().add(address_setup).add(part)
                     geom['inferred_buffer_offset_predication'] = True
+            elif flat_seed and any(state in ('known_false', 'unresolved') for state in request_key[1]):
+                # The masked flat-load merge supplies the false vector from
+                # a seeded physical destination. Buffer OOB returns zero on
+                # its own and uses the independent offset rule above.
+                address_setup = self.primitive('v_mov_b32', 'valu', vector, waves=issued,
+                                               notes='Seed each dword of the masked HCU global load result.')
+                part = Plan().add(address_setup).add(part)
+                geom['global_load_passthrough_dwords'] = vector
             # Independent memory requests overlap; retain a single tail plus
             # the issue/drain span, not sum(request latency).
             from .ttgir_issue_scope import assign_work
@@ -1569,7 +1586,17 @@ class HardwareInference:
                 from .ttgir_lowering import bf16_narrow
                 return bf16_narrow(self,count,waves)
             key = 'v_cvt_f32_f16' if code in ('arith.extf','arith.uitofp') else 'v_cvt_f16_f32'
-            out.add(self.primitive(key,'conversion',count,waves=waves)); return out
+            out.add(self.primitive(key,'conversion',count,waves=waves))
+            if (self.p.target == 'hip:gfx936' and code == 'arith.truncf'
+                    and source_type == 'f32' and typ.element == 'f16' and count >= 2 and count % 2 == 0
+                    and 'ttg.dot_op<' in self.p.layouts.raw(typ.layout)):
+                operand = self.p.layouts.fields(typ.layout)
+                matrix = self.p.layouts.fields(operand.get('parent', ''))
+                if (operand.get('kWidth') == 4 and matrix.get('version') == 3
+                        and matrix.get('mmacLayout') == 1 and matrix.get('instrShape') == [16, 16, 16]):
+                    out.add(self.primitive('v_pack_b32_f16', 'valu', count / 2, waves=waves,
+                                           notes='HCU groups narrowed FP16 K components into MMAC source dwords.'))
+            return out
         if code in ('arith.addf','arith.subf','arith.mulf','arith.maxnumf','arith.minnumf'):
             from .ttgir_codegen import contiguous_narrow_pair
             packed = typ.element == 'f32' and bool(typ.shape) and count >= 2 and contiguous_narrow_pair(self,op)
