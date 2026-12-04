@@ -189,6 +189,7 @@ class Loop:
     carried: tuple = ()  # (body argument, initial value, yielded value, result)
     source: object = None
     private_read_frame: str | None = None  # exact repeat coordinate, not a latency parameter
+    control_site: int | None = None  # source operation with one symbolic iteration template
 
 
 @dataclass
@@ -538,7 +539,7 @@ class Schedule:
         # SSA temporaries are rebuilt once and never grow with the trip count.
         inputs = [self.control]
         keys = [('control', None), ('finish', None), ('barrier_finish',None), ('pc',None)]
-        scope_key = 'scope', id(loop)
+        scope_key = 'scope', id(loop.body)
         scope = self.loop_facts.get(scope_key)
         if scope is None:
             effects = tuple(walk(loop.body))
@@ -558,7 +559,7 @@ class Schedule:
                         used.update(item.inputs)
 
             inputs_of(loop.body)
-            scope = loop, resources(loop.body), locals_, atomics, used
+            scope = loop.body, resources(loop.body), locals_, atomics, used
             if len(self.loop_facts) < 256:
                 self.loop_facts[scope_key] = scope
         _, ports, local_memory, local_atomics, used = scope
@@ -577,7 +578,8 @@ class Schedule:
         external = {key: value for key, value in self.values.items() if key not in carried and key in used}
         keys.extend(('external', key) for key in external)
         inputs.extend(external.values())
-        transfer_key = 'transfer', id(loop), tuple(keys), tuple(self.limits.items())
+        recurrence = tuple((arg, value) for arg, _, value, _ in loop.carried)
+        transfer_key = 'transfer', id(loop.body), recurrence, tuple(keys), tuple(self.limits.items())
         cached = self.loop_facts.get(transfer_key)
         if cached is None:
             body = Schedule(self.limits, alias_facts=self.alias_facts, loop_facts=self.loop_facts)
@@ -597,7 +599,7 @@ class Schedule:
                     output = carried[key][1] if kind == 'values' else key
                     transfer.append(getattr(body, kind).get(output, {index: 0.}))
             if len(self.loop_facts) < 256 and sum(map(len, transfer)) <= 4096:
-                self.loop_facts[transfer_key] = loop, transfer
+                self.loop_facts[transfer_key] = loop.body, transfer
         else:
             transfer = cached[1]
         output = repeat(transfer, inputs, loop.count)

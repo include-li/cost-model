@@ -5,6 +5,7 @@ from ..execution import selection_only
 from .algebra import walk, work_totals
 from .calendar import ReplayPreparation, prepare_cu_replay
 from .source_device_packets import device_stream, expose_packets, packet_variants, used_packets
+from .source_fixed_control import specialize_control_paths
 from .source_grid import compose, fixed_case_memory_service, resident_capacity
 from .source_stream_feed import apply_feed
 from ..models.resource_scopes import SIMD_RESOURCES
@@ -29,7 +30,7 @@ def scheduling_comparison(domains, totals, blocks, placement, hbm):
 
 
 def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=True, placement=None,
-                 fair_hbm_ingress=False, fixed_case_visits=None):
+                 fair_hbm_ingress=False, fixed_case_visits=None, fixed_case_paths=None):
     """Return the effective domain work, cost, and the two clock witnesses.
 
     A capacity bound is not a heat or arrival-order proof. Every launch
@@ -87,10 +88,15 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         preparation = ReplayPreparation(placement, expose_loops=True, hbm_scale=min(blocks, units))
     compact_control = reason == 'opaque_control'
     recurrent_window = False
+    local_domains = domains
     if compact_control:
-        condensed, detail = expose_packets(domains, deferred=True, compact_circuits=True)
+        if blocks_per_cu == 1 and len(domains) == 1 and fixed_case_paths:
+            paths = specialize_control_paths(domains[0][0], fixed_case_paths)
+            if paths is not None:
+                local_domains = paths
+        condensed, detail = expose_packets(local_domains, deferred=True, compact_circuits=True)
         variants = (condensed, None, detail, variants[3])
-        if placement is not None and 1 < blocks <= units and len(domains) == 1:
+        if placement is not None and 1 < blocks <= units and len(local_domains) == len(domains) == 1:
             shape = preparation.describe(domains[0][0], refinement=False)
             recurrent_window = shape.opaque > 0 and shape.opaque == shape.recurrent_hbm_scopes
             if recurrent_window:
@@ -102,9 +108,11 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
     expanded, reduced, packets, retained = variants
     run_local, local_proof = prepare_cu_replay(
         expanded, blocks_per_cu, resident, expose_loops=True, placement=placement,
-        coarse_domains=domains if packets['source_packet_events'] else None, without_wave_values=reduced,
+        coarse_domains=local_domains if packets['source_packet_events'] else None, without_wave_values=reduced,
         preparation=preparation)
     local_proof.update(used_packets(local_proof, packets, retained))
+    if local_domains is not domains:
+        local_proof['fixed_control_paths'] = len(local_domains)
     if compact_control:
         local_proof['local_component_circuits'] = 'whole'
     # The local replay anchors the complete isolated cold RAW after byte
@@ -153,10 +161,12 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         proof['replay_choice']['hbm_service_scene'] = 'sustained per-CU share'
     if compact_control:
         proof['replay_choice']['local_component_circuits'] = 'whole'
+    if local_domains is not domains:
+        proof['replay_choice']['fixed_control_paths'] = len(local_domains)
     active_guard = (device.get('reason_code') == 'opaque_control'
                     and local_proof.get('opaque_control_scopes') == 0)
     if winner == 'local' and (refill_envelope or active_guard or budget_share):
-        comparison = scheduling_comparison(expanded, totals, blocks, placement,
+        comparison = scheduling_comparison(expanded if local_domains is domains else domains, totals, blocks, placement,
                                           proof['grid_memory_service_ticks'].get('MEMORY_HBM', 0.))
         if comparison is not None:
             proof['replay_choice']['scheduling_comparison'] = comparison
