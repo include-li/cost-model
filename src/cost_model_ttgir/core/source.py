@@ -52,6 +52,7 @@ from .source_prefetch import (layout_prefetch_body, retime_entry_addresses, reti
                               retime_loop_entries)
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
+from .source_fixed_control import LoopVisits, MAX_REPLAY_PATHS, loop_segments
 from .source_loop_control import retained_for_control, synchronous_tensor_recurrence
 from .control import condition, flow, loop_bindings, incoming_values, prepare_loop_bindings
 from .source_grid import AccessWindow, resident_capacity
@@ -91,14 +92,19 @@ def check_control(program, instance, grid):
     branch_outcomes = {}
     collect = False
     nested_series = False
+    retain_paths = True
 
-    def walk(region, ev, repetitions=1):
-        nonlocal nested_series
+    def walk(region, ev, repetitions=1, path=None):
+        nonlocal nested_series, retain_paths
         if len(region.blocks)>1:
+            if collect:
+                retain_paths = False
             _,_,_,reachable,_,_=flow(region,ev)
             operations=[op for block in region.blocks if block in reachable for op in region.blocks[block]]
         else:operations=region.operations
         for op in operations:
+            if not retain_paths:
+                path = None
             if collect:
                 visits[op.uid] += repetitions
             predicate = None
@@ -124,6 +130,8 @@ def check_control(program, instance, grid):
                     elif not prior or count > prior[0]:
                         envelope[op.uid] = (count, bounds)
                 if count == 0:
+                    if path is not None:
+                        path.append(LoopVisits(op.uid, ()))
                     continue
                 if count is not None:
                     if any(child_op.opcode in ('scf.for', 'scf.while')
@@ -132,28 +140,39 @@ def check_control(program, instance, grid):
                         if resolved is not None:
                             if collect:
                                 nested_series = True
+                            iterations = [] if path is not None else None
                             for i, bindings in enumerate(resolved.states):
                                 child_ev = ev.fork(bindings, ev.evaluation_epoch+((op.uid, 'control', i),))
+                                children = [] if iterations is not None else None
                                 for child in op.regions:
-                                    walk(child, child_ev, repetitions)
+                                    walk(child, child_ev, repetitions, children)
+                                if children is not None:
+                                    iterations.append(tuple(children))
+                            if iterations is not None and retain_paths:
+                                path.append(LoopVisits(op.uid, loop_segments(iterations)))
                             continue
                     bindings,bounds,_=loop_bindings(program,op,ev,count,proof)
                     child_ev=ev.fork(bindings,ev.evaluation_epoch+((op.uid,'control'),))
                     child_ev.symbol_bounds=bounds
+                    children = [] if path is not None else None
                     for child in op.regions:
-                        walk(child, child_ev, repetitions * count)
+                        walk(child, child_ev, repetitions * count, children)
+                    if children is not None and retain_paths:
+                        path.append(LoopVisits(op.uid, ((count, (tuple(children),)),)))
                     continue
             if op.opcode == 'scf.if' and predicate is not None:
                 value = condition(predicate,ev)
                 if collect and branch_outcomes.setdefault(op.uid, value) != value:
                     branch_outcomes[op.uid] = None
+                if collect and branch_outcomes[op.uid] is None:
+                    retain_paths = False
                 if value is not None:
                     index = 0 if value else 1
                     if index < len(op.regions):
-                        walk(op.regions[index], ev, repetitions)
+                        walk(op.regions[index], ev, repetitions, path if retain_paths else None)
                     continue
             for child in op.regions:
-                walk(child, ev, repetitions)
+                walk(child, ev, repetitions, path if retain_paths else None)
     certificate = None
     try:
         walk(program.root, evaluator)
@@ -163,14 +182,20 @@ def check_control(program, instance, grid):
         if math.prod(grid or (1,)) > MAX_DOMAIN_CLASSES:
             raise
         collect = True
+        paths = Counter()
         for point in range(math.prod(grid or (1,))):
+            path = [] if retain_paths else None
             walk(program.root, Evaluator(program, instance.get('sizes', {}), coordinates(point, grid or (1,)),
-                                         grid or (1,), static_memory=evaluator.static_memory))
+                                         grid or (1,), static_memory=evaluator.static_memory), path=path)
+            if retain_paths:
+                paths[tuple(path)] += 1
+                retain_paths = len(paths) <= MAX_REPLAY_PATHS
         valid = nested_series and all(row is not None for row in envelope.values())
         certificate = SimpleNamespace(
             loops=envelope if valid else {},
             visits={op.uid: visits[op.uid] for op in program.operations} if valid else {},
             branches={uid: value for uid, value in branch_outcomes.items() if value is not None} if valid else {},
+            paths=dict(paths) if valid and retain_paths else {},
         )
     if len(cache) >= 64:
         cache.pop(next(iter(cache)))
@@ -770,7 +795,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                             for arg, value, result in zip(op.loop_arguments,
                                 yielded, op.results))
             if count == 0:
-                nodes.append(Loop([], 0, carries, op.source_line))
+                nodes.append(Loop([], 0, carries, op.source_line, control_site=op.uid if site is not None else None))
                 continue
             iteration_body, latch_conversions = (layout_prefetch_body(hw, op, body, terminal)
                                                   if count > 1 else (body, ()))
@@ -802,6 +827,8 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                 if resolved is not None:
                     groups = [(list(range(count)), 1)]
             groups=groups if groups is not None else [([None],int(count))]
+            control_site = (op.uid if site is not None and groups == [([None], int(count))]
+                            and runtime_control is None and not latch_conversions else None)
             previous=False
             recurrence_pairs = loop_pairs(op, terminal)
             for indices,repetitions in groups:
@@ -833,7 +860,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                         cycle.append(Work(0., source=op.source_line, loop_issue_boundary=True))
                 bindings_ready=tuple((arg,result if previous else initial,yielded,result) for arg,initial,yielded,result in carries)
                 nodes.append(Loop(cycle, repetitions, bindings_ready, op.source_line,
-                                  token if parent_frame is not None else None));previous=True
+                                  token if parent_frame is not None else None, control_site));previous=True
             if op.opcode=='scf.while':
                 final,bounds,_=binding_recipe.bind(int(count))
                 child=hw.runtime_context(final,hw.eval.evaluation_epoch+((op.uid,int(count)),))
@@ -1136,8 +1163,11 @@ def score_stage(model, record, instance, grid):
         model.cal, domains, grid, units, resident, None if pressure else windows,
         allow_feed=strided_feed is not None and not pressure, placement=placement,
         fair_hbm_ingress=program.target == 'hip:gfx936',
-        fixed_case_visits=certificate.visits if use_envelope else None)
-    control_contract = ('fixed-case per-loop maximum and symbolic address envelope' if use_envelope else
+        fixed_case_visits=certificate.visits if use_envelope else None,
+        fixed_case_paths=certificate.paths if use_envelope else None)
+    control_contract = ('fixed-case correlated loop counts and symbolic address envelope'
+                        if replay_proof.get('fixed_control_paths') else
+                        'fixed-case per-loop maximum and symbolic address envelope' if use_envelope else
                         'feasible-path upper envelope' if any(row['conditional_controls'] for row in reports) else
                         'statically bound control')
     if selection_only():

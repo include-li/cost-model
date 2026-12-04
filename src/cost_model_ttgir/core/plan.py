@@ -73,6 +73,7 @@ def score_plan(model, spec, instance):
                        'interpretation':'Read-only source expressions bound to ABI; no tensor payload observation'})
     controls = {row.get('control_cost_contract', 'statically bound control') for row in rows}
     control = next((kind for kind in ('fixed-case per-loop maximum and symbolic address envelope',
+                                      'fixed-case correlated loop counts and symbolic address envelope',
                                       'feasible-path upper envelope') if kind in controls), 'statically bound control')
     return {'score': total, 'unit': 'independent primitive timer ticks (ranking cost)',
             'stages': rows, 'stage_replay': [row.get('replay_choice') for row in rows], 'common_terms': common,

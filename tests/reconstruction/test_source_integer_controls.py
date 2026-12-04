@@ -1,7 +1,9 @@
 """Frozen source metadata controls must not become runtime guesses."""
 import unittest
 
+from cost_model_ttgir.core.algebra import Loop, Schedule, Work
 from cost_model_ttgir.core.source import POLICY, check_control
+from cost_model_ttgir.core.source_fixed_control import LoopVisits, loop_segments, specialize_control_paths
 from cost_model_ttgir.models.grid_domain import DomainFacts, domain_points, domain_scenes, launch_classes
 from cost_model_ttgir.models.static_memory import StaticMemory
 from cost_model_ttgir.models.ttgir.ttgir_integer_loops import resolve
@@ -56,6 +58,7 @@ class SourceIntegerControls(unittest.TestCase):
         branch, mixed = [op for op in p.operations if op.opcode == 'scf.if']
         self.assertEqual(certificate.branches, {branch.uid: True})
         self.assertEqual(certificate.visits[mixed.uid], 4)
+        self.assertFalse(certificate.paths)
         with self.assertRaises(Unscorable):
             check_control(p, {}, grid)
         ev = Evaluator(p, pid=(0, 0, 0), grid=grid, static_memory=StaticMemory(buffers))
@@ -63,6 +66,37 @@ class SourceIntegerControls(unittest.TestCase):
         series = resolve(ev, outer, *ev.loop_count(outer))
         self.assertEqual(series.final, (5,))
         self.assertEqual([ev.fork(bindings).loop_count(inner)[0] for bindings in series.states], [2, 3])
+
+        fixed = check_control(p, {'constant_arguments': {'ends': fact([3, 7, 5, 8])}}, grid)
+        self.assertEqual(len(fixed.paths), 2)
+        self.assertEqual(fixed.visits[inner.uid], 4)
+        inner_count, _ = fixed.loops[inner.uid]
+        body = [Work(2., inputs=(2,), outputs=(3,))]
+        nested = Loop(body, inner_count, ((2, 1, 3, 4),), control_site=inner.uid)
+        envelope = [Work(1., outputs=(0,)), Loop([nested], 2, ((1, 0, 4, 5),), control_site=outer.uid)]
+        paths = specialize_control_paths(envelope, fixed.paths)
+
+        def ready(nodes):
+            return max(Schedule().run(nodes).values[5].values())
+
+        self.assertEqual([ready(nodes) for nodes, _ in paths], [15., 17.])
+        self.assertEqual(ready(envelope), 21.)
+        self.assertIsNone(specialize_control_paths(envelope[1].body, fixed.paths))
+
+    def test_steady_loop_keeps_entry_exit_and_middle_clock_state(self):
+        counts = (0, 1, 2, 1, 2, 1, 2, 4)
+        visits = tuple((LoopVisits(1, ((count, ((),)),) if count else ()),) for count in counts)
+        segments = loop_segments(visits)
+        self.assertEqual([(repeat, len(cycle)) for repeat, cycle in segments], [(1, 1), (3, 2), (1, 1)])
+        self.assertEqual(tuple(child for repeat, cycle in segments for _ in range(repeat) for child in cycle), visits)
+
+        inner = Loop([Work(2., inputs=(2,), outputs=(3,))], 4, ((2, 1, 3, 4),), control_site=1)
+        original = [Work(1., outputs=(0,)), Loop([inner], 8, ((1, 0, 4, 5),), control_site=0)]
+        (compressed, _), = specialize_control_paths(original, {(LoopVisits(0, segments),): 16})
+        (explicit, _), = specialize_control_paths(
+            original, {(LoopVisits(0, tuple((1, (visit,)) for visit in visits)),): 16})
+        self.assertEqual(Schedule().run(compressed).values[5], Schedule().run(explicit).values[5])
+        self.assertEqual(max(Schedule().run(compressed).values[5].values()), 27.)
 
     def test_periodic_initializer_classes_are_covered_and_value_keyed(self):
         text = '''module attributes {"ttg.num-warps" = 1 : i32} {
