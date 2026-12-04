@@ -868,11 +868,10 @@ class ReplayPreparation:
                 return bool(node.count and any(has_service(item) for item in node.body))
             if isinstance(node, Flow):
                 return any(has_service(item) for _, body, _ in node.blocks for item in body)
-            if isinstance(node, Work):
-                return any(node.services.values())
-            # All waves have the same service totals. Inspect one wave
-            # without constructing the Cartesian product of a packet recipe.
-            return any(any(part.services.values()) for part in node.wave(0))
+            # Both deferred wave representations conserve the parent's
+            # service. Counting an opaque scope needs presence only.
+            work = node if isinstance(node, Work) else node.work
+            return any(work.services.values())
 
         def opaque_admissions(node):
             entry = self.admissions.get(id(node))

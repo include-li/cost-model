@@ -2,10 +2,12 @@
 from types import SimpleNamespace
 import unittest
 
-from cost_model_ttgir.core.algebra import Schedule, Work
+from cost_model_ttgir.core.algebra import Loop, Schedule, Work
+from cost_model_ttgir.core.calendar import ReplayPreparation
 from cost_model_ttgir.core.hardware_contract import GFX936
 from cost_model_ttgir.core.memory import from_geometry
 from cost_model_ttgir.core.source_membar import local_barriers
+from cost_model_ttgir.core.source_circuits import WaveCircuit
 from cost_model_ttgir.core.source_stream_feed import rectangle_for_launch
 from cost_model_ttgir.core.source_vmem_response import priced_return
 from cost_model_ttgir.decision_facts import shadow_comparison
@@ -15,6 +17,15 @@ from cost_model_ttgir.models.ttgir.ttgir_hardware import Plan
 
 
 class ReplayEvidence(unittest.TestCase):
+    def test_opaque_loop_counts_deferred_wave_circuit_without_materializing(self):
+        parent = Work(4., {'VALU': 2.}, inputs=(1,), outputs=(2,))
+        template = (Work(4., {'VALU': 1.}, inputs=(1,), outputs=(2,)),)
+        circuit = WaveCircuit(parent, 1, 2, frozenset(), template, None)
+        prepared = ReplayPreparation(None, expose_loops=False)
+        shape = prepared.describe([Loop([circuit], 2)], refinement=False)
+        self.assertEqual((shape.opaque, shape.dispatch_units), (1, 1))
+        self.assertNotIn('nodes', vars(circuit))
+
     def test_single_wave_shared_conversion_binds_original_element_type(self):
         from cost_model_ttgir.api import Predictor
         from cost_model_ttgir.core.source import Inference
