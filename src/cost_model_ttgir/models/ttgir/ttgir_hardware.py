@@ -1741,13 +1741,13 @@ class HardwareInference:
                 return ('compile_coordinate',)
             return item
         axes=tuple(sorted(axes)) if self.eval.analysis_policy.get('runtime_data_estimates') else tuple(range(len(value.typ.shape)))
+        from .abstract_addresses import evaluate as structural_value
         for warp,lane in projected_owner_pairs(ll,axes,self.p.warps):
             refined=[]
             for group in partitions:
                 if len(group)==1:refined.append(group);continue
                 classes=defaultdict(list)
                 for register in group:
-                    from .abstract_addresses import evaluate as structural_value
                     item=structural_value(self.symbolic,value,ll.apply(register,lane,warp))
                     classes[key(item)].append(register)
                 refined.extend(classes.values())

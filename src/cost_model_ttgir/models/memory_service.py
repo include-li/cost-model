@@ -107,6 +107,24 @@ class Traffic:
         # Loads fetch and stores dirty whole 64-byte lines at the channel;
         # both directions are line-granular, never payload-byte-granular.
         key=tuple(offset.terms)
+        if 0 < width <= 64:
+            line, byte = divmod(offset.const, 64)
+            first, second, third = (key, line), (key, line + 1), (key, line + 2)
+            first_boundary = 64 - byte
+            last_boundary = first_boundary - width + 1
+            # At most two consecutive lines are touched in any residue.
+            # Reuse the line keys across all residues for this address.
+            for residue in range(0, 64, self.alignment):
+                lines = lane_lines[residue]
+                if residue < first_boundary:
+                    lines.add(first)
+                    if residue >= last_boundary:
+                        lines.add(second)
+                else:
+                    lines.add(second)
+                    if residue >= last_boundary + 64:
+                        lines.add(third)
+            return
         for residue in range(0,64,self.alignment):
             first=(offset.const+residue)//64;last=(offset.const+residue+width-1)//64
             lane_lines[residue].update((key,line) for line in range(first,last+1))
