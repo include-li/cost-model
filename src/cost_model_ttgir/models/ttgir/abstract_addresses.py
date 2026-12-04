@@ -14,6 +14,7 @@ from .geometry import Expr, expression
 from .ttgir_ir import MemDesc, Pointer, known
 from .runtime_facts import AffineBinding, SSAValueBinding, RuntimeFacts
 from .runtime_estimates import LOADS, coordinate_axes, runtime_dependent
+from .analysis_context import frame_facts
 from .coordinate_maps import VIEWS, coordinate_map
 from .scalar_literals import binary_literal, comparison_literal
 
@@ -76,14 +77,23 @@ class AddressAnalysis:
             axes = tuple(range(len(value.typ.shape)))
         integer_data = runtime_dependent(value) and value.typ.element.startswith('i') and value.uid not in self.eval.bindings
         memo = {}
+        rank = len(value.typ.shape)
+        full_axes = axes == tuple(range(rank))
+        zeros = (0,) * rank
+
         def evaluate(coordinate):
             # Descriptors have a storage shape but are consumed as scalar
             # handles. Internal compiled edges must normalize coordinates
             # just like the public evaluator entry point.
-            coordinate=tuple(coordinate) if value.typ.shape else ()
-            if len(coordinate)!=len(value.typ.shape):
-                coordinate=(0,)*len(value.typ.shape)
-            key = tuple(coordinate[i] for i in axes)
+            coordinate = tuple(coordinate) if rank else ()
+            if len(coordinate) != rank:
+                coordinate = zeros
+            if full_axes:
+                key = coordinate
+            elif axes:
+                key = tuple(coordinate[i] for i in axes)
+            else:
+                key = ()
             if key in memo:
                 return memo[key]
             fact = self.eval.compile_facts.get(value, coordinate) if integer_data else None
@@ -355,7 +365,6 @@ class AddressAnalysis:
 
 
 def analysis(evaluator):
-    from .analysis_context import frame_facts
     facts=frame_facts(evaluator)
     if facts.addresses is None:
         facts.addresses=AddressAnalysis(evaluator)
