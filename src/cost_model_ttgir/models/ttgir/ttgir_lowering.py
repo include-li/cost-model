@@ -321,3 +321,34 @@ def ocp_fp8_widen(hardware,destination_type,count,waves):
     value=add('v_or_b32',value,sign,label='attach FP16 sign')
     if destination_type=='f32':value=add('v_cvt_f32_f16',value,kind='conversion',label='FP16 intermediate -> FP32')
     return c.result(value,'f8E4M3FN -> '+destination_type+' software FP16 intermediate/NaN/denormal circuit')
+def wide_integer(hw, op, count, waves, scalar):
+    """Price the integer limb operations that preserve a 64-bit SSA result."""
+    from .predicate_estimates import uniform_compile_literal
+
+    code = op.opcode
+    kind = 'salu' if scalar else 'valu'
+
+    def primitive(opcode, per_result=1):
+        return hw.primitive(opcode, kind, count * per_result, waves=waves)
+
+    carry = {
+        'arith.addi': ('s_add_u32', 's_addc_u32', 'v_add_co_u32', 'v_addc_co_u32'),
+        'arith.subi': ('s_sub_u32', 's_subb_u32', 'v_sub_co_u32', 'v_subb_co_u32'),
+    }.get(code)
+    if carry:
+        lo, hi = carry[:2] if scalar else carry[2:]
+        return primitive(lo).add(primitive(hi))
+    if code == 'arith.muli':
+        for value in op.operands:
+            uniform, literal = uniform_compile_literal(hw.symbolic, value)
+            if uniform and type(literal) is int and literal > 0 and literal & (literal - 1) == 0:
+                return primitive('s_lshl_b64' if scalar else 'v_lshlrev_b64')
+        low, high, add = (('s_mul_i32', 's_mul_hi_u32', 's_add_u32') if scalar else
+                          ('v_mul_lo_u32', 'v_mul_hi_u32', 'v_add_u32'))
+        return primitive(low, 3).add(primitive(high), serial=False).add(primitive(add, 2))
+    if code in ('arith.minsi', 'arith.maxsi', 'arith.minui', 'arith.maxui'):
+        signedness = 'i' if code.endswith('si') else 'u'
+        order = 'lt' if code.startswith('arith.min') else 'gt'
+        compare = hw.primitive(f'v_cmp_{order}_{signedness}64', 'valu', count, waves=waves)
+        return compare.add(hw.primitive('v_cndmask_b32', 'valu', 2 * count, waves=waves))
+    return None
