@@ -10,7 +10,7 @@ from ..core.hardware_contract import GFX936
 
 
 SIMD_RESOURCES = frozenset(('VALU', 'SALU', 'MATRIX', 'VMEM', 'LGKM', 'SFU'))
-SHARED_RESOURCES = frozenset(('LDS_MEMORY', 'LDS_ATOMIC_SHARED', 'SYNC'))
+SHARED_RESOURCES = frozenset(('LDS_MEMORY', 'LDS_ATOMIC_SHARED', 'VMEM_ATOMIC_CU', 'SYNC'))
 
 
 def issue_capacity(resource, available_waves):
@@ -30,7 +30,7 @@ def resource_scope(resource):
 
 
 def counter_for(resource):
-    if resource == 'VMEM' or resource.startswith('MEMORY_'):
+    if resource in ('VMEM', 'VMEM_ATOMIC_CU') or resource.startswith('MEMORY_'):
         return 'vmem'
     if resource in {'LGKM', 'LDS_MEMORY', 'LDS_ATOMIC_SHARED'}:
         return 'lgkm'

@@ -710,11 +710,40 @@ class HardwareInference:
                                    all(coefficient % 64 == 0 for _, coefficient in words[0].terms)
                                    for words in wave_words if words))
                     condition = ('warm-wave', unique) if not is_lds and aligned and unique else None
+                    repeated_global_word = primitive == 'global_atomic_add' and unique == 1
+                    word_port = (repeated_global_word and returned
+                                 and op.attrs.get('atomic_order') == 'relaxed'
+                                 and getattr(self.cal, 'device_atomic_word_ticks', None))
+                    if word_port:
+                        condition = ('warm-wave', 1)
                     operands = 'glc' if returned else ''
                     part = self.primitive(primitive, kind, 1, width, issued, operands=operands,
                                           memory_condition=condition)
+                    if repeated_global_word and not returned:
+                        part.unknown['intra_wave_atomic_reduction:add:i32'] = issued
                     if condition:
                         geom['atomic_words_per_wave'] = unique
+                    if word_port and not part.unknown:
+                        work = part.demand.pop('VMEM')
+                        part.demand['VMEM_ATOMIC_CU'] = work
+                        part.issue_demand = dict(part.demand)
+                        part.wave_coverage.clear()
+                        part.wave_demand.clear()
+                        part.wave_unknown_peak.clear()
+                        part.service_scope = 'cu_shared'
+                        geom['atomic_cu_port_ticks'] = work
+                        geom['atomic_cu_return_tail'] = max(0., part.latency - work / issued)
+                        part.lookups[-1]['price']['service_scope'] = 'cu_shared'
+                        part.lookups[-1]['price']['service_resource'] = 'VMEM_ATOMIC_CU'
+                        if all(words == wave_words[0] for words in wave_words):
+                            c = next(c for c, enabled_lane in zip(request_coordinates, active) if enabled_lane)
+                            fixed = address_value(self.symbolic, pointer[0], c)
+                            word = wave_words[0][0]
+                            known_byte = (fixed.offset.times(4).known()
+                                          if isinstance(fixed, Pointer) and fixed.base == base else None)
+                            if known_byte is not None and word.known() == known_byte:
+                                geom['atomic_fixed_byte_offset'] = word.const
+                                geom['atomic_device_port_ticks'] = word_port * issued
                 if not is_lds and op.attrs.get('atomic_order') not in (None, 'relaxed'):
                     order = op.attrs['atomic_order']
                     scope = op.attrs.get('atomic_scope', 'unknown')
@@ -932,6 +961,9 @@ class HardwareInference:
             bind_nonreturn_enqueue(self, out, primitive, atomic_requests)
             out.atomic_wave_release = atomic_wave_proof(self, op, primitive, cohort, atomic_requests, same_word)
             return out
+        if 'VMEM_ATOMIC_CU' in out.demand:
+            tail = max(geometry.get('atomic_cu_return_tail', 0.) for geometry in out.geometry)
+            maximum_latency = max(maximum_latency, out.demand['VMEM_ATOMIC_CU'] + tail)
         out.latency = maximum_latency
         out.oob_buffer_report = 0 < oob_packets == len(out.issue_packets)
         if (ticket is not None and out.issue_packets and primitive == 'ds_write_b32' and vector == 1 and width == 4

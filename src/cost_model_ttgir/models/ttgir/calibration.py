@@ -138,6 +138,19 @@ class Calibration:
             mode: load_vmem_atomics(hardware.parent / asset, self.device, self.hashes, InputError)
             for mode, asset in (('vgpr64', VMEM_ATOMIC_ASSET), ('sgpr_vgpr', VMEM_SADDR_ATOMIC_ASSET))
         }
+        atomic_port = hardware.parent / 'vmem_atomic_device_word_gpu7.json'
+        self.device_atomic_word_ticks = None
+        if atomic_port.is_file():
+            contract = json.loads(atomic_port.read_bytes())
+            ticks = contract['device_ticks_per_wave']
+            if (contract['schema'] != 'bw1000-hot-dword-atomic-port.v1'
+                    or contract['target'] != 'gfx936' or contract['active_lanes_per_wave'] != 64
+                    or contract['opcode'] != 'global_atomic_add'
+                    or contract['returning'] is not True
+                    or contract['unit'] != 's_memtime_timer_tick' or not math.isfinite(ticks) or ticks <= 0):
+                raise InputError('Invalid device shared atomic word calibration')
+            self.device_atomic_word_ticks = ticks
+            self.hashes[atomic_port.name] = sha256(atomic_port)
         mmac_asset = hardware.parent / 'mmac_f32_16x16x8_gpu7.json'
         self.mmac_fp32 = None
         if mmac_asset.is_file():

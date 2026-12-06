@@ -471,6 +471,15 @@ def replay_work(hw, op, plan, inputs, outputs):
     publication = barrier and bool(price_rows) and all(row.get('kind') == 'barrier' for row in plan.lookups)
     storage = getattr(region, 'storage', '')
     explicit_shared = isinstance(storage, str) and storage.startswith('shared:') and not storage.endswith(':?')
+    if storage.startswith('global:') and not storage.endswith(':?'):
+        for geometry in plan.geometry:
+            if 'atomic_fixed_byte_offset' in geometry:
+                displacement = storage_byte_offset(hw.instance, plan.memory_base, 4)
+                byte = displacement + geometry['atomic_fixed_byte_offset']
+                port = f'MEMORY_ATOMIC_WORD:{storage}:{byte}'
+                amount = geometry['atomic_device_port_ticks']
+                services[port] = services.get(port, 0.) + amount
+                issue[port] = issue.get(port, 0.) + amount
     wire = None
     replies = feed_ticks = ()
     if plan.backing_charges and not explicit_shared:
@@ -529,7 +538,7 @@ def replay_work(hw, op, plan, inputs, outputs):
                 barrier, op.source_line, issue=issue, in_order=control, gate=control or publication,
                 request=request, waits=(('lgkm', 0),) if publication else (),
                 completion={key: value for key, value in issue.items()
-                            if key.startswith('MEMORY_') or key in ('LDS_MEMORY', 'LDS_ATOMIC_SHARED')},
+                            if key.startswith('MEMORY_') or key in ('LDS_MEMORY', 'LDS_ATOMIC_SHARED', 'VMEM_ATOMIC_CU')},
                 issue_scope=uniform('issue_scope'), service_scope=uniform('service_scope'),
                 counter=uniform('counter'), lds_completion_tail=plan.lds_completion_tail,
                 shared_allocations=(storage,) if explicit_shared else (),
