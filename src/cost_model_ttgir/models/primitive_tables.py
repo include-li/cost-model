@@ -43,10 +43,51 @@ def smem_price(cal, price_type, inst):
                       'mechanism_derived', 'Scalar admission only; no matching independent SMEM completion price.', counter='lgkm')
 
 
+VMEM_ATOMIC_ASSET = 'vmem_atomic_wave64_gpu7.json'
+
+
+def load_vmem_atomics(path, device, hashes, error):
+    if not path.is_file() or device.get('wave_size') != 64:
+        return {}
+    payload = path.read_bytes()
+    data = json.loads(payload)
+    if (data['schema'] != 'bw1000-wave64-hot-i32-atomics.v1' or data['target'] != 'gfx936'
+            or data['wave_size'] != 64 or data['unit'] != 's_memtime_timer_tick'):
+        raise error('Unsupported VMEM atomic measurement contract')
+    rows = {}
+    for row in data['rows']:
+        key = row['opcode'], row['returning']
+        words = row['unique_words']
+        pair = row['completion_ticks'], row['service_ticks']
+        group = rows.setdefault(key, {})
+        if words in group or any(not math.isfinite(ticks) or ticks <= 0 for ticks in pair):
+            raise error('Invalid VMEM atomic measurement')
+        group[words] = pair
+    expected_words = {1, 2, 4, 8, 16, 32, 64}
+    if not rows or any(set(group) != expected_words for group in rows.values()):
+        raise error('Incomplete VMEM atomic address sweep')
+    hashes[VMEM_ATOMIC_ASSET] = hashlib.sha256(payload).hexdigest()
+    return rows
+
+
 def atomic_price(cal,price_type,opcode,operands,unique_addresses=None):
-    if not ('add' in opcode and ('u32' in opcode or opcode.startswith(('global_atomic_add','buffer_atomic_add','flat_atomic_add')))):return None
-    space='LDS' if opcode.startswith('ds_') else 'GLOBAL'
-    returned='rtn' in opcode or space=='GLOBAL' and bool(re.search(r'\bglc\b',operands))
+    if not opcode.startswith('ds_'):
+        returned = bool(re.search(r'\bglc\b', operands))
+        rows = getattr(cal, 'vmem_atomics', {}).get((opcode, returned))
+        if rows is None:
+            return None
+        if unique_addresses is not None and unique_addresses not in rows:
+            return None
+        selected = rows.values() if unique_addresses is None else (rows[unique_addresses],)
+        completion, service = map(max, zip(*selected))
+        evidence = 'measured_warm_wave_envelope' if unique_addresses is None else 'measured_warm_wave'
+        return price_type(completion, service, 'VMEM', VMEM_ATOMIC_ASSET + ':' + opcode, evidence,
+                          'Single Wave64, warm contiguous dwords with uniform multiplicity. '
+                          'Net one-request drain and slope of drained 4/8/16-request batches.')
+    if opcode not in ('ds_add_u32', 'ds_add_rtn_u32'):
+        return None
+    space='LDS'
+    returned=opcode == 'ds_add_rtn_u32'
     semantics='return' if returned else 'no_return'
     rows=[row for row in cal.atomics if row['space']==space and row['semantics']==semantics]
     if unique_addresses is not None:
@@ -60,7 +101,7 @@ def atomic_price(cal,price_type,opcode,operands,unique_addresses=None):
                 and row['unique_addresses'] in {item['unique_addresses'] for item in rows}]
     issue=max((row['sequence_cycles_per_instruction'] for row in issue_rows),default=latency)
     source=';'.join(sorted({row['source'] for row in rows}))
-    return price_type(latency if returned else issue,issue,'LDS_ATOMIC_SHARED' if space=='LDS' else 'VMEM',
+    return price_type(latency if returned else issue,issue,'LDS_ATOMIC_SHARED',
         source+':'+space+':'+semantics,'measured_contention_envelope' if len(rows)>1 else 'measured_sequence_scene',
         'Measured feasible unique-address conditions; no uniform-address prior or fitted routing probability.')
 

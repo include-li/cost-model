@@ -584,8 +584,13 @@ class HardwareInference:
             if atomic: primitive = 'ds_add_'+('rtn_' if op.results and any(self.uses[v.uid] for v in op.results) else '')+'u32'
         else:
             path = 'buffer' if op.opcode.startswith('hcug.') else 'global'
-            primitive = path+('_atomic_add' if atomic else '_store_' if store else '_load_')
-            if not atomic: primitive += ('dwordx4' if width == 16 else 'dwordx2' if width == 8 else 'dword' if width >= 4
+            if atomic:
+                predicate = op.attrs.get('predicate', 'unknown')
+                isa_rmw = {'max': 'smax', 'min': 'smin', 'xchg': 'swap'}.get(predicate, predicate)
+                primitive = f'{path}_atomic_{isa_rmw}'
+            else:
+                primitive = path + ('_store_' if store else '_load_')
+                primitive += ('dwordx4' if width == 16 else 'dwordx2' if width == 8 else 'dword' if width >= 4
                                         else ('short' if store else 'ushort') if width == 2 else ('byte' if store else 'ubyte'))
         maximum_latency = 0.; issued_positions = 0; seen_requests = set()
         oob_packets = 0
