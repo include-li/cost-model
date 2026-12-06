@@ -22,7 +22,7 @@ class HardwareContract:
     lds_bytes_per_cu: int = 65536
     l2_bytes: int = 8388608
     vgpr_words_per_cu: int = 196608
-    max_blocks_per_cu: int = 16
+    max_blocks_per_cu: int = 32  # GPU7 witnessed single-wave CTA occupancy scenario.
     allocation_granule_vgpr: int = 4
     timer_unit: str = 'clock64_timer_tick'
     cycle_equivalence_proven: bool = False
@@ -70,7 +70,7 @@ class HardwareContract:
             lds_bytes_per_cu=int(data.get("lds_bytes_per_cu", data.get("lds_bytes", 65536))),
             l2_bytes=int(data.get("l2_bytes", 8388608)),
             vgpr_words_per_cu=int(data.get("vgpr_words_per_cu", 196608)),
-            max_blocks_per_cu=int(data.get("max_blocks_per_cu", 16)),
+            max_blocks_per_cu=int(data.get("max_blocks_per_cu", cls.max_blocks_per_cu)),
             allocation_granule_vgpr=int(data.get("allocation_granule_vgpr", 4)),
         ).validate()
 

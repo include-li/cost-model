@@ -244,7 +244,7 @@ def counter_limits(nodes):
 
 
 def memory_backend(resource):
-    return resource in ('LDS_MEMORY', 'LDS_ATOMIC_SHARED') or resource.startswith('MEMORY_')
+    return resource in ('LDS_MEMORY', 'LDS_ATOMIC_SHARED', 'VMEM_ATOMIC_CU') or resource.startswith('MEMORY_')
 
 
 def shared_region(region):
