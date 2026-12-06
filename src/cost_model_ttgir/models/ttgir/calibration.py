@@ -6,7 +6,8 @@ from ..calibration_lookup import rows as _calibration_rows
 from .. import bw1000_supplement as supplement
 from .. import bw1000_gpu3 as gpu3
 from ..buffer_l2_feed import load as load_buffer_l2_feed
-from ..primitive_tables import read_enqueue_topology, PrimitiveMeasurements, cache_plateaus, topology
+from ..primitive_tables import (VMEM_ATOMIC_ASSET, PrimitiveMeasurements, cache_plateaus,
+                                load_vmem_atomics, read_enqueue_topology, topology)
 from ..bank_conflicts import memoized_phase_conflict,phase_rows,serialized_bank_price
 from ..resource_scopes import issue_scope, service_scope, counter_for
 from ...core.hardware_contract import HardwareContract
@@ -133,6 +134,8 @@ class Calibration:
         if atomic_path.exists():
             self.atomics=json.loads(atomic_path.read_text()).get('measurements',[])
             self.hashes['independent_atomic_881286']=sha256(atomic_path)
+        self.vmem_atomics = load_vmem_atomics(hardware.parent / VMEM_ATOMIC_ASSET, self.device,
+                                               self.hashes, InputError)
         self.cache_knees=self._cache_knees()
         self.generic_valu=self._generic_valu()
         self.lookup_log=[]
@@ -300,7 +303,12 @@ class Calibration:
             row=self.sfu.get(native)
             if row:return Price(row['latency_increment_normalized'],row['issue_interval'],row.get('resource','SFU'),row['source_raw']+' / independent native primitive','measured',row['metric_contract'])
             return None
-        if k in ('atomic','lds_atomic'):return self.atomic(inst.opcode,inst.operands)
+        if k == 'atomic':
+            if inst.width != 4:
+                return None
+            return self.atomic(inst.opcode, inst.operands)
+        if k == 'lds_atomic':
+            return self.atomic(inst.opcode, inst.operands)
         if k=='instrumentation':return Price(0,0,'NONE','not a production primitive','mechanism_derived')
         return self.lane(inst.opcode)
 
