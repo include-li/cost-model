@@ -423,10 +423,10 @@ class Reader:
                 if symbol:
                     attrs['symbol'] = symbol.group(1)
             if opcode == 'arith.constant': attrs['literal'] = syntax[len('arith.constant'):].split(' : ',1)[0].strip()
-            if opcode.startswith(('arith.cmp','tt.atomic_rmw','hcug.buffer_atomic_rmw')):
+            if opcode in ('arith.cmpi', 'arith.cmpf', 'tt.atomic_rmw', 'hcug.buffer_atomic_rmw'):
                 tail = syntax[len(opcode):].strip(); attrs['predicate'] = tail.split(',',1)[0]
-            if opcode == 'tt.atomic_rmw':
-                semantics = re.match(r'tt\.atomic_rmw\s+\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*,', syntax)
+            if opcode in ('tt.atomic_rmw', 'hcug.buffer_atomic_rmw'):
+                semantics = re.match(r'\S+\s+\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*,', syntax)
                 if semantics:
                     attrs['atomic_order'], attrs['atomic_scope'] = semantics.groups()
             order = re.search(r'order\s*=\s*array<i32:\s*([^>]+)>',syntax)

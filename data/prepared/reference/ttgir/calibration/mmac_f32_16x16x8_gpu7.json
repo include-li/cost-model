@@ -1,0 +1,22 @@
+{
+  "schema": "bw1000-fp32-mmac-chains.v1",
+  "target": "gfx936",
+  "wave_size": 64,
+  "unit": "s_memtime_timer_tick",
+  "opcode": "v_mmac_16x16x8_f32",
+  "dependency_ticks": 32.13020833333333,
+  "issue_ticks": 32.005208333333336,
+  "dependency_batch_medians": [
+    32.770833333333336,
+    32.08854166666667,
+    32.13020833333333
+  ],
+  "issue_batch_medians": [
+    32.06770833333333,
+    32.005208333333336,
+    31.989583333333332
+  ],
+  "raw_sha256": "fe7699e1001cbf76643c8a9e452c054bb6fae09965a8b4356a5e071b5e9389f0",
+  "audit_sha256": "de48b5f067d5e312cf840a768a47d40f9e449d741c9ed58e4a6f8f8bdacd1db4",
+  "binary_sha256": "afb3da550ae01ce24b6ea9ae969720c377036a0d621300d655fb30ae70ffdcb2"
+}
