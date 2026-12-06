@@ -1,0 +1,8093 @@
+{
+  "schema": "bw1000-wave64-hot-i32-atomics.v1",
+  "target": "gfx936",
+  "wave_size": 64,
+  "unit": "s_memtime_timer_tick",
+  "tested_counts": [
+    1,
+    4,
+    8,
+    16
+  ],
+  "gpu": "0000:f5:00.0",
+  "ticks_per_ns_by_batch": [
+    1.498397795,
+    1.498563113,
+    1.497748869
+  ],
+  "raw_sha256": "33b1e171388c4b7e64a25c446a5fe16b8db98ba17e827ec80a8ddb71ff3e94d2",
+  "isa_audit_sha256": "76c6cf35cd4ac2975cde7448926631f5eb8f59e3b40218dbc1933c91092293a7",
+  "oracle_sha256": "464aa03e02c1a482e640e83bc74bf1c5837dc38a653f7debc2d71c8e7ba25842",
+  "idle_window_sha256": "20eace2db845e6e81d787028ae08d74d3fecb81715a8acd25a2d4ec6e65f613a",
+  "isa_sha256": {
+    "atomic-gfx936-0-sass.ISA": "f7c6012887f60f105a28c4c5eab2a7e68eea049e02cee9844e0fe226d080eb8e",
+    "atomic-gfx936-0-resource-usage.RES": "18257c5c5d072a7564167a3f08afe6453b2bf8900dafd1c54fda7b201fa196b1",
+    "atomic": "e7d0e3623009a08f9b8abb01b37e450955a8cf58e86ad1642c1377c5bb6e6708"
+  },
+  "rows": [
+    {
+      "opcode": "global_atomic_add",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 600.0,
+      "service_ticks": 255.66666666666666,
+      "batch_completion_ticks": [
+        [
+          694.0,
+          1392.0,
+          2406.0,
+          4456.0
+        ],
+        [
+          586.0,
+          1354.0,
+          2380.0,
+          4426.0
+        ],
+        [
+          600.0,
+          1368.0,
+          2392.0,
+          4436.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.33333333333334,
+        256.0,
+        255.66666666666666
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          844.0,
+          1360.0,
+          2380.0
+        ],
+        [
+          432.0,
+          814.0,
+          1328.0,
+          2352.0
+        ],
+        [
+          444.0,
+          828.0,
+          1340.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.16666666666666,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 360.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          574.0,
+          830.0,
+          1344.0
+        ],
+        [
+          350.0,
+          544.0,
+          798.0,
+          1312.0
+        ],
+        [
+          360.0,
+          556.0,
+          812.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.16666666666667,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          528.0,
+          734.0,
+          1148.0
+        ],
+        [
+          340.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          352.0,
+          504.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          524.0,
+          732.0,
+          1148.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 39.666666666666664,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          480.0,
+          636.0,
+          956.0
+        ],
+        [
+          326.0,
+          446.0,
+          608.0,
+          926.0
+        ],
+        [
+          340.0,
+          460.0,
+          620.0,
+          936.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.666666666666664,
+        40.0,
+        39.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          334.0,
+          382.0,
+          448.0,
+          574.0
+        ],
+        [
+          304.0,
+          350.0,
+          416.0,
+          544.0
+        ],
+        [
+          316.0,
+          364.0,
+          428.0,
+          556.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.0,
+        16.166666666666668,
+        16.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 598.0,
+      "service_ticks": 255.33333333333334,
+      "batch_completion_ticks": [
+        [
+          620.0,
+          1386.0,
+          2410.0,
+          4440.0
+        ],
+        [
+          586.0,
+          1356.0,
+          2378.0,
+          4420.0
+        ],
+        [
+          598.0,
+          1368.0,
+          2392.0,
+          4438.0
+        ]
+      ],
+      "batch_service_ticks": [
+        254.5,
+        255.33333333333334,
+        255.83333333333334
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          464.0,
+          848.0,
+          1360.0,
+          2368.0
+        ],
+        [
+          434.0,
+          818.0,
+          1332.0,
+          2354.0
+        ],
+        [
+          448.0,
+          828.0,
+          1344.0,
+          2366.0
+        ]
+      ],
+      "batch_service_ticks": [
+        126.66666666666667,
+        128.0,
+        128.16666666666666
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          386.0,
+          574.0,
+          832.0,
+          1344.0
+        ],
+        [
+          354.0,
+          548.0,
+          798.0,
+          1312.0
+        ],
+        [
+          368.0,
+          560.0,
+          812.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.16666666666667,
+        63.666666666666664,
+        64.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          532.0,
+          736.0,
+          1152.0
+        ],
+        [
+          342.0,
+          496.0,
+          704.0,
+          1122.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        52.166666666666664,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          526.0,
+          736.0,
+          1150.0
+        ],
+        [
+          340.0,
+          496.0,
+          708.0,
+          1124.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.333333333333336,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          480.0,
+          640.0,
+          964.0
+        ],
+        [
+          330.0,
+          452.0,
+          610.0,
+          930.0
+        ],
+        [
+          340.0,
+          464.0,
+          624.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.333333333333336,
+        39.833333333333336,
+        40.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_add",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.666666666666668,
+      "batch_completion_ticks": [
+        [
+          348.0,
+          396.0,
+          468.0,
+          628.0
+        ],
+        [
+          320.0,
+          366.0,
+          444.0,
+          602.0
+        ],
+        [
+          332.0,
+          376.0,
+          452.0,
+          612.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.333333333333332,
+        19.666666666666668,
+        19.666666666666668
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 600.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          612.0,
+          1384.0,
+          2406.0,
+          4456.0
+        ],
+        [
+          584.0,
+          1350.0,
+          2376.0,
+          4422.0
+        ],
+        [
+          600.0,
+          1444.0,
+          2452.0,
+          4436.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        256.0,
+        249.33333333333334
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          464.0,
+          846.0,
+          1360.0,
+          2382.0
+        ],
+        [
+          430.0,
+          816.0,
+          1326.0,
+          2352.0
+        ],
+        [
+          444.0,
+          874.0,
+          1420.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.0,
+        124.5
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          382.0,
+          576.0,
+          830.0,
+          1344.0
+        ],
+        [
+          350.0,
+          542.0,
+          800.0,
+          1310.0
+        ],
+        [
+          368.0,
+          580.0,
+          908.0,
+          1384.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.0,
+        67.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 354.0,
+      "service_ticks": 52.166666666666664,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          736.0,
+          1148.0
+        ],
+        [
+          340.0,
+          494.0,
+          704.0,
+          1120.0
+        ],
+        [
+          354.0,
+          508.0,
+          812.0,
+          1198.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.166666666666664,
+        57.5
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 348.0,
+      "service_ticks": 52.166666666666664,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          522.0,
+          730.0,
+          1148.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          348.0,
+          508.0,
+          802.0,
+          1222.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        52.0,
+        59.5
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          476.0,
+          636.0,
+          956.0
+        ],
+        [
+          328.0,
+          446.0,
+          608.0,
+          926.0
+        ],
+        [
+          340.0,
+          456.0,
+          690.0,
+          1028.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.0,
+        47.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          336.0,
+          380.0,
+          444.0,
+          572.0
+        ],
+        [
+          304.0,
+          352.0,
+          414.0,
+          544.0
+        ],
+        [
+          316.0,
+          364.0,
+          426.0,
+          566.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.0,
+        16.0,
+        16.833333333333332
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 604.0,
+      "service_ticks": 255.83333333333334,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1388.0,
+          2408.0,
+          4456.0
+        ],
+        [
+          588.0,
+          1356.0,
+          2380.0,
+          4426.0
+        ],
+        [
+          604.0,
+          1368.0,
+          2396.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.66666666666666,
+        255.83333333333334,
+        256.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          462.0,
+          846.0,
+          1360.0,
+          2382.0
+        ],
+        [
+          434.0,
+          814.0,
+          1332.0,
+          2356.0
+        ],
+        [
+          448.0,
+          832.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.5,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          574.0,
+          830.0,
+          1344.0
+        ],
+        [
+          354.0,
+          548.0,
+          802.0,
+          1314.0
+        ],
+        [
+          364.0,
+          560.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.16666666666667,
+        63.833333333333336,
+        64.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.166666666666664,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          528.0,
+          734.0,
+          1150.0
+        ],
+        [
+          344.0,
+          496.0,
+          708.0,
+          1122.0
+        ],
+        [
+          356.0,
+          508.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.166666666666664,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          736.0,
+          1150.0
+        ],
+        [
+          342.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 39.666666666666664,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          484.0,
+          640.0,
+          960.0
+        ],
+        [
+          330.0,
+          450.0,
+          612.0,
+          930.0
+        ],
+        [
+          344.0,
+          464.0,
+          624.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.666666666666664,
+        40.0,
+        39.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_smin",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.666666666666668,
+      "batch_completion_ticks": [
+        [
+          348.0,
+          396.0,
+          472.0,
+          630.0
+        ],
+        [
+          320.0,
+          362.0,
+          440.0,
+          604.0
+        ],
+        [
+          332.0,
+          380.0,
+          456.0,
+          616.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.5,
+        20.166666666666668,
+        19.666666666666668
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 600.0,
+      "service_ticks": 256.1666666666667,
+      "batch_completion_ticks": [
+        [
+          614.0,
+          1380.0,
+          2412.0,
+          4454.0
+        ],
+        [
+          588.0,
+          1354.0,
+          2378.0,
+          4428.0
+        ],
+        [
+          600.0,
+          1368.0,
+          2390.0,
+          4436.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.1666666666667,
+        256.1666666666667,
+        255.66666666666666
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 440.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          844.0,
+          1358.0,
+          2384.0
+        ],
+        [
+          430.0,
+          816.0,
+          1326.0,
+          2350.0
+        ],
+        [
+          440.0,
+          828.0,
+          1340.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.33333333333334,
+        127.83333333333333,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          382.0,
+          576.0,
+          830.0,
+          1342.0
+        ],
+        [
+          352.0,
+          542.0,
+          800.0,
+          1310.0
+        ],
+        [
+          364.0,
+          552.0,
+          812.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        63.833333333333336,
+        64.0,
+        64.33333333333333
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          732.0,
+          1148.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          352.0,
+          508.0,
+          712.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          528.0,
+          732.0,
+          1148.0
+        ],
+        [
+          338.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          352.0,
+          508.0,
+          716.0,
+          1128.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        52.0,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          474.0,
+          636.0,
+          954.0
+        ],
+        [
+          328.0,
+          446.0,
+          606.0,
+          928.0
+        ],
+        [
+          340.0,
+          460.0,
+          620.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.166666666666664,
+        40.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 312.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          332.0,
+          378.0,
+          442.0,
+          572.0
+        ],
+        [
+          302.0,
+          352.0,
+          414.0,
+          544.0
+        ],
+        [
+          312.0,
+          364.0,
+          428.0,
+          556.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.166666666666668,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 602.0,
+      "service_ticks": 256.1666666666667,
+      "batch_completion_ticks": [
+        [
+          618.0,
+          1384.0,
+          2388.0,
+          4458.0
+        ],
+        [
+          590.0,
+          1354.0,
+          2378.0,
+          4426.0
+        ],
+        [
+          602.0,
+          1368.0,
+          2384.0,
+          4444.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.1666666666667,
+        256.0,
+        256.3333333333333
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          466.0,
+          848.0,
+          1354.0,
+          2384.0
+        ],
+        [
+          434.0,
+          816.0,
+          1326.0,
+          2354.0
+        ],
+        [
+          448.0,
+          832.0,
+          1338.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.16666666666666,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          576.0,
+          830.0,
+          1344.0
+        ],
+        [
+          352.0,
+          546.0,
+          804.0,
+          1314.0
+        ],
+        [
+          368.0,
+          560.0,
+          816.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.0,
+        63.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          528.0,
+          740.0,
+          1152.0
+        ],
+        [
+          344.0,
+          498.0,
+          708.0,
+          1124.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.166666666666664,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          734.0,
+          1152.0
+        ],
+        [
+          338.0,
+          500.0,
+          706.0,
+          1122.0
+        ],
+        [
+          352.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        51.833333333333336,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          480.0,
+          640.0,
+          958.0
+        ],
+        [
+          332.0,
+          450.0,
+          612.0,
+          930.0
+        ],
+        [
+          344.0,
+          460.0,
+          624.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.833333333333336,
+        40.0,
+        40.333333333333336
+      ]
+    },
+    {
+      "opcode": "global_atomic_smax",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.5,
+      "batch_completion_ticks": [
+        [
+          348.0,
+          394.0,
+          470.0,
+          630.0
+        ],
+        [
+          320.0,
+          366.0,
+          440.0,
+          600.0
+        ],
+        [
+          332.0,
+          380.0,
+          452.0,
+          612.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.666666666666668,
+        19.5,
+        19.333333333333332
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 600.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1382.0,
+          2408.0,
+          4452.0
+        ],
+        [
+          584.0,
+          1356.0,
+          2378.0,
+          4428.0
+        ],
+        [
+          600.0,
+          1368.0,
+          2388.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.83333333333334,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 127.83333333333333,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          848.0,
+          1356.0,
+          2382.0
+        ],
+        [
+          430.0,
+          816.0,
+          1328.0,
+          2350.0
+        ],
+        [
+          444.0,
+          828.0,
+          1340.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        127.83333333333333,
+        127.83333333333333,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          380.0,
+          572.0,
+          832.0,
+          1340.0
+        ],
+        [
+          352.0,
+          542.0,
+          800.0,
+          1312.0
+        ],
+        [
+          368.0,
+          560.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.16666666666667,
+        64.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          732.0,
+          1152.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1118.0
+        ],
+        [
+          352.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.333333333333336,
+        51.833333333333336,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          732.0,
+          1148.0
+        ],
+        [
+          340.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          356.0,
+          508.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          476.0,
+          636.0,
+          958.0
+        ],
+        [
+          328.0,
+          448.0,
+          606.0,
+          928.0
+        ],
+        [
+          344.0,
+          460.0,
+          616.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.166666666666664,
+        40.0,
+        40.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 15.666666666666666,
+      "batch_completion_ticks": [
+        [
+          334.0,
+          384.0,
+          444.0,
+          572.0
+        ],
+        [
+          302.0,
+          350.0,
+          416.0,
+          542.0
+        ],
+        [
+          316.0,
+          364.0,
+          428.0,
+          552.0
+        ]
+      ],
+      "batch_service_ticks": [
+        15.666666666666666,
+        16.0,
+        15.666666666666666
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 600.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          618.0,
+          1384.0,
+          2412.0,
+          4456.0
+        ],
+        [
+          588.0,
+          1354.0,
+          2378.0,
+          4428.0
+        ],
+        [
+          600.0,
+          1368.0,
+          2392.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        256.1666666666667,
+        256.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          464.0,
+          848.0,
+          1360.0,
+          2388.0
+        ],
+        [
+          434.0,
+          820.0,
+          1328.0,
+          2352.0
+        ],
+        [
+          444.0,
+          832.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.33333333333334,
+        127.66666666666667,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          382.0,
+          576.0,
+          830.0,
+          1342.0
+        ],
+        [
+          356.0,
+          546.0,
+          804.0,
+          1314.0
+        ],
+        [
+          368.0,
+          556.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        63.833333333333336,
+        64.0,
+        64.33333333333333
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          374.0,
+          528.0,
+          736.0,
+          1152.0
+        ],
+        [
+          342.0,
+          500.0,
+          706.0,
+          1124.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          528.0,
+          736.0,
+          1152.0
+        ],
+        [
+          340.0,
+          498.0,
+          708.0,
+          1122.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          478.0,
+          640.0,
+          958.0
+        ],
+        [
+          330.0,
+          450.0,
+          610.0,
+          932.0
+        ],
+        [
+          344.0,
+          464.0,
+          624.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.166666666666664,
+        40.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umin",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 328.0,
+      "service_ticks": 19.666666666666668,
+      "batch_completion_ticks": [
+        [
+          348.0,
+          394.0,
+          470.0,
+          632.0
+        ],
+        [
+          318.0,
+          368.0,
+          442.0,
+          604.0
+        ],
+        [
+          328.0,
+          380.0,
+          456.0,
+          616.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.833333333333332,
+        19.666666666666668,
+        19.666666666666668
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 596.0,
+      "service_ticks": 256.1666666666667,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1382.0,
+          2408.0,
+          4456.0
+        ],
+        [
+          582.0,
+          1354.0,
+          2374.0,
+          4424.0
+        ],
+        [
+          596.0,
+          1364.0,
+          2392.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.1666666666667,
+        255.83333333333334,
+        256.3333333333333
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.16666666666666,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          844.0,
+          1356.0,
+          2382.0
+        ],
+        [
+          432.0,
+          814.0,
+          1328.0,
+          2350.0
+        ],
+        [
+          444.0,
+          826.0,
+          1340.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.16666666666666,
+        128.0,
+        128.16666666666666
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          572.0,
+          828.0,
+          1340.0
+        ],
+        [
+          350.0,
+          544.0,
+          798.0,
+          1312.0
+        ],
+        [
+          364.0,
+          556.0,
+          808.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          528.0,
+          732.0,
+          1148.0
+        ],
+        [
+          338.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          352.0,
+          512.0,
+          720.0,
+          1130.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        52.0,
+        51.5
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          736.0,
+          1148.0
+        ],
+        [
+          340.0,
+          494.0,
+          704.0,
+          1120.0
+        ],
+        [
+          352.0,
+          508.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.166666666666664,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 336.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          476.0,
+          636.0,
+          960.0
+        ],
+        [
+          326.0,
+          448.0,
+          606.0,
+          926.0
+        ],
+        [
+          336.0,
+          460.0,
+          620.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.333333333333336,
+        39.833333333333336,
+        40.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          332.0,
+          380.0,
+          444.0,
+          572.0
+        ],
+        [
+          304.0,
+          350.0,
+          416.0,
+          542.0
+        ],
+        [
+          316.0,
+          360.0,
+          428.0,
+          556.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.0,
+        16.0,
+        16.333333333333332
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 602.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          620.0,
+          1386.0,
+          2412.0,
+          4456.0
+        ],
+        [
+          588.0,
+          1356.0,
+          2378.0,
+          4428.0
+        ],
+        [
+          602.0,
+          1372.0,
+          2392.0,
+          4444.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.83333333333334,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          462.0,
+          848.0,
+          1358.0,
+          2384.0
+        ],
+        [
+          434.0,
+          818.0,
+          1332.0,
+          2354.0
+        ],
+        [
+          448.0,
+          832.0,
+          1344.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.0,
+        127.66666666666667
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          574.0,
+          832.0,
+          1342.0
+        ],
+        [
+          354.0,
+          546.0,
+          802.0,
+          1316.0
+        ],
+        [
+          368.0,
+          560.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.16666666666667,
+        64.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          734.0,
+          1152.0
+        ],
+        [
+          342.0,
+          500.0,
+          706.0,
+          1122.0
+        ],
+        [
+          352.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        51.833333333333336,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.333333333333336,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          528.0,
+          736.0,
+          1152.0
+        ],
+        [
+          344.0,
+          494.0,
+          706.0,
+          1122.0
+        ],
+        [
+          356.0,
+          508.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.333333333333336,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 39.833333333333336,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          480.0,
+          640.0,
+          958.0
+        ],
+        [
+          330.0,
+          450.0,
+          606.0,
+          928.0
+        ],
+        [
+          344.0,
+          464.0,
+          620.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.833333333333336,
+        39.833333333333336,
+        40.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_umax",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.333333333333332,
+      "batch_completion_ticks": [
+        [
+          346.0,
+          396.0,
+          468.0,
+          628.0
+        ],
+        [
+          316.0,
+          366.0,
+          444.0,
+          602.0
+        ],
+        [
+          332.0,
+          380.0,
+          456.0,
+          612.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.333333333333332,
+        19.666666666666668,
+        19.333333333333332
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 596.0,
+      "service_ticks": 255.66666666666666,
+      "batch_completion_ticks": [
+        [
+          612.0,
+          1384.0,
+          2404.0,
+          4452.0
+        ],
+        [
+          582.0,
+          1352.0,
+          2376.0,
+          4426.0
+        ],
+        [
+          596.0,
+          1364.0,
+          2388.0,
+          4432.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.66666666666666,
+        256.1666666666667,
+        255.66666666666666
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.16666666666666,
+      "batch_completion_ticks": [
+        [
+          458.0,
+          842.0,
+          1360.0,
+          2380.0
+        ],
+        [
+          432.0,
+          814.0,
+          1328.0,
+          2352.0
+        ],
+        [
+          444.0,
+          828.0,
+          1340.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.16666666666666,
+        128.16666666666666,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          380.0,
+          572.0,
+          830.0,
+          1344.0
+        ],
+        [
+          350.0,
+          544.0,
+          798.0,
+          1312.0
+        ],
+        [
+          364.0,
+          560.0,
+          816.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.33333333333333,
+        64.0,
+        63.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          528.0,
+          734.0,
+          1150.0
+        ],
+        [
+          340.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          352.0,
+          504.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          734.0,
+          1148.0
+        ],
+        [
+          340.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          352.0,
+          508.0,
+          712.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 39.833333333333336,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          480.0,
+          636.0,
+          956.0
+        ],
+        [
+          326.0,
+          448.0,
+          608.0,
+          926.0
+        ],
+        [
+          340.0,
+          462.0,
+          624.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.666666666666664,
+        39.833333333333336,
+        39.833333333333336
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 320.0,
+      "service_ticks": 16.166666666666668,
+      "batch_completion_ticks": [
+        [
+          332.0,
+          380.0,
+          448.0,
+          574.0
+        ],
+        [
+          304.0,
+          350.0,
+          416.0,
+          544.0
+        ],
+        [
+          320.0,
+          368.0,
+          432.0,
+          556.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.166666666666668,
+        16.166666666666668,
+        15.666666666666666
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 598.0,
+      "service_ticks": 255.5,
+      "batch_completion_ticks": [
+        [
+          620.0,
+          1384.0,
+          2410.0,
+          4442.0
+        ],
+        [
+          586.0,
+          1356.0,
+          2378.0,
+          4424.0
+        ],
+        [
+          598.0,
+          1372.0,
+          2396.0,
+          4438.0
+        ]
+      ],
+      "batch_service_ticks": [
+        254.83333333333334,
+        255.66666666666666,
+        255.5
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          464.0,
+          848.0,
+          1360.0,
+          2368.0
+        ],
+        [
+          436.0,
+          818.0,
+          1332.0,
+          2354.0
+        ],
+        [
+          448.0,
+          828.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        126.66666666666667,
+        128.0,
+        128.33333333333334
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          386.0,
+          574.0,
+          832.0,
+          1342.0
+        ],
+        [
+          354.0,
+          544.0,
+          798.0,
+          1312.0
+        ],
+        [
+          368.0,
+          560.0,
+          812.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 51.833333333333336,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          528.0,
+          734.0,
+          1152.0
+        ],
+        [
+          340.0,
+          500.0,
+          708.0,
+          1122.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        51.833333333333336,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          736.0,
+          1150.0
+        ],
+        [
+          340.0,
+          494.0,
+          706.0,
+          1124.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.5,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          480.0,
+          640.0,
+          964.0
+        ],
+        [
+          330.0,
+          448.0,
+          606.0,
+          928.0
+        ],
+        [
+          340.0,
+          464.0,
+          624.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.333333333333336,
+        40.0,
+        40.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_and",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.666666666666668,
+      "batch_completion_ticks": [
+        [
+          348.0,
+          396.0,
+          468.0,
+          628.0
+        ],
+        [
+          320.0,
+          366.0,
+          444.0,
+          602.0
+        ],
+        [
+          332.0,
+          376.0,
+          456.0,
+          616.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.333333333333332,
+        19.666666666666668,
+        20.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 600.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          614.0,
+          1384.0,
+          2408.0,
+          4452.0
+        ],
+        [
+          584.0,
+          1350.0,
+          2376.0,
+          4422.0
+        ],
+        [
+          600.0,
+          1364.0,
+          2392.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.66666666666666,
+        256.0,
+        256.3333333333333
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          842.0,
+          1356.0,
+          2378.0
+        ],
+        [
+          430.0,
+          816.0,
+          1326.0,
+          2352.0
+        ],
+        [
+          444.0,
+          828.0,
+          1336.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 63.833333333333336,
+      "batch_completion_ticks": [
+        [
+          380.0,
+          576.0,
+          828.0,
+          1340.0
+        ],
+        [
+          350.0,
+          544.0,
+          800.0,
+          1310.0
+        ],
+        [
+          364.0,
+          556.0,
+          816.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        63.666666666666664,
+        63.833333333333336,
+        64.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          736.0,
+          1148.0
+        ],
+        [
+          340.0,
+          494.0,
+          704.0,
+          1120.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.166666666666664,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 348.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          734.0,
+          1152.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          348.0,
+          508.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          476.0,
+          636.0,
+          956.0
+        ],
+        [
+          328.0,
+          446.0,
+          608.0,
+          926.0
+        ],
+        [
+          340.0,
+          456.0,
+          620.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.0,
+        40.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          336.0,
+          380.0,
+          444.0,
+          572.0
+        ],
+        [
+          304.0,
+          352.0,
+          414.0,
+          544.0
+        ],
+        [
+          316.0,
+          364.0,
+          428.0,
+          560.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.0,
+        16.0,
+        16.333333333333332
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 602.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          618.0,
+          1388.0,
+          2408.0,
+          4458.0
+        ],
+        [
+          586.0,
+          1356.0,
+          2382.0,
+          4428.0
+        ],
+        [
+          602.0,
+          1368.0,
+          2392.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.83333333333334,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.16666666666666,
+      "batch_completion_ticks": [
+        [
+          464.0,
+          846.0,
+          1362.0,
+          2384.0
+        ],
+        [
+          434.0,
+          818.0,
+          1330.0,
+          2356.0
+        ],
+        [
+          448.0,
+          832.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.16666666666666,
+        128.16666666666666,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.16666666666667,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          574.0,
+          830.0,
+          1344.0
+        ],
+        [
+          354.0,
+          544.0,
+          798.0,
+          1314.0
+        ],
+        [
+          364.0,
+          560.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.16666666666667,
+        64.16666666666667,
+        64.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          528.0,
+          736.0,
+          1152.0
+        ],
+        [
+          344.0,
+          498.0,
+          708.0,
+          1122.0
+        ],
+        [
+          356.0,
+          508.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          376.0,
+          528.0,
+          736.0,
+          1150.0
+        ],
+        [
+          342.0,
+          500.0,
+          706.0,
+          1124.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 39.666666666666664,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          484.0,
+          638.0,
+          960.0
+        ],
+        [
+          328.0,
+          450.0,
+          612.0,
+          930.0
+        ],
+        [
+          344.0,
+          464.0,
+          624.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.666666666666664,
+        40.0,
+        39.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_or",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.333333333333332,
+      "batch_completion_ticks": [
+        [
+          346.0,
+          396.0,
+          472.0,
+          628.0
+        ],
+        [
+          320.0,
+          366.0,
+          444.0,
+          604.0
+        ],
+        [
+          332.0,
+          380.0,
+          452.0,
+          612.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.333333333333332,
+        19.833333333333332,
+        19.333333333333332
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 596.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          614.0,
+          1382.0,
+          2408.0,
+          4452.0
+        ],
+        [
+          588.0,
+          1354.0,
+          2378.0,
+          4428.0
+        ],
+        [
+          596.0,
+          1368.0,
+          2392.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.83333333333334,
+        256.1666666666667,
+        256.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          844.0,
+          1356.0,
+          2384.0
+        ],
+        [
+          430.0,
+          816.0,
+          1326.0,
+          2352.0
+        ],
+        [
+          444.0,
+          832.0,
+          1344.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.33333333333334,
+        128.0,
+        127.66666666666667
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          378.0,
+          572.0,
+          826.0,
+          1338.0
+        ],
+        [
+          352.0,
+          542.0,
+          800.0,
+          1310.0
+        ],
+        [
+          364.0,
+          552.0,
+          812.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        63.833333333333336,
+        64.0,
+        64.33333333333333
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          522.0,
+          732.0,
+          1148.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          528.0,
+          732.0,
+          1148.0
+        ],
+        [
+          338.0,
+          496.0,
+          704.0,
+          1118.0
+        ],
+        [
+          352.0,
+          508.0,
+          716.0,
+          1128.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        51.833333333333336,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          476.0,
+          640.0,
+          956.0
+        ],
+        [
+          328.0,
+          446.0,
+          608.0,
+          928.0
+        ],
+        [
+          340.0,
+          460.0,
+          620.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.166666666666664,
+        40.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 312.0,
+      "service_ticks": 16.166666666666668,
+      "batch_completion_ticks": [
+        [
+          332.0,
+          378.0,
+          442.0,
+          572.0
+        ],
+        [
+          302.0,
+          352.0,
+          414.0,
+          544.0
+        ],
+        [
+          312.0,
+          364.0,
+          428.0,
+          558.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.166666666666668,
+        16.0,
+        16.166666666666668
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 602.0,
+      "service_ticks": 255.83333333333334,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1388.0,
+          2408.0,
+          4458.0
+        ],
+        [
+          588.0,
+          1356.0,
+          2382.0,
+          4426.0
+        ],
+        [
+          602.0,
+          1368.0,
+          2396.0,
+          4444.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.83333333333334,
+        255.83333333333334,
+        256.3333333333333
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          468.0,
+          848.0,
+          1360.0,
+          2384.0
+        ],
+        [
+          434.0,
+          820.0,
+          1330.0,
+          2354.0
+        ],
+        [
+          448.0,
+          832.0,
+          1340.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        127.83333333333333,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 63.833333333333336,
+      "batch_completion_ticks": [
+        [
+          382.0,
+          576.0,
+          830.0,
+          1344.0
+        ],
+        [
+          354.0,
+          546.0,
+          802.0,
+          1312.0
+        ],
+        [
+          368.0,
+          560.0,
+          816.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        63.833333333333336,
+        63.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          528.0,
+          740.0,
+          1152.0
+        ],
+        [
+          344.0,
+          498.0,
+          708.0,
+          1122.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          734.0,
+          1152.0
+        ],
+        [
+          342.0,
+          500.0,
+          706.0,
+          1122.0
+        ],
+        [
+          352.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        51.833333333333336,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          480.0,
+          640.0,
+          960.0
+        ],
+        [
+          332.0,
+          448.0,
+          612.0,
+          928.0
+        ],
+        [
+          344.0,
+          460.0,
+          624.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.0,
+        40.333333333333336
+      ]
+    },
+    {
+      "opcode": "global_atomic_xor",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.333333333333332,
+      "batch_completion_ticks": [
+        [
+          350.0,
+          396.0,
+          470.0,
+          628.0
+        ],
+        [
+          316.0,
+          412.0,
+          534.0,
+          760.0
+        ],
+        [
+          332.0,
+          380.0,
+          452.0,
+          612.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.333333333333332,
+        29.0,
+        19.333333333333332
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 616.0,
+      "service_ticks": 255.33333333333334,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1382.0,
+          2408.0,
+          4436.0
+        ],
+        [
+          640.0,
+          1400.0,
+          2470.0,
+          4510.0
+        ],
+        [
+          600.0,
+          1368.0,
+          2388.0,
+          4432.0
+        ]
+      ],
+      "batch_service_ticks": [
+        254.5,
+        259.1666666666667,
+        255.33333333333334
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 458.0,
+      "service_ticks": 127.5,
+      "batch_completion_ticks": [
+        [
+          458.0,
+          848.0,
+          1358.0,
+          2378.0
+        ],
+        [
+          524.0,
+          816.0,
+          1410.0,
+          2412.0
+        ],
+        [
+          448.0,
+          832.0,
+          1344.0,
+          2362.0
+        ]
+      ],
+      "batch_service_ticks": [
+        127.5,
+        133.0,
+        127.5
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 63.666666666666664,
+      "batch_completion_ticks": [
+        [
+          382.0,
+          572.0,
+          832.0,
+          1342.0
+        ],
+        [
+          352.0,
+          596.0,
+          894.0,
+          1354.0
+        ],
+        [
+          368.0,
+          560.0,
+          816.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.16666666666667,
+        63.166666666666664,
+        63.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          732.0,
+          1152.0
+        ],
+        [
+          338.0,
+          540.0,
+          796.0,
+          1154.0
+        ],
+        [
+          352.0,
+          512.0,
+          720.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        51.166666666666664,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.333333333333336,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          730.0,
+          1148.0
+        ],
+        [
+          340.0,
+          494.0,
+          788.0,
+          1162.0
+        ],
+        [
+          352.0,
+          504.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        55.666666666666664,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          476.0,
+          636.0,
+          956.0
+        ],
+        [
+          328.0,
+          448.0,
+          606.0,
+          926.0
+        ],
+        [
+          344.0,
+          464.0,
+          620.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        39.833333333333336,
+        40.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 320.0,
+      "service_ticks": 15.666666666666666,
+      "batch_completion_ticks": [
+        [
+          332.0,
+          384.0,
+          444.0,
+          572.0
+        ],
+        [
+          302.0,
+          350.0,
+          416.0,
+          542.0
+        ],
+        [
+          320.0,
+          368.0,
+          432.0,
+          552.0
+        ]
+      ],
+      "batch_service_ticks": [
+        15.666666666666666,
+        16.0,
+        15.333333333333334
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 604.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1386.0,
+          2412.0,
+          4458.0
+        ],
+        [
+          592.0,
+          1358.0,
+          2382.0,
+          4432.0
+        ],
+        [
+          604.0,
+          1372.0,
+          2396.0,
+          4444.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        256.1666666666667,
+        256.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          464.0,
+          848.0,
+          1360.0,
+          2388.0
+        ],
+        [
+          434.0,
+          820.0,
+          1330.0,
+          2356.0
+        ],
+        [
+          444.0,
+          832.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.33333333333334,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          382.0,
+          576.0,
+          832.0,
+          1344.0
+        ],
+        [
+          356.0,
+          546.0,
+          804.0,
+          1314.0
+        ],
+        [
+          368.0,
+          556.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.0,
+        64.33333333333333
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          528.0,
+          736.0,
+          1150.0
+        ],
+        [
+          342.0,
+          500.0,
+          706.0,
+          1124.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          532.0,
+          736.0,
+          1152.0
+        ],
+        [
+          342.0,
+          496.0,
+          704.0,
+          1118.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        51.833333333333336,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          478.0,
+          640.0,
+          958.0
+        ],
+        [
+          330.0,
+          450.0,
+          608.0,
+          928.0
+        ],
+        [
+          344.0,
+          464.0,
+          624.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        39.833333333333336,
+        40.0
+      ]
+    },
+    {
+      "opcode": "global_atomic_swap",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 328.0,
+      "service_ticks": 19.666666666666668,
+      "batch_completion_ticks": [
+        [
+          348.0,
+          394.0,
+          468.0,
+          632.0
+        ],
+        [
+          318.0,
+          368.0,
+          442.0,
+          602.0
+        ],
+        [
+          328.0,
+          380.0,
+          456.0,
+          616.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.833333333333332,
+        19.5,
+        19.666666666666668
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 600.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          620.0,
+          1380.0,
+          2404.0,
+          4452.0
+        ],
+        [
+          584.0,
+          1356.0,
+          2376.0,
+          4424.0
+        ],
+        [
+          600.0,
+          1368.0,
+          2388.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        255.66666666666666,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          458.0,
+          844.0,
+          1354.0,
+          2380.0
+        ],
+        [
+          430.0,
+          814.0,
+          1328.0,
+          2350.0
+        ],
+        [
+          444.0,
+          828.0,
+          1340.0,
+          2360.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.0,
+        127.66666666666667
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          378.0,
+          570.0,
+          828.0,
+          1338.0
+        ],
+        [
+          352.0,
+          542.0,
+          798.0,
+          1312.0
+        ],
+        [
+          364.0,
+          556.0,
+          812.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.16666666666667,
+        64.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 348.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          522.0,
+          730.0,
+          1148.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          348.0,
+          508.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          732.0,
+          1148.0
+        ],
+        [
+          340.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          356.0,
+          504.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          476.0,
+          636.0,
+          956.0
+        ],
+        [
+          328.0,
+          448.0,
+          606.0,
+          928.0
+        ],
+        [
+          340.0,
+          460.0,
+          616.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.0,
+        40.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 15.666666666666666,
+      "batch_completion_ticks": [
+        [
+          332.0,
+          384.0,
+          444.0,
+          572.0
+        ],
+        [
+          302.0,
+          352.0,
+          416.0,
+          542.0
+        ],
+        [
+          316.0,
+          368.0,
+          432.0,
+          556.0
+        ]
+      ],
+      "batch_service_ticks": [
+        15.666666666666666,
+        15.833333333333334,
+        15.666666666666666
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 602.0,
+      "service_ticks": 256.1666666666667,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1384.0,
+          2412.0,
+          4458.0
+        ],
+        [
+          590.0,
+          1354.0,
+          2380.0,
+          4428.0
+        ],
+        [
+          602.0,
+          1372.0,
+          2396.0,
+          4444.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.1666666666667,
+        256.1666666666667,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          464.0,
+          846.0,
+          1358.0,
+          2384.0
+        ],
+        [
+          432.0,
+          816.0,
+          1326.0,
+          2352.0
+        ],
+        [
+          444.0,
+          832.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.16666666666666,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 384.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          576.0,
+          830.0,
+          1342.0
+        ],
+        [
+          354.0,
+          546.0,
+          804.0,
+          1314.0
+        ],
+        [
+          436.0,
+          632.0,
+          840.0,
+          1418.0
+        ]
+      ],
+      "batch_service_ticks": [
+        63.833333333333336,
+        64.0,
+        65.5
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 376.0,
+      "service_ticks": 52.166666666666664,
+      "batch_completion_ticks": [
+        [
+          376.0,
+          526.0,
+          736.0,
+          1152.0
+        ],
+        [
+          342.0,
+          500.0,
+          706.0,
+          1124.0
+        ],
+        [
+          376.0,
+          512.0,
+          802.0,
+          1228.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        52.0,
+        59.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 51.833333333333336,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          528.0,
+          734.0,
+          1152.0
+        ],
+        [
+          342.0,
+          496.0,
+          704.0,
+          1118.0
+        ],
+        [
+          356.0,
+          540.0,
+          806.0,
+          1150.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        51.833333333333336,
+        50.833333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          480.0,
+          644.0,
+          960.0
+        ],
+        [
+          330.0,
+          450.0,
+          612.0,
+          932.0
+        ],
+        [
+          344.0,
+          558.0,
+          710.0,
+          968.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.166666666666664,
+        34.166666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_add",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 328.0,
+      "service_ticks": 19.833333333333332,
+      "batch_completion_ticks": [
+        [
+          348.0,
+          394.0,
+          470.0,
+          632.0
+        ],
+        [
+          318.0,
+          368.0,
+          442.0,
+          602.0
+        ],
+        [
+          328.0,
+          472.0,
+          544.0,
+          850.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.833333333333332,
+        19.5,
+        31.5
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 596.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          612.0,
+          1384.0,
+          2404.0,
+          4456.0
+        ],
+        [
+          582.0,
+          1352.0,
+          2378.0,
+          4426.0
+        ],
+        [
+          596.0,
+          1364.0,
+          2388.0,
+          4436.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        256.1666666666667,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          844.0,
+          1356.0,
+          2380.0
+        ],
+        [
+          432.0,
+          814.0,
+          1328.0,
+          2350.0
+        ],
+        [
+          444.0,
+          824.0,
+          1340.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.0,
+        128.33333333333334
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          572.0,
+          828.0,
+          1340.0
+        ],
+        [
+          352.0,
+          544.0,
+          798.0,
+          1312.0
+        ],
+        [
+          364.0,
+          556.0,
+          808.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          366.0,
+          524.0,
+          730.0,
+          1148.0
+        ],
+        [
+          338.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          352.0,
+          508.0,
+          716.0,
+          1128.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          736.0,
+          1148.0
+        ],
+        [
+          340.0,
+          494.0,
+          702.0,
+          1120.0
+        ],
+        [
+          352.0,
+          508.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.166666666666664,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 336.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          476.0,
+          636.0,
+          960.0
+        ],
+        [
+          326.0,
+          448.0,
+          606.0,
+          926.0
+        ],
+        [
+          336.0,
+          460.0,
+          620.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.333333333333336,
+        39.833333333333336,
+        40.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          332.0,
+          380.0,
+          446.0,
+          572.0
+        ],
+        [
+          304.0,
+          350.0,
+          416.0,
+          542.0
+        ],
+        [
+          316.0,
+          360.0,
+          428.0,
+          556.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.0,
+        16.0,
+        16.333333333333332
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 600.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          620.0,
+          1386.0,
+          2412.0,
+          4458.0
+        ],
+        [
+          590.0,
+          1356.0,
+          2378.0,
+          4428.0
+        ],
+        [
+          600.0,
+          1372.0,
+          2392.0,
+          4444.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 127.66666666666667,
+      "batch_completion_ticks": [
+        [
+          462.0,
+          852.0,
+          1360.0,
+          2384.0
+        ],
+        [
+          434.0,
+          818.0,
+          1332.0,
+          2354.0
+        ],
+        [
+          448.0,
+          832.0,
+          1344.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        127.66666666666667,
+        128.0,
+        127.66666666666667
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          576.0,
+          836.0,
+          1344.0
+        ],
+        [
+          356.0,
+          546.0,
+          802.0,
+          1316.0
+        ],
+        [
+          368.0,
+          560.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.16666666666667,
+        64.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          734.0,
+          1152.0
+        ],
+        [
+          340.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          352.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          528.0,
+          736.0,
+          1152.0
+        ],
+        [
+          344.0,
+          498.0,
+          708.0,
+          1122.0
+        ],
+        [
+          356.0,
+          508.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          364.0,
+          480.0,
+          640.0,
+          960.0
+        ],
+        [
+          330.0,
+          452.0,
+          610.0,
+          932.0
+        ],
+        [
+          344.0,
+          464.0,
+          620.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.0,
+        40.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smin",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.333333333333332,
+      "batch_completion_ticks": [
+        [
+          346.0,
+          396.0,
+          470.0,
+          628.0
+        ],
+        [
+          316.0,
+          364.0,
+          440.0,
+          600.0
+        ],
+        [
+          332.0,
+          380.0,
+          452.0,
+          612.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.333333333333332,
+        19.666666666666668,
+        19.333333333333332
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 600.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          614.0,
+          1384.0,
+          2408.0,
+          4456.0
+        ],
+        [
+          586.0,
+          1354.0,
+          2378.0,
+          4426.0
+        ],
+        [
+          600.0,
+          1368.0,
+          2388.0,
+          4432.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        256.0,
+        255.33333333333334
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          844.0,
+          1360.0,
+          2380.0
+        ],
+        [
+          432.0,
+          814.0,
+          1328.0,
+          2352.0
+        ],
+        [
+          444.0,
+          828.0,
+          1340.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.16666666666666,
+        128.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 360.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          380.0,
+          574.0,
+          830.0,
+          1344.0
+        ],
+        [
+          350.0,
+          544.0,
+          798.0,
+          1310.0
+        ],
+        [
+          360.0,
+          556.0,
+          812.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.16666666666667,
+        63.833333333333336,
+        64.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          528.0,
+          734.0,
+          1150.0
+        ],
+        [
+          340.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          352.0,
+          504.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          736.0,
+          1150.0
+        ],
+        [
+          340.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          352.0,
+          508.0,
+          716.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 39.666666666666664,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          480.0,
+          636.0,
+          956.0
+        ],
+        [
+          326.0,
+          448.0,
+          608.0,
+          926.0
+        ],
+        [
+          340.0,
+          460.0,
+          620.0,
+          936.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.666666666666664,
+        39.833333333333336,
+        39.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          332.0,
+          380.0,
+          448.0,
+          572.0
+        ],
+        [
+          304.0,
+          350.0,
+          414.0,
+          544.0
+        ],
+        [
+          316.0,
+          364.0,
+          428.0,
+          556.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.0,
+        16.166666666666668,
+        16.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 598.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          618.0,
+          1384.0,
+          2410.0,
+          4460.0
+        ],
+        [
+          588.0,
+          1360.0,
+          2382.0,
+          4430.0
+        ],
+        [
+          598.0,
+          1368.0,
+          2392.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.3333333333333,
+        255.83333333333334,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          462.0,
+          848.0,
+          1358.0,
+          2382.0
+        ],
+        [
+          434.0,
+          818.0,
+          1332.0,
+          2354.0
+        ],
+        [
+          448.0,
+          828.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        127.83333333333333,
+        128.0,
+        128.33333333333334
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          574.0,
+          832.0,
+          1344.0
+        ],
+        [
+          354.0,
+          548.0,
+          798.0,
+          1312.0
+        ],
+        [
+          368.0,
+          560.0,
+          812.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.16666666666667,
+        63.666666666666664,
+        64.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          532.0,
+          736.0,
+          1152.0
+        ],
+        [
+          340.0,
+          498.0,
+          708.0,
+          1122.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        52.0,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          528.0,
+          740.0,
+          1150.0
+        ],
+        [
+          344.0,
+          498.0,
+          708.0,
+          1124.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.166666666666664,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          478.0,
+          638.0,
+          964.0
+        ],
+        [
+          330.0,
+          452.0,
+          610.0,
+          930.0
+        ],
+        [
+          340.0,
+          464.0,
+          624.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.5,
+        39.833333333333336,
+        40.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_smax",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 20.0,
+      "batch_completion_ticks": [
+        [
+          346.0,
+          396.0,
+          470.0,
+          630.0
+        ],
+        [
+          320.0,
+          362.0,
+          444.0,
+          602.0
+        ],
+        [
+          332.0,
+          376.0,
+          456.0,
+          616.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.5,
+        20.0,
+        20.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 596.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          614.0,
+          1380.0,
+          2406.0,
+          4452.0
+        ],
+        [
+          588.0,
+          1354.0,
+          2380.0,
+          4426.0
+        ],
+        [
+          596.0,
+          1364.0,
+          2392.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        256.0,
+        256.3333333333333
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          844.0,
+          1356.0,
+          2380.0
+        ],
+        [
+          432.0,
+          816.0,
+          1326.0,
+          2352.0
+        ],
+        [
+          444.0,
+          828.0,
+          1336.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 63.833333333333336,
+      "batch_completion_ticks": [
+        [
+          378.0,
+          572.0,
+          826.0,
+          1340.0
+        ],
+        [
+          350.0,
+          544.0,
+          800.0,
+          1310.0
+        ],
+        [
+          364.0,
+          556.0,
+          812.0,
+          1320.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        63.833333333333336,
+        63.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.166666666666664,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          522.0,
+          732.0,
+          1148.0
+        ],
+        [
+          340.0,
+          494.0,
+          702.0,
+          1120.0
+        ],
+        [
+          352.0,
+          508.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        52.166666666666664,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 348.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          526.0,
+          734.0,
+          1152.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1118.0
+        ],
+        [
+          348.0,
+          508.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        51.833333333333336,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          358.0,
+          480.0,
+          638.0,
+          958.0
+        ],
+        [
+          328.0,
+          446.0,
+          608.0,
+          926.0
+        ],
+        [
+          340.0,
+          456.0,
+          620.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.833333333333336,
+        40.0,
+        40.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 320.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          336.0,
+          382.0,
+          448.0,
+          574.0
+        ],
+        [
+          304.0,
+          352.0,
+          414.0,
+          544.0
+        ],
+        [
+          320.0,
+          364.0,
+          424.0,
+          556.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.0,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 604.0,
+      "service_ticks": 255.66666666666666,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1388.0,
+          2408.0,
+          4456.0
+        ],
+        [
+          588.0,
+          1356.0,
+          2380.0,
+          4426.0
+        ],
+        [
+          604.0,
+          1368.0,
+          2392.0,
+          4436.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.66666666666666,
+        255.83333333333334,
+        255.66666666666666
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          464.0,
+          846.0,
+          1360.0,
+          2382.0
+        ],
+        [
+          436.0,
+          818.0,
+          1332.0,
+          2356.0
+        ],
+        [
+          448.0,
+          832.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.16666666666666,
+        128.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          574.0,
+          830.0,
+          1344.0
+        ],
+        [
+          352.0,
+          548.0,
+          802.0,
+          1314.0
+        ],
+        [
+          364.0,
+          560.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.16666666666667,
+        63.833333333333336,
+        64.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          528.0,
+          736.0,
+          1152.0
+        ],
+        [
+          342.0,
+          498.0,
+          708.0,
+          1122.0
+        ],
+        [
+          356.0,
+          508.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          374.0,
+          526.0,
+          736.0,
+          1150.0
+        ],
+        [
+          344.0,
+          500.0,
+          706.0,
+          1124.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          480.0,
+          638.0,
+          960.0
+        ],
+        [
+          328.0,
+          450.0,
+          612.0,
+          930.0
+        ],
+        [
+          344.0,
+          464.0,
+          624.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.0,
+        39.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umin",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.666666666666668,
+      "batch_completion_ticks": [
+        [
+          346.0,
+          394.0,
+          472.0,
+          630.0
+        ],
+        [
+          320.0,
+          366.0,
+          444.0,
+          604.0
+        ],
+        [
+          332.0,
+          380.0,
+          452.0,
+          612.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.666666666666668,
+        19.833333333333332,
+        19.333333333333332
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 600.0,
+      "service_ticks": 256.6666666666667,
+      "batch_completion_ticks": [
+        [
+          614.0,
+          1360.0,
+          2408.0,
+          4452.0
+        ],
+        [
+          584.0,
+          1346.0,
+          2376.0,
+          4424.0
+        ],
+        [
+          600.0,
+          1360.0,
+          2392.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        257.6666666666667,
+        256.5,
+        256.6666666666667
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 440.0,
+      "service_ticks": 128.16666666666666,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          834.0,
+          1354.0,
+          2380.0
+        ],
+        [
+          430.0,
+          814.0,
+          1326.0,
+          2350.0
+        ],
+        [
+          440.0,
+          826.0,
+          1340.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.83333333333334,
+        128.0,
+        128.16666666666666
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          378.0,
+          572.0,
+          826.0,
+          1338.0
+        ],
+        [
+          352.0,
+          542.0,
+          800.0,
+          1310.0
+        ],
+        [
+          364.0,
+          552.0,
+          812.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        63.833333333333336,
+        64.0,
+        64.33333333333333
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          522.0,
+          732.0,
+          1148.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          352.0,
+          508.0,
+          712.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          528.0,
+          732.0,
+          1148.0
+        ],
+        [
+          338.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          352.0,
+          512.0,
+          718.0,
+          1128.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        52.0,
+        51.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          476.0,
+          640.0,
+          956.0
+        ],
+        [
+          328.0,
+          446.0,
+          606.0,
+          928.0
+        ],
+        [
+          340.0,
+          460.0,
+          620.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.166666666666664,
+        40.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 312.0,
+      "service_ticks": 16.333333333333332,
+      "batch_completion_ticks": [
+        [
+          332.0,
+          380.0,
+          444.0,
+          576.0
+        ],
+        [
+          302.0,
+          352.0,
+          414.0,
+          544.0
+        ],
+        [
+          312.0,
+          364.0,
+          432.0,
+          560.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.333333333333332,
+        16.0,
+        16.333333333333332
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 602.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          618.0,
+          1384.0,
+          2408.0,
+          4456.0
+        ],
+        [
+          588.0,
+          1358.0,
+          2384.0,
+          4430.0
+        ],
+        [
+          602.0,
+          1368.0,
+          2396.0,
+          4444.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        256.0,
+        256.3333333333333
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          466.0,
+          846.0,
+          1360.0,
+          2382.0
+        ],
+        [
+          436.0,
+          820.0,
+          1330.0,
+          2356.0
+        ],
+        [
+          448.0,
+          832.0,
+          1340.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 63.666666666666664,
+      "batch_completion_ticks": [
+        [
+          382.0,
+          580.0,
+          832.0,
+          1344.0
+        ],
+        [
+          354.0,
+          546.0,
+          804.0,
+          1314.0
+        ],
+        [
+          368.0,
+          560.0,
+          816.0,
+          1324.0
+        ]
+      ],
+      "batch_service_ticks": [
+        63.666666666666664,
+        64.0,
+        63.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          526.0,
+          736.0,
+          1150.0
+        ],
+        [
+          344.0,
+          498.0,
+          706.0,
+          1124.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.166666666666664,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          736.0,
+          1156.0
+        ],
+        [
+          342.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          352.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.5,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.333333333333336,
+      "batch_completion_ticks": [
+        [
+          358.0,
+          480.0,
+          640.0,
+          960.0
+        ],
+        [
+          332.0,
+          446.0,
+          610.0,
+          930.0
+        ],
+        [
+          344.0,
+          460.0,
+          624.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.333333333333336,
+        40.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_umax",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.666666666666668,
+      "batch_completion_ticks": [
+        [
+          348.0,
+          394.0,
+          470.0,
+          630.0
+        ],
+        [
+          318.0,
+          368.0,
+          442.0,
+          604.0
+        ],
+        [
+          332.0,
+          380.0,
+          452.0,
+          616.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.666666666666668,
+        19.666666666666668,
+        19.666666666666668
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 596.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1384.0,
+          2408.0,
+          4454.0
+        ],
+        [
+          586.0,
+          1352.0,
+          2374.0,
+          4424.0
+        ],
+        [
+          596.0,
+          1368.0,
+          2388.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.83333333333334,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 127.66666666666667,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          848.0,
+          1356.0,
+          2380.0
+        ],
+        [
+          430.0,
+          814.0,
+          1328.0,
+          2350.0
+        ],
+        [
+          444.0,
+          828.0,
+          1340.0,
+          2360.0
+        ]
+      ],
+      "batch_service_ticks": [
+        127.66666666666667,
+        128.0,
+        127.66666666666667
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.16666666666667,
+      "batch_completion_ticks": [
+        [
+          380.0,
+          570.0,
+          830.0,
+          1340.0
+        ],
+        [
+          352.0,
+          542.0,
+          800.0,
+          1312.0
+        ],
+        [
+          364.0,
+          556.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.16666666666667,
+        64.16666666666667,
+        64.33333333333333
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          732.0,
+          1152.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          352.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.333333333333336,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          732.0,
+          1148.0
+        ],
+        [
+          340.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          352.0,
+          504.0,
+          716.0,
+          1134.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.5
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          478.0,
+          640.0,
+          958.0
+        ],
+        [
+          328.0,
+          448.0,
+          606.0,
+          928.0
+        ],
+        [
+          344.0,
+          464.0,
+          620.0,
+          942.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.0,
+        39.833333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 15.833333333333334,
+      "batch_completion_ticks": [
+        [
+          334.0,
+          384.0,
+          446.0,
+          576.0
+        ],
+        [
+          302.0,
+          352.0,
+          416.0,
+          542.0
+        ],
+        [
+          316.0,
+          364.0,
+          428.0,
+          552.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.0,
+        15.833333333333334,
+        15.666666666666666
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 602.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1384.0,
+          2412.0,
+          4456.0
+        ],
+        [
+          588.0,
+          1354.0,
+          2380.0,
+          4430.0
+        ],
+        [
+          602.0,
+          1368.0,
+          2392.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        256.3333333333333,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          464.0,
+          848.0,
+          1360.0,
+          2388.0
+        ],
+        [
+          434.0,
+          820.0,
+          1330.0,
+          2354.0
+        ],
+        [
+          444.0,
+          832.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.33333333333334,
+        127.83333333333333,
+        128.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.16666666666667,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          576.0,
+          832.0,
+          1344.0
+        ],
+        [
+          356.0,
+          544.0,
+          804.0,
+          1314.0
+        ],
+        [
+          368.0,
+          556.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.16666666666667,
+        64.33333333333333
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          374.0,
+          528.0,
+          736.0,
+          1150.0
+        ],
+        [
+          344.0,
+          500.0,
+          706.0,
+          1124.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          532.0,
+          736.0,
+          1152.0
+        ],
+        [
+          342.0,
+          498.0,
+          706.0,
+          1118.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        51.666666666666664,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          480.0,
+          644.0,
+          960.0
+        ],
+        [
+          330.0,
+          446.0,
+          608.0,
+          928.0
+        ],
+        [
+          344.0,
+          464.0,
+          624.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.166666666666664,
+        40.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_and",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 328.0,
+      "service_ticks": 19.666666666666668,
+      "batch_completion_ticks": [
+        [
+          348.0,
+          394.0,
+          470.0,
+          632.0
+        ],
+        [
+          318.0,
+          366.0,
+          440.0,
+          600.0
+        ],
+        [
+          328.0,
+          380.0,
+          456.0,
+          616.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.833333333333332,
+        19.5,
+        19.666666666666668
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 596.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1380.0,
+          2406.0,
+          4456.0
+        ],
+        [
+          586.0,
+          1356.0,
+          2378.0,
+          4426.0
+        ],
+        [
+          596.0,
+          1368.0,
+          2392.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.3333333333333,
+        255.83333333333334,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          844.0,
+          1356.0,
+          2380.0
+        ],
+        [
+          432.0,
+          814.0,
+          1328.0,
+          2350.0
+        ],
+        [
+          444.0,
+          824.0,
+          1340.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.0,
+        128.33333333333334
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          572.0,
+          828.0,
+          1340.0
+        ],
+        [
+          350.0,
+          544.0,
+          798.0,
+          1312.0
+        ],
+        [
+          364.0,
+          560.0,
+          812.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.0,
+        64.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          528.0,
+          732.0,
+          1148.0
+        ],
+        [
+          338.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        52.0,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 51.833333333333336,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          736.0,
+          1146.0
+        ],
+        [
+          340.0,
+          494.0,
+          702.0,
+          1120.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.166666666666664,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 336.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          474.0,
+          634.0,
+          956.0
+        ],
+        [
+          326.0,
+          448.0,
+          606.0,
+          928.0
+        ],
+        [
+          336.0,
+          460.0,
+          620.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.166666666666664,
+        40.0,
+        40.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          330.0,
+          380.0,
+          442.0,
+          572.0
+        ],
+        [
+          304.0,
+          350.0,
+          416.0,
+          542.0
+        ],
+        [
+          316.0,
+          360.0,
+          428.0,
+          560.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.0,
+        16.0,
+        16.666666666666668
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 602.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          620.0,
+          1384.0,
+          2408.0,
+          4456.0
+        ],
+        [
+          588.0,
+          1356.0,
+          2378.0,
+          4428.0
+        ],
+        [
+          602.0,
+          1368.0,
+          2388.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.0,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 127.83333333333333,
+      "batch_completion_ticks": [
+        [
+          462.0,
+          848.0,
+          1358.0,
+          2384.0
+        ],
+        [
+          434.0,
+          820.0,
+          1332.0,
+          2354.0
+        ],
+        [
+          448.0,
+          832.0,
+          1344.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        127.83333333333333,
+        127.66666666666667
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 368.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          382.0,
+          576.0,
+          836.0,
+          1344.0
+        ],
+        [
+          354.0,
+          542.0,
+          802.0,
+          1316.0
+        ],
+        [
+          368.0,
+          560.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        64.5,
+        64.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          734.0,
+          1152.0
+        ],
+        [
+          342.0,
+          500.0,
+          706.0,
+          1124.0
+        ],
+        [
+          352.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          528.0,
+          734.0,
+          1152.0
+        ],
+        [
+          344.0,
+          498.0,
+          708.0,
+          1122.0
+        ],
+        [
+          356.0,
+          508.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          362.0,
+          478.0,
+          640.0,
+          958.0
+        ],
+        [
+          330.0,
+          452.0,
+          610.0,
+          932.0
+        ],
+        [
+          344.0,
+          464.0,
+          620.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.0,
+        40.0,
+        40.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_or",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.5,
+      "batch_completion_ticks": [
+        [
+          346.0,
+          396.0,
+          470.0,
+          630.0
+        ],
+        [
+          318.0,
+          366.0,
+          444.0,
+          602.0
+        ],
+        [
+          332.0,
+          380.0,
+          452.0,
+          612.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.5,
+        19.666666666666668,
+        19.333333333333332
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 612.0,
+      "service_ticks": 255.66666666666666,
+      "batch_completion_ticks": [
+        [
+          612.0,
+          1386.0,
+          2406.0,
+          4456.0
+        ],
+        [
+          668.0,
+          1448.0,
+          2462.0,
+          4516.0
+        ],
+        [
+          600.0,
+          1368.0,
+          2392.0,
+          4436.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.83333333333334,
+        255.66666666666666,
+        255.66666666666666
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 127.83333333333333,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          844.0,
+          1360.0,
+          2378.0
+        ],
+        [
+          432.0,
+          880.0,
+          1422.0,
+          2400.0
+        ],
+        [
+          444.0,
+          828.0,
+          1340.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        127.83333333333333,
+        126.66666666666667,
+        128.33333333333334
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 380.0,
+      "service_ticks": 64.83333333333333,
+      "batch_completion_ticks": [
+        [
+          380.0,
+          572.0,
+          828.0,
+          1344.0
+        ],
+        [
+          440.0,
+          604.0,
+          892.0,
+          1382.0
+        ],
+        [
+          360.0,
+          556.0,
+          812.0,
+          1352.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.33333333333333,
+        64.83333333333333,
+        66.33333333333333
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 434.0,
+      "service_ticks": 52.333333333333336,
+      "batch_completion_ticks": [
+        [
+          368.0,
+          524.0,
+          732.0,
+          1148.0
+        ],
+        [
+          436.0,
+          538.0,
+          762.0,
+          1206.0
+        ],
+        [
+          434.0,
+          504.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        55.666666666666664,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 372.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          524.0,
+          732.0,
+          1148.0
+        ],
+        [
+          416.0,
+          582.0,
+          792.0,
+          1180.0
+        ],
+        [
+          354.0,
+          512.0,
+          736.0,
+          1226.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        49.833333333333336,
+        59.5
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 356.0,
+      "service_ticks": 39.666666666666664,
+      "batch_completion_ticks": [
+        [
+          356.0,
+          480.0,
+          636.0,
+          956.0
+        ],
+        [
+          420.0,
+          506.0,
+          704.0,
+          1008.0
+        ],
+        [
+          348.0,
+          460.0,
+          620.0,
+          936.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.666666666666664,
+        41.833333333333336,
+        39.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          332.0,
+          382.0,
+          448.0,
+          574.0
+        ],
+        [
+          398.0,
+          432.0,
+          482.0,
+          662.0
+        ],
+        [
+          316.0,
+          364.0,
+          428.0,
+          556.0
+        ]
+      ],
+      "batch_service_ticks": [
+        16.0,
+        19.166666666666668,
+        16.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 618.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          618.0,
+          1384.0,
+          2408.0,
+          4460.0
+        ],
+        [
+          676.0,
+          1422.0,
+          2382.0,
+          4428.0
+        ],
+        [
+          598.0,
+          1372.0,
+          2396.0,
+          4444.0
+        ]
+      ],
+      "batch_service_ticks": [
+        256.3333333333333,
+        250.5,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 464.0,
+      "service_ticks": 127.83333333333333,
+      "batch_completion_ticks": [
+        [
+          464.0,
+          848.0,
+          1358.0,
+          2382.0
+        ],
+        [
+          482.0,
+          912.0,
+          1378.0,
+          2428.0
+        ],
+        [
+          448.0,
+          828.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        127.83333333333333,
+        126.33333333333333,
+        128.33333333333334
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 386.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          386.0,
+          576.0,
+          832.0,
+          1344.0
+        ],
+        [
+          448.0,
+          628.0,
+          894.0,
+          1388.0
+        ],
+        [
+          368.0,
+          560.0,
+          812.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.0,
+        63.333333333333336,
+        64.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 372.0,
+      "service_ticks": 51.666666666666664,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          532.0,
+          736.0,
+          1152.0
+        ],
+        [
+          436.0,
+          578.0,
+          768.0,
+          1208.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.666666666666664,
+        52.5,
+        51.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 51.833333333333336,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          528.0,
+          740.0,
+          1150.0
+        ],
+        [
+          344.0,
+          548.0,
+          800.0,
+          1168.0
+        ],
+        [
+          356.0,
+          512.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        51.666666666666664,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 360.0,
+      "service_ticks": 40.166666666666664,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          478.0,
+          638.0,
+          960.0
+        ],
+        [
+          424.0,
+          498.0,
+          674.0,
+          1022.0
+        ],
+        [
+          340.0,
+          464.0,
+          624.0,
+          944.0
+        ]
+      ],
+      "batch_service_ticks": [
+        40.166666666666664,
+        43.666666666666664,
+        40.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_xor",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 348.0,
+      "service_ticks": 19.666666666666668,
+      "batch_completion_ticks": [
+        [
+          348.0,
+          396.0,
+          468.0,
+          628.0
+        ],
+        [
+          408.0,
+          430.0,
+          484.0,
+          758.0
+        ],
+        [
+          332.0,
+          376.0,
+          452.0,
+          612.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.333333333333332,
+        27.333333333333332,
+        19.666666666666668
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": false,
+      "unique_words": 1,
+      "completion_ticks": 596.0,
+      "service_ticks": 256.0,
+      "batch_completion_ticks": [
+        [
+          612.0,
+          1384.0,
+          2406.0,
+          4452.0
+        ],
+        [
+          584.0,
+          1354.0,
+          2380.0,
+          4426.0
+        ],
+        [
+          596.0,
+          1364.0,
+          2390.0,
+          4436.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.66666666666666,
+        256.0,
+        256.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": false,
+      "unique_words": 2,
+      "completion_ticks": 444.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          460.0,
+          842.0,
+          1356.0,
+          2380.0
+        ],
+        [
+          432.0,
+          816.0,
+          1326.0,
+          2352.0
+        ],
+        [
+          444.0,
+          828.0,
+          1336.0,
+          2364.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.16666666666666,
+        128.0,
+        128.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": false,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 63.666666666666664,
+      "batch_completion_ticks": [
+        [
+          382.0,
+          576.0,
+          828.0,
+          1340.0
+        ],
+        [
+          350.0,
+          544.0,
+          800.0,
+          1310.0
+        ],
+        [
+          364.0,
+          556.0,
+          812.0,
+          1320.0
+        ]
+      ],
+      "batch_service_ticks": [
+        63.666666666666664,
+        63.833333333333336,
+        63.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": false,
+      "unique_words": 8,
+      "completion_ticks": 352.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          370.0,
+          526.0,
+          736.0,
+          1150.0
+        ],
+        [
+          340.0,
+          494.0,
+          704.0,
+          1120.0
+        ],
+        [
+          352.0,
+          508.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.166666666666664,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": false,
+      "unique_words": 16,
+      "completion_ticks": 348.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          526.0,
+          734.0,
+          1152.0
+        ],
+        [
+          338.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          348.0,
+          508.0,
+          716.0,
+          1132.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.166666666666664,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": false,
+      "unique_words": 32,
+      "completion_ticks": 340.0,
+      "service_ticks": 40.0,
+      "batch_completion_ticks": [
+        [
+          358.0,
+          480.0,
+          638.0,
+          958.0
+        ],
+        [
+          328.0,
+          446.0,
+          608.0,
+          926.0
+        ],
+        [
+          340.0,
+          456.0,
+          620.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.833333333333336,
+        40.0,
+        40.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": false,
+      "unique_words": 64,
+      "completion_ticks": 316.0,
+      "service_ticks": 16.0,
+      "batch_completion_ticks": [
+        [
+          336.0,
+          382.0,
+          448.0,
+          570.0
+        ],
+        [
+          304.0,
+          352.0,
+          414.0,
+          544.0
+        ],
+        [
+          316.0,
+          364.0,
+          424.0,
+          556.0
+        ]
+      ],
+      "batch_service_ticks": [
+        15.666666666666666,
+        16.0,
+        16.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": true,
+      "unique_words": 1,
+      "completion_ticks": 604.0,
+      "service_ticks": 255.66666666666666,
+      "batch_completion_ticks": [
+        [
+          616.0,
+          1388.0,
+          2410.0,
+          4456.0
+        ],
+        [
+          588.0,
+          1358.0,
+          2384.0,
+          4430.0
+        ],
+        [
+          604.0,
+          1372.0,
+          2396.0,
+          4440.0
+        ]
+      ],
+      "batch_service_ticks": [
+        255.66666666666666,
+        256.0,
+        255.66666666666666
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": true,
+      "unique_words": 2,
+      "completion_ticks": 448.0,
+      "service_ticks": 128.0,
+      "batch_completion_ticks": [
+        [
+          462.0,
+          846.0,
+          1360.0,
+          2382.0
+        ],
+        [
+          436.0,
+          818.0,
+          1332.0,
+          2356.0
+        ],
+        [
+          448.0,
+          832.0,
+          1344.0,
+          2368.0
+        ]
+      ],
+      "batch_service_ticks": [
+        128.0,
+        128.16666666666666,
+        128.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": true,
+      "unique_words": 4,
+      "completion_ticks": 364.0,
+      "service_ticks": 64.0,
+      "batch_completion_ticks": [
+        [
+          384.0,
+          574.0,
+          830.0,
+          1344.0
+        ],
+        [
+          352.0,
+          548.0,
+          802.0,
+          1314.0
+        ],
+        [
+          364.0,
+          560.0,
+          816.0,
+          1328.0
+        ]
+      ],
+      "batch_service_ticks": [
+        64.16666666666667,
+        63.833333333333336,
+        64.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": true,
+      "unique_words": 8,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          372.0,
+          528.0,
+          736.0,
+          1152.0
+        ],
+        [
+          344.0,
+          494.0,
+          704.0,
+          1118.0
+        ],
+        [
+          356.0,
+          508.0,
+          720.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        52.0,
+        52.0,
+        52.333333333333336
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": true,
+      "unique_words": 16,
+      "completion_ticks": 356.0,
+      "service_ticks": 52.0,
+      "batch_completion_ticks": [
+        [
+          374.0,
+          528.0,
+          736.0,
+          1150.0
+        ],
+        [
+          342.0,
+          496.0,
+          702.0,
+          1120.0
+        ],
+        [
+          356.0,
+          512.0,
+          716.0,
+          1136.0
+        ]
+      ],
+      "batch_service_ticks": [
+        51.833333333333336,
+        52.0,
+        52.0
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": true,
+      "unique_words": 32,
+      "completion_ticks": 344.0,
+      "service_ticks": 39.666666666666664,
+      "batch_completion_ticks": [
+        [
+          360.0,
+          484.0,
+          640.0,
+          960.0
+        ],
+        [
+          330.0,
+          450.0,
+          612.0,
+          930.0
+        ],
+        [
+          344.0,
+          464.0,
+          624.0,
+          940.0
+        ]
+      ],
+      "batch_service_ticks": [
+        39.666666666666664,
+        40.0,
+        39.666666666666664
+      ]
+    },
+    {
+      "opcode": "buffer_atomic_swap",
+      "returning": true,
+      "unique_words": 64,
+      "completion_ticks": 332.0,
+      "service_ticks": 19.666666666666668,
+      "batch_completion_ticks": [
+        [
+          346.0,
+          394.0,
+          472.0,
+          628.0
+        ],
+        [
+          320.0,
+          366.0,
+          442.0,
+          604.0
+        ],
+        [
+          332.0,
+          380.0,
+          454.0,
+          616.0
+        ]
+      ],
+      "batch_service_ticks": [
+        19.5,
+        19.833333333333332,
+        19.666666666666668
+      ]
+    }
+  ]
+}

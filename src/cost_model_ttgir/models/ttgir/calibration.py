@@ -6,7 +6,7 @@ from ..calibration_lookup import rows as _calibration_rows
 from .. import bw1000_supplement as supplement
 from .. import bw1000_gpu3 as gpu3
 from ..buffer_l2_feed import load as load_buffer_l2_feed
-from ..primitive_tables import (VMEM_ATOMIC_ASSET, PrimitiveMeasurements, cache_plateaus,
+from ..primitive_tables import (VMEM_ATOMIC_ASSET, VMEM_SADDR_ATOMIC_ASSET, PrimitiveMeasurements, cache_plateaus,
                                 load_vmem_atomics, read_enqueue_topology, topology)
 from ..bank_conflicts import memoized_phase_conflict,phase_rows,serialized_bank_price
 from ..resource_scopes import issue_scope, service_scope, counter_for
@@ -134,8 +134,24 @@ class Calibration:
         if atomic_path.exists():
             self.atomics=json.loads(atomic_path.read_text()).get('measurements',[])
             self.hashes['independent_atomic_881286']=sha256(atomic_path)
-        self.vmem_atomics = load_vmem_atomics(hardware.parent / VMEM_ATOMIC_ASSET, self.device,
-                                               self.hashes, InputError)
+        self.vmem_atomics = {
+            mode: load_vmem_atomics(hardware.parent / asset, self.device, self.hashes, InputError)
+            for mode, asset in (('vgpr64', VMEM_ATOMIC_ASSET), ('sgpr_vgpr', VMEM_SADDR_ATOMIC_ASSET))
+        }
+        mmac_asset = hardware.parent / 'mmac_f32_16x16x8_gpu7.json'
+        self.mmac_fp32 = None
+        if mmac_asset.is_file():
+            measured = json.loads(mmac_asset.read_bytes())
+            latency, interval = measured['dependency_ticks'], measured['issue_ticks']
+            if (measured['schema'] != 'bw1000-fp32-mmac-chains.v1'
+                    or measured['opcode'] != 'v_mmac_16x16x8_f32'
+                    or measured['target'] != 'gfx936' or measured['wave_size'] != 64
+                    or measured['unit'] != 's_memtime_timer_tick'
+                    or not all(math.isfinite(value) and value > 0 for value in (latency, interval))):
+                raise InputError('Invalid FP32 MMAC calibration')
+            self.mmac_fp32 = Price(latency, interval, 'MATRIX', mmac_asset.name,
+                                   notes='One and four accumulator chains, paired N128 and N512 slopes.')
+            self.hashes[mmac_asset.name] = sha256(mmac_asset)
         self.cache_knees=self._cache_knees()
         self.generic_valu=self._generic_valu()
         self.lookup_log=[]
@@ -250,10 +266,18 @@ class Calibration:
         return topology(self,width,store,active_lanes,lines,cache,pattern,phase32_lines,path)
 
     def matrix(self,opcode):
-        kind='i8' if ('i8' in opcode or 'i32' in opcode) else 'bf16'
+        if opcode == 'v_mmac_16x16x8_f32':
+            return self.mmac_fp32
+        kind = {
+            'v_mmac_i32_16x16x32_i8': 'i8',
+            'v_mmac_f32_16x16x16_bf16': 'bf16',
+            'v_mmac_f32_16x16x16_f16': 'bf16',
+        }.get(opcode)
+        if kind is None:
+            return None
         rows=self.rows('mma/stats.csv',config=kind+'_acc1');issue=self.rows('mma/stats.csv',config=kind+'_acc4')
         if not rows or not issue:raise InputError('No matrix-family primitive measurement')
-        return Price(self.number(rows[0],'effective_cycle_per_mmac_median'),self.number(issue[0],'effective_cycle_per_mmac_median'),'MATRIX','mma/stats.csv:'+kind,'measured' if kind in opcode else 'mechanism_derived','Non-BF16 floating format initially uses measured same-shape MMAC family; exact critical gaps require local-source audit/refinement.')
+        return Price(self.number(rows[0],'effective_cycle_per_mmac_median'),self.number(issue[0],'effective_cycle_per_mmac_median'),'MATRIX','mma/stats.csv:'+kind,'measured' if kind in opcode else 'mechanism_derived','F16 uses the independently measured BF16 schedule of the same native shape.')
 
     def barrier(self,waves):
         price = supplement.barrier_price(self, Price, waves)
@@ -265,9 +289,9 @@ class Calibration:
         val=median([self.number(r,'net_cycles_per_barrier') for r in rows if int(r['waves'])==w])
         return Price(max(val,0),max(val,0),'SYNC','barrier_waitcnt/current/barrier_base.csv:waves='+str(w))
 
-    def atomic(self,opcode,operands,unique_addresses=None):
+    def atomic(self,opcode,operands,unique_addresses=None,address_mode=None):
         from ..primitive_tables import atomic_price
-        return atomic_price(self,Price,opcode,operands,unique_addresses)
+        return atomic_price(self,Price,opcode,operands,unique_addresses,address_mode)
 
     def price(self,inst,cache='L2',conflict=1):
         if inst.kind == 'smem_load':
@@ -306,7 +330,9 @@ class Calibration:
         if k == 'atomic':
             if inst.width != 4:
                 return None
-            return self.atomic(inst.opcode, inst.operands)
+            condition = getattr(inst, 'memory_condition', None)
+            unique = condition[1] if condition and condition[0] == 'warm-wave' else None
+            return self.atomic(inst.opcode, inst.operands, unique_addresses=unique)
         if k == 'lds_atomic':
             return self.atomic(inst.opcode, inst.operands)
         if k=='instrumentation':return Price(0,0,'NONE','not a production primitive','mechanism_derived')

@@ -360,7 +360,9 @@ class HardwareInference:
         elif code.startswith('hcug.buffer_'):
             if atomic:
                 # Printed buffer atomic syntax: value, base[offset], mask.
-                value,base,offset = args[:3]; mask = args[3] if len(args)>3 else None; typ = value.typ
+                value, base, offset = args[:3]
+                mask = args[3] if len(args) > 3 and args[3].typ.element == 'i1' else None
+                typ = value.typ
             else:
                 base,offset = args[:2]; mask = args[2] if len(args)>2 else None; typ = op.results[0].typ
             pointer = (base,offset)
@@ -373,30 +375,6 @@ class HardwareInference:
             mask = args[mask_index] if len(args)>mask_index else None
             typ = args[1].typ if store or atomic else op.results[0].typ
         return typ,pointer,mask,store,atomic
-
-    def atomic_address_support(self,pointer,typ):
-        """Compile-visible bounded LDS index domain, not actual tensor routing."""
-        value=pointer[0];op=value.producer
-        if op is None or op.opcode!='tle.local_pointers' or len(op.operands)<2:return None
-        desc=self.symbolic.evaluate(op.operands[0])
-        if not isinstance(desc,MemDesc) or math.prod(desc.shape)>16:return None
-        ll=self.layout(typ) if typ.shape else None
-        # All hardware owners must satisfy the allocation bounds. Instance
-        # values and sampled lane0 equality are not compile-time proofs.
-        domain=set();owner_domains=[]
-        for register in range(ll.extent('register') if ll else 1):
-            for warp in range(self.p.warps):
-                wave_domain=set()
-                for lane in range(64):
-                    c=ll.apply(register,lane,warp) if ll else ()
-                    fact=self.symbolic.compile_facts.get(op.operands[1],c)
-                    if fact.lower is None or fact.upper is None or fact.lower<0 or fact.upper>=math.prod(desc.shape):return None
-                    wave_domain.update(range(fact.lower,fact.upper+1))
-                owner_domains.append(frozenset(wave_domain));domain.update(wave_domain)
-        if len(set(owner_domains))!=1 or len(domain) not in (1,2,4,8,16):return None
-        return {'unique':len(domain),'scene':'shared_wave_addresses','allocation_elements':math.prod(desc.shape),
-                'proof':'TTGIR local descriptor and compile-visible index bounds; disjoint per-wave address sets of this size do not fit the shared allocation.',
-                'routing_assumption':'Balanced modulo-uniform routing over the proven domain; no actual input values are read.'}
 
     def memory(self,op):
         typ,pointer,mask,store,atomic = self._memory_spec(op)
@@ -594,9 +572,11 @@ class HardwareInference:
                                         else ('short' if store else 'ushort') if width == 2 else ('byte' if store else 'ubyte'))
         maximum_latency = 0.; issued_positions = 0; seen_requests = set()
         oob_packets = 0
-        atomic_requests=[]
-        cohort_capable=is_lds and atomic and hasattr(self.cal,'atomic_burst_contract')
-        support=self.atomic_address_support(pointer,typ) if cohort_capable else None
+        atomic_requests = []
+        atomic_routes = []
+        cohort_capable = is_lds and atomic and hasattr(self.cal, 'atomic_burst_contract')
+        if atomic:
+            from .runtime_atomics import lds_cohort_route, uniform_wave_words
         for reg in range(0,registers,vector):
             offsets,active = [],[]; lds_lanes = []; mask_states=[];compile_mask_states=[];request_coordinates=[];runtime_active=[]
             for warp in range(waves):
@@ -708,12 +688,37 @@ class HardwareInference:
                 from .ttgir_buffer_oob import store_issue_waves
                 issue_only_waves, store_owner_select = store_issue_waves(self, op, ll, reg, geom)
             if atomic:
+                wave_words = tuple(
+                    uniform_wave_words(offsets[wave * 64:(wave + 1) * 64], active[wave * 64:(wave + 1) * 64])
+                    for wave, info in enumerate(geom['waves']) if info['active_lanes']
+                ) if not geom['unknown_control'] else ()
                 if cohort_capable:
-                    atomic_requests.append((issued,tuple(w['active_lanes'] for w in geom['waves'])))
+                    atomic_requests.append((issued, tuple(w['active_lanes'] for w in geom['waves'])))
+                    atomic_routes.append(wave_words)
                     out.geometry.append(geom)
                     continue
-                returned = bool(op.results and any(self.uses[v.uid] for v in op.results)); operands = 'glc' if returned else ''
-                part = self.primitive(primitive,kind,1,width,issued,operands=operands)
+                returned = any(self.uses[value.uid] for value in op.results)
+                if not is_lds and (typ.element != 'i32' or not typ.shape):
+                    part = Plan(unknown={f'unmodeled_vmem_atomic:{typ.element}:scalar={not typ.shape}': issued})
+                else:
+                    conditions = {len(words) for words in wave_words}
+                    unique = next(iter(conditions)) if len(conditions) == 1 and 0 not in conditions else None
+                    # Match the naturally aligned hot-line probe. Unknown
+                    # base phases use the measured scene envelope.
+                    aligned = (getattr(argument, 'alignment', 1) % 64 == 0 and
+                               all(words[0].const % 64 == 0 and
+                                   all(coefficient % 64 == 0 for _, coefficient in words[0].terms)
+                                   for words in wave_words if words))
+                    condition = ('warm-wave', unique) if not is_lds and aligned and unique else None
+                    operands = 'glc' if returned else ''
+                    part = self.primitive(primitive, kind, 1, width, issued, operands=operands,
+                                          memory_condition=condition)
+                    if condition:
+                        geom['atomic_words_per_wave'] = unique
+                if not is_lds and op.attrs.get('atomic_order') not in (None, 'relaxed'):
+                    order = op.attrs['atomic_order']
+                    scope = op.attrs.get('atomic_scope', 'unknown')
+                    part.unknown[f'ordered_vmem_atomic:{scope}:{order}'] = issued
             elif is_lds:
                 if ticket is not None and primitive == 'ds_write_b32' and width == 4:
                     # Different positive monotonic tickets in one 32-word
@@ -898,8 +903,11 @@ class HardwareInference:
             from .runtime_atomics import atomic_wave_proof, bind_nonreturn_enqueue, direct_local_index, estimate_cohort
             shapes={counts for _,counts in atomic_requests}
             issued=atomic_requests[0][0];count=len(atomic_requests)
-            same_word = (support is not None and support['unique'] == 1 and support['scene'] == 'shared_wave_addresses'
-                         and direct_local_index(pointer, sample) is not None)
+            route = lds_cohort_route(atomic_routes[0]) if all(w == atomic_routes[0] for w in atomic_routes) else None
+            support = dict(unique=route[0], scene=route[1],
+                           proof='Equal affine word sets and exact equal lane multiplicities within the current CTA'
+                           ) if route else None
+            same_word = route == (1, 'shared_wave_addresses') and direct_local_index(pointer, sample) is not None
             eligible=(self.p.target=='hip:gfx936' and self.p.wave_size==64 and op.attrs.get('predicate')=='add' and typ.element=='i32' and len(shapes)==1 and
                       all(n in (0,64) for n in atomic_requests[0][1]) and support is not None)
             cohort=self.cal.atomic_burst_contract(primitive,count,issued,support['unique'],scene=support['scene']) if eligible else None
@@ -1357,9 +1365,13 @@ class HardwareInference:
         kt = math.ceil(k / instr[2])
         chains = batches * mt * nt
         per_wave = chains * kt
-        element = op.operands[0].typ.element
-        accumulator = 'i32' if element in ('i8', 'u8') else 'f32'
-        key = f'v_mmac_{accumulator}_{instr[0]}x{instr[1]}x{instr[2]}_{element}'
+        element, rhs = (value.typ.element for value in op.operands[:2])
+        accumulator = typ.element
+        if element != rhs:
+            return Plan(unknown={f'mixed_matrix_inputs:{element}:{rhs}': per_wave * self.p.warps})
+        shape = 'x'.join(map(str, instr))
+        key = (f'v_mmac_{shape}_{element}' if element == accumulator == 'f32'
+               else f'v_mmac_{accumulator}_{shape}_{element}')
         out = self.primitive(key, 'matrix', per_wave,
                              notes='MMAC.cpp accumulator tiles, K recurrence and wave replication from TTGIR.')
         if out.unknown:
@@ -1488,6 +1500,12 @@ class HardwareInference:
                 signedness = 'i' if predicate.startswith('s') else 'u'
                 return self.primitive(f'{form}_cmp_{relation}_{signedness}32', kind, count, waves=waves,
                                       notes='Typed i32 comparison; use the primitive family price for its predicate register.')
+        if code == 'arith.cmpf' and len(op.operands) == 2 and op.operands[0].typ.element == 'f32':
+            relation = {'oeq': 'eq', 'ogt': 'gt', 'oge': 'ge', 'olt': 'lt', 'ole': 'le', 'one': 'lg',
+                        'ord': 'o', 'ueq': 'nlg', 'ugt': 'nle', 'uge': 'nlt', 'ult': 'nge',
+                        'ule': 'ngt', 'une': 'neq', 'uno': 'u'}.get(op.attrs.get('predicate'))
+            if relation is not None:
+                return self.primitive(f'v_cmp_{relation}_f32', 'valu', count, waves=waves)
         if code == 'arith.select' and typ.bits == 32 and not typ.pointer:
             return self.primitive('s_cselect_b32' if scalar_integer else 'v_cndmask_b32',
                                   'salu' if scalar_integer else 'valu', count, waves=waves,
@@ -1521,10 +1539,14 @@ class HardwareInference:
             return fp32_exp(self, count, waves)
         if code.startswith('math.'):
             key = {'math.exp2':'v_exp_f32','math.exp':'v_exp_f32','math.log2':'v_log_f32','math.log':'v_log_f32','math.rsqrt':'v_rsq_f32','math.sqrt':'v_sqrt_f32','math.sin':'v_sin_f32','math.cos':'v_cos_f32'}.get(code)
-            if key:
+            if key and typ.element == 'f32':
                 if code in ('math.exp','math.log'): out.add(self.primitive('v_mul_f32','valu',count,waves=waves))
                 out.add(self.primitive(key,'sfu',count,waves=waves)); return out
-            return self.primitive('v_and_b32' if code == 'math.absf' else 'v_ceil_f32','valu',count,waves=waves)
+            key = {'math.absf': 'v_and_b32', 'math.ceil': 'v_ceil_f32', 'math.floor': 'v_floor_f32',
+                   'math.trunc': 'v_trunc_f32', 'math.roundeven': 'v_rndne_f32'}.get(code)
+            if key and typ.element == 'f32':
+                return self.primitive(key, 'valu', count, waves=waves)
+            return Plan(unknown={f'unmodeled_math:{code}:{typ.element}': count * waves})
         if code in ('arith.divsi','arith.divui','arith.remsi','arith.remui'):
             from .ttgir_division import scalar_operands, scalar_variable_division
             group = self.integer_division_quotients.get(op.uid)
@@ -1655,7 +1677,18 @@ class HardwareInference:
         if code in ('tt.addptr','tle.local_pointers'):
             return self.primitive('s_add_u32' if scalar_integer else 'v_add_u32','salu' if scalar_integer else 'valu',count*(1 if code == 'tle.local_pointers' else 2),waves=waves)
         if code == 'tt.clampf': return self.primitive('v_med3_f32','valu',count,waves=waves)
-        if code.startswith('arith.'): return self.primitive('s_add_u32' if scalar_integer else 'v_add_u32','salu' if scalar_integer else 'valu',count,waves=waves)
+        integer = {
+            'arith.addi': ('add_u32', 'add_u32'), 'arith.subi': ('sub_u32', 'sub_u32'),
+            'arith.muli': ('mul_i32', 'mul_lo_u32'), 'arith.andi': ('and_b32', 'and_b32'),
+            'arith.ori': ('or_b32', 'or_b32'), 'arith.xori': ('xor_b32', 'xor_b32'),
+            'arith.shli': ('lshl_b32', 'lshlrev_b32'), 'arith.shrui': ('lshr_b32', 'lshrrev_b32'),
+            'arith.shrsi': ('ashr_i32', 'ashrrev_i32'), 'arith.maxsi': ('max_i32', 'max_i32'),
+            'arith.minsi': ('min_i32', 'min_i32'), 'arith.maxui': ('max_u32', 'max_u32'),
+            'arith.minui': ('min_u32', 'min_u32'),
+        }.get(code)
+        if integer and typ.element == 'i32':
+            return self.primitive('s_' + integer[0] if scalar_integer else 'v_' + integer[1],
+                                  'salu' if scalar_integer else 'valu', count, waves=waves)
         out.unknown['unmodeled_ttgir_operation:'+code] = count*waves; return out
 
     def plan(self,op):

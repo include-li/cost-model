@@ -12,6 +12,35 @@ from .runtime_estimates import runtime_dependent,coordinate_axes
 from .ttgir_atomic_contracts import AtomicCohort, no_return_release, same_word_release
 
 
+def uniform_wave_words(offsets, active):
+    """Return the exact contiguous, evenly shared words of one full wave."""
+    if len(offsets) != 64 or not all(active) or None in offsets:
+        return ()
+    counts = Counter(offsets)
+    if len(set(counts.values())) != 1 or len({word.terms for word in counts}) != 1:
+        return ()
+    words = tuple(sorted(counts, key=lambda word: word.const))
+    if any(word.const != words[0].const + 4 * i for i, word in enumerate(words)):
+        return ()
+    return words
+
+
+def lds_cohort_route(waves):
+    """Witness the measured cross-wave address relationship."""
+    if not waves or not all(waves) or len({len(words) for words in waves}) != 1:
+        return None
+    first = waves[0]
+    if all(words == first for words in waves):
+        return len(first), 'shared_wave_addresses'
+    starts = {words[0] for words in waves}
+    if len(starts) != len(waves):
+        return None
+    if all(word.terms == first[0].terms and (word.const - first[0].const) % 128 == 0
+           for word in starts) and len({word for words in waves for word in words}) == len(first) * len(waves):
+        return len(first), 'disjoint_wave_regions_same_bank_map'
+    return None
+
+
 def runtime_routing(hw,op,typ,pointers,mask):
     if not hw.eval.analysis_policy.get('runtime_data_estimates') or typ.element!='i32' or op.attrs.get('predicate')!='add':return False
     return (any(runtime_dependent(value) for value in pointers if value is not None) or

@@ -44,6 +44,7 @@ def smem_price(cal, price_type, inst):
 
 
 VMEM_ATOMIC_ASSET = 'vmem_atomic_wave64_gpu7.json'
+VMEM_SADDR_ATOMIC_ASSET = 'vmem_atomic_wave64_saddr_gpu7.json'
 
 
 def load_vmem_atomics(path, device, hashes, error):
@@ -66,22 +67,30 @@ def load_vmem_atomics(path, device, hashes, error):
     expected_words = {1, 2, 4, 8, 16, 32, 64}
     if not rows or any(set(group) != expected_words for group in rows.values()):
         raise error('Incomplete VMEM atomic address sweep')
-    hashes[VMEM_ATOMIC_ASSET] = hashlib.sha256(payload).hexdigest()
+    hashes[path.name] = hashlib.sha256(payload).hexdigest()
     return rows
 
 
-def atomic_price(cal,price_type,opcode,operands,unique_addresses=None):
+def atomic_price(cal,price_type,opcode,operands,unique_addresses=None,address_mode=None):
     if not opcode.startswith('ds_'):
         returned = bool(re.search(r'\bglc\b', operands))
-        rows = getattr(cal, 'vmem_atomics', {}).get((opcode, returned))
-        if rows is None:
+        modes = getattr(cal, 'vmem_atomics', {})
+        prices = []
+        for mode, measurements in modes.items():
+            if address_mode is not None and mode != address_mode:
+                continue
+            rows = measurements.get((opcode, returned))
+            if rows:
+                prices.extend(rows.values() if unique_addresses is None else
+                              (rows[unique_addresses],) if unique_addresses in rows else ())
+        if not prices:
             return None
-        if unique_addresses is not None and unique_addresses not in rows:
-            return None
-        selected = rows.values() if unique_addresses is None else (rows[unique_addresses],)
-        completion, service = map(max, zip(*selected))
+        completion, service = map(max, zip(*prices))
         evidence = 'measured_warm_wave_envelope' if unique_addresses is None else 'measured_warm_wave'
-        return price_type(completion, service, 'VMEM', VMEM_ATOMIC_ASSET + ':' + opcode, evidence,
+        source = (VMEM_SADDR_ATOMIC_ASSET if address_mode == 'sgpr_vgpr' else
+                  VMEM_ATOMIC_ASSET if address_mode else
+                  VMEM_ATOMIC_ASSET + ';' + VMEM_SADDR_ATOMIC_ASSET)
+        return price_type(completion, service, 'VMEM', source + ':' + opcode, evidence,
                           'Single Wave64, warm contiguous dwords with uniform multiplicity. '
                           'Net one-request drain and slope of drained 4/8/16-request batches.')
     if opcode not in ('ds_add_u32', 'ds_add_rtn_u32'):
