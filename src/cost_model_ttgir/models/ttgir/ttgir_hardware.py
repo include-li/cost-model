@@ -1490,26 +1490,36 @@ class HardwareInference:
                 count = min(count, self.compiler_component_groups(op.results[0], ignore_affine_constants=affine_base))
         scalar_integer = not typ.shape and (typ.element.startswith('i') or typ.pointer) and self.scalar_uniform(op.results[0])
 
-        if code == 'arith.cmpi' and len(op.operands) == 2 and op.operands[0].typ.element == 'i32':
+        if code == 'arith.cmpi' and len(op.operands) == 2 and op.operands[0].typ.bits in (16, 32, 64):
             predicate = op.attrs.get('predicate', '')
+            bits = op.operands[0].typ.bits
             relation = {'eq':'eq', 'ne':'lg' if scalar_integer else 'ne', 'slt':'lt', 'sle':'le',
                         'sgt':'gt', 'sge':'ge', 'ult':'lt', 'ule':'le', 'ugt':'gt', 'uge':'ge'}.get(predicate)
             if relation is not None:
-                form = 's' if scalar_integer else 'v'
-                kind = 'salu' if scalar_integer else 'valu'
+                scalar_compare = scalar_integer and (bits <= 32 or relation in ('eq', 'lg'))
+                form = 's' if scalar_compare else 'v'
+                if form == 'v' and relation == 'lg':
+                    relation = 'ne'
                 signedness = 'i' if predicate.startswith('s') else 'u'
-                return self.primitive(f'{form}_cmp_{relation}_{signedness}32', kind, count, waves=waves,
-                                      notes='Typed i32 comparison; use the primitive family price for its predicate register.')
-        if code == 'arith.cmpf' and len(op.operands) == 2 and op.operands[0].typ.element == 'f32':
+                width = max(bits, 32) if scalar_compare else bits
+                return self.primitive(f'{form}_cmp_{relation}_{signedness}{width}',
+                                      'salu' if scalar_compare else 'valu', count, waves=waves)
+        if code == 'arith.cmpf' and len(op.operands) == 2 and op.operands[0].typ.element in ('bf16', 'f16', 'f32'):
             relation = {'oeq': 'eq', 'ogt': 'gt', 'oge': 'ge', 'olt': 'lt', 'ole': 'le', 'one': 'lg',
                         'ord': 'o', 'ueq': 'nlg', 'ugt': 'nle', 'uge': 'nlt', 'ult': 'nge',
                         'ule': 'ngt', 'une': 'neq', 'uno': 'u'}.get(op.attrs.get('predicate'))
             if relation is not None:
-                return self.primitive(f'v_cmp_{relation}_f32', 'valu', count, waves=waves)
-        if code == 'arith.select' and typ.bits == 32 and not typ.pointer:
-            return self.primitive('s_cselect_b32' if scalar_integer else 'v_cndmask_b32',
-                                  'salu' if scalar_integer else 'valu', count, waves=waves,
-                                  notes='Select uses a predicate and two data operands, rather than an integer add.')
+                element = op.operands[0].typ.element
+                if element == 'bf16':
+                    operands = len({value.uid for value in op.operands})
+                    out.add(self.primitive('v_lshlrev_b32', 'valu', count * operands, waves=waves,
+                                           notes='Pre-CDNA4 BF16 comparison widens each distinct source.'))
+                    element = 'f32'
+                return out.add(self.primitive(f'v_cmp_{relation}_{element}', 'valu', count, waves=waves))
+        if code == 'arith.select' and typ.bits in (16, 32, 64) and not typ.pointer:
+            if scalar_integer:
+                return self.primitive(f's_cselect_b{max(typ.bits, 32)}', 'salu', count, waves=waves)
+            return self.primitive('v_cndmask_b32', 'valu', count * math.ceil(typ.bits / 32), waves=waves)
         if code in ('arith.andi','arith.ori','arith.xori') and typ.element=='i1':
             key={'arith.andi':'s_and_b','arith.ori':'s_or_b','arith.xori':'s_xor_b'}[code]+str(self.p.wave_size)
             return self.primitive(key,'salu',count,waves=waves,
@@ -1677,6 +1687,8 @@ class HardwareInference:
         if code in ('tt.addptr','tle.local_pointers'):
             return self.primitive('s_add_u32' if scalar_integer else 'v_add_u32','salu' if scalar_integer else 'valu',count*(1 if code == 'tle.local_pointers' else 2),waves=waves)
         if code == 'tt.clampf': return self.primitive('v_med3_f32','valu',count,waves=waves)
+        if code == 'arith.sitofp' and typ.element == 'f32' and op.operands[0].typ.element == 'i32':
+            return self.primitive('v_cvt_f32_i32', 'conversion', count, waves=waves)
         integer = {
             'arith.addi': ('add_u32', 'add_u32'), 'arith.subi': ('sub_u32', 'sub_u32'),
             'arith.muli': ('mul_i32', 'mul_lo_u32'), 'arith.andi': ('and_b32', 'and_b32'),
@@ -1686,9 +1698,14 @@ class HardwareInference:
             'arith.minsi': ('min_i32', 'min_i32'), 'arith.maxui': ('max_u32', 'max_u32'),
             'arith.minui': ('min_u32', 'min_u32'),
         }.get(code)
-        if integer and typ.element == 'i32':
+        if integer and typ.element in ('i16', 'i32'):
             return self.primitive('s_' + integer[0] if scalar_integer else 'v_' + integer[1],
                                   'salu' if scalar_integer else 'valu', count, waves=waves)
+        if typ.element == 'i64' and integer:
+            from .ttgir_lowering import wide_integer
+            plan = wide_integer(self, op, count, waves, scalar_integer)
+            if plan is not None:
+                return plan
         out.unknown['unmodeled_ttgir_operation:'+code] = count*waves; return out
 
     def plan(self,op):
