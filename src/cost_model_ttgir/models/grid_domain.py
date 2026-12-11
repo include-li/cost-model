@@ -10,6 +10,10 @@ from fractions import Fraction
 from itertools import product
 import math
 
+from .ttgir.scalar_literals import (
+    INTEGER_CASTS, cast_literal, cast_preserves_range, for_trip_count, integer_bits, integer_bounds,
+)
+
 
 MAX_DOMAIN_CLASSES = 4096  # Analysis budget; exhaustion is an explicit gap.
 MAX_CONTROL_SLICES = 8     # Bound repeated static analysis, not CTA work.
@@ -132,8 +136,12 @@ class DomainFacts:
                 loop=self.inductions[value.uid]
                 bounds=[self.form(v) for v in loop.bounds]
                 if len(bounds)==3 and all(v is not None and v.constant is not None for v in bounds):
-                    start,end,step=[v.constant for v in bounds]
-                    if step>0:return AffineRange(start,max(start,end-step))
+                    count, (start, _, step) = for_trip_count([v.constant for v in bounds],
+                                                             integer_bits(value.typ),
+                                                             unsigned=loop.attrs.get('unsignedCmp', False))
+                    if count is not None and not loop.attrs.get('unsignedCmp'):
+                        return AffineRange(start, start + max(0, count - 1) * step)
+                    return None
                 if (self.static_evaluator is not None and len(bounds)==3 and all(
                         v is not None and not any(v.coefficients) and v.unknown==(0,0) for v in bounds)
                         and bounds[2].constant and bounds[2].constant > 0):
@@ -176,17 +184,25 @@ class DomainFacts:
             number=known(self.evaluator.evaluate(value,(0,)*len(value.typ.shape)))
             return AffineRange(number,number) if type(number) in (int,bool) else None
         if code in ('tt.splat','tt.broadcast','tt.expand_dims','tt.reshape','tt.trans','tt.split',
-                    'ttg.convert_layout','tt.bitcast','arith.extsi','arith.extui','arith.index_cast'):
+                    'ttg.convert_layout','tt.bitcast'):
             return self.form(args[0]) if args else None
-        if code=='arith.trunci' and self.fixed:
-            source=self.form(args[0])
-            if source is None or value.typ.bits < 2:return None
-            low,high=source.lower+source.unknown[0],source.upper+source.unknown[1]
-            for axis,coefficient in enumerate(source.coefficients):
-                end=coefficient*(self.domain[axis]-1)
-                low+=min(0,end);high+=max(0,end)
-            limit=1<<(value.typ.bits-1)
-            return source if -limit<=low<=high<limit else None
+        if code in INTEGER_CASTS:
+            source = self.form(args[0])
+            src, dst = integer_bits(args[0].typ), integer_bits(value.typ)
+            if source is None or src is None or dst is None:
+                return None
+            if source.constant is not None:
+                exact = cast_literal(code, source.constant, src, dst)
+                return AffineRange(exact, exact) if exact is not None else None
+            low, high = source.lower + source.unknown[0], source.upper + source.unknown[1]
+            for axis, coefficient in enumerate(source.coefficients):
+                end = coefficient * (self.domain[axis] - 1)
+                low += min(0, end)
+                high += max(0, end)
+            minimum, maximum = integer_bounds(src, signed=src != 1)
+            if minimum <= low <= high <= maximum and cast_preserves_range(code, (low, high), src, dst):
+                return source
+            return None
         if code in ('arith.select','scf.if') and self.control_evaluator is not None:
             source=selected_value(value,self.control_evaluator)
             return self.form(source) if source is not None else None

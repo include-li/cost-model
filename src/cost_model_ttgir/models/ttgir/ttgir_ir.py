@@ -14,6 +14,10 @@ import re
 from .geometry import Expr, expression
 from .linear_layout import LayoutRegistry, balanced, split_top
 from .memory_access import MEMORY_OPS, cache_qualifiers
+from .scalar_literals import (
+    INTEGER_CASTS, binary_literal, cast_literal, cast_preserves_range, comparison_literal,
+    for_trip_count, integer_bits, integer_value,
+)
 from .safety import InputError, UnsupportedTarget, allowed_path
 from ...storage import artifact_bytes
 
@@ -359,10 +363,13 @@ class Reader:
             # Region result and loop induction declarations are not operands.
             loop_bindings = {}; bounds = []; induction = None; carried = []
             if opcode == 'scf.for':
-                lm = re.search(r'scf.for\s+('+SSA+r')\s*=\s*('+SSA+r')\s+to\s+('+SSA+r')\s+step\s+('+SSA+r')',syntax)
+                lm = re.search(r'scf.for\s+(unsigned\s+)?('+SSA+r')\s*=\s*('+SSA+r')\s+to\s+('+SSA+r')\s+step\s+('+SSA+r')',syntax)
                 if lm:
-                    iv,*bn = lm.groups(); bounds = [scope.get(v) for v in bn]
-                    induction = self.value(iv,IRType(),initial=bounds[0] if bounds else None,argument=True); loop_bindings[iv] = induction
+                    _, iv, *names_of_bounds = lm.groups()
+                    bounds = [scope.get(name) for name in names_of_bounds]
+                    induction = self.value(iv, bounds[0].typ if bounds[0] else IRType(),
+                                           initial=bounds[0], argument=True)
+                    loop_bindings[iv] = induction
             if opcode in ('scf.for','scf.while'):
                 matches = re.findall(r'('+SSA+r')\s*=\s*('+SSA+r')',syntax)
                 for name,initial in matches:
@@ -395,6 +402,8 @@ class Reader:
                     if count > 1 and i == 0: scope[name] = v
                     scope[key] = v
             attrs = {}
+            if opcode == 'scf.for' and lm and lm.group(1):
+                attrs['unsignedCmp'] = True
             if opcode in MEMORY_OPS:
                 modifiers = cache_qualifiers(syntax)
                 if modifiers:
@@ -716,10 +725,33 @@ class Evaluator:
             self.expression_facts.misses += 1
         return out
 
+    def integer_cast(self, value, coordinate, operand):
+        op = value.producer
+        source = op.operands[0]
+        source_bits, result_bits = integer_bits(source.typ), integer_bits(value.typ)
+        exact = cast_literal(op.opcode, known(operand), source_bits, result_bits)
+        if exact is not None:
+            return exact
+        fact = self.compile_facts.get(source, coordinate)
+        if cast_preserves_range(op.opcode, (fact.lower, fact.upper), source_bits, result_bits):
+            return operand
+        if not self.symbolic_runtime:
+            from .runtime_facts import interval
+            if cast_preserves_range(op.opcode, interval(self, source), source_bits, result_bits):
+                return operand
+        # Keep equality and proved low bits through an opaque conversion.
+        fact = self.compile_facts.get(value, coordinate)
+        symbol = self.opaque(op.opcode, (source.typ.element, value.typ.element, operand))
+        return symbol if fact.modulus == 1 else symbol.times(fact.modulus).plus(fact.residue)
+
     def _value(self,v,c):
         if v.uid in self.bindings:
             value=self.bindings[v.uid]
-            return value.resolve(c) if isinstance(value,SSAValueBinding) else value
+            value = value.resolve(c) if isinstance(value, SSAValueBinding) else value
+            bits = integer_bits(v.typ)
+            if bits is not None and type(value) in (int, bool):
+                return integer_value(value, bits)
+            return value
         if v.producer is None:
             if self.symbolic_runtime and not v.typ.pointer and v.typ.element.startswith('i'):
                 proven=self.compile_facts.get(v,c).exact
@@ -732,9 +764,14 @@ class Evaluator:
                 pointee = IRType((),v.typ.pointee)
                 space = re.search(r',\s*(\d+)\s*>',v.typ.element)
                 return Pointer(symbol_name,Expr(),pointee.bytes,int(space.group(1)) if space else 1)
-            if entry and not self.symbolic_runtime and name in self.sizes and isinstance(self.sizes[name],(int,float)): return self.sizes[name]
-            aliases = {k.lower():val for k,val in self.sizes.items()}
-            if entry and not self.symbolic_runtime and name.lower() in aliases and isinstance(aliases[name.lower()],(int,float)): return aliases[name.lower()]
+            if entry and not self.symbolic_runtime:
+                bound = self.sizes.get(name)
+                if bound is None:
+                    bound = next((val for key, val in self.sizes.items() if key.lower() == name.lower()), None)
+                bits = integer_bits(v.typ)
+                number = integer_value(bound, bits) if bits is not None else bound
+                if isinstance(number, (int, float)):
+                    return number
             return Expr.symbol('formal:'+symbol_name+(':'+str(c) if v.typ.shape else ''))
         if self.symbolic_runtime and not v.typ.pointer and v.typ.element.startswith('i'):
             proven=self.compile_facts.get(v,c).exact
@@ -772,6 +809,9 @@ class Evaluator:
                 if literal.startswith('['): return Expr.symbol('dense-array:'+str(op.uid)+':'+str(c))
                 number = _number(literal)
             else: number = _number(s)
+            bits = integer_bits(v.typ)
+            if bits is not None:
+                number = integer_value(number, bits)
             return number if number is not None else Expr.symbol('constant:'+s)
         if code == 'tt.get_program_id': return Expr.symbol('program_id:'+str(op.attrs.get('dimension',0))) if self.symbolic_runtime else self.pid[op.attrs.get('dimension',0)]
         if code == 'tt.get_num_programs': return Expr.symbol('num_programs:'+str(op.attrs.get('dimension',0))) if self.symbolic_runtime else self.grid[op.attrs.get('dimension',0)]
@@ -808,7 +848,9 @@ class Evaluator:
         if code == 'tle.local_pointers':
             desc = ev(0,())
             if isinstance(desc,MemDesc): return Pointer(desc.base,Expr(desc.offset.const//desc.element_bytes,tuple((k,coef//desc.element_bytes) for k,coef in desc.offset.terms)).plus(ev(1)),desc.element_bytes,3)
-        if code in ('ttg.convert_layout','tt.bitcast','arith.extsi','arith.extui','arith.trunci','arith.index_cast','arith.extf','arith.truncf'):
+        if code in INTEGER_CASTS:
+            return self.integer_cast(v, c, ev(0))
+        if code in ('ttg.convert_layout','tt.bitcast','arith.extf','arith.truncf'):
             return ev(0)
         if code == 'tt.addptr':
             p, offset = ev(0), ev(1)
@@ -855,8 +897,7 @@ class Evaluator:
         if code.startswith('arith.cmp'):
             x,y = known(ev(0)),known(ev(1))
             if x is None or y is None: return self.opaque('predicate',(code,op.attrs.get('predicate','eq'),a[0].typ.element,ev(0),ev(1)))
-            from .scalar_literals import comparison_literal
-            result=comparison_literal(op.attrs.get('predicate','eq'),x,y,a[0].typ.bits if code=='arith.cmpi' else None)
+            result=comparison_literal(op.attrs.get('predicate','eq'),x,y,integer_bits(a[0].typ) if code=='arith.cmpi' else None)
             if result is not None:return result
         if code.startswith('arith.') and len(a) >= 2:
             x,y = ev(0),ev(1); kx,ky = known(x),known(y); op_name = code[6:]
@@ -869,16 +910,17 @@ class Evaluator:
                     if kx==1 or ky==1:return 1
                     if kx==0:return y
                     if ky==0:return x
+            if kx is not None and ky is not None:
+                result = binary_literal(op_name, kx, ky, integer_bits(v.typ))
+                if result is not None:
+                    return result
+                return self.opaque(op_name, (a[0].typ.element, v.typ.element, x, y))
             if op_name in ('addi','subi'):
                 if isinstance(x,(Expr,int)) and isinstance(y,(Expr,int)):
                     return expression(x).plus(expression(y).times(-1 if op_name == 'subi' else 1))
             if op_name == 'muli':
                 if isinstance(kx,int) and isinstance(y,(Expr,int)): return expression(y).times(kx)
                 if isinstance(ky,int) and isinstance(x,(Expr,int)): return expression(x).times(ky)
-            if kx is not None and ky is not None:
-                from .scalar_literals import binary_literal
-                result=binary_literal(op_name,kx,ky)
-                if result is not None:return result
             # Compiler-visible congruence can prove quotient equivalence
             # without knowing a runtime/induction value. For example, for an
             # IV divisible by 32, (IV+0)/32 == (IV+16)/32. This is not folding
@@ -899,8 +941,12 @@ class Evaluator:
         from .abstract_addresses import evaluate as structural_value
         if op.opcode == 'scf.for' and len(op.bounds) == 3:
             vals = [known(structural_value(self,v)) for v in op.bounds]
-            if all(isinstance(v,(int,float)) for v in vals) and vals[2] > 0:
-                return max(0,math.ceil((vals[1]-vals[0])/vals[2])), {'bounds':vals,'source':'TTGIR scalar expressions + explicitly bound instance/caller dimensions'}
+            count, vals = for_trip_count(vals, integer_bits(op.induction.typ),
+                                         unsigned=op.attrs.get('unsignedCmp', False))
+            if count is not None:
+                return count, {'bounds': vals, 'source': 'TTGIR scalar expressions + explicitly bound instance/caller dimensions'}
+            if all(type(value) in (int, bool) for value in vals):
+                return None, {'bounds': vals, 'source': 'invalid TTGIR step or induction overflow'}
             from ..static_memory import uniform_trip_count
             count,proof=uniform_trip_count(self,op)
             if count is not None:return count,proof

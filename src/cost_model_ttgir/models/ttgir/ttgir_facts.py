@@ -9,6 +9,11 @@ of its runtime bound. Unknown carried values are not their initial constants.
 from dataclasses import dataclass
 import math
 
+from .scalar_literals import (
+    INTEGER_CASTS, binary_literal, cast_literal, cast_preserves_range, comparison_literal,
+    for_trip_count, integer_bits, integer_bounds, integer_value, trunc_div,
+)
+
 
 @dataclass(frozen=True)
 class IntegerFact:
@@ -54,7 +59,7 @@ class CompilerIntegerFacts:
         Signed order comparisons then cannot become exact at any coordinate.
         """
         if value.uid in self.unbounded_coordinates:return self.unbounded_coordinates[value.uid]
-        if value.typ.pointer or not value.typ.element.startswith('i'):return False
+        if integer_bits(value.typ) is None:return False
         active=set() if active is None else active
         if value.uid in active:return False
         active.add(value.uid);answer=False
@@ -87,7 +92,7 @@ class CompilerIntegerFacts:
         """
         if value.uid in self.axes:return self.axes[value.uid]
         rank=len(value.typ.shape);op=value.producer
-        if not rank or value.typ.pointer or not value.typ.element.startswith('i') or op is None:
+        if not rank or integer_bits(value.typ) is None or op is None:
             answer=frozenset()
         else:
             active=set() if active is None else active
@@ -108,7 +113,7 @@ class CompilerIntegerFacts:
             elif code=='tt.join':
                 answer=frozenset({rank-1}.union(*(self.fact_axes(v,active) for v in op.operands)))
             elif code=='tt.split':answer=frozenset(i for i in self.fact_axes(op.operands[0],active) if i<rank)
-            elif code in ('ttg.convert_layout','arith.extsi','arith.extui','arith.trunci','arith.index_cast'):
+            elif code == 'ttg.convert_layout' or code in INTEGER_CASTS:
                 answer=self.fact_axes(op.operands[0],active)
             elif code.startswith('arith.') and op.operands:
                 answer=frozenset().union(*(self.fact_axes(v,active) for v in op.operands))
@@ -134,11 +139,11 @@ class CompilerIntegerFacts:
         self.cache[key]=fact;return fact
 
     def bounded(self,lower,upper,modulus=1,residue=0,bits=32,signed=True):
-        width=max(1,int(bits));signed=signed and width>1;minimum=-(1 << (width-1)) if signed else 0;maximum=(1 << (width-1))-1 if signed else (1 << width)-1
-        if lower is not None and upper is not None and lower==upper:
-            integer=int(lower);integer&=(1 << width)-1
-            if signed and integer >= 1 << (width-1):integer -= 1 << width
-            return literal(integer)
+        width = max(1, int(bits))
+        signed = signed and width > 1
+        minimum, maximum = integer_bounds(width, signed=signed)
+        if lower is not None and lower == upper:
+            return literal(integer_value(lower, width, signed=signed))
         # Integer wrap invalidates interval proofs, not power-of-two low bits.
         if lower is not None and lower<minimum or upper is not None and upper>maximum:lower,upper=None,None
         modulus=min(max(1,modulus),1 << width)
@@ -146,19 +151,26 @@ class CompilerIntegerFacts:
 
     def _get(self,value,c):
         typ=value.typ
-        if typ.pointer or not typ.element.startswith('i'):return IntegerFact()
+        if integer_bits(typ) is None:return IntegerFact()
         if value.uid in self.induction:
             loop=self.induction[value.uid]
             if len(loop.bounds)!=3:return IntegerFact()
             begin,end,step=[self.get(v) for v in loop.bounds]
-            stride=step.exact
-            if stride is None or stride<=0:return IntegerFact()
-            modulus=math.gcd(begin.modulus,_two_factor(stride));residue=begin.residue%modulus
+            unsigned = loop.attrs.get('unsignedCmp', False)
+            stride = integer_value(step.exact, typ.bits, signed=not unsigned)
+            if stride is None or stride <= 0:
+                return IntegerFact()
+            modulus = math.gcd(begin.modulus, _two_factor(stride))
+            residue = begin.residue % modulus
             if begin.exact is not None and end.exact is not None:
-                count=max(0,math.ceil((end.exact-begin.exact)/stride))
-                # Even a zero-trip body's fact is not used to invent execution.
-                last=begin.exact+max(count-1,0)*stride
-                return self.bounded(begin.exact,last,modulus,residue,typ.bits)
+                count, (start, _, stride) = for_trip_count((begin.exact, end.exact, stride),
+                                                           typ.bits, unsigned=unsigned)
+                if count is None:
+                    return IntegerFact()
+                last = start + max(count - 1, 0) * stride
+                signed_start, signed_last = (integer_value(x, typ.bits) for x in (start, last))
+                if signed_last >= signed_start:
+                    return self.bounded(signed_start, signed_last, modulus, residue, typ.bits)
             # Runtime endpoints do not establish a signed lower bound across
             # possible induction overflow. The congruence survives wrapping.
             return self.bounded(None,None,modulus,residue,typ.bits)
@@ -192,15 +204,23 @@ class CompilerIntegerFacts:
         if code=='tt.join':return f(c[-1],c[:-1])
         if code=='tt.split':return f(0,c+(value.result_index,))
         if code=='ttg.convert_layout':return f(0)
-        if code in ('arith.extsi','arith.extui','arith.trunci','arith.index_cast'):
-            a=f(0);signed=code!='arith.extui'
-            if code=='arith.extsi' and args[0].typ.bits==1:
-                if a.exact is not None:return literal(-int(bool(a.exact)))
-                return IntegerFact(-1,0)
-            if code=='arith.extui':
-                low,high=unsigned_bounds(a,args[0].typ.bits)
-                return self.bounded(low,high,a.modulus,a.residue,typ.bits)
-            return self.bounded(a.lower,a.upper,a.modulus,a.residue,typ.bits,signed)
+        if code in INTEGER_CASTS:
+            a = f(0)
+            src, dst = integer_bits(args[0].typ), integer_bits(typ)
+            if src is None:
+                return IntegerFact()
+            exact = a.exact if a.modulus < 1 << min(src, dst) else a.residue
+            if exact is not None:
+                return literal(cast_literal(code, exact, src, dst))
+            if cast_preserves_range(code, (a.lower, a.upper), src, dst):
+                return a
+            if dst <= src:
+                low, high = integer_bounds(dst, signed=dst != 1)
+            elif code in ('arith.extui', 'arith.index_castui'):
+                low, high = unsigned_bounds(a, src)
+            else:
+                low, high = integer_bounds(src)
+            return self.bounded(low, high, a.modulus, a.residue, dst)
         if code=='arith.select':
             predicate=f(0).exact;a,b=f(1),f(2)
             if predicate is not None:return a if predicate else b
@@ -216,10 +236,10 @@ class CompilerIntegerFacts:
                 if predicate in ('ne','slt','sgt','ult','ugt'):return literal(0)
             a,b=f(0),f(1);predicate=op.attrs.get('predicate','eq')
             if a.exact is not None and b.exact is not None:
-                x,y=a.exact,b.exact
-                if predicate.startswith('u'):x&=(1<<args[0].typ.bits)-1;y&=(1<<args[1].typ.bits)-1
-                functions={'eq':x==y,'ne':x!=y,'slt':x<y,'ult':x<y,'sle':x<=y,'ule':x<=y,'sgt':x>y,'ugt':x>y,'sge':x>=y,'uge':x>=y}
-                return literal(int(functions[predicate])) if predicate in functions else IntegerFact(0,1)
+                answer = comparison_literal(predicate, a.exact, b.exact, integer_bits(args[0].typ))
+                return literal(answer) if answer is not None else IntegerFact(0, 1)
+            if args[0].typ.bits == 1 and predicate.startswith('s'):
+                return IntegerFact(0, 1)
             if predicate.startswith('u') and ((a.lower is None or a.lower<0) or (b.lower is None or b.lower<0)):return IntegerFact(0,1)
             always=None
             if predicate in ('slt','ult'):
@@ -242,6 +262,9 @@ class CompilerIntegerFacts:
             return literal(int(always)) if always is not None else IntegerFact(0,1)
         if not code.startswith('arith.') or len(args)<2:return IntegerFact()
         a,b=f(0),f(1);operation=code[6:];x,y=a.exact,b.exact
+        if x is not None and y is not None:
+            answer = binary_literal(operation, x, y, integer_bits(typ))
+            return literal(answer) if answer is not None else IntegerFact()
         if args[0].uid==args[1].uid:
             if operation in ('subi','xori'):return literal(0)
             if operation in ('andi','ori'):return a
@@ -258,9 +281,6 @@ class CompilerIntegerFacts:
             return self.bounded(low,high,source.modulus*_two_factor(n),source.residue*n,typ.bits)
         if operation in ('andi','ori','xori') and (x is not None or y is not None):
             constant,source=(x,b) if x is not None else (y,a);mask=(1<<typ.bits)-1;constant &= mask
-            if source.exact is not None:
-                result={'andi':source.exact&constant,'ori':source.exact|constant,'xori':source.exact^constant}[operation]
-                return self.bounded(result,result,bits=typ.bits)
             if operation=='andi':
                 if constant<source.modulus:return self.bounded(source.residue&constant,source.residue&constant,bits=typ.bits)
                 low,high=0,constant
@@ -285,7 +305,7 @@ class CompilerIntegerFacts:
                     return self.bounded(remainder,remainder,bits=typ.bits)
                 if divisor&(divisor-1)==0 and source_nonnegative(a,operation) and a.modulus>=divisor:return self.bounded(a.residue%divisor,a.residue%divisor,bits=typ.bits)
                 return self.bounded(0,divisor-1,bits=typ.bits) if source_nonnegative(a,operation) else self.bounded(-(divisor-1),divisor-1,bits=typ.bits)
-            divide=lambda value:value//divisor if value>=0 or operation in ('shrsi','shrui','divui') else -((-value)//divisor)
+            divide = (lambda value: trunc_div(value, divisor)) if operation == 'divsi' else (lambda value: value // divisor)
             low=divide(lower) if lower is not None else None
             high=divide(upper) if upper is not None else None
             if divisor&(divisor-1)==0 and source_nonnegative(a,operation) and a.modulus>=divisor:

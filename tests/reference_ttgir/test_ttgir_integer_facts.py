@@ -112,6 +112,79 @@ class CompileVisibleIntegerFactTests(unittest.TestCase):
     tt.return''',blocked())).read()
         self.assertEqual(next(o for o in p.operations if o.opcode=='arith.extsi').results[0].typ.element,'i64')
 
+class ConcreteIntegerSemantics(unittest.TestCase):
+    def test_integer_cast_agrees_for_values_addresses_and_masks(self):
+        from cost_model_ttgir.models.ttgir.abstract_addresses import evaluate
+        from cost_model_ttgir.models.ttgir.predicate_estimates import evaluator_estimates
+
+        program = Reader(ir("""
+    %range = tt.make_range {start = 0 : i32, end = 8 : i32} : tensor<8xi32, #b>
+    %base = tt.splat %n : i32 -> tensor<8xi32, #b>
+    %indices = arith.addi %base, %range : tensor<8xi32, #b>
+    %narrow = arith.trunci %indices : tensor<8xi32, #b> to tensor<8xi8, #b>
+    %offsets = arith.extui %narrow : tensor<8xi8, #b> to tensor<8xi32, #b>
+    %limit = arith.constant dense<4> : tensor<8xi32, #b>
+    %mask = arith.cmpi ult, %offsets, %limit : tensor<8xi32, #b>
+    %pointers = tt.splat %p : !tt.ptr<i32> -> tensor<8x!tt.ptr<i32>, #b>
+    %ptr = tt.addptr %pointers, %offsets : tensor<8x!tt.ptr<i32>, #b>, tensor<8xi32, #b>
+    tt.return""", blocked(), args='%p: !tt.ptr<i32>, %n: i32')).read()
+        program.analysis_policy = dict(DEFAULT_POLICY)
+        prepare_dependencies(program)
+        ev = Evaluator(program, {'n': 254})
+        values = {v.name: v for v in program.values.values()}
+        predicate = evaluator_estimates(ev)
+        for lane, offset in enumerate((254, 255, 0, 1, 2, 3, 4, 5)):
+            coordinate = (lane,)
+            self.assertEqual(ev.evaluate(values['%offsets'], coordinate), offset)
+            self.assertEqual(evaluate(ev, values['%ptr'], coordinate).offset.known(), offset)
+            self.assertEqual(predicate.literal(values['%mask'], coordinate), int(offset < 4))
+
+    def test_signed_unsigned_and_wide_integer_equations(self):
+        program = Reader(ir("""
+    %one = arith.constant true : i1
+    %signed = arith.extsi %one : i1 to i32
+    %unsigned = arith.extui %one : i1 to i32
+    %narrow = arith.trunci %wide : i64 to i8
+    %widen = arith.extsi %narrow : i8 to i64
+    %two = arith.constant 2 : i64
+    %q = arith.divsi %wide, %two : i64
+    %r = arith.remsi %wide, %two : i64
+    %uq = arith.divui %wide, %two : i64
+    tt.return""", blocked(), args='%wide: i64')).read()
+        wide = -(2 ** 54 + 3)
+        evaluator = Evaluator(program, {'wide': wide})
+        values = {v.name: v for v in program.values.values()}
+        expected = {'%signed': -1, '%unsigned': 1, '%widen': -3, '%q': -(2 ** 53 + 1),
+                    '%r': -1, '%uq': ((1 << 64) + wide) // 2}
+        for name, value in expected.items():
+            self.assertEqual(evaluator.evaluate(values[name]), value)
+
+    def test_for_count_is_exact_and_rejects_wraparound(self):
+        program = Reader(ir("""
+    %start = arith.constant 0 : i64
+    %step = arith.constant 1 : i64
+    scf.for %i = %start to %n step %step : i64 {
+      scf.yield
+    }
+    %near = arith.constant 125 : i8
+    %max = arith.constant 127 : i8
+    %skip = arith.constant 3 : i8
+    scf.for %j = %near to %max step %skip : i8 {
+      scf.yield
+    }
+    %low = arith.constant -3 : i8
+    %high = arith.constant -1 : i8
+    %one = arith.constant 1 : i8
+    scf.for unsigned %k = %low to %high step %one : i8 {
+      scf.yield
+    }
+    tt.return""", blocked(), args='%n: i64')).read()
+        evaluator = Evaluator(program, {'n': 2 ** 53 + 1})
+        loops = [op for op in program.operations if op.opcode == 'scf.for']
+        self.assertEqual([evaluator.loop_count(op)[0] for op in loops], [2 ** 53 + 1, None, 2])
+        self.assertEqual(loops[0].induction.typ.bits, 64)
+
+
 if __name__=='__main__':unittest.main()
 
 class StaticLoopPredicateHardwareTests(unittest.TestCase):

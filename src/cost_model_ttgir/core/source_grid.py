@@ -8,6 +8,7 @@ from ..models.ttgir.geometry import Expr
 from ..models.ttgir.memory_access import default_cache
 from ..models.ttgir.runtime_facts import AffineBinding, SSAValueBinding
 from ..models.ttgir.ttgir_ir import Evaluator
+from ..models.ttgir.scalar_literals import INTEGER_CASTS, cast_preserves_range, integer_bits, integer_bounds
 from .algebra import Flow, Loop, Work, work_totals
 from .control import loop_bindings
 from .memory import storage_byte_offset
@@ -67,8 +68,11 @@ class AccessWindow:
             bounds = self._interval(evaluator, value)
             # Keep modular wrap and signed reinterpretation out of base
             # windows; do not turn overflow into a smaller access window.
-            if bounds is not None and -(1 << (value.typ.bits - 1)) <= bounds[0] <= bounds[1] < (1 << (value.typ.bits - 1)):
-                self.memo[key] = bounds
+            bits = integer_bits(value.typ)
+            if bounds is not None and bits is not None:
+                low, high = integer_bounds(bits, signed=bits != 1)
+                if low <= bounds[0] <= bounds[1] <= high:
+                    self.memo[key] = bounds
         return self.memo[key]
 
     def _interval(self, evaluator, value):
@@ -83,9 +87,12 @@ class AccessWindow:
         code = op.opcode
         if code == 'tt.make_range':
             return op.attrs['start'], op.attrs['end'] - 1
-        if code in self.forwards or code in ('arith.extsi', 'arith.extui', 'arith.trunci', 'arith.index_cast'):
-            a = self.interval(evaluator, op.operands[0])
-            return a if code != 'arith.extui' or a is None or a[0] >= 0 else None
+        if code in self.forwards:
+            return self.interval(evaluator, op.operands[0])
+        if code in INTEGER_CASTS:
+            source = op.operands[0]
+            bounds = self.interval(evaluator, source)
+            return bounds if cast_preserves_range(code, bounds, integer_bits(source.typ), integer_bits(value.typ)) else None
         if code == 'tt.join' and len(op.operands) == 2:
             a, b = (self.interval(evaluator, v) for v in op.operands)
             return (min(a[0], b[0]), max(a[1], b[1])) if a is not None and b is not None else None

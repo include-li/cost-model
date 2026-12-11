@@ -202,7 +202,9 @@ def read_load(evaluator,value,coordinate,evaluate):
 
 def uniform_trip_count(evaluator,operation):
     """Prove the same trip count for the entire declared launch domain."""
-    if operation.opcode!='scf.for' or len(operation.bounds)!=3:return None,{}
+    if operation.opcode != 'scf.for' or len(operation.bounds) != 3 or operation.attrs.get('unsignedCmp'):
+        return None, {}
+    from .ttgir.scalar_literals import ceil_div, integer_bounds
     from .ttgir.abstract_addresses import evaluate
     from .ttgir.geometry import expression
     from .ttgir.ttgir_ir import known
@@ -212,10 +214,14 @@ def uniform_trip_count(evaluator,operation):
     delta=expression(end).plus(expression(start).times(-1))
     extent=interval(delta,launch_bounds(evaluator))
     if extent is None:return None,{}
-    counts=[max(0,-(-bound//stride)) for bound in extent]
+    counts = [max(0, ceil_div(bound, stride)) for bound in extent]
     if counts[0]!=counts[1]:return None,{}
     # Bound predicates must be meaningful without integer wraparound.
     for value,number in zip(operation.bounds[:2],(start,end)):
         limits=interval(number,launch_bounds(evaluator))
-        if limits is None or limits[0]<-(1<<(value.typ.bits-1)) or limits[1]>=(1<<(value.typ.bits-1)):return None,{}
+        low, high = integer_bounds(value.typ.bits)
+        if limits is None or limits[0] < low or limits[1] > high:
+            return None, {}
+        if value is operation.bounds[0] and limits[1] + counts[0] * stride > high:
+            return None, {}
     return counts[0],{'bounds':[start,end,stride],'source':'affine difference and whole-launch interval; no sampled iteration count'}

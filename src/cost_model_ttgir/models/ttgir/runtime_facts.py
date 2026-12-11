@@ -7,6 +7,8 @@ No tensor payloads or sampled iteration values enter the certificates.
 from collections import OrderedDict
 from dataclasses import dataclass
 
+from .scalar_literals import INTEGER_CASTS, cast_preserves_range, integer_bits, integer_bounds, trunc_div
+
 
 @dataclass(frozen=True)
 class SSAValueBinding:
@@ -96,7 +98,7 @@ def _uniform_integer(evaluator, value, active=None):
             literal = op.attrs.get('literal', '')
             if '[' in literal: return None
         elif op.opcode in ('tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.reshape', 'tt.trans',
-                           'ttg.convert_layout', 'arith.extsi', 'arith.extui', 'arith.trunci', 'arith.index_cast'):
+                           'ttg.convert_layout') or op.opcode in INTEGER_CASTS:
             if not op.operands or uniform_integer(evaluator, op.operands[0], active) is None: return None
         elif op.opcode.startswith('arith.'):
             if not op.operands or any(uniform_integer(evaluator, v, active) is None for v in op.operands): return None
@@ -120,6 +122,14 @@ def affine_snapshot(evaluator, value):
         delta = uniform_integer(evaluator, step)
         if delta is None: continue
         delta *= sign
+        if not value.typ.pointer:
+            bounds = interval(evaluator, source)
+            bits = integer_bits(value.typ)
+            if bounds is None or bits is None:
+                continue
+            low, high = integer_bounds(bits, signed=bits != 1)
+            if not low <= bounds[0] + delta <= bounds[1] + delta <= high:
+                continue
         if isinstance(bound, AffineBinding):
             from .geometry import expression
             return AffineBinding(bound.source,bound.delta+delta if isinstance(bound.delta,(int,float)) else expression(bound.delta).plus(delta))
@@ -233,16 +243,15 @@ def interval(evaluator, value, memo=None):
     if op is None: return None
     code = op.opcode
     if code == 'tt.make_range': out = (op.attrs.get('start', 0), op.attrs.get('end', 1) - 1)
+    elif code == 'tt.get_program_id' and not evaluator.symbolic_runtime:
+        out = (0, evaluator.grid[op.attrs.get('dimension', 0)] - 1)
     elif code in ('tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.reshape', 'tt.trans', 'ttg.convert_layout'):
         out = interval(evaluator, op.operands[0], memo)
-    elif code in ('arith.extsi', 'arith.extui', 'arith.trunci', 'arith.index_cast'):
-        out = interval(evaluator, op.operands[0], memo)
-        if out is None: return None
-        source, target = op.operands[0].typ.element, value.typ.element
-        if not(source.startswith('i') and source[1:].isdigit() and target.startswith('i') and target[1:].isdigit()): return None
-        bits = int(target[1:]) if code in ('arith.trunci','arith.index_cast') else int(source[1:])
-        lower, upper = (0, (1 << bits)-1) if code == 'arith.extui' else (-(1 << (bits-1)), (1 << (bits-1))-1)
-        if out[0] < lower or out[1] > upper: return None
+    elif code in INTEGER_CASTS:
+        source = op.operands[0]
+        out = interval(evaluator, source, memo)
+        if not cast_preserves_range(code, out, integer_bits(source.typ), integer_bits(value.typ)):
+            return None
     else:
         args = [interval(evaluator, v, memo) for v in op.operands[:2]]
         if len(args) != 2 or any(x is None for x in args): return None
@@ -251,8 +260,19 @@ def interval(evaluator, value, memo=None):
         elif code == 'arith.subi': out = (a[0] - b[1], a[1] - b[0])
         elif code == 'arith.muli':
             values = [x*y for x in a for y in b]; out = (min(values), max(values))
+        elif code in ('arith.divsi', 'arith.divui', 'arith.remsi', 'arith.remui') and b[0] == b[1] > 0:
+            divisor = b[0]
+            if code.endswith('ui') and a[0] < 0:
+                return None
+            if code.startswith('arith.div'):
+                out = trunc_div(a[0], divisor), trunc_div(a[1], divisor)
+            else:
+                out = max(1 - divisor, min(a[0], 0)), min(divisor - 1, max(a[1], 0))
         elif code == 'arith.cmpi':
             p = op.attrs.get('predicate', 'eq'); lo, hi = 0, 1
+            if ((p.startswith('u') and min(a[0], b[0]) < 0)
+                    or (p.startswith('s') and op.operands[0].typ.bits == 1)):
+                return 0, 1
             if p == 'eq': lo, hi = int(a[0] == a[1] == b[0] == b[1]), int(not(a[1] < b[0] or b[1] < a[0]))
             elif p == 'ne': lo, hi = int(a[1] < b[0] or b[1] < a[0]), int(not(a[0] == a[1] == b[0] == b[1]))
             elif p in ('slt', 'ult'): lo, hi = int(a[1] < b[0]), int(a[0] < b[1])
@@ -262,6 +282,11 @@ def interval(evaluator, value, memo=None):
             out = lo, hi
         elif code == 'arith.andi' and value.typ.element == 'i1': out = int(bool(a[0]) and bool(b[0])), int(bool(a[1]) and bool(b[1]))
         else: return None
+    bits = integer_bits(value.typ)
+    if out is not None and bits is not None:
+        lo, hi = integer_bounds(bits, signed=bits != 1)
+        if not lo <= out[0] <= out[1] <= hi:
+            return None
     memo[key] = out
     return out
 
@@ -304,7 +329,7 @@ def _address_form(evaluator, value, facts, active=None):
         if op.opcode in ('tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.reshape', 'tt.trans', 'ttg.convert_layout'):
             out = address_form(evaluator, op.operands[0], facts, active)
             return ((op.opcode, value.typ.shape, repr(op.attrs), out[0]), out[1]) if out else None
-        if op.opcode in ('arith.extsi', 'arith.extui', 'arith.trunci', 'arith.index_cast'):
+        if op.opcode in INTEGER_CASTS:
             if interval(evaluator, value) is None: return None
             out = address_form(evaluator, op.operands[0], facts, active)
             return ((op.opcode, value.typ.shape, op.operands[0].typ.element, value.typ.element, out[0]), out[1]) if out else None

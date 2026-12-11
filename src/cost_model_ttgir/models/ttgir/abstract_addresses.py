@@ -16,7 +16,7 @@ from .runtime_facts import AffineBinding, SSAValueBinding, RuntimeFacts
 from .runtime_estimates import LOADS, coordinate_axes, runtime_dependent
 from .analysis_context import frame_facts
 from .coordinate_maps import VIEWS, coordinate_map
-from .scalar_literals import binary_literal, comparison_literal
+from .scalar_literals import INTEGER_CASTS, binary_literal, comparison_literal, integer_bits
 
 
 MAX_COORDINATES = 131072
@@ -180,7 +180,7 @@ class AddressAnalysis:
             source = analysis(binding.evaluator)
             return lambda c: source.evaluate(binding.value, c)
         if value.uid in e.bindings:
-            return lambda c: binding
+            return lambda c: e.evaluate(value, c)
         op = value.producer
         if op is None and value.initial is not None:
             if e.symbolic_runtime:
@@ -206,11 +206,12 @@ class AddressAnalysis:
         if code == 'tt.make_range':
             start = op.attrs.get('start', 0)
             return lambda c: start + c[0]
+        if code in INTEGER_CASTS and op.operands:
+            source = self.node(op.operands[0])
+            return lambda c: e.integer_cast(value, c, source(c))
         if code in VIEWS and op.operands:
             source = self.node(op.operands[0])
             project = coordinate_map(value)
-            # The strict evaluator already treats these casts as aliases.
-            # Known integer facts still win before any opaque data is used.
             return lambda c: source(project(c))
         if code == 'tt.join':
             sources = [self.node(v) for v in op.operands]
@@ -326,7 +327,7 @@ class AddressAnalysis:
                 a, b = left(c), right(c)
                 x, y = known(a), known(b)
                 if x is not None and y is not None:
-                    result = comparison_literal(op.attrs.get('predicate', 'eq'), x, y,op.operands[0].typ.bits if code=='arith.cmpi' else None) if code.startswith('arith.cmp') else binary_literal(code, x, y)
+                    result = comparison_literal(op.attrs.get('predicate', 'eq'), x, y,integer_bits(op.operands[0].typ) if code=='arith.cmpi' else None) if code.startswith('arith.cmp') else binary_literal(code, x, y, integer_bits(value.typ))
                     if result is not None:
                         return result
                 if code in ('arith.subi', 'arith.xori') and a == b:

@@ -6,7 +6,7 @@ support is an upper bound, never a probability or a payload sample.
 """
 from .ttgir_ir import known
 from .runtime_estimates import runtime_dependent,coordinate_axes
-from .scalar_literals import binary_literal,comparison_literal
+from .scalar_literals import INTEGER_CASTS, binary_literal, cast_literal, comparison_literal, integer_bits
 
 
 from .coordinate_maps import VIEWS, coordinate_map, mapped_coordinate
@@ -98,6 +98,10 @@ class PredicateFacts(PredicateReference):
         if self.necessarily_unavailable(value):return lambda c:None,integer
         if op is None:return lambda c:None,integer
         code=op.opcode;args=op.operands
+        if code in INTEGER_CASTS and args:
+            source = self.literal_node(args[0])
+            source_bits, result_bits = integer_bits(args[0].typ), integer_bits(value.typ)
+            return lambda c: cast_literal(code, source(c), source_bits, result_bits), integer
         if code in VIEWS and args:
             source=self.literal_node(args[0]);project=coordinate_map(value);return lambda c:source(project(c)),integer
         if code in ('tt.load','hcug.buffer_load'):
@@ -144,7 +148,9 @@ class PredicateFacts(PredicateReference):
                 a,b=left(c),right(c)
                 if integer and code in ('arith.muli','arith.andi') and (a==0 or b==0):return 0
                 if a is None or b is None:return None
-                return comparison_literal(predicate,a,b) if code.startswith('arith.cmp') else binary_literal(code,a,b)
+                if code.startswith('arith.cmp'):
+                    return comparison_literal(predicate, a, b, integer_bits(args[0].typ) if code == 'arith.cmpi' else None)
+                return binary_literal(code, a, b, integer_bits(value.typ))
             return binary,integer
         return lambda c:None,integer
 

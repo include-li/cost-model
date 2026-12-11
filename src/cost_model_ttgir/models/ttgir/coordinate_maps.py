@@ -1,8 +1,7 @@
 """Compile the logical view projection once; no ownership or data estimates."""
 
 VIEWS = frozenset(('tt.splat', 'tt.broadcast', 'tt.expand_dims', 'tt.reshape',
-                   'tt.trans', 'ttg.convert_layout', 'tt.bitcast', 'arith.extsi',
-                   'arith.extui', 'arith.trunci', 'arith.index_cast',
+                   'tt.trans', 'ttg.convert_layout', 'tt.bitcast',
                    'arith.extf', 'arith.truncf'))
 
 

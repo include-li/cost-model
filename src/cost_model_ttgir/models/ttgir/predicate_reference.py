@@ -2,7 +2,7 @@
 from .ttgir_ir import known
 from .runtime_estimates import runtime_dependent, coordinate_axes
 from .coordinate_maps import VIEWS, mapped_coordinate
-from .scalar_literals import binary_literal, comparison_literal
+from .scalar_literals import INTEGER_CASTS, binary_literal, cast_literal, comparison_literal, integer_bits
 
 
 class PredicateReference:
@@ -44,6 +44,10 @@ class PredicateReference:
                 self.literals[key]=exact
                 return exact
             if self.necessarily_unavailable(value):answer=None
+            elif op and op.opcode in INTEGER_CASTS and op.operands:
+                source = op.operands[0]
+                answer = cast_literal(op.opcode, self.literal(source, coordinate),
+                                      integer_bits(source.typ), integer_bits(value.typ))
             elif op and op.opcode in VIEWS and op.operands:
                 answer=self.literal(op.operands[0],mapped_coordinate(value,coordinate))
             elif op and op.opcode in ('tt.load','hcug.buffer_load'):
@@ -83,7 +87,11 @@ class PredicateReference:
                     if value.typ.element.startswith('i') and op.opcode in ('arith.muli','arith.andi') and 0 in operands:answer=0
                     elif op.opcode in ('arith.subi','arith.xori') and op.operands[0].uid==op.operands[1].uid:answer=0
                     elif all(v is not None for v in operands):
-                        answer=comparison_literal(op.attrs.get('predicate','eq'),*operands) if op.opcode.startswith('arith.cmp') else binary_literal(op.opcode,*operands)
+                        if op.opcode.startswith('arith.cmp'):
+                            bits = integer_bits(op.operands[0].typ) if op.opcode == 'arith.cmpi' else None
+                            answer = comparison_literal(op.attrs.get('predicate', 'eq'), *operands, bits)
+                        else:
+                            answer = binary_literal(op.opcode, *operands, integer_bits(value.typ))
             self.literals[key]=answer
             return answer
         finally:self.active.remove(('literal',key))
