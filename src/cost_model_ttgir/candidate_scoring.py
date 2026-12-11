@@ -44,7 +44,7 @@ class CandidateScoring:
         self._unique_ttgir_stages = frozenset(unique)
 
     def score_ttgir(self, request, candidate, *, prepared=None, verified=None, repeated=None,
-                    cache_result=True, remaining=None):
+                    cache_result=True, remaining=None, refine_stages=()):
         """Guarded implementation; cache identity has no pool/opponent."""
         start=time.monotonic();opened=set();stage_memo=None;stage_before={}
         self.stage_score_memo.evidence_handles.clear()
@@ -74,7 +74,7 @@ class CandidateScoring:
             base['model_conditions']=conditions
             if prepared is None:
                 key=identity([spec,request['instance'],closure,self.code_hash,calibration_key,conditions,
-                              output_mode(), selection_only()])
+                              output_mode(), selection_only(), refine_stages])
                 if not hasattr(self,'candidate_score_cache'):self.candidate_score_cache={}
                 if key in self.candidate_score_cache:
                     self._notify_score_event('score_cache_hit',candidate['id'])
@@ -110,7 +110,7 @@ class CandidateScoring:
                         proof=facts.get('producer',{})
                         if digest(proof['path'])!=proof['sha256']:raise InputError('Initializer producer source changed')
                         bound_instance=dict(bound_instance,source_constant_buffers=facts['buffers'])
-                    nominal = graph_replay.score_plan(model, spec, bound_instance)
+                    nominal = graph_replay.score_plan(model, spec, bound_instance, refine_stages=refine_stages)
                 base.update(nominal, status='scored', witness_scores={})
             opened.update(analysis_opened)
         except BudgetUnavailable as exc:

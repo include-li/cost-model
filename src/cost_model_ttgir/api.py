@@ -93,7 +93,7 @@ class Predictor(CandidateScoring):
     def __exit__(self, *_exc):
         self.close()
 
-    def _predict(self, request, *, diagnostics='full', score_batch=None, jobs=None):
+    def _predict(self, request, *, diagnostics='full', score_batch=None, jobs=None, deadline=None):
         from .selection import select
 
         start = time.monotonic()
@@ -104,8 +104,18 @@ class Predictor(CandidateScoring):
         validate_request(request, verify_hashes=False)
         self.stage_score_memo.clear()
         previous = self._canonical_request, self._canonical_contract, self._unique_ttgir_stages
-        deadline = self.config.get('pool_deadline_seconds')
-        expiry = None if deadline is None else start + deadline
+        duration = self.config.get('pool_deadline_seconds')
+        expiry = deadline
+        if duration is not None:
+            expiry = start + duration if expiry is None else min(expiry, start + duration)
+
+        def refine(candidate, stages):
+            remaining = None if expiry is None else expiry - time.monotonic()
+            if remaining is not None and remaining <= 0:
+                return None
+            return self.score_ttgir(request, candidate, remaining=remaining, refine_stages=stages)
+
+        retry = refine if score_batch is None or expiry is not None else None
         try:
             if jobs is not None:
                 from .execution import output_mode, selection_only
@@ -125,7 +135,7 @@ class Predictor(CandidateScoring):
                                                  execution_status=row['execution_status'], reason_code=row.get('reason_code'))
                         return row
 
-                    result = select(request, take, require_complete=True)
+                    result = select(request, take, refine=retry, require_complete=True)
                     result['parallel_execution'] = dict(requested_jobs=jobs, slots=rows.slots,
                                                         peak_active=rows.peak, attempts=rows.attempts)
             else:
@@ -135,7 +145,8 @@ class Predictor(CandidateScoring):
                     remaining = None if expiry is None else max(0., expiry - time.monotonic())
                     return self.score_ttgir(request, candidate, remaining=remaining)
 
-                result = select(request, score, score_batch=score_batch, require_complete=expiry is not None)
+                result = select(request, score, score_batch=score_batch, refine=retry,
+                                require_complete=duration is not None)
         finally:
             self._canonical_request, self._canonical_contract, self._unique_ttgir_stages = previous
         result.update(code_hash=self.code_hash, config_hash=self.config_hash,

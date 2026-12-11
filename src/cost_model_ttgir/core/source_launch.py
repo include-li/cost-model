@@ -30,7 +30,8 @@ def scheduling_comparison(domains, totals, blocks, placement, hbm):
 
 
 def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=True, placement=None,
-                 fair_hbm_ingress=False, fixed_case_visits=None, fixed_case_paths=None):
+                 fair_hbm_ingress=False, fixed_case_visits=None, fixed_case_paths=None,
+                 device_event_budget=None):
     """Return the effective domain work, cost, and the two clock witnesses.
 
     A capacity bound is not a heat or arrival-order proof. Every launch
@@ -51,7 +52,7 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
                                       l2_rate=reference[1] if reference else 0.,
                                       placement=placement, variants=adjusted_packets,
                                       preparation=preparation, totals=adjusted_totals, fair_hbm_ingress=fair_hbm_ingress,
-                                      allow_cu_share=feed is None)
+                                      allow_cu_share=feed is None, event_budget=device_event_budget)
     # A failed device replay does not authorize the adjusted feed price.
     if duration is not None or feed is None:
         domains, variants, totals = adjusted, adjusted_packets, adjusted_totals
@@ -150,9 +151,20 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         'device_mode': device.get('mode', 'independent_port_envelope'),
         'device_detail': device.get('replay_graph_detail', 'whole') if duration is not None else None,
         'device_fallback': device.get('device_packet_fallback') or device.get('reason'),
+        'device_reason': reason,
+        'device_budget_limited': device.get('event_budget_limited', False),
+        'common_grid_service_ticks': port,
         'replicas': device.get('identical_cu_replicas', 1),
         'device_batches': sum(repeats for _, repeats in device.get('cohort_classes', ())) or int(duration is not None),
     }
+    if (local is not None and not local_proof.get('refill_upper_bound_used')
+            and (duration is None or winner == 'local')):
+        proof['replay_choice']['common_local_ticks'] = local
+    if 'required_device_events' in device:
+        proof['replay_choice']['required_device_events'] = device['required_device_events']
+    if device_event_budget is not None:
+        proof['replay_choice']['device_event_budget'] = device_event_budget
+        proof['replay_choice']['device_replayed_events'] = device.get('replayed_dispatch_events', 0)
     if local_proof.get('refill_upper_bound_used'):
         proof['replay_choice']['local_certificate'] = local_proof['refill_upper_bound_used']
     if 'balanced_cu_refill_groups' in device:

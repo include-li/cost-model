@@ -163,7 +163,7 @@ def fast_prediction(result, mode='fast'):
               'candidate_count', 'analysis_counts',
               'code_hash', 'config_hash', 'effective_config_hash', 'calibration_identity', 'analysis_seconds',
               'operator_stop','ranking',
-              'execution_status','execution_failure','parallel_execution','scheduling_comparison',
+              'execution_status','execution_failure','parallel_execution','scheduling_comparison','replay_refinement',
               'shadow_comparison')
     out = {k: result[k] for k in fields if k in result}
     out['unjudged_layouts'] = result.get('unjudged_layouts', {})

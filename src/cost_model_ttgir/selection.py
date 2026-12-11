@@ -78,7 +78,99 @@ def shared_input(candidates):
     return bool(specs and specs[0]) and all(spec == specs[0] for spec in specs[1:])
 
 
-def select(request, score, *, score_batch=None, require_complete=False):
+
+def _budget_stages(row):
+    return tuple(i for i, stage in enumerate(row.get('stage_replay', ()))
+                 if stage and stage.get('device_budget_limited'))
+
+
+def _common_replay_costs(scores, ids):
+    """Compare identical clock scopes to shortlist retries, without ranking by them."""
+    rows = {cid: scores[cid].get('stage_replay', ()) for cid in ids}
+    if len({len(stages) for stages in rows.values()}) != 1:
+        return {}
+    totals = dict.fromkeys(ids, 0.)
+    for index in range(len(next(iter(rows.values())))):
+        stages = {cid: rows[cid][index] or {} for cid in ids}
+        local_scope = {(stage.get('local_mode'), stage.get('local_detail'), stage.get('hbm_service_scene'))
+                       for stage in stages.values()}
+        use_local = len(local_scope) == 1 and all('common_local_ticks' in stage for stage in stages.values())
+        for cid, stage in stages.items():
+            totals[cid] += max(stage.get('common_grid_service_ticks', 0.),
+                               stage['common_local_ticks'] if use_local else 0.)
+    return totals
+
+
+def refine_replay(scores, ids, candidates, refine, stable):
+    """Retry only head contenders whose joint device schedule hit the event limit."""
+    limited = {cid: stages for cid in ids if (stages := _budget_stages(scores[cid]))}
+    if len(ids) < 2 or not limited:
+        return None, {}, False
+    from .core.calendar import DEVICE_REFINEMENT_EVENT_BUDGET
+    common = _common_replay_costs(scores, ids)
+    report = {'screen_clock': 'same-scope local and grid service where available; grid service otherwise',
+              'affected_candidates': len(limited), 'event_budget_per_stage': DEVICE_REFINEMENT_EVENT_BUDGET,
+              'attempts': []}
+    # Count stage occurrences so a multi-kernel plan cannot multiply the
+    # additional replay budget. Ordinary fully priced stages keep their budget.
+    retries_left = 4
+    pending = set(limited)
+    full = set(ids) - pending
+
+    def reference():
+        return min((scores[cid]['score'] for cid in full), default=math.inf)
+
+    while pending and refine is not None and retries_left:
+        competitive = [cid for cid in pending if scores[cid]['score'] <= reference()]
+        if competitive:
+            choices = competitive
+        elif not report['attempts']:
+            # One check in the opposite direction catches an envelope that
+            # overstates cost by omitting a favorable device/cache schedule.
+            choices = pending
+        else:
+            break
+        cid = min(choices, key=lambda key: (common.get(key, math.inf), scores[key]['score'], stable(key)))
+        pending.remove(cid)
+        stages = limited[cid]
+        replay = scores[cid]['stage_replay']
+        if len(stages) > retries_left or any(
+                replay[i].get('required_device_events', 0) > DEVICE_REFINEMENT_EVENT_BUDGET for i in stages):
+            continue
+        retries_left -= len(stages)
+        refined = refine(candidates[cid], stages)
+        if refined is None:
+            report['deadline_reached'] = True
+            break
+        record = {'candidate': cid, 'stages': list(stages), 'original_score': scores[cid]['score'],
+                  'common_clock_ticks': common.get(cid)}
+        report['attempts'].append(record)
+        if not _valid(refined) or refined.get('comparability_key') != scores[cid].get('comparability_key'):
+            record['outcome'] = refined.get('reason_code', 'refinement_failed')
+            continue
+        record['refined_score'] = refined['score']
+        record['replayed_device_events'] = sum((stage or {}).get('device_replayed_events', 0)
+                                               for stage in refined.get('stage_replay', ()))
+        scores[cid] = refined
+        if _budget_stages(refined):
+            record['outcome'] = 'budget_limited'
+        else:
+            record['outcome'] = 'resolved'
+            full.add(cid)
+
+    unresolved = {cid: {'status': scores[cid]['status'], 'execution_status': 'completed',
+                        'reason_code': 'replay_precision_unresolved',
+                        'reason': 'The joint device clock is missing or partitioned by the event budget'}
+                  for cid in limited if cid not in full}
+    # Coarse point prices need not be lower bounds: joint replay can reveal
+    # delayed ports, or remove a cold RAW bound. Keep missed contenders out
+    # of the judged pool even when their point price is behind the leader.
+    suspend = any(scores[cid]['score'] <= reference() for cid in unresolved)
+    report['unresolved_candidates'] = len(unresolved)
+    report['competitive_unresolved'] = suspend
+    return report, unresolved, suspend
+
+def select(request, score, *, score_batch=None, refine=None, require_complete=False):
     candidates = {candidate['id']: candidate for candidate in request['candidates']}
     ids = list(candidates)
     stable = lambda cid: (candidates[cid]['layout_identity'], cid)
@@ -115,12 +207,22 @@ def select(request, score, *, score_batch=None, require_complete=False):
                      'reason_code': 'incomparable_domains' if cid in valid else row.get('reason_code', 'insufficient_evidence'),
                      'reason': 'Unpriced graph contracts differ' if cid in valid else row.get('reason', 'No finite nonnegative cost')}
                for cid, row in scores.items() if cid not in valid or incomparable}
-    ranking = _tiers(valid, scores) if not (incomparable or failure) else []
     stopped = stop or failure
     comparison = None
+    refinement = None
+    suspend = False
+    if not stopped and not incomparable:
+        refinement, unresolved, suspend = refine_replay(scores, valid, candidates, refine, stable)
+        reasons.update(unresolved)
+        if suspend:
+            reasons.update({cid: {'status': scores[cid]['status'], 'execution_status': 'completed',
+                                  'reason_code': 'replay_precision_unresolved',
+                                  'reason': 'A competing layout still lacks a comparable device replay'}
+                            for cid in valid - reasons.keys()})
+    ranking = _tiers(valid - reasons.keys(), scores) if not (incomparable or stopped or suspend) else []
     if not stopped and not reasons:
         ranking, comparison = prefer_lower_work(ranking, scores)
-    best = ranking[0] if ranking and not stopped else []
+    best = ranking[0] if ranking else []
     unknown = dict.fromkeys(ids, stopped) if stopped else reasons
     selected = min(best, key=stable) if best else None
     calls = len(scores)
@@ -153,6 +255,11 @@ def select(request, score, *, score_batch=None, require_complete=False):
               'ranking': ranking, 'analysis_counts': counts}
     if comparison is not None:
         result['scheduling_comparison'] = comparison
+    if refinement is not None:
+        result['replay_refinement'] = refinement
+        counts['replay_refinements'] = len(refinement['attempts'])
+    if suspend:
+        result['winner_scope'] = 'unresolved_replay_precision'
     if stop:
         result['operator_stop'] = stop
     if failure:

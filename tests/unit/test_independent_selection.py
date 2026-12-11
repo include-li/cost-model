@@ -53,6 +53,43 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(result['full_pool_optimality_supported'])
         self.assertFalse(result['not_proven_unique_winner'])
 
+    def test_budget_limited_head_is_refined_at_the_affected_stage(self):
+        stage = {'common_grid_service_ticks': 10.}
+        fallback = dict(stage, device_budget_limited=True)
+        rows = {'0': good(18., stage_replay=[stage, stage]),
+                '1': good(13., stage_replay=[stage, fallback]),
+                '2': good(15., stage_replay=[stage, stage])}
+        calls = []
+
+        def refine(candidate, stages):
+            calls.append((candidate['id'], stages))
+            return good(22., stage_replay=[stage, stage])
+
+        result = select(request(), lambda candidate: rows[candidate['id']], refine=refine)
+        self.assertEqual(calls, [('1', (1,))])
+        self.assertEqual(result['selected_candidate'], '2')
+        self.assertEqual(result['replay_refinement']['attempts'][0]['original_score'], 13.)
+        self.assertTrue(result['full_pool_optimality_supported'])
+
+    def test_unresolved_competitive_replay_does_not_choose_the_fallback(self):
+        rows = {'0': good(18., stage_replay=[{}]),
+                '1': good(13., stage_replay=[{'device_budget_limited': True}])}
+        result = select(request(2), lambda candidate: rows[candidate['id']])
+        self.assertIsNone(result['selected_candidate'])
+        self.assertEqual(result['winner_scope'], 'unresolved_replay_precision')
+        self.assertIn('1', result['unjudged_layouts'])
+        rows['1']['score'] = 30.
+        result = select(request(2), lambda candidate: rows[candidate['id']])
+        self.assertEqual(result['selected_candidate'], '0')
+        self.assertFalse(result['full_pool_optimality_supported'])
+
+    def test_replay_refinement_has_a_pool_wide_stage_limit(self):
+        fallback = {'device_budget_limited': True}
+        result = select(request(8), lambda candidate: good(float(candidate['id']), stage_replay=[fallback]),
+                        refine=lambda candidate, stages: good(20., stage_replay=[fallback]))
+        self.assertEqual(len(result['replay_refinement']['attempts']), 4)
+        self.assertIsNone(result['selected_candidate'])
+
     def test_domains_are_not_mixed(self):
         rows = {'0': good(1., 'one-launch'), '1': good(2., 'two-launches'), '2': bad()}
         result = select(request(), lambda candidate: rows[candidate['id']])

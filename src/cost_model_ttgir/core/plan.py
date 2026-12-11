@@ -8,7 +8,8 @@ from ..stage_scoring import score_stage as memoized_stage
 from . import VERSION
 
 
-def score_plan(model, spec, instance):
+def score_plan(model, spec, instance, *, refine_stages=()):
+    from .calendar import DEVICE_REFINEMENT_EVENT_BUDGET
     from .source import score_stage as compute, check_control
     if spec.get('error'):
         raise Unscorable(spec['error'], 'missing_artifacts')
@@ -41,9 +42,12 @@ def score_plan(model, spec, instance):
     rows = []
     for index, (record, bound, grid) in enumerate(stages):
         program, control = checked[index]
+        budget = DEVICE_REFINEMENT_EVENT_BUDGET if index in refine_stages else None
         try:
             row = memoized_stage(model, record, bound, grid,
-                                  lambda: compute(model, record, bound, grid, program=program, control=control))
+                                  lambda: compute(model, record, bound, grid, program=program, control=control,
+                                                  device_event_budget=budget),
+                                  device_event_budget=budget)
         except Unscorable as error:
             error.details.update(failed_stage_index=index)
             raise

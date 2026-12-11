@@ -1125,7 +1125,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
     return nodes
 
 
-def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECKED_CONTROL):
+def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECKED_CONTROL, device_event_budget=None):
     from ..execution import evidence_enabled, selection_only, shadow_enabled
     if grid is None:
         raise Unscorable('Graph replay needs a bound launch grid', 'unbound_grid')
@@ -1289,7 +1289,8 @@ def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECK
         allow_feed=strided_feed is not None and not pressure, placement=placement,
         fair_hbm_ingress=program.target == 'hip:gfx936',
         fixed_case_visits=certificate.visits if use_envelope else None,
-        fixed_case_paths=certificate.paths if use_envelope else None)
+        fixed_case_paths=certificate.paths if use_envelope else None,
+        device_event_budget=device_event_budget)
     control_contract = ('fixed-case correlated loop counts and symbolic address envelope'
                         if replay_proof.get('fixed_control_paths') else
                         'fixed-case per-loop maximum and symbolic address envelope' if use_envelope else

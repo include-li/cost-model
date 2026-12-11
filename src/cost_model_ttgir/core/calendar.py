@@ -764,6 +764,7 @@ _EVENT_BUDGET = 1 << 20
 _LOOP_WORK_BUDGET = 4096
 # CPU guard on actual event visits; it does not enter any port price.
 _DEVICE_EVENT_BUDGET = 1 << 19
+DEVICE_REFINEMENT_EVENT_BUDGET = 1 << 21
 
 
 def admission_groups(services, placement, lanes, issuers=()):
@@ -1475,7 +1476,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
                             reuse_capacity=0, read_capacity=0, l2_rate=0.,
                             allow_cohorts=False, expose_loops=False, placement=None,
                             coarse_domains=None, without_wave_values=None, preparation=None, compact_packets=None,
-                            totals=None, fair_hbm_ingress=False, allow_cu_share=False):
+                            totals=None, fair_hbm_ingress=False, allow_cu_share=False, event_budget=None):
     """Replay CTA work with CU-local resources and shared HBM/L2.
 
     Choose the dispatch population from the bound launch (when its physical
@@ -1495,7 +1496,8 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         return sum(n * amount for n, amount in zip(sizes, units))
     launch_counts = apportion_classes([weight for _, weight in reference], blocks)
     load = visits(launch_counts, admissions)
-    event_budget = _DEVICE_EVENT_BUDGET
+    if event_budget is None:
+        event_budget = _DEVICE_EVENT_BUDGET
     compute_units = min(compute_units, blocks)
     contexts = placement.max_ctas_per_cu if placement is not None else 0
     replicas = (launch_window_replicas(launch_counts, compute_units, contexts) if contexts else
@@ -1526,11 +1528,13 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         batch_admissions = admissions * compute_units
         min_slots = tuple(min(n, resident) for n in batch_counts)
         widths = population.widths
-    if visits(batch_counts, batch_admissions) > event_budget:
+    required = visits(batch_counts, batch_admissions)
+    if required > event_budget:
         batches = (device_cohorts(batch_counts, batch_admissions, event_budget, compute_units * resident,
                                   per_group_slots=min_slots) if allow_cohorts else ())
         if not batches:
-            return None, {'estimated_dispatch_events': load, 'reason_code': 'event_budget',
+            return None, {'estimated_dispatch_events': load, 'required_device_events': required,
+                          'event_budget_limited': True, 'reason_code': 'event_budget',
                           'reason': 'device event budget exceeded by whole-operation graph'}
     else:
         batches = ((tuple(batch_counts), 1),)
@@ -1539,7 +1543,8 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
         return (sum(batch),) if population is not None else batch
 
     coarse_visits = sum(visits(sizes, batch_admissions) for sizes, _ in batches)
-    static_cost = {'reference_dispatch_events': load, 'reference_replay_events': coarse_visits}
+    static_cost = {'reference_dispatch_events': load, 'reference_replay_events': coarse_visits,
+                   'event_budget_limited': len(batches) > 1 or batches[0][1] > 1}
     if paced:
         static_cost['balanced_refill_unavailable'] = 'cross-group paced L2 fill requires uniform CU replicas'
     if contexts:
@@ -1554,7 +1559,7 @@ def replay_streaming_device(domains, blocks, compute_units, resident, *,
                 for nodes, _ in domains for w in walk(nodes))):
         # The cold graph can use an independent CU's physical quota. It
         # has no keyed route to warm or retime in a lockstep device replay.
-        return None, dict(static_cost, reason_code='per_cu_share',
+        return None, dict(static_cost, reason_code='per_cu_share', event_budget_limited=True,
                           reason='budgeted cold launch uses a per-CU share of device service')
     if max(widths) > 1:
         if reuse_capacity:
