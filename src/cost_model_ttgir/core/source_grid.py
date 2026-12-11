@@ -36,6 +36,7 @@ class AccessWindow:
         self.memo = {}
         self.frames = [self.eval]  # Frame identities in memo keys remain live.
         self.spans = {}
+        self.complete = False
 
     def expr(self, evaluator, expression):
         if type(expression) is int:
@@ -186,7 +187,8 @@ class AccessWindow:
         return True
 
     def prove(self):
-        if not self.bindings or not self.region(self.eval, self.program.root):
+        self.complete = bool(self.bindings) and self.region(self.eval, self.program.root)
+        if not self.complete:
             return None
         owners = defaultdict(set)
         size = Counter()

@@ -8,7 +8,7 @@ def compact_prediction(result):
             'comparability_key','witness_scores','cache_hit','analysis_invoked','analysis_source',
             'model_conditions','scoring_policy','ranking_version','scope','score_kind','unit','assumptions',
             'not_a_complete_elapsed_time_prediction','mechanism','dpp_eligible','analysis_seconds', 'stage_replay', 'stage_input_proofs',
-            'comparison_evidence')
+            'comparison_evidence', 'inter_stage_cache')
     out['candidate_scores']={}
     for cid, row in result['candidate_scores'].items():
         summary = {k: row[k] for k in fields if k in row}
@@ -16,7 +16,7 @@ def compact_prediction(result):
         if row.get('evidence_gaps'):
             summary['evidence_gaps_identity'] = identity(row['evidence_gaps'])
             summary['evidence_gaps'] = {k: v for k, v in row['evidence_gaps'].items()
-                                        if k in ('unknown_work', 'failed_stage_index',
+                                        if k in ('unknown_work', 'failed_stage_index', 'line', 'artifact',
                                                  'diagnostic_is_not_selection_score', 'applicability_preflight')}
         out['candidate_scores'][cid] = summary
     out['diagnostics']={'level':'minimal','full_evidence_included':False,

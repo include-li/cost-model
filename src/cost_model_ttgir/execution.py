@@ -163,12 +163,12 @@ def fast_prediction(result, mode='fast'):
               'candidate_count', 'analysis_counts',
               'code_hash', 'config_hash', 'effective_config_hash', 'calibration_identity', 'analysis_seconds',
               'operator_stop','ranking',
-              'execution_status','execution_failure','parallel_execution','scheduling_comparison','replay_refinement',
+              'execution_status','execution_failure','parallel_execution','scheduling_comparison','replay_refinement','residency_refinement',
               'shadow_comparison')
     out = {k: result[k] for k in fields if k in result}
     out['unjudged_layouts'] = result.get('unjudged_layouts', {})
     compact_fields = ( 'status', 'score', 'execution_status', 'reason_code', 'reason',
-                      'comparability_key', 'analysis_seconds', 'cache_hit', 'analysis_invoked', 'control_cost_contract', 'stage_replay', 'stage_input_proofs')
+                      'comparability_key', 'analysis_seconds', 'cache_hit', 'analysis_invoked', 'control_cost_contract', 'stage_replay', 'stage_input_proofs', 'inter_stage_cache')
     if mode == 'shadow':
         compact_fields += ('comparison_evidence', 'evidence_gaps')
     out['candidate_scores'] = {cid: {key: row[key] for key in compact_fields if key in row}

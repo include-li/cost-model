@@ -109,11 +109,12 @@ class Predictor(CandidateScoring):
         if duration is not None:
             expiry = start + duration if expiry is None else min(expiry, start + duration)
 
-        def refine(candidate, stages):
+        def refine(candidate, stages, *, packed_stages=()):
             remaining = None if expiry is None else expiry - time.monotonic()
             if remaining is not None and remaining <= 0:
                 return None
-            return self.score_ttgir(request, candidate, remaining=remaining, refine_stages=stages)
+            return self.score_ttgir(request, candidate, remaining=remaining, refine_stages=stages,
+                                        packed_stages=packed_stages)
 
         retry = refine if score_batch is None or expiry is not None else None
         try:

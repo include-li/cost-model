@@ -11,6 +11,21 @@ from cost_model_ttgir.storage import digest
 
 
 class StageReuseTests(unittest.TestCase):
+    def test_adjacent_cache_opportunities_use_stage_order_and_bound_storage(self):
+        from cost_model_ttgir.core.plan import adjacent_access_opportunities
+
+        caller = {'operations': [{'callsite': site} for site in ('init', 'consume', 'overwrite')],
+                  'schedule': ['init', 'consume', 'fixed_effect', 'overwrite']}
+        rows = [
+            {'abi_access_spans': (('buffer', 'store', 64, 256),)},
+            {'abi_access_spans': (('buffer', 'load', 192, 448), ('later', 'store', 0, 128))},
+            {'abi_access_spans': (('later', 'load', 0, 64),)},
+        ]
+        self.assertEqual(adjacent_access_opportunities(caller, rows), [
+            {'producer_stage': 0, 'consumer_stage': 1, 'storage': 'buffer', 'overlapping_span_bytes': 64},
+        ])
+
+
     def fixture(self, root):
         p=Path(root)/'kernel.ttgir';p.write_text('actual frozen compiler bytes')
         return {'ttgir':str(p)}, {str(p):digest(p)}

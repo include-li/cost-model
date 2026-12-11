@@ -103,7 +103,7 @@ def _record_closure(record, closure):
     return found
 
 
-def score_stage(model, record, instance, grid, compute, *, device_event_budget=None):
+def score_stage(model, record, instance, grid, compute, *, device_event_budget=None, packed_residency=False):
     context = getattr(model, '_stage_score_context', None)
     if context is None:
         return compute()
@@ -117,7 +117,7 @@ def score_stage(model, record, instance, grid, compute, *, device_event_budget=N
     if not inputs:
         return compute()
     from .execution import output_mode, selection_only
-    key = identity((output_mode(), selection_only(), record, instance, grid, inputs, conditions, device_event_budget,
+    key = identity((output_mode(), selection_only(), record, instance, grid, inputs, conditions, device_event_budget, packed_residency,
                     getattr(model, 'backend_scenario', None),
                     getattr(model, 'assess_backend', None)))
     return memo.resolve(key, compute)

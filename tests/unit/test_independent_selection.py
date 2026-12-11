@@ -90,6 +90,21 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len(result['replay_refinement']['attempts']), 4)
         self.assertIsNone(result['selected_candidate'])
 
+    def test_residency_refinement_reuses_budget_and_preserves_nominal_scores(self):
+        step = {'point_ticks': 12., 'residency': {'changes_launch_admission': True}, 'device_event_budget': 2**21}
+        rows = {'0': good(12., stage_replay=[step]), '1': good(15., stage_replay=[{'point_ticks': 15.}])}
+        calls = []
+
+        def refine(candidate, replay, *, packed_stages):
+            calls.append((candidate['id'], replay, packed_stages))
+            return good(18., stage_replay=[{'point_ticks': 18.}])
+
+        result = select(request(2), lambda candidate: rows[candidate['id']], refine=refine)
+        self.assertEqual(calls, [('0', (0,), (0,))])
+        self.assertEqual(result['candidate_scores']['0']['score'], 12.)
+        self.assertIsNone(result['selected_candidate'])
+        self.assertEqual(result['winner_scope'], 'unresolved_residency_scenario')
+
     def test_domains_are_not_mixed(self):
         rows = {'0': good(1., 'one-launch'), '1': good(2., 'two-launches'), '2': bad()}
         result = select(request(), lambda candidate: rows[candidate['id']])

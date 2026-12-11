@@ -170,6 +170,56 @@ def refine_replay(scores, ids, candidates, refine, stable):
     report['competitive_unresolved'] = suspend
     return report, unresolved, suspend
 
+
+def refine_residency(ranking, scores, candidates, refine):
+    """Test the unpacked and packed VGPR scenarios at the launch's admission step."""
+    ordered = [cid for tier in ranking for cid in tier]
+    if len(ordered) < 2:
+        return None, False
+    affected = {cid: stages for cid in ordered if (stages := tuple(
+        i for i, stage in enumerate(scores[cid].get('stage_replay', ()))
+        if stage and stage.get('residency', {}).get('changes_launch_admission')))}
+    if not affected:
+        return None, False
+    shortlist = dict.fromkeys((*ranking[0], ordered[1], next(iter(affected))))
+    envelopes = {cid: (scores[cid]['score'], scores[cid]['score']) for cid in shortlist}
+    report = {'pressure_scenarios': 'unpacked and packed SSA liveness; allocator and spill state unknown',
+              'admission_sensitive_candidates': len(affected), 'attempts': []}
+    unresolved = set(affected) & shortlist.keys()
+    remaining = 4
+    for cid in shortlist:
+        stages = affected.get(cid, ())
+        if not stages or len(stages) > remaining or refine is None:
+            continue
+        remaining -= len(stages)
+        nominal = scores[cid]
+        replay = nominal['stage_replay']
+        raised = tuple(i for i, stage in enumerate(replay) if stage and 'device_event_budget' in stage)
+        alternate = refine(candidates[cid], raised, packed_stages=stages)
+        if alternate is None:
+            break
+        attempt = {'candidate': cid, 'stages': list(stages), 'point_score': nominal['score']}
+        report['attempts'].append(attempt)
+        if (not _valid(alternate) or _budget_stages(alternate)
+                or alternate.get('comparability_key') != nominal.get('comparability_key')):
+            attempt['outcome'] = 'unresolved_alternate'
+            continue
+        changes = [alternate['stage_replay'][i]['point_ticks'] - replay[i]['point_ticks'] for i in stages]
+        envelopes[cid] = (math.fsum((nominal['score'], *(min(0., change) for change in changes))),
+                          math.fsum((nominal['score'], *(max(0., change) for change in changes))))
+        attempt['packed_score'] = alternate['score']
+        attempt['tested_scenario_extrema'] = envelopes[cid]
+        attempt['outcome'] = 'priced'
+        unresolved.remove(cid)
+    head = ordered[0]
+    sensitive = any(envelopes[cid][0] <= envelopes[head][1]
+                    and (envelopes[cid][0] != envelopes[cid][1] or envelopes[head][0] != envelopes[head][1])
+                    for cid in shortlist if cid != head)
+    report['order_sensitive'] = sensitive
+    report['unverified_contenders'] = len(unresolved)
+    report['untested_admission_sensitive_candidates'] = len(set(affected) - shortlist.keys())
+    return report, sensitive
+
 def select(request, score, *, score_batch=None, refine=None, require_complete=False):
     candidates = {candidate['id']: candidate for candidate in request['candidates']}
     ids = list(candidates)
@@ -220,6 +270,13 @@ def select(request, score, *, score_batch=None, refine=None, require_complete=Fa
                                   'reason': 'A competing layout still lacks a comparable device replay'}
                             for cid in valid - reasons.keys()})
     ranking = _tiers(valid - reasons.keys(), scores) if not (incomparable or stopped or suspend) else []
+    occupancy, occupancy_sensitive = refine_residency(ranking, scores, candidates, refine)
+    if occupancy_sensitive:
+        reasons.update({cid: {'status': scores[cid]['status'], 'execution_status': 'completed',
+                              'reason_code': 'residency_scenario_order_sensitive',
+                              'reason': 'Layout order changes across the tested CTA residency scenarios'}
+                        for tier in ranking for cid in tier})
+        ranking = []
     if not stopped and not reasons:
         ranking, comparison = prefer_lower_work(ranking, scores)
     best = ranking[0] if ranking else []
@@ -260,6 +317,14 @@ def select(request, score, *, score_batch=None, refine=None, require_complete=Fa
         counts['replay_refinements'] = len(refinement['attempts'])
     if suspend:
         result['winner_scope'] = 'unresolved_replay_precision'
+    if occupancy is not None:
+        result['residency_refinement'] = occupancy
+        counts['residency_refinements'] = len(occupancy['attempts'])
+        if occupancy_sensitive:
+            result['winner_scope'] = 'unresolved_residency_scenario'
+        elif occupancy['unverified_contenders'] or occupancy['untested_admission_sensitive_candidates']:
+            result.update(winner_scope='tested_residency_scenarios', full_pool_optimality_supported=False,
+                          not_proven_unique_winner=True)
     if stop:
         result['operator_stop'] = stop
     if failure:

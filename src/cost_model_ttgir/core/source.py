@@ -1125,7 +1125,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
     return nodes
 
 
-def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECKED_CONTROL, device_event_budget=None):
+def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECKED_CONTROL, device_event_budget=None, packed_residency=False):
     from ..execution import evidence_enabled, selection_only, shadow_enabled
     if grid is None:
         raise Unscorable('Graph replay needs a bound launch grid', 'unbound_grid')
@@ -1149,8 +1149,14 @@ def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECK
     if estimate['resource_estimate_details']['largest_explicit_allocation'] > physical.workgroup_lds_ceiling:
         raise Unscorable('An explicit LDS allocation exceeds the workgroup capacity',
                          'resource_capacity_exceeded', estimate)
-    resident = physical.balanced_occupancy(estimate)
-    residency = 'estimated_occupancy' if resident else 'single_cta_scenario'
+    unpacked, packed = physical.estimated_resident_ctas(estimate)
+    launch_blocks = math.prod(grid)
+    units = model.cal.device['compute_units']
+    blocks = math.ceil(launch_blocks / units)
+    changes_admission = min(blocks, max(1, unpacked)) != min(blocks, max(1, packed))
+    use_packed = packed_residency and changes_admission
+    resident = packed if use_packed else unpacked
+    residency = ('packed_vgpr_scenario' if use_packed else 'estimated_occupancy') if resident else 'single_cta_scenario'
     if resident == 0:
         # A typed SSA peak can exceed physical residency even for lowered
         # programs: splitting/rematerialization, RA spilling, and HCU scratch
@@ -1158,9 +1164,6 @@ def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECK
         # price hypothetical spill traffic; use the single-resident scenario.
         estimate['residency_evidence'] = 'single CTA scenario; pre-allocation pressure exceeds capacity'
         resident = 1
-    launch_blocks = math.prod(grid)
-    units = model.cal.device['compute_units']
-    blocks = math.ceil(launch_blocks / units)
     active_cus = min(units, launch_blocks)
     effective_waves = program.warps * min(resident, launch_blocks / active_cus)
     from ..models.primitive_tables import scalar_issue_quantum
@@ -1291,6 +1294,12 @@ def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECK
         fixed_case_visits=certificate.visits if use_envelope else None,
         fixed_case_paths=certificate.paths if use_envelope else None,
         device_event_budget=device_event_budget)
+    memory_proof['replay_choice']['residency'] = {
+        'used_ctas_per_cu': resident, 'unpacked_ctas_per_cu': unpacked, 'packed_ctas_per_cu': packed,
+        'changes_launch_admission': changes_admission, 'scenario': 'packed' if use_packed else 'unpacked',
+    }
+    access_spans = (tuple((storage, mode, low, high) for (storage, mode), (low, high) in sorted(window.spans.items()))
+                    if window.complete else None)
     control_contract = ('fixed-case correlated loop counts and symbolic address envelope'
                         if replay_proof.get('fixed_control_paths') else
                         'fixed-case per-loop maximum and symbolic address envelope' if use_envelope else
@@ -1299,14 +1308,15 @@ def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECK
     if selection_only():
         row = {'score': cost, 'target_proof': target, 'residency_contract': residency,
                'replay_choice': memory_proof['replay_choice'], 'artifact_hashes': program.hashes,
-               'selected_artifact': program.selected_path, 'control_cost_contract': control_contract}
+               'selected_artifact': program.selected_path, 'control_cost_contract': control_contract,
+               'abi_access_spans': access_spans}
         if shadow:
             row['comparison_evidence'] = {
                 'grid': grid, 'proved_classes': None if scenes == (None,) else len(scenes),
                 'grid_proof_gaps': grid_gaps, 'clocks': memory_proof['shadow_clocks'],
                 'grid_memory_service_ticks': memory_proof['grid_memory_service_ticks'],
                 'resident_ctas': resident, 'warps': program.warps, 'vgpr_pressure_scenario': (estimate['vgpr_lower'], estimate['vgpr_upper']),
-                'resident_ctas_by_vgpr_pressure': physical.estimated_resident_ctas(estimate),
+                'resident_ctas_by_vgpr_pressure': (unpacked, packed),
                 'lds_bytes_estimate': estimate['shared_bytes'], 'native_allocation': estimate['native_allocation'],
                 'strided_feed': dict(feed_domain, applied='strided_read_feed' in memory_proof),
                 'approximations': sorted({item for report in reports for item in report['approximation_kinds']}),
@@ -1323,6 +1333,7 @@ def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECK
                 combined[index]['services'][key] = combined[index]['services'].get(key, 0.) + weight * value
     result = {'score': cost, 'target_proof': target, 'residency_contract': residency, **memory_proof, 'artifact_hashes': program.hashes, 'selected_artifact': program.selected_path, 'resources': kernel.resources,
               'grid': list(grid), 'blocks_per_completion_CU': blocks, 'resident_blocks': resident,
+              'abi_access_spans': access_spans,
               'phases': combined, 'calendar': replay_proof, 'loops': [loop for row in reports for loop in row['loops']]}
     for kind in ('wave_local_packets', 'wave_local_edges', 'entry_smem_removed_address_instructions', 'wave_raw_loads_bound', 'wave_raw_stores_bound', 'cold_delivery_waves_bound', 'local_oob_waves_bound'):
         if any(kind in row for row in reports):

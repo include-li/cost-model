@@ -8,7 +8,27 @@ from ..stage_scoring import score_stage as memoized_stage
 from . import VERSION
 
 
-def score_plan(model, spec, instance, *, refine_stages=()):
+def adjacent_access_opportunities(caller, rows):
+    """Intersect proved address spans for adjacent ABI-bound GPU calls."""
+    schedule = {site: index for index, site in enumerate(caller['schedule'])}
+    sites = [schedule[operation['callsite']] for operation in caller['operations']]
+    opportunities = []
+    for index, (producer, consumer) in enumerate(zip(rows, rows[1:])):
+        if sites[index + 1] != sites[index] + 1:
+            continue
+        writes = {storage: (lo, hi) for storage, mode, lo, hi
+                  in producer.get('abi_access_spans') or () if mode == 'store'}
+        for storage, mode, lo, hi in consumer.get('abi_access_spans') or ():
+            if mode != 'load' or storage not in writes:
+                continue
+            start, stop = max(lo, writes[storage][0]), min(hi, writes[storage][1])
+            if start < stop:
+                opportunities.append({'producer_stage': index, 'consumer_stage': index + 1,
+                                      'storage': storage, 'overlapping_span_bytes': stop - start})
+    return opportunities
+
+
+def score_plan(model, spec, instance, *, refine_stages=(), packed_stages=()):
     from .calendar import DEVICE_REFINEMENT_EVENT_BUDGET
     from .source import score_stage as compute, check_control
     if spec.get('error'):
@@ -43,11 +63,12 @@ def score_plan(model, spec, instance, *, refine_stages=()):
     for index, (record, bound, grid) in enumerate(stages):
         program, control = checked[index]
         budget = DEVICE_REFINEMENT_EVENT_BUDGET if index in refine_stages else None
+        packed = index in packed_stages
         try:
             row = memoized_stage(model, record, bound, grid,
                                   lambda: compute(model, record, bound, grid, program=program, control=control,
-                                                  device_event_budget=budget),
-                                  device_event_budget=budget)
+                                                  device_event_budget=budget, packed_residency=packed),
+                                  device_event_budget=budget, packed_residency=packed)
         except Unscorable as error:
             error.details.update(failed_stage_index=index)
             raise
@@ -87,7 +108,8 @@ def score_plan(model, spec, instance, *, refine_stages=()):
                                       'fixed-case correlated loop counts and symbolic address envelope',
                                       'feasible-path upper envelope') if kind in controls), 'statically bound control')
     result = {'score': total, 'unit': 'independent primitive timer ticks (ranking cost)',
-            'stages': rows, 'stage_replay': [row.get('replay_choice') for row in rows], 'common_terms': common,
+            'stages': rows, 'stage_replay': [dict(row['replay_choice'], point_ticks=row['score'])
+                                            if 'replay_choice' in row else None for row in rows], 'common_terms': common,
             'comparability_key': comparison_domain(common, compiler_graph=compiler_graph),
             'scope': 'complete serial graph replay', 'ranking_version': VERSION,
             'control_cost_contract': control,
@@ -98,6 +120,11 @@ def score_plan(model, spec, instance, *, refine_stages=()):
                                          'Fixed source/ABI graph dispatch is an unpriced common additive term'],
             'mechanism': 'TTGIR dependency clocks and measured resource service; algebraic finite repetition',
             'empirical_weights': None, 'not_a_complete_elapsed_time_prediction': True}
+    if compiler_graph and len(rows) > 1:
+        result['inter_stage_cache'] = {
+            'state': 'unbound_incoming_residency', 'priced_cache_credit': False,
+            'adjacent_span_opportunities': adjacent_access_opportunities(caller, rows),
+        }
     if any('comparison_evidence' in row for row in rows):
         result['comparison_evidence'] = [row.get('comparison_evidence') for row in rows]
     return result

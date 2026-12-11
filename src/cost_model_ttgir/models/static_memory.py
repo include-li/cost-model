@@ -118,11 +118,6 @@ def pointer_roots(program,value):
                 sources=[argument.initial]
                 if terminal and index<len(terminal.operands):sources.append(terminal.operands[index])
                 carried[argument.uid]=sources
-                if loop.opcode=='scf.while':
-                    for region in loop.regions:
-                        for alias in region.arguments:
-                            if alias.initial is not None and argument.initial is not None and alias.initial.uid==argument.initial.uid:
-                                carried.setdefault(alias.uid,[]).extend(sources)
     entries={argument.uid:argument.name.lstrip('%') for argument in program.arguments}
     active=set()
     def visit(v):
@@ -136,7 +131,11 @@ def pointer_roots(program,value):
         elif op is None:sources=[v.initial] if v.initial is not None else [None]
         elif op.opcode in ('ttg.local_alloc','tle.local_pointers'):sources=[]
         elif op.opcode in ('tt.load','hcug.buffer_load','tt.int_to_ptr','arith.inttoptr'):sources=[None]
-        elif op.opcode in ('scf.for','scf.while'):
+        elif op.opcode == 'scf.while':
+            terminal = op.regions[0].terminators[-1] if op.regions and op.regions[0].terminators else None
+            index = v.result_index + 1
+            sources = [terminal.operands[index]] if terminal and terminal.opcode == 'scf.condition' and index < len(terminal.operands) else [None]
+        elif op.opcode == 'scf.for':
             sources=carried.get(op.loop_arguments[v.result_index].uid,[None]) if v.result_index<len(op.loop_arguments) else [None]
         elif op.opcode=='scf.if':
             sources=[term.operands[v.result_index] for region in op.regions for term in region.operations
