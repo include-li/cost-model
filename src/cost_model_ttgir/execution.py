@@ -34,6 +34,7 @@ class RequestAnalysisSession:
         self.memory = OrderedDict()
         self.packets = OrderedDict()
         self.controls = OrderedDict()
+        self.control_failures = OrderedDict()
         self.replays = OrderedDict()
         self.replay_bytes = 0
 
@@ -42,6 +43,7 @@ class RequestAnalysisSession:
         self.memory.clear()
         self.packets.clear()
         self.controls.clear()
+        self.control_failures.clear()
         self.replays.clear()
         self.replay_bytes = 0
 
@@ -72,6 +74,12 @@ def control_facts():
     """Fixed scalar control proofs, with SSA names rebound by each program."""
     session = _session.get()
     return session.controls if session is not None else None
+
+
+def control_failure_facts():
+    """Request-local unbound loop proofs; each candidate owns its diagnostics."""
+    session = _session.get()
+    return session.control_failures if session is not None else None
 
 
 def replay_result(kind, bindings, compute):

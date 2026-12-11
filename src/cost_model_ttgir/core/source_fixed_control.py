@@ -3,6 +3,8 @@ from dataclasses import dataclass, replace
 from itertools import groupby
 from types import SimpleNamespace
 
+from ..models.static_memory import pointer_roots, written_bases
+from ..models.ttgir.runtime_estimates import runtime_dependent
 from ..models.ttgir.ttgir_integer_loops import scalar_integer
 from ..storage import identity
 from .algebra import Flow, Loop, Work
@@ -23,7 +25,7 @@ class _UnshareableControl(Exception):
     pass
 
 
-def control_shape(program):
+def control_shape(program, *, load_bases=None):
     """Identify the structured scalar slice used by the fixed-case walker.
 
     A layout-dependent value, opaque producer, or CFG edge declines sharing.
@@ -41,14 +43,19 @@ def control_shape(program):
         regions.append(region)
         structure = []
         for op in region.operations:
+            if load_bases is not None and op.opcode.startswith('hcug.buffer_atomic'):
+                raise _UnshareableControl
             if op.opcode in ('scf.for', 'scf.if'):
                 slot = len(controls)
                 controls.append(op)
                 if op.opcode == 'scf.for':
+                    if op.induction is None or len(op.bounds) != 3:
+                        raise _UnshareableControl
                     loop_slots[op.induction.uid] = slot, 'index', 0
                     for position, carry in enumerate(op.loop_arguments):
                         loop_slots[carry.uid] = slot, 'carry', position
-                structure.append((op.opcode, slot, tuple(index(child) for child in op.regions)))
+                structure.append((op.opcode, slot, op.attrs.get('unsignedCmp', False),
+                                  tuple(index(child) for child in op.regions)))
             elif op.opcode.startswith(('scf.', 'cf.')) and op.opcode != 'scf.yield':
                 raise _UnshareableControl
             elif op.regions:
@@ -74,10 +81,14 @@ def control_shape(program):
             form = 'result', control_indices[op.uid], value.result_index
         elif op.opcode.startswith('arith.') or op.opcode in (
                 'tt.get_program_id', 'tt.get_num_programs', 'tt.addptr', 'tt.load', 'hcug.buffer_load'):
+            if load_bases is not None and op.opcode in ('tt.load', 'hcug.buffer_load'):
+                if not op.operands:
+                    raise _UnshareableControl
+                load_bases.update(pointer_roots(program, op.operands[0]))
             form = op.opcode, op.attrs, value.result_index, tuple(expression(v) for v in op.operands)
         else:
             raise _UnshareableControl
-        expressions[ordinal] = value.typ.element, form
+        expressions[ordinal] = value.typ.element, form, runtime_dependent(value) if load_bases is not None else None
         return ordinal
 
     try:
@@ -98,11 +109,41 @@ def control_shape(program):
                 if terminal is None or terminal.opcode != 'scf.yield':
                     raise _UnshareableControl
                 control_edges.append(tuple(expression(v) if not v.typ.shape else None for v in terminal.operands))
-    except _UnshareableControl:
+    except (_UnshareableControl, RecursionError):
         return None
     signature = identity((program.target, program.wave_size, getattr(program, 'analysis_policy', {}),
                           structure, control_edges, expressions))
     return signature, tuple(op.uid for op in controls), tuple(regions)
+
+
+def unbound_control_shape(program, instance):
+    """Share a scalar failure only when the controlling loads have disjoint writes."""
+    reads = set()
+    form = control_shape(program, load_bases=reads)
+    if form is None or not reads or '*' in reads:
+        return None
+    try:
+        writes = written_bases(program)
+    except RecursionError:
+        return None
+    if '*' in writes:
+        return None
+    if writes:
+        provenance = instance.get('provenance')
+        bindings = provenance.get('compiler_buffer_bindings') if isinstance(provenance, dict) else None
+        if not isinstance(bindings, dict):
+            return None
+        storage = {}
+        for base in reads | writes:
+            binding = bindings.get(base)
+            name = binding.get('storage') if isinstance(binding, dict) else None
+            if not isinstance(name, str) or not name:
+                return None
+            storage[base] = name
+        if {storage[base] for base in reads} & {storage[base] for base in writes}:
+            return None
+    signature, sites, _ = form
+    return (signature, tuple(sorted(writes))), sites
 
 
 def _rebind_paths(paths, sites):

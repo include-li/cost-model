@@ -53,7 +53,7 @@ from .source_prefetch import (layout_prefetch_body, retime_entry_addresses, reti
 from .source_stream_feed import matched_read, rectangle_for_launch
 from .source_launch import price_launch
 from .source_fixed_control import (LoopVisits, MAX_REPLAY_PATHS, control_shape, freeze_control,
-                                   loop_segments, rebind_control)
+                                   loop_segments, rebind_control, unbound_control_shape)
 from .source_loop_control import retained_for_control, synchronous_tensor_recurrence
 from .control import condition, flow, loop_bindings, incoming_values, prepare_loop_bindings
 from .source_grid import AccessWindow, resident_capacity
@@ -73,6 +73,11 @@ def _region_operations(region):
             yield from _region_operations(child)
 
 
+def _unbound_loop(op):
+    return Unscorable('Loop count depends on runtime tensor contents', 'runtime_data_dependent_control',
+                      {'line': op.source_line, 'operation': op.opcode})
+
+
 def check_control(program, instance, grid):
     """Reject unbounded dynamic repetition, not finite conditional work.
 
@@ -87,7 +92,19 @@ def check_control(program, instance, grid):
     if cache is None:cache={};program.control_checks=cache
     key=identity((instance,grid,getattr(program,'analysis_policy',{})))
     if key in cache:return cache[key]
-    evaluator = Evaluator(program, instance.get('sizes', {}), coordinates(None, grid or (1,)), grid or (1,),static_memory=bind_static_memory(instance))
+    from ..execution import control_failure_facts
+    static_memory = bind_static_memory(instance)
+    failures = control_failure_facts() if static_memory is None else None
+    failure_shape = unbound_control_shape(program, instance) if failures else None
+    if failure_shape is not None:
+        signature, sites = failure_shape
+        failure_key = key, signature
+        if failure_key in failures:
+            uid = sites[failures[failure_key]]
+            failures.move_to_end(failure_key)
+            raise _unbound_loop(next(op for op in program.operations if op.uid == uid))
+    evaluator = Evaluator(program, instance.get('sizes', {}), coordinates(None, grid or (1,)), grid or (1,),
+                          static_memory=static_memory)
     # Only the exhaustive fallback supplies a launch-wide visit count. Local
     # address inference still needs a common induction range for each site.
     envelope = {}
@@ -96,9 +113,10 @@ def check_control(program, instance, grid):
     collect = False
     nested_series = False
     retain_paths = True
+    unbound_upper = None
 
     def walk(region, ev, repetitions=1, path=None):
-        nonlocal nested_series, retain_paths
+        nonlocal nested_series, retain_paths, unbound_upper
         if len(region.blocks)>1:
             if collect:
                 retain_paths = False
@@ -115,6 +133,7 @@ def check_control(program, instance, grid):
                 predicate = op.operands[0]
             if op.opcode in ('scf.for', 'scf.while'):
                 count, proof = ev.loop_count(op)
+                bounds = proof.get('bounds', ())
                 if count is None and op.opcode == 'scf.for':
                     count, proof = uniform_trip_count(ev, op)
                 dependencies = list(op.bounds)
@@ -122,8 +141,11 @@ def check_control(program, instance, grid):
                     dependencies += [term.operands[0] for child in op.regions for term in child.operations
                                      if term.opcode == 'scf.condition' and term.operands]
                 if count is None and any(runtime_dependent(value) for value in dependencies):
-                    raise Unscorable('Loop count depends on runtime tensor contents',
-                                     'runtime_data_dependent_control', {'line': op.source_line, 'operation': op.opcode})
+                    if (failures is not None and op.opcode == 'scf.for' and len(bounds) == 3
+                            and type(bounds[0]) is int and bounds[1] is None and type(bounds[2]) is int and bounds[2] > 0
+                            and runtime_dependent(op.bounds[1])):
+                        unbound_upper = op.uid
+                    raise _unbound_loop(op)
                 if op.opcode == 'scf.while' and count is not None:
                     plan, _ = analyze_while(ev, op)
                     if collect:
@@ -203,6 +225,14 @@ def check_control(program, instance, grid):
     try:
         walk(program.root, evaluator)
     except Unscorable as error:
+        if unbound_upper is not None:
+            if not failures:
+                failure_shape = unbound_control_shape(program, instance)
+            if failure_shape is not None:
+                signature, sites = failure_shape
+                if len(failures) >= 64:
+                    failures.popitem(last=False)
+                failures[key, signature] = sites.index(unbound_upper)
         if error.code != 'runtime_data_dependent_control' or evaluator.static_memory is None:
             raise
         if math.prod(grid or (1,)) > MAX_DOMAIN_CLASSES:

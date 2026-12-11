@@ -1,5 +1,6 @@
 """Frozen source metadata controls must not become runtime guesses."""
 import unittest
+from unittest.mock import patch
 
 from cost_model_ttgir.core.algebra import Loop, Schedule, Work
 from cost_model_ttgir.core.source import POLICY, check_control
@@ -20,6 +21,48 @@ def fact(values):
 
 
 class SourceIntegerControls(unittest.TestCase):
+    def test_unbound_upper_proof_rebinds_line_and_checks_control_memory_and_launch(self):
+        source = """module {
+  tt.func public @kernel(%ends: !tt.ptr<i32>, %out: !tt.ptr<i32>) {
+    %zero = arith.constant 0 : i32
+    %one = arith.constant 1 : i32
+    %grid = tt.get_num_programs x : i32
+    %guard = arith.cmpi sgt, %grid, %one : i32
+    scf.if %guard {
+      %stop = tt.load %ends : !tt.ptr<i32>
+      scf.for %i = %zero to %stop step %one : i32 {
+        scf.yield
+      }
+      scf.yield
+    }
+    tt.store %out, %one : !tt.ptr<i32>
+    tt.return
+  }
+}"""
+        bindings = {'ends': {'storage': 'input'}, 'out': {'storage': 'output'}}
+        instance = {'provenance': {'compiler_buffer_bindings': bindings}}
+        shifted = Reader('\n' + source).read()
+        grid = (2, 1, 1)
+        with execution_scope('fast') as session:
+            with self.assertRaises(Unscorable) as original:
+                check_control(Reader(source).read(), instance, grid)
+            with patch.object(Evaluator, 'loop_count', side_effect=AssertionError('proof missed')):
+                with self.assertRaises(Unscorable) as rebound:
+                    check_control(shifted, instance, grid)
+            self.assertEqual(rebound.exception.code, original.exception.code)
+            self.assertEqual(rebound.exception.details['line'], original.exception.details['line'] + 1)
+            self.assertEqual(len(session.control_failures), 1)
+            self.assertIsNone(check_control(shifted, instance, (1, 1, 1)))
+            self.assertIsNone(check_control(Reader(source.replace('cmpi sgt', 'cmpi sle')).read(), instance, grid))
+            initialized = dict(instance, constant_arguments={'ends': fact([4])})
+            self.assertIsNone(check_control(shifted, initialized, grid))
+            changed_writer = Reader(source.replace('tt.store %out', 'tt.store %ends')).read()
+            with patch.object(Evaluator, 'loop_count', autospec=True, side_effect=Evaluator.loop_count) as count:
+                with self.assertRaises(Unscorable):
+                    check_control(changed_writer, instance, grid)
+                count.assert_called_once()
+            self.assertEqual(len(session.control_failures), 1)
+
     def test_while_uses_forwarded_ports_and_the_final_before_value(self):
         from cost_model_ttgir.models.ttgir.ttgir_while import analyze_while
 
