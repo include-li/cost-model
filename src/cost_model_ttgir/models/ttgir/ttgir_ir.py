@@ -62,6 +62,12 @@ class IRType:
 
 def parse_type(text):
     text = text.strip()
+    if len(text) <= 512:
+        return _cached_type(text)
+    return _parse_type(text)
+
+
+def _parse_type(text):
     for prefix, storage in (('tensor<','register'),('!ttg.memdesc<','shared')):
         if text.startswith(prefix):
             raw,_ = balanced(text,len(prefix)-1)
@@ -78,6 +84,10 @@ def parse_type(text):
         raw,_ = balanced(text,len('!tt.ptr')); return IRType((), '!tt.ptr'+raw)
     m = re.match(r'(bf16|f\d+(?:[A-Za-z0-9_]+)?|i\d+|index)',text)
     return IRType((),m.group(1) if m else 'i32')
+
+
+# IRType keeps the layout spelling. Each Program resolves it in its own registry.
+_cached_type = lru_cache(maxsize=2048)(_parse_type)
 
 
 def find_types(text):

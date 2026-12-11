@@ -14,6 +14,14 @@ class TTGIRReaderTests(unittest.TestCase):
         self.assertEqual(t.shape,(16,32)); self.assertEqual(t.bits,64)
         self.assertEqual(t.pointee,'bf16'); self.assertEqual(t.loaded().bits,16)
 
+    def test_shared_type_spelling_resolves_module_local_layout(self):
+        first = program('    tt.return', args='%x: tensor<128xi32, #b>')
+        second = Reader(first.text.replace('sizePerThread = [2]', 'sizePerThread = [1]')).read()
+        typ = first.arguments[0].typ
+        self.assertIs(typ, second.arguments[0].typ)
+        self.assertEqual(first.layouts.linear(typ.shape, typ.layout).apply(lane=1), (2,))
+        self.assertEqual(second.layouts.linear(typ.shape, typ.layout).apply(lane=1), (1,))
+
     def test_tensor_addresses_and_mask(self):
         p = program('''    %r = tt.make_range {start = 0 : i32, end = 128 : i32} : tensor<128xi32, #b>
     %n0 = tt.splat %n : i32 -> tensor<128xi32, #b>
