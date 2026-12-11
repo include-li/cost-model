@@ -785,7 +785,20 @@ class Evaluator:
             from .runtime_facts import interval
             if cast_preserves_range(op.opcode, interval(self, source), source_bits, result_bits):
                 return operand
-        # Keep equality and proved low bits through an opaque conversion.
+        # A wrap/sign boundary is a multiple of the sign-bit weight.
+        # Inside an aligned residue group, all lanes share the converted
+        # origin and keep their exact within-group displacement, even when
+        # the numeric origin can overflow.
+        if (source_bits is not None and result_bits is not None and isinstance(operand, Expr)
+                and type(operand.const) is int and all(type(coefficient) is int for _, coefficient in operand.terms)):
+            period = math.gcd(1 << (min(source_bits, result_bits) - 1),
+                              *(coefficient for _, coefficient in operand.terms))
+            if period > 1:
+                residue = operand.const % period
+                origin = Expr(operand.const - residue, operand.terms)
+                symbol = self.opaque(op.opcode, (source.typ.element, value.typ.element, origin, period))
+                return symbol.times(period).plus(residue)
+
         fact = self.compile_facts.get(value, coordinate)
         symbol = self.opaque(op.opcode, (source.typ.element, value.typ.element, operand))
         return symbol if fact.modulus == 1 else symbol.times(fact.modulus).plus(fact.residue)

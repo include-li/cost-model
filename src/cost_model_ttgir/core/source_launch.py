@@ -6,7 +6,9 @@ from .algebra import walk, work_totals
 from .calendar import ReplayPreparation, prepare_cu_replay
 from .source_device_packets import device_stream, expose_packets, packet_variants, used_packets
 from .source_fixed_control import specialize_control_paths
-from .source_grid import compose, fixed_case_memory_service, resident_capacity
+from .source_grid import (
+    compose, fixed_case_memory_service, proved_backing_service, resident_capacity, weighted_memory_service,
+)
 from .source_stream_feed import apply_feed
 from ..models.resource_scopes import SIMD_RESOURCES
 
@@ -52,7 +54,8 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
                                       l2_rate=reference[1] if reference else 0.,
                                       placement=placement, variants=adjusted_packets,
                                       preparation=preparation, totals=adjusted_totals, fair_hbm_ingress=fair_hbm_ingress,
-                                      allow_cu_share=feed is None, event_budget=device_event_budget)
+                                      allow_cu_share=feed is None,
+                                      **({'event_budget': device_event_budget} if device_event_budget is not None else {}))
     # A failed device replay does not authorize the adjusted feed price.
     if duration is not None or feed is None:
         domains, variants, totals = adjusted, adjusted_packets, adjusted_totals
@@ -61,8 +64,14 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         totals = [work_totals(nodes) for nodes, _ in domains]
 
     compact = selection_only()
-    _, proof = compose(cal, domains, grid, 0., windows, totals=totals)
-    if fixed_case_visits and duration is None and len(domains) == 1:
+    reason = device.get('reason_code')
+    compact_control = reason == 'opaque_control'
+    paths = (specialize_control_paths(domains[0][0], fixed_case_paths)
+             if compact_control and len(domains) == 1 and fixed_case_paths else None)
+    _, proof = compose(cal, paths or domains, grid, 0., windows, totals=None if paths else totals)
+    if paths:
+        proof['grid_memory_control_paths'] = len(paths)
+    elif fixed_case_visits and duration is None and len(domains) == 1:
         reachable = fixed_case_memory_service(domains[0][0], blocks, fixed_case_visits)
         streaming = proof['grid_memory_service_ticks']
         proof['grid_memory_service_ticks'] = {
@@ -81,20 +90,16 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
     # of all other CUs and memory congestion remains on the dependency path.
     refill_envelope = lockstep_refill and not credited and not device.get('overlapped_cold_read_responses')
     first_window = whole_population and not lockstep_refill
-    reason = device.get('reason_code')
     budget_share = reason == 'per_cu_share' or (
         reason == 'event_budget' and fair_hbm_ingress and blocks > units * resident
         and feed is None and proof['grid_memory_service_ticks'].get('MEMORY_HBM', 0.) > 0.)
     if refill_envelope or budget_share:
         preparation = ReplayPreparation(placement, expose_loops=True, hbm_scale=min(blocks, units))
-    compact_control = reason == 'opaque_control'
     recurrent_window = False
     local_domains = domains
     if compact_control:
-        if blocks_per_cu == 1 and len(domains) == 1 and fixed_case_paths:
-            paths = specialize_control_paths(domains[0][0], fixed_case_paths)
-            if paths is not None:
-                local_domains = paths
+        if blocks_per_cu == 1 and paths:
+            local_domains = paths
         condensed, detail = expose_packets(local_domains, deferred=True, compact_circuits=True)
         variants = (condensed, None, detail, variants[3])
         if placement is not None and 1 < blocks <= units and len(local_domains) == len(domains) == 1:
@@ -157,6 +162,23 @@ def price_launch(cal, domains, grid, units, resident, windows, *, allow_feed=Tru
         'replicas': device.get('identical_cu_replicas', 1),
         'device_batches': sum(repeats for _, repeats in device.get('cohort_classes', ())) or int(duration is not None),
     }
+    if compact_control:
+        proved = weighted_memory_service(
+            ((work_totals(nodes, measure=proved_backing_service, min_paths=True), weight)
+             for nodes, weight in (paths or domains)), blocks)
+        if not paths and fixed_case_visits and len(domains) == 1:
+            reached = fixed_case_memory_service(domains[0][0], blocks, fixed_case_visits,
+                                                 measure=proved_backing_service, min_paths=True)
+            proved = {key: min(ticks, reached.get(key, ticks)) for key, ticks in proved.items()}
+        feasible = proof['grid_memory_service_ticks']
+        proved = {key: min(ticks, proved.get(key, 0.)) for key, ticks in feasible.items()}
+        local_clock = local or 0.
+        point = max(local_clock, *proved.values()) if proved else local_clock
+        proof['replay_choice']['opaque_traffic'] = {
+            'feasible_channel_ticks': dict(feasible), 'proved_backing_scenario_ticks': proved,
+            'same_local_clock_ticks': local_clock, 'proved_backing_score': point,
+            'contract': 'Reachable path and proved lane/address service with the same local replay; sensitivity scenario.',
+        }
     if (local is not None and not local_proof.get('refill_upper_bound_used')
             and (duration is None or winner == 'local')):
         proof['replay_choice']['common_local_ticks'] = local

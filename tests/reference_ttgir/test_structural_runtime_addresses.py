@@ -42,6 +42,23 @@ def named(h, name):
 
 
 class StructuralAddresses(unittest.TestCase):
+    def test_symbolic_narrowing_keeps_only_aligned_within_group_lanes(self):
+        body = """    %payload = tt.load %flag : !tt.ptr<i32>
+    %wide = arith.extsi %payload : i32 to i64
+    %multiple = arith.constant 16 : i64
+    %base = arith.muli %wide, %multiple : i64
+    %indices = tt.make_range {start = 0 : i32, end = 32 : i32} : tensor<32xi32, #b>
+    %range = arith.extsi %indices : tensor<32xi32, #b> to tensor<32xi64, #b>
+    %start = tt.splat %base : i64 -> tensor<32xi64, #b>
+    %offset = arith.addi %start, %range : tensor<32xi64, #b>
+    %narrow = arith.trunci %offset : tensor<32xi64, #b> to tensor<32xi8, #b>
+    tt.return"""
+        hw = hardware(body)
+        narrow = named(hw, 'narrow')
+        first, last, next_group = [evaluate(hw.eval, narrow, (i,)) for i in (0, 15, 16)]
+        self.assertEqual(last.plus(first.times(-1)).known(), 15)
+        self.assertIsNone(next_group.plus(first.times(-1)).known())
+
     def conversion_hardware(self,calibration=None,element='i32',extra=False):
         layouts=blocked(1,4)+'\n'+blocked(4,4).replace('#b =','#d =',1)
         body=('    %unused = arith.constant 7 : i32\n' if extra else '')+'''    %r = tt.make_range {start = 0 : i32, end = 256 : i32} : tensor<256xi32, #b>

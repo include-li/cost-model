@@ -137,6 +137,21 @@ class SourceGridTests(unittest.TestCase):
         self.assertEqual(backing_read_alignment(hw, '%ptr'), 4)
         self.assertNotEqual(cache_line_coverage(left, 4), cache_line_coverage(right, 4))
 
+    def test_opaque_memory_scenarios_keep_exclusive_paths_and_known_lane_work(self):
+        from cost_model_ttgir.core.algebra import Flow, work_totals
+        from cost_model_ttgir.core.source_grid import proved_backing_service
+        from cost_model_ttgir.models.memory_service import BackingCharge
+
+        maybe = Work(3., {'MEMORY_HBM': 20.}, reads=True, backing_charges=(
+            BackingCharge('MEMORY_HBM', 128, scenario_only_bytes=64),))
+        smaller = Work(2., {'MEMORY_L2': 5.}, reads=True)
+        common = Work(1., {'MEMORY_HBM': 2.}, reads=True)
+        nodes = [Flow(((0, [maybe], ()), (1, [smaller], ()), (2, [common], (0, 1))))]
+        self.assertEqual(work_totals(nodes), {'MEMORY_HBM': 22., 'MEMORY_L2': 5.})
+        self.assertEqual(work_totals(nodes, measure=proved_backing_service, min_paths=True),
+                         {'MEMORY_HBM': 2.})
+        self.assertEqual(proved_backing_service(maybe), {'MEMORY_HBM': 10.})
+
     def test_footprint_fit_cannot_reprice_the_device_without_completion_order(self):
         channel = SimpleNamespace(bound=lambda n, op, cache, *args: ('MEMORY_'+cache, n*(.1 if cache=='HBM' else .02), {}))
         cal = SimpleNamespace(cache_knees={'platform_ends': [16, 1024]}, contract=GFX936,

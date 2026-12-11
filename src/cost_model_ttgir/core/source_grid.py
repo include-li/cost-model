@@ -200,15 +200,29 @@ class AccessWindow:
         return dict(size)
 
 
-def compose(calibration, domains, grid, local_ticks, windows, *, totals=None):
-    """The backing-work bound precedes any chronological cache credits."""
-    count = math.prod(grid)
+
+def proved_backing_service(work):
+    """Remove service attributed only to possible masks/coordinate classes."""
+    total, optional = Counter(), Counter()
+    for charge in work.backing_charges:
+        total[charge.port] += charge.bytes
+        optional[charge.port] += charge.bytes if charge.conditional else charge.scenario_only_bytes
+    return {port: ticks * max(0., 1 - optional[port] / total[port]) if total[port] else ticks
+            for port, ticks in work.services.items() if port.startswith('MEMORY_')}
+
+
+def weighted_memory_service(totals, blocks):
     service = Counter()
-    rows = totals if totals is not None else (work_totals(nodes) for nodes, _ in domains)
-    for (_, weight), work in zip(domains, rows):
+    for work, weight in totals:
         for channel, ticks in work.items():
             if channel.startswith('MEMORY_'):
-                service[channel] += count * weight * ticks
+                service[channel] += blocks * weight * ticks
+    return dict(service)
+
+def compose(calibration, domains, grid, local_ticks, windows, *, totals=None):
+    """The backing-work bound precedes any chronological cache credits."""
+    rows = totals if totals is not None else (work_totals(nodes) for nodes, _ in domains)
+    service = weighted_memory_service(((row, weight) for (_, weight), row in zip(domains, rows)), math.prod(grid))
     evidence = {'local_replay_ticks': local_ticks, 'streaming_grid_memory_service_ticks': dict(service),
                 'memory_overlap_contract': 'CTA dependency/issue replay and independent whole-grid channels'}
     if windows:
@@ -222,7 +236,7 @@ def compose(calibration, domains, grid, local_ticks, windows, *, totals=None):
     return max([local_ticks, *service.values()]), evidence
 
 
-def fixed_case_memory_service(nodes, blocks, visits):
+def fixed_case_memory_service(nodes, blocks, visits, *, measure=None, min_paths=False):
     """Apply reachable visit counts to symbolic per-access channel work.
 
     Regions that share a source op may use different packet shapes. Take
@@ -230,13 +244,14 @@ def fixed_case_memory_service(nodes, blocks, visits):
     without a source identity keeps its original launch envelope.
     """
     channels = defaultdict(Counter)
+    measure = measure or (lambda work: work.services)
 
     def collect(body):
         for uid, batch in groupby(body, key=lambda node: node.source_operation if isinstance(node, Work) else None):
             if uid in visits:
                 amount = Counter()
                 for work in batch:
-                    amount.update({key: cost for key, cost in work.services.items() if key.startswith('MEMORY_')})
+                    amount.update({key: cost for key, cost in measure(work).items() if key.startswith('MEMORY_')})
                 channels[uid] |= amount
                 continue
             for node in batch:
@@ -249,7 +264,8 @@ def fixed_case_memory_service(nodes, blocks, visits):
     collect(nodes)
     service = Counter({
         port: amount * blocks
-        for port, amount in work_totals(nodes, include=lambda work: work.source_operation not in visits).items()
+        for port, amount in work_totals(nodes, include=lambda work: work.source_operation not in visits,
+                                        measure=measure, min_paths=min_paths).items()
         if port.startswith('MEMORY_')
     })
     for uid, amounts in channels.items():

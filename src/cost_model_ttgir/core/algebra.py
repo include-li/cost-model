@@ -206,22 +206,45 @@ def walk(nodes):
         else:yield node
 
 
-def work_totals(nodes, include=None, *, measure=None):
+def _merge_path_work(paths, min_paths):
+    if not paths:
+        return {}
+    if len(paths) == 1:
+        return dict(paths[0])
+    if min_paths:
+        # A resource absent from any feasible arm has zero mandatory
+        # service at this join. Paths can have different resource mixes.
+        common = paths[0].keys() & paths[1].keys()
+        for path in paths[2:]:
+            common.intersection_update(path)
+        return {key: min(path[key] for path in paths) for key in common}
+    combined = {}
+    for path in paths:
+        for key, value in path.items():
+            combined[key] = max(combined.get(key, 0.), value)
+    return combined
+
+
+
+def work_totals(nodes, include=None, *, measure=None, min_paths=False):
     result = {}
     for node in nodes:
-        if isinstance(node,Flow):
-            ends={}
-            for block,body,parents in node.blocks:
-                demand={}
-                for parent in parents:
-                    for key,value in ends.get(parent,{}).items():demand[key]=max(demand.get(key,0.),value)
-                for key,value in work_totals(body, include, measure=measure).items():demand[key]=demand.get(key,0.)+value
-                ends[block]=demand
-            work={}
-            for demand in ends.values():
-                for key,value in demand.items():work[key]=max(work.get(key,0.),value)
-        elif isinstance(node, Loop):work = work_totals(node.body, include, measure=measure)
-        else:work = (node.services if measure is None else measure(node)) if include is None or include(node) else {}
+        if isinstance(node, Flow):
+            ends = {}
+            for block, body, parents in node.blocks:
+                demand = _merge_path_work([ends.get(parent, {}) for parent in parents], min_paths)
+                for key, value in work_totals(body, include, measure=measure, min_paths=min_paths).items():
+                    demand[key] = demand.get(key, 0.) + value
+                ends[block] = demand
+            if min_paths:
+                internal = {parent for _, _, parents in node.blocks for parent in parents}
+                work = _merge_path_work([demand for block, demand in ends.items() if block not in internal], min_paths)
+            else:
+                work = _merge_path_work(list(ends.values()), min_paths)
+        elif isinstance(node, Loop):
+            work = work_totals(node.body, include, measure=measure, min_paths=min_paths)
+        else:
+            work = (node.services if measure is None else measure(node)) if include is None or include(node) else {}
         count = node.count if isinstance(node, Loop) else 1
         for key, value in work.items():
             result[key] = result.get(key, 0.) + count * value

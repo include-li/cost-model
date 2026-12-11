@@ -220,6 +220,32 @@ def refine_residency(ranking, scores, candidates, refine):
     report['untested_admission_sensitive_candidates'] = len(set(affected) - shortlist.keys())
     return report, sensitive
 
+
+def compare_opaque_traffic(ranking, scores):
+    """Test the feasible-traffic order against the same local clocks."""
+    if not ranking or sum(map(len, ranking)) < 2:
+        return None, False
+    points = {}
+    changed = 0
+    for cid in (item for tier in ranking for item in tier):
+        row = scores[cid]
+        delta = [stage['opaque_traffic']['proved_backing_score'] - stage['point_ticks']
+                 for stage in row.get('stage_replay', ()) if stage and 'opaque_traffic' in stage]
+        points[cid] = math.fsum((row['score'], *delta))
+        changed += points[cid] != row['score']
+    if not changed:
+        return None, False
+    minimum = min(points.values())
+    leaders = {cid for cid, cost in points.items() if cost == minimum}
+    nominal = set(ranking[0])
+    sensitive = nominal != leaders
+    report = {'order_sensitive': sensitive, 'layouts_with_distinct_clock': changed,
+              'feasible_traffic_leaders': sorted(nominal), 'proved_backing_leaders': sorted(leaders),
+              'contenders': {cid: {'feasible_traffic_ticks': scores[cid]['score'], 'proved_backing_ticks': points[cid]}
+                             for cid in sorted(nominal | leaders)},
+              'basis': 'Same local replay in both scenarios; path and lane/address evidence change only backing service'}
+    return report, sensitive
+
 def select(request, score, *, score_batch=None, refine=None, require_complete=False):
     candidates = {candidate['id']: candidate for candidate in request['candidates']}
     ids = list(candidates)
@@ -271,10 +297,13 @@ def select(request, score, *, score_batch=None, refine=None, require_complete=Fa
                             for cid in valid - reasons.keys()})
     ranking = _tiers(valid - reasons.keys(), scores) if not (incomparable or stopped or suspend) else []
     occupancy, occupancy_sensitive = refine_residency(ranking, scores, candidates, refine)
-    if occupancy_sensitive:
+    traffic, traffic_sensitive = compare_opaque_traffic(ranking, scores)
+    if occupancy_sensitive or traffic_sensitive:
+        code = 'opaque_traffic_order_sensitive' if traffic_sensitive else 'residency_scenario_order_sensitive'
+        reason = ('Layout order depends on unproved backing traffic' if traffic_sensitive else
+                  'Layout order changes across the tested CTA residency scenarios')
         reasons.update({cid: {'status': scores[cid]['status'], 'execution_status': 'completed',
-                              'reason_code': 'residency_scenario_order_sensitive',
-                              'reason': 'Layout order changes across the tested CTA residency scenarios'}
+                              'reason_code': code, 'reason': reason}
                         for tier in ranking for cid in tier})
         ranking = []
     if not stopped and not reasons:
@@ -324,6 +353,13 @@ def select(request, score, *, score_batch=None, refine=None, require_complete=Fa
             result['winner_scope'] = 'unresolved_residency_scenario'
         elif occupancy['unverified_contenders'] or occupancy['untested_admission_sensitive_candidates']:
             result.update(winner_scope='tested_residency_scenarios', full_pool_optimality_supported=False,
+                          not_proven_unique_winner=True)
+    if traffic is not None:
+        result['opaque_traffic_comparison'] = traffic
+        if traffic_sensitive:
+            result['winner_scope'] = 'unresolved_opaque_traffic'
+        elif result['winner_scope'] == 'full_pool_model_evidence':
+            result.update(winner_scope='tested_backing_scenarios', full_pool_optimality_supported=False,
                           not_proven_unique_winner=True)
     if stop:
         result['operator_stop'] = stop

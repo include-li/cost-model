@@ -6,7 +6,7 @@ assumed to have run.  Estimates and compiler policy references are disclosed.
 """
 from ..primitive_tables import capacity_scene
 from collections import defaultdict, Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import SimpleNamespace
 import math
 import re
@@ -549,12 +549,17 @@ class HardwareInference:
                           and 2 <= waves <= 16 and argument is not None
                           and (bind_cohort_waves or ll.unique_extent('register') <= vector * (1 if store else 4))
                           and math.gcd(argument.alignment, 64) >= 8)
-        bind_request_waves = False
-        if (bind_raw_waves and not store and getattr(self.cal, 'price_feasible_memory', False)
-                and self.eval.analysis_policy.get('runtime_data_estimates')):
-            from .runtime_estimates import runtime_dependent
-            bind_request_waves = runtime_mask or any(runtime_dependent(v) for v in pointer if v is not None)
-        traffic=Traffic(store,getattr(argument,'alignment',1))
+        from .runtime_estimates import runtime_dependent
+        runtime_address = (self.eval.analysis_policy.get('runtime_data_estimates')
+                           and any(runtime_dependent(value) for value in pointer if value is not None))
+        track_feasibility = (not is_lds and not atomic and getattr(self.cal, 'price_feasible_memory', False)
+                             and (runtime_mask or runtime_address))
+        bind_request_waves = bind_raw_waves and not store and track_feasibility
+        alignment = getattr(argument, 'alignment', 1)
+        traffic = Traffic(store, alignment)
+        proved_traffic = Traffic(store, alignment) if track_feasibility else None
+        proved_packet_bytes = 0
+        has_optional_backing = False
         footprint = traffic.footprint_counts() if physical_packets else ()
         suf = 'b128' if width == 16 else 'b64' if width == 8 else 'b32' if width >= 4 else ('b16' if store else 'u16') if width == 2 else ('b8' if store else 'u8')
         if is_lds:
@@ -603,8 +608,18 @@ class HardwareInference:
             if not atomic and request_key in seen_requests: continue
             seen_requests.add(request_key)
             footprint_delta = ()
+            proved_active = None
             if not is_lds and not atomic:
                 traffic.add(offsets,active,width,runtime_active)
+                if proved_traffic is not None:
+                    proved_active = [
+                        on and (mask is None or status == 'known_true') and offset is not None
+                        and (not runtime_address or all(name.startswith(('program_id:', 'iteration:'))
+                                                        for name, _ in offset.terms))
+                        for on, status, offset in zip(active, mask_states, offsets)
+                    ]
+                    has_optional_backing |= proved_active != active
+                    proved_traffic.add(offsets, proved_active, width)
                 if footprint:
                     after = traffic.footprint_counts()
                     footprint_delta = tuple((r, new - old) for (r, new), (_, old) in zip(after, footprint))
@@ -794,6 +809,13 @@ class HardwareInference:
                     part.latency += phase_tail
                 geom['cache_scene'] = {'level': cache, **cache_proof}
                 matched_packets &= packets.add(geom['waves'],width,issued,unknown=geom['unknown_control'])
+                if proved_active is not None and any(proved_active):
+                    if proved_active == active:
+                        proved_waves = geom['waves']
+                    else:
+                        from ..memory_geometry import wave_geometry
+                        proved_waves = wave_geometry(offsets, proved_active, width, 64, 64, expression)
+                    proved_packet_bytes += 64 * sum(wave['lines'] for wave in proved_waves)
             else:
                 # Price every feasible physical request. SSA identities retain
                 # equality/contradictions; unavailable data has no probability.
@@ -892,6 +914,7 @@ class HardwareInference:
             if packets is None:
                 attach(out,self.cal,traffic.quantity,direction,cache,units,primitive,
                        conditional_quantity=traffic.conditional_quantity)
+                proved_bytes = proved_traffic.quantity if proved_traffic is not None else 0
             else:
                 quantities = packets.quantities(traffic.quantity)
                 request_bytes = sum(quantities.values())
@@ -902,6 +925,7 @@ class HardwareInference:
                     backing = bounded_access_footprint(
                         traffic, request_bytes, math.prod(self.eval.grid), resident_capacity(self.cal))
                 if backing is not None:
+                    proved_bytes = proved_traffic.quantity if proved_traffic is not None else 0
                     # The packets retain their issue and RAW/drain costs.
                     # Charge backing at the whole-access clock, since a
                     # shared line does not have a proved packet owner.
@@ -909,6 +933,7 @@ class HardwareInference:
                     quotas = ()
                     packet_contract = 'whole-access backing within the calibrated line window'
                 else:
+                    proved_bytes = max(proved_packet_bytes, proved_traffic.quantity) if proved_traffic is not None else 0
                     for matched, quantity in quantities.items():
                         attach(out,self.cal,quantity,direction,cache,units,primitive,full_packets=matched)
                     # A permitted ABI base phase can expand the line
@@ -927,6 +952,14 @@ class HardwareInference:
                 if backing is not None:
                     trace[f'backing_{direction}_bytes'] = backing
                 out.geometry.append(trace)
+            if has_optional_backing:
+                charged = sum(charge.bytes for charge in out.backing_charges)
+                optional = max(0., charged - proved_bytes)
+                if charged and optional:
+                    out.backing_charges = tuple(
+                        replace(charge, scenario_only_bytes=charge.bytes * optional / charged)
+                        for charge in out.backing_charges
+                    )
         if cohort_capable:
             if not atomic_requests:return out
             from .runtime_atomics import atomic_wave_proof, bind_nonreturn_enqueue, direct_local_index, estimate_cohort

@@ -105,6 +105,19 @@ class SelectionTests(unittest.TestCase):
         self.assertIsNone(result['selected_candidate'])
         self.assertEqual(result['winner_scope'], 'unresolved_residency_scenario')
 
+    def test_opaque_backing_scenario_can_withhold_rank_without_repricing(self):
+        rows = {'0': good(80., stage_replay=[{'point_ticks': 80., 'opaque_traffic': {'proved_backing_score': 50.}}]),
+                '1': good(79., stage_replay=[{'point_ticks': 79., 'opaque_traffic': {'proved_backing_score': 65.}}])}
+        result = select(request(2), lambda candidate: rows[candidate['id']])
+        self.assertIsNone(result['selected_candidate'])
+        self.assertEqual(result['candidate_scores']['1']['score'], 79.)
+        self.assertEqual(result['winner_scope'], 'unresolved_opaque_traffic')
+        self.assertEqual(result['opaque_traffic_comparison']['proved_backing_leaders'], ['0'])
+        rows['1']['stage_replay'][0]['opaque_traffic']['proved_backing_score'] = 45.
+        result = select(request(2), lambda candidate: rows[candidate['id']])
+        self.assertEqual(result['selected_candidate'], '1')
+        self.assertFalse(result['full_pool_optimality_supported'])
+
     def test_domains_are_not_mixed(self):
         rows = {'0': good(1., 'one-launch'), '1': good(2., 'two-launches'), '2': bad()}
         result = select(request(), lambda candidate: rows[candidate['id']])

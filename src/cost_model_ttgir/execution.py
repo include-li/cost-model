@@ -164,7 +164,7 @@ def fast_prediction(result, mode='fast'):
               'code_hash', 'config_hash', 'effective_config_hash', 'calibration_identity', 'analysis_seconds',
               'operator_stop','ranking',
               'execution_status','execution_failure','parallel_execution','scheduling_comparison','replay_refinement','residency_refinement',
-              'shadow_comparison')
+              'shadow_comparison','opaque_traffic_comparison')
     out = {k: result[k] for k in fields if k in result}
     out['unjudged_layouts'] = result.get('unjudged_layouts', {})
     compact_fields = ( 'status', 'score', 'execution_status', 'reason_code', 'reason',

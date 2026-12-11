@@ -22,6 +22,8 @@ def typed_pointwise(hw, op, count, waves=None, *, scalar_integer=False, depth=1)
     out = Plan()
 
     def primitive(key, kind, amount, *, waves, notes=''):
+        if depth > 1:
+            notes = (notes + ' Ordered serial recurrence within each output.').strip()
         return hw.primitive(key, kind, amount, waves=waves, serial_depth=depth, notes=notes)
 
     floating = FLOAT_KEYS.get(code)

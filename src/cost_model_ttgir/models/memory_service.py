@@ -4,7 +4,7 @@ Opcode stream conditions and per-direction byte service are separate.
 Tick/ns conversion comes from paired columns, never operator timings.
 """
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 from statistics import median
 
@@ -16,6 +16,9 @@ class BackingCharge:
     port: str
     bytes: int | float
     conditional: bool = False
+    # Sensitivity evidence for opaque control. It leaves the physical byte
+    # charge and packet equality used in event replay unchanged.
+    scenario_only_bytes: int | float = field(default=0, compare=False)
 
 
 class MemoryService:
