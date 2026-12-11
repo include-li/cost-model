@@ -76,6 +76,24 @@ def address_ranges(offsets,active,width,normalize):
     return rows,not unknown
 
 
+@lru_cache(maxsize=512)
+def _affine_wave_lines(relative_bytes, enabled, residue, width, granule):
+    halves = tuple({offset + residue for offset, on in zip(relative_bytes[i:i + 32], enabled[i:i + 32]) if on}
+                   for i in (0, 32))
+    def lines(offsets):
+        return _relative_line_bound(granule, tuple(sorted(offsets)), width, 64) if offsets else 0
+    return lines(halves[0] | halves[1]), sum(lines(half) for half in halves)
+
+
+def affine_wave_geometry(relative_bytes, active, origin, width, granule, symbolic):
+    """Line geometry for a Wave64 whose lanes share one affine byte origin."""
+    count = sum(active)
+    lines, phases = _affine_wave_lines(relative_bytes, tuple(active), origin % 64, width, granule)
+    return {'active_lanes': count, 'lines': lines, 'phase32_lines': phases,
+            'groups': int(count > 0), 'unknown_lanes': 0,
+            'offset_min': origin + min(relative_bytes), 'symbolic_phase_bound': bool(count and symbolic)}
+
+
 def wave_geometry(offsets, active_lanes, width, wave_size, line_size, normalize):
     waves = []
     for start in range(0, len(offsets), wave_size):

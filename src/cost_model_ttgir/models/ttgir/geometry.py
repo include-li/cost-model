@@ -75,9 +75,10 @@ class Access:
     value:str
     provenance:str
     issued:list=field(default_factory=list)
-    def geometry(self,wave_size=64,line_size=64,include_lds_offsets=True):
+    def geometry(self,wave_size=64,line_size=64,include_lds_offsets=True,*,waves=None):
         from ..memory_geometry import wave_geometry,address_ranges
-        waves=wave_geometry(self.offsets,self.active,self.width,wave_size,line_size,expression)
+        if waves is None:
+            waves=wave_geometry(self.offsets,self.active,self.width,wave_size,line_size,expression)
         result={'waves':waves,'base':self.base,'width':self.width,'kind':self.kind,'source':'LLVM SSA symbolic lane addresses','unknown_control':any(x is None for x in self.active)}
         result['address_ranges'],result['address_ranges_complete']=address_ranges(self.offsets,self.active,self.width,expression)
         if self.issued:

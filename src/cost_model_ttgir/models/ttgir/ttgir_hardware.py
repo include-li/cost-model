@@ -400,9 +400,15 @@ class HardwareInference:
         canonical = frame.setdefault('canonical', {})
         packet_masks = frame.setdefault('packet_masks', {})
         exact_addresses = frame.setdefault('direct_addresses', {})
+        affine = None
+        if not atomic and coordinates is not None:
+            from .affine_memory import affine_memory
+            affine = affine_memory(self, typ, pointer, mask, ll)
+            if affine is not None:
+                frame['affine_memory'] = affine
         template=None;predicate_estimator=None;runtime_mask=False
         from .abstract_addresses import evaluate as address_value
-        if self.eval.analysis_policy.get('runtime_data_estimates'):
+        if affine is None and self.eval.analysis_policy.get('runtime_data_estimates'):
             from .address_templates import address_template
             template=address_template(self,op,typ,pointer)
             if mask is not None:
@@ -417,6 +423,8 @@ class HardwareInference:
             if key not in canonical: canonical[key] = ll.canonical_owner(reg,lane,warp)
             return canonical[key]
         def compile_mask(c):
+            if affine is not None:
+                return affine.compile_masks[affine.mask_slot(c)]
             if c not in compile_masks:
                 compile_masks[c]=(self.symbolic.compile_facts.get(mask,c).exact if runtime_mask else known(self.symbolic.evaluate(mask,c))) if mask is not None else 1
             return compile_masks[c]
@@ -439,6 +447,8 @@ class HardwareInference:
             # Stores/atomics must suppress duplicate owners. Loads remain
             # available in replicated waves, since consumers still execute.
             if (store or atomic) and not canonical_owner(reg,lane,warp): return False
+            if affine is not None:
+                return affine.masks[affine.mask_slot(c)] != 0
             if c not in bound_masks:
                 estimate=predicate_estimator.estimate(mask,c) if predicate_estimator is not None else None
                 if estimate is not None:
@@ -450,7 +460,7 @@ class HardwareInference:
                 else:
                     bound_masks[c] = 1
             return bound_masks[c] != 0
-        sample = address(coordinate())
+        sample = affine.pointer if affine is not None else address(coordinate())
         is_lds = isinstance(sample,Pointer) and sample.address_space == 3
         base = sample.base if isinstance(sample,Pointer) else ''
         ticket = None
@@ -491,16 +501,18 @@ class HardwareInference:
                     for lane in range(64):
                         coords = [coordinate(reg+j,lane,warp) for j in range(vector)]
                         if any(not in_bounds(reg+j,lane,warp) for j in range(vector)): continue
-                        first = address(coords[0]); active = enabled(coords[0],reg,lane,warp)
+                        first = affine.pointer if affine is not None else address(coords[0])
+                        active = enabled(coords[0],reg,lane,warp)
                         if not self.mask_constancy.same(mask,coords):valid=False;break
                         if not isinstance(first,Pointer): valid = False; break
+                        first_offset = affine.address(coords[0]) if affine is not None else first.offset
                         align = 128 if first.address_space == 3 else self.arguments.get(first.base).alignment if first.base in self.arguments else 1
-                        g = math.gcd(align,first.offset.const*ebytes)
-                        for _,coef in first.offset.terms: g = math.gcd(g,coef*ebytes)
+                        g = math.gcd(align,first_offset.const*ebytes)
+                        for _,coef in first_offset.terms: g = math.gcd(g,coef*ebytes)
                         if g < vector*ebytes: valid = False; break
                         for j,c in enumerate(coords[1:],1):
-                            p = address(c)
-                            if not isinstance(p,Pointer) or p.base != first.base or p.offset != first.offset.plus(j) or enabled(c,reg+j,lane,warp) != active:
+                            p = affine.pointer_at(c) if affine is not None else address(c)
+                            if not isinstance(p,Pointer) or p.base != first.base or p.offset != first_offset.plus(j) or enabled(c,reg+j,lane,warp) != active:
                                 valid = False; break
                         if not valid: break
                     if not valid: break
@@ -582,26 +594,38 @@ class HardwareInference:
         cohort_capable = is_lds and atomic and hasattr(self.cal, 'atomic_burst_contract')
         if atomic:
             from .runtime_atomics import lds_cohort_route, uniform_wave_words
+        if affine is not None:
+            from ..memory_geometry import affine_wave_geometry
         for reg in range(0,registers,vector):
             offsets,active = [],[]; lds_lanes = []; mask_states=[];compile_mask_states=[];request_coordinates=[];runtime_active=[]
+            affine_waves = [] if affine is not None else None
             for warp in range(waves):
+                if affine is not None:
+                    origin = affine.wave_origin(ll, reg, warp)
+                    terms = affine.base_bytes.terms
+                    offsets.extend(Expr(origin + delta, terms) for delta in affine.lane_bytes)
                 for lane in range(64):
                     c = coordinate(reg,lane,warp); on = enabled(c,reg,lane,warp) and in_bounds(reg,lane,warp)
                     request_coordinates.append(c)
                     eligible=in_bounds(reg,lane,warp) and (not (store or atomic) or canonical_owner(reg,lane,warp))
-                    bound=bound_masks.get(c)
+                    bound=bound_masks.get(c) if affine is None else affine.masks[affine.mask_slot(c)]
                     mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if bound is None else 'known_false' if bound==0 else 'known_true')
                     compile_value=compile_mask(c)
                     compile_mask_states.append('excluded_owner_or_shape' if not eligible else 'unresolved' if compile_value is None else 'known_false' if compile_value==0 else 'known_true')
-                    addr = address(c); offset = addr.offset.times(ebytes) if isinstance(addr,Pointer) else None
-                    offsets.append(offset); active.append(on)
+                    active.append(on)
                     # A lane kept active only because its mask bit provably
                     # depends on runtime data is feasible traffic, not known
                     # traffic. Non-runtime unresolved masks stay in the point.
                     runtime_active.append(on and predicate_estimator is not None and mask_states[-1]=='unresolved'
                                           and not getattr(self.cal,'price_feasible_memory',False))
-                    if is_lds:
-                        lds_lanes.append({'active':on,'unknown':offset is None,'constant':offset.const if offset else 0,'bank_terms':list(offset.terms) if offset else [],'symbol_group':repr(offset.terms) if offset else '?'})
+                    if affine is None:
+                        addr = address(c); offset = addr.offset.times(ebytes) if isinstance(addr,Pointer) else None
+                        offsets.append(offset)
+                        if is_lds:
+                            lds_lanes.append({'active':on,'unknown':offset is None,'constant':offset.const if offset else 0,'bank_terms':list(offset.terms) if offset else [],'symbol_group':repr(offset.terms) if offset else '?'})
+                if affine is not None:
+                    affine_waves.append(affine_wave_geometry(affine.lane_bytes, active[-64:], origin, width,
+                                                              affine.granule, bool(terms)))
             # Value equality in a bound launch is not compiler CSE. Only
             # duplicate logical SSA coordinates can eliminate a load packet.
             request_key = (tuple(request_coordinates), tuple(compile_mask_states)) if physical_packets else (tuple(offsets),tuple(active))
@@ -626,7 +650,7 @@ class HardwareInference:
                     footprint = after
             # TTGIR already has the complete bank-term rows below. Avoid
             # building and hashing the legacy LLVM rows only to overwrite them.
-            geom = Access(kind,width,base,offsets,active,op.block,str(op.uid),'TTGIR symbolic ownership').geometry(include_lds_offsets=False)
+            geom = Access(kind,width,base,offsets,active,op.block,str(op.uid),'TTGIR symbolic ownership').geometry(include_lds_offsets=False,waves=affine_waves)
             if not atomic or self.eval.analysis_policy.get('runtime_data_estimates'):
                 from .mask_templates import bounded_geometry
                 geom=bounded_geometry(self,mask,request_coordinates,offsets,active,width,geom)

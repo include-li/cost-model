@@ -41,6 +41,7 @@ def bind_packets(hw, op, plan, kind):
         frame = {}
     exact_addresses = frame.get('direct_addresses', {})
     packet_masks = frame.get('packet_masks', {})
+    affine = frame.get('affine_memory')
     offsets = {}
     predicates = {}
     base = plan.memory_base
@@ -62,7 +63,8 @@ def bind_packets(hw, op, plan, kind):
                         continue
                     coord = coordinates[reg][slot]
                 if coord not in predicates:
-                    value = (packet_masks[coord] if coord in packet_masks else
+                    value = (affine.masks[affine.mask_slot(coord)] if affine is not None else
+                             packet_masks[coord] if coord in packet_masks else
                              hw.eval.evaluate(mask, coord) if mask is not None else True)
                     literal = known(value)
                     predicates[coord] = (literal != 0, True if literal == 1 else value
@@ -71,8 +73,9 @@ def bind_packets(hw, op, plan, kind):
                 if not active:
                     continue
                 if coord not in offsets:
-                    direct = coord in exact_addresses
-                    pointer_value = exact_addresses[coord] if direct else address_value(hw.eval, pointer, coord)
+                    direct = affine is not None or coord in exact_addresses
+                    pointer_value = (affine.pointer_at(coord) if affine is not None else
+                                     exact_addresses[coord] if direct else address_value(hw.eval, pointer, coord))
                     if (not isinstance(pointer_value, Pointer) or pointer_value.base != base or
                             pointer_value.address_space != 1):
                         return None
