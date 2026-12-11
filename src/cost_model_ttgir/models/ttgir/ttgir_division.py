@@ -1,5 +1,6 @@
 """Scope integer quotient reuse to one unbroken source arithmetic block."""
-from .predicate_estimates import compile_literal
+from .predicate_estimates import uniform_compile_literal
+from .scalar_literals import integer_value
 from .scalar_memory import plain_load
 
 
@@ -29,8 +30,82 @@ def quotient_groups(root):
 
 
 def power_of_two_divisor(evaluator, op):
-    divisor = compile_literal(evaluator, op.operands[1]) if len(op.operands)>1 else None
-    return divisor if type(divisor) is int and divisor > 0 and divisor & (divisor-1) == 0 else None
+    if len(op.operands) != 2 or op.operands[1].typ.element not in ('i16', 'i32', 'i64'):
+        return None
+    uniform, literal = uniform_compile_literal(evaluator, op.operands[1])
+    if not uniform or type(literal) is not int:
+        return None
+    divisor = integer_value(literal, op.operands[1].typ.bits, signed=op.opcode.endswith('si'))
+    magnitude = abs(divisor)
+    return divisor if magnitude and magnitude & (magnitude - 1) == 0 else None
+
+
+def constant_power_of_two(hw, op, divisor, count, waves, scalar):
+    """Native integer truncation toward zero, with a bias only when needed."""
+    from .runtime_facts import interval
+    from .ttgir_hardware import Plan
+    from .ttgir_lowering import ScalarCircuit
+
+    remainder = op.opcode.startswith('arith.rem')
+    bits = op.results[0].typ.bits
+    shift = abs(divisor).bit_length() - 1
+    if shift == 0 and (remainder or divisor == 1):
+        return Plan(reason='Integer remainder by ±1 is zero; division by one forwards the input.')
+    wide = bits == 64
+    circuit = ScalarCircuit(hw, count, waves, uses_fixed_wave_state=wide)
+
+    def add(salu, valu, *parents):
+        return circuit.add(salu if scalar else valu, *parents, kind='salu' if scalar else 'valu')
+
+    def integer_arithmetic(stem, *parents):
+        if not wide:
+            return add(f's_{stem}_u32', f'v_{stem}_u32', *parents)
+        first = add(f's_{stem}_u32', f'v_{stem}_co_u32', *parents)
+        carry = 'addc' if stem == 'add' else 'subb'
+        return add(f's_{carry}_u32', f'v_{carry}_co_u32', first, *parents)
+
+    if shift == 0:
+        last = integer_arithmetic('sub')  # 0 - x
+    else:
+        numerator = op.operands[0]
+        facts = hw.symbolic.compile_facts
+        if op.opcode.endswith('ui'):
+            nonnegative = True
+        elif facts.fact_axes(numerator):
+            limits = interval(hw.symbolic, numerator)
+            nonnegative = limits is not None and limits[0] >= 0
+        else:
+            lower = facts.get(numerator).lower
+            nonnegative = lower is not None and lower >= 0
+        if nonnegative:
+            if remainder:
+                # A contiguous low-bit mask needs at most one modified
+                # dword on VALU; the other word is constant or unchanged.
+                last = add('s_and_b64' if wide else 's_and_b32', 'v_and_b32')
+            else:
+                last = add('s_lshr_b64' if wide else 's_lshr_b32',
+                           'v_lshrrev_b64' if wide else 'v_lshrrev_b32')
+        else:
+            # A small bias fits in the low word even for i64. In the
+            # shift=1 case the high word's sign bit is already the bias.
+            high_bias = wide and shift > 32
+            sign = None if shift == 1 else add('s_ashr_i64' if high_bias else 's_ashr_i32',
+                                              'v_ashrrev_i64' if high_bias else 'v_ashrrev_i32')
+            bias = add('s_lshr_b64' if high_bias else 's_lshr_b32',
+                       'v_lshrrev_b64' if high_bias else 'v_lshrrev_b32', sign)
+            adjusted = integer_arithmetic('add', bias)
+            if remainder:
+                aligned = adjusted if wide and shift == 32 else add(
+                    's_and_b64' if wide else 's_and_b32', 'v_and_b32', adjusted)
+                last = integer_arithmetic('sub', aligned)
+            else:
+                last = add('s_ashr_i64' if wide else 's_ashr_i32',
+                           'v_ashrrev_i64' if wide else 'v_ashrrev_i32', adjusted)
+        if divisor < 0 and not remainder:
+            last = integer_arithmetic('sub', last)
+    return circuit.result(last, f'{op.opcode} by {divisor}: gfx936 constant integer lowering',
+                          source='DTK 26.04 gfx936 lowering of power-of-two div/rem')
+
 
 
 def scalar_operands(hw, op):

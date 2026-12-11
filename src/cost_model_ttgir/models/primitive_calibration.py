@@ -78,14 +78,20 @@ class PrimitiveCalibration:
         if iflag_path.exists():
             self.sfu.update(json.loads(iflag_path.read_text()).get('ops',{}))
             self.hashes['independent_rcp_iflag_881217']=sha256(iflag_path)
-        native_path=primitive_root()/'calibration/native_primitive_measurements.json'
-        self.native_primitives={}
-        if native_path.exists():
-            native_data=json.loads(native_path.read_text())
-            if native_data.get('schema')!='bw1000-independent-native-primitives-v1' or native_data.get('independent_of_operator_timings') is not True:
+        native_paths = {
+            'independent_native_primitives': primitive_root() / 'calibration/native_primitive_measurements.json',
+            'independent_fp64_gpu7': primitive_root() / 'calibration/fp64_measurements.json',
+        }
+        self.native_primitives = {}
+        for key, path in native_paths.items():
+            if not path.exists():
+                continue
+            native_data = json.loads(path.read_text())
+            if (native_data.get('schema') != 'bw1000-independent-native-primitives-v1'
+                    or native_data.get('independent_of_operator_timings') is not True):
                 raise InputError('Native primitive table needs an independent hardware calibration contract.')
-            self.native_primitives=native_data.get('ops',{})
-            self.hashes['independent_native_primitives']=sha256(native_path)
+            self.native_primitives.update(native_data['ops'])
+            self.hashes[key] = sha256(path)
         valu_path=primitive_root()/'calibration/valu_native_measurements.json'
         self.valu_native={}
         if valu_path.exists():
@@ -102,8 +108,9 @@ class PrimitiveCalibration:
         self.generic_valu=self._generic_valu()
         # Exact native immediate-offset burst calibration; no operator times.
         self.native_lds={};self.lds_wave_cohorts={};self.source_files={name:str(self.root/name) for name in self.hashes if (self.root/name).is_file()}
-        for key,path in [('independent_sfu_880647',sfu_path),('independent_division_880964',division_path),('independent_rcp_iflag_881217',iflag_path),('independent_native_primitives',native_path),('independent_native_valu_885074_885092',valu_path),('independent_atomic_881286',atomic_path)]:
+        for key,path in [('independent_sfu_880647',sfu_path),('independent_division_880964',division_path),('independent_rcp_iflag_881217',iflag_path),('independent_native_valu_885074_885092',valu_path),('independent_atomic_881286',atomic_path)]:
             if key in self.hashes:self.source_files[key]=str(path)
+        self.source_files.update({key: str(path) for key, path in native_paths.items() if key in self.hashes})
         burst_path=primitive_root()/'calibration/lds_native_burst_prices.json'
         if burst_path.exists():
             burst=json.loads(burst_path.read_text())
@@ -185,13 +192,24 @@ class PrimitiveCalibration:
         return Price(row['latency_increment_normalized'],row['issue_interval'],'VALU',row['source_raw']+':operand_scene='+scene,evidence,notes)
 
     def lane(self,opcode):
+        if opcode in ('v_add_f64', 'v_mul_f64', 'v_min_f64', 'v_max_f64'):
+            return None  # Requires an independent FP64 contract.
         key=opcode
         if opcode.startswith('v_perm_'):key='v_perm_b32'
+        half_pair = {'v_add_f16': '2xv_add_f16', 'v_sub_f16': '2xv_add_f16',
+                     'v_mul_f16': '2xv_mul_f16'}.get(opcode)
+        if half_pair is not None:
+            key = half_pair
         rows=self.rows('lane_local/lane_summary.csv',instruction=key,waves=1)
         dep=[self.number(r,'ticks_per_instruction') for r in rows if r.get('category')=='dependent' and r.get('streams')=='1']
         issue=[self.number(r,'ticks_per_instruction') for r in rows if r.get('category')=='issue' and r.get('streams')=='8']
         dep=[v for v in dep if v is not None and v>=0];issue=[v for v in issue if v is not None and v>=0]
-        if dep:return Price(median(dep),median(issue) if issue else median(dep),'VALU','lane_local/lane_summary.csv:'+key)
+        if dep:
+            evidence = 'mechanism_derived' if half_pair else 'measured'
+            notes = ('Paired FP16 sequence normalized per instruction; a scalar dependency and subtract form use a proxy.'
+                     if half_pair else '')
+            return Price(median(dep), median(issue) if issue else median(dep), 'VALU',
+                         'lane_local/lane_summary.csv:' + key, evidence, notes)
         if opcode.startswith('v_cvt_'):
             rows=self.rows('lane_local/lane_summary.csv',instruction='v_cvt_f16_f32+v_cvt_f32_f16',waves=1)
             dep=[self.number(r,'ticks_per_instruction') for r in rows if r.get('category')=='dependent'];issue=[self.number(r,'ticks_per_instruction') for r in rows if r.get('category')=='issue' and r.get('streams')=='8']

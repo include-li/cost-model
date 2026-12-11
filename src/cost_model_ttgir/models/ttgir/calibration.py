@@ -313,8 +313,10 @@ class Calibration:
         independent=getattr(self,'independent_calibration',None)
         if independent is not None and inst.kind in ('valu','conversion','lds_load','lds_store'):
             native=independent.price(inst,conflict=conflict)
+            if native is None:
+                return None
             return Price(native.latency,native.interval,native.resource,native.source,
-                         'mechanism_derived_independent_native_primitive',
+                         'mechanism_derived_independent_native_primitive' if native.evidence == 'measured' else native.evidence,
                          'TTGIR-inferred opcode/operand witness; no candidate backend artifact. '+native.notes,
                          native.service_interval,tuple(native.issue_batch_cycles),native.service_resource)
         k=inst.kind

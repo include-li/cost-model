@@ -1,0 +1,213 @@
+{
+  "schema": "bw1000-independent-native-primitives-v1",
+  "target": "gfx936",
+  "wave_size": 64,
+  "independent_of_operator_timings": true,
+  "pci": "0000:f5:00.0",
+  "toolchain": "DTK 25.04.4",
+  "measurement_unit": "s_memtime timer ticks",
+  "device_idle_receipt_sha256": "a949112905dde38947929742882f509d61f502ee8dfa687b59f26f214dcb9bce",
+  "probe_sha256": "45d3d14ec15ac9961396747fe73578ba071666d6646d42230cebf462cdaa0974",
+  "ops": {
+    "v_add_f64": {
+      "latency_increment_normalized": 4.0,
+      "issue_interval": 5.0,
+      "resource": "VALU",
+      "metric_contract": "Difference of medians when varying the number of register-source native instructions in a fixed-trip loop. One wave, finite normal FP64. One dependent chain for RAW and 8/16 independent streams for issue.",
+      "resource_assignment": "Charged to the gfx936 VALU clock. This isolated probe does not establish mixed FP32/FP64 port arbitration.",
+      "source_raw": "/public-flash/lihaide/cost-model-v189-review-fixes.5SaCJd/gpu7-a5",
+      "raw_sample_hashes": {
+        "v_add_f64.u16.r1.csv": "8dccd63b5205423a8f03d84cb769863131411579a52cfede4734d7fcb16b5c49",
+        "v_add_f64.u16.r2.csv": "b9cfd0b4ef1379756d984f3df85a417db74b7bb95dd04877c0a3e7c65aabb667",
+        "v_add_f64.u32.r1.csv": "75ad915fcfc3a153045ebd8ad984e8526b2323779b1f179326a6ae2cc7b726a9",
+        "v_add_f64.u32.r2.csv": "779a64e3838a03c98b119e2e36f361f8a4576881dbff8ce0cb7758a7e04fa426",
+        "v_add_f64.u8.r1.csv": "7691a299353c94cd418f214d0d777c93e880dc498330fc13c9de6e047cfcf2f7",
+        "v_add_f64.u8.r2.csv": "749694c16aeb091986648e1b0272d5475e803ed52487a4a74f0fa7b4352b4041"
+      },
+      "gpu_code_object_hashes": {
+        "v_add_f64.u8": "b6f0feda3cd434b91e3673de938ebd61808d63f0223cb3f8ed26891328922cb3",
+        "v_add_f64.u16": "97ae53d86c93d8ad67d31747b97caed46ef709ff015e785eac42b8d36d8bc511",
+        "v_add_f64.u32": "b80a8ce6498b15af52e8b0ab29554c557bd08bb23f685d36bcaa07a02aa754bc"
+      },
+      "unroll": [
+        8,
+        16,
+        32
+      ],
+      "rounds": [
+        128,
+        256,
+        512
+      ],
+      "samples_per_point": 40,
+      "runs": 2,
+      "slope_extrema_by_stream_count": {
+        "1": {
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.16015625
+        },
+        "8": {
+          "median": 5.0,
+          "min": 5.0,
+          "max": 5.060546875
+        },
+        "16": {
+          "median": 5.0,
+          "min": 5.0,
+          "max": 5.05499267578125
+        }
+      }
+    },
+    "v_mul_f64": {
+      "latency_increment_normalized": 4.0,
+      "issue_interval": 5.0,
+      "resource": "VALU",
+      "metric_contract": "Difference of medians when varying the number of register-source native instructions in a fixed-trip loop. One wave, finite normal FP64. One dependent chain for RAW and 8/16 independent streams for issue.",
+      "resource_assignment": "Charged to the gfx936 VALU clock. This isolated probe does not establish mixed FP32/FP64 port arbitration.",
+      "source_raw": "/public-flash/lihaide/cost-model-v189-review-fixes.5SaCJd/gpu7-a5",
+      "raw_sample_hashes": {
+        "v_mul_f64.u16.r1.csv": "8fc54d5b521525772ab790108d10f1ddf4cbebe6e20f266077ece04ac21af0de",
+        "v_mul_f64.u16.r2.csv": "308e998b301b6649ea0de7ab7ec298779cfd2833b60bd58e9d6a37eb1a475fff",
+        "v_mul_f64.u32.r1.csv": "35f2fb8b8b9a9dbbf461aa3715502d9fc5a614c37f93b6febf54c656429eb525",
+        "v_mul_f64.u32.r2.csv": "4fb4157f61ab180f0446ebb511db75b5551fbc76921c4734d42f32f1c12c3809",
+        "v_mul_f64.u8.r1.csv": "93b33606bfb6356b77f0d9aa1a4f708704b53ab3c2c39f0cdfabbcd3130816c4",
+        "v_mul_f64.u8.r2.csv": "8db93d24b9991aa020cb59263db242845c01730cc654b0750b85512b6de7ef78"
+      },
+      "gpu_code_object_hashes": {
+        "v_mul_f64.u8": "c8566328b415e9db6cb91ab6cfca285c2589fff6f9d2139df22d23994484fb54",
+        "v_mul_f64.u16": "6bf9686a469fa79d80f4b5dc51bc9fc39ce0bb1036e4dbc4d7f88d74b0c24d2f",
+        "v_mul_f64.u32": "ce0e86f357cc9b1a7dcf96d09bf803863f697851541a3337304ad2ff615ac6a0"
+      },
+      "unroll": [
+        8,
+        16,
+        32
+      ],
+      "rounds": [
+        128,
+        256,
+        512
+      ],
+      "samples_per_point": 40,
+      "runs": 2,
+      "slope_extrema_by_stream_count": {
+        "1": {
+          "median": 4.0,
+          "min": 3.99609375,
+          "max": 4.1640625
+        },
+        "8": {
+          "median": 5.0,
+          "min": 5.0,
+          "max": 5.056640625
+        },
+        "16": {
+          "median": 5.0,
+          "min": 5.0,
+          "max": 5.0518798828125
+        }
+      }
+    },
+    "v_min_f64": {
+      "latency_increment_normalized": 4.0,
+      "issue_interval": 5.0,
+      "resource": "VALU",
+      "metric_contract": "Difference of medians when varying the number of register-source native instructions in a fixed-trip loop. One wave, finite normal FP64. One dependent chain for RAW and 8/16 independent streams for issue.",
+      "resource_assignment": "Charged to the gfx936 VALU clock. This isolated probe does not establish mixed FP32/FP64 port arbitration.",
+      "source_raw": "/public-flash/lihaide/cost-model-v189-review-fixes.5SaCJd/gpu7-a5",
+      "raw_sample_hashes": {
+        "v_min_f64.u16.r1.csv": "b48c7e3d9ea5a151b7743a3781c8d9ecd95cbfd260ae52ece6cfc6c18a45908f",
+        "v_min_f64.u16.r2.csv": "e4d5e3bea74dc10859f1412825b8b21a22d3eb28544022d786e8d5d512988842",
+        "v_min_f64.u32.r1.csv": "8697f1d2786e97315c1882058d6fd4290590f0128ca3a069fc2fda4582451548",
+        "v_min_f64.u32.r2.csv": "eaf2e9e9bd162c47615fde8c035e4b0762b742c0ac8563dc2c99606e1e604663",
+        "v_min_f64.u8.r1.csv": "a9c26e4a02546f3f2cf641e5214b43080e19071d34d424275e86f4dadffe0079",
+        "v_min_f64.u8.r2.csv": "f68084cb82b32bd40bc69c73514fca20f7315175f43dafb48fb46cc0a5f0dae0"
+      },
+      "gpu_code_object_hashes": {
+        "v_min_f64.u8": "bd01031ececbb1d22b5cfd7c78a5d509ad01d0e94763cac014ae7bbe15b53d5a",
+        "v_min_f64.u16": "277aeae12ddf6bdce5c68537ac111fd44ddeb1aa34136f97e2f75367606b769b",
+        "v_min_f64.u32": "740f67f275b9cb161ed41cb57628d26460fae865e501077a510d6d11e9236086"
+      },
+      "unroll": [
+        8,
+        16,
+        32
+      ],
+      "rounds": [
+        128,
+        256,
+        512
+      ],
+      "samples_per_point": 40,
+      "runs": 2,
+      "slope_extrema_by_stream_count": {
+        "1": {
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.15625
+        },
+        "8": {
+          "median": 5.0,
+          "min": 5.0,
+          "max": 5.062744140625
+        },
+        "16": {
+          "median": 5.0,
+          "min": 5.0,
+          "max": 5.052978515625
+        }
+      }
+    },
+    "v_max_f64": {
+      "latency_increment_normalized": 4.0,
+      "issue_interval": 5.0,
+      "resource": "VALU",
+      "metric_contract": "Difference of medians when varying the number of register-source native instructions in a fixed-trip loop. One wave, finite normal FP64. One dependent chain for RAW and 8/16 independent streams for issue.",
+      "resource_assignment": "Charged to the gfx936 VALU clock. This isolated probe does not establish mixed FP32/FP64 port arbitration.",
+      "source_raw": "/public-flash/lihaide/cost-model-v189-review-fixes.5SaCJd/gpu7-a5",
+      "raw_sample_hashes": {
+        "v_max_f64.u16.r1.csv": "3b0f9709fd5e18ec7cb1b5dc11e041399751af55db329e003b2c6170cb087f1a",
+        "v_max_f64.u16.r2.csv": "73e8e0975f83d6d184796cb5ed7b77dcaa06dd0ac901cb3e0b9803f1e026de67",
+        "v_max_f64.u32.r1.csv": "680f1efcb284327418f02275d27c4d876ad74051b5ff8c853310154cddd8aa16",
+        "v_max_f64.u32.r2.csv": "c25a43b20e28b4d18f90272404aa8ab3867f5aee7d6c9574fa57b2cab0fceed5",
+        "v_max_f64.u8.r1.csv": "276cc55ab7ad4a6af1141bb26696d8380788cb23aeb7ab295367673001541ba4",
+        "v_max_f64.u8.r2.csv": "65e3557bb7a0d6d5210db712c2476a4014a4fdb49515f155213e0af918a0c8bc"
+      },
+      "gpu_code_object_hashes": {
+        "v_max_f64.u8": "43ad922003a12f829b876d912822ea15628c98730243cb7338aaa889d3c15955",
+        "v_max_f64.u16": "c5954735891f19cd4f47dcf74ab9c8a7eca370b2f4594cecfbcb90e1146c8701",
+        "v_max_f64.u32": "b5192296c97639c3fdc1043dddcd0594cb644365636da34512c332169e6e3519"
+      },
+      "unroll": [
+        8,
+        16,
+        32
+      ],
+      "rounds": [
+        128,
+        256,
+        512
+      ],
+      "samples_per_point": 40,
+      "runs": 2,
+      "slope_extrema_by_stream_count": {
+        "1": {
+          "median": 4.0,
+          "min": 4.0,
+          "max": 4.15625
+        },
+        "8": {
+          "median": 5.0,
+          "min": 5.0,
+          "max": 5.057861328125
+        },
+        "16": {
+          "median": 5.0,
+          "min": 5.0,
+          "max": 5.0538330078125
+        }
+      }
+    }
+  }
+}

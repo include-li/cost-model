@@ -46,6 +46,46 @@ def copy_ir(s=1):
 class TTGIRHardwareTests(unittest.TestCase):
     def hw(self,text): return HardwareInference(Reader(text).read(),PrimitiveFixture(),{'sizes':{'n':256}})
 
+    def test_pointwise_and_combiner_share_actual_typed_routes(self):
+        for typ, expected in (('f16', 'v_add_f16'), ('f32', 'v_add_f32'), ('f64', 'v_add_f64')):
+            with self.subTest(typ=typ):
+                hw = self.hw(ir(f"    %r = arith.addf %a, %b : {typ}\n    tt.return",
+                                blocked(), args=f'%a: {typ}, %b: {typ}'))
+                op = hw.p.operations[0]
+                self.assertEqual([item['primitive'] for item in hw.arithmetic(op).lookups], [expected])
+                folded = hw.reduction_combiner([op], count=4, serial_depth=2)
+                self.assertEqual([item['primitive'] for item in folded.lookups], [expected])
+                self.assertEqual(folded.lookups[0]['inferred_instructions_per_wave'], 4)
+        hw = self.hw(ir("    %r = arith.divf %a, %b : f64\n    tt.return",
+                        blocked(), args='%a: f64, %b: f64'))
+        self.assertTrue(hw.reduction_combiner(hw.p.operations[:1]).unknown)
+
+    def test_pow2_signed_division_and_distinct_remainder_routes(self):
+        text = """    %d = arith.constant dense<8> : tensor<64xi32, #b>
+    %q = arith.divsi %arg, %d : tensor<64xi32, #b>
+    %r = arith.remsi %arg, %d : tensor<64xi32, #b>
+    %ur = arith.remui %arg, %d : tensor<64xi32, #b>
+    %indices = tt.make_range {start = 0 : i32, end = 64 : i32} : tensor<64xi32, #b>
+    %nonnegative = arith.divsi %indices, %d : tensor<64xi32, #b>
+    %base = tt.splat %out : !tt.ptr<i32> -> tensor<64x!tt.ptr<i32>, #b>
+    tt.store %base, %q : tensor<64x!tt.ptr<i32>, #b>
+    tt.store %base, %r : tensor<64x!tt.ptr<i32>, #b>
+    tt.store %base, %ur : tensor<64x!tt.ptr<i32>, #b>
+    tt.store %base, %nonnegative : tensor<64x!tt.ptr<i32>, #b>
+    tt.return"""
+        hw = self.hw(ir(text, blocked(), args='%arg: tensor<64xi32, #b>, %out: !tt.ptr<i32>'))
+        by_name = {op.results[0].name: op for op in hw.p.operations if op.results}
+        expected = {
+            '%q': ['v_ashrrev_i32', 'v_lshrrev_b32', 'v_add_u32', 'v_ashrrev_i32'],
+            '%r': ['v_ashrrev_i32', 'v_lshrrev_b32', 'v_add_u32', 'v_and_b32', 'v_sub_u32'],
+            '%ur': ['v_and_b32'],
+            '%nonnegative': ['v_lshrrev_b32'],
+        }
+        for result, keys in expected.items():
+            with self.subTest(result=result):
+                plan = hw.arithmetic(by_name[result])
+                self.assertEqual([item['primitive'] for item in plan.lookups], keys)
+
     def test_vector_width_is_ownership_not_tensor_count(self):
         for size,width,count in ((1,2,4),(2,4,2),(4,8,1)):
             h = self.hw(copy_ir(size)); op = next(o for o in h.p.operations if o.opcode == 'hcug.buffer_load'); p = h.plan(op)

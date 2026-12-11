@@ -270,15 +270,27 @@ def ieee_fdiv32(hardware,count,waves):
     return out
 
 
-def bf16_narrow(hardware,count,waves):
-    """The NaN check runs beside, not ahead of, the rounding-bit chain."""
-    c=ScalarCircuit(hardware,count,waves)
-    nan=c.add('v_cmp_class_f32',label='Independent BF16 RTNE NaN classification')
-    lsb=c.add('v_bfe_u32',label='Retained upper-half LSB')
-    rounded=c.add('v_add3_u32',lsb,label='bits + retained LSB + 0x7fff')
-    value=c.add('v_cndmask_b32',nan,rounded,label='Preserve canonical BF16 NaN')
-    value=c.add('v_lshrrev_b32',value,label='Extract upper-half BF16 payload')
-    return c.result(value,'f32 -> bf16 source-pinned RTNE dependency circuit')
+def _bf16_round(c, value=None):
+    # The NaN check runs beside the rounding-bit chain.
+    nan = c.add('v_cmp_class_f32', value, label='Independent BF16 RTNE NaN classification')
+    lsb = c.add('v_bfe_u32', value, label='Retained upper-half LSB')
+    rounded = c.add('v_add3_u32', value, lsb, label='bits + retained LSB + 0x7fff')
+    selected = c.add('v_cndmask_b32', nan, rounded, label='Preserve canonical BF16 NaN')
+    return c.add('v_lshrrev_b32', selected, label='Extract upper-half BF16 payload')
+
+
+def bf16_narrow(hardware, count, waves):
+    c = ScalarCircuit(hardware, count, waves)
+    return c.result(_bf16_round(c), 'f32 -> bf16 source-pinned RTNE dependency circuit')
+
+
+def bf16_arithmetic(hardware, operation, count, waves, same_source):
+    c = ScalarCircuit(hardware, count, waves)
+    left = c.add('v_lshlrev_b32', label='Widen BF16 bits to FP32')
+    right = left if same_source else c.add('v_lshlrev_b32', label='Widen second BF16 source')
+    value = c.add(f'v_{operation}_f32', left, right)
+    return c.result(_bf16_round(c, value), f'gfx936 BF16 {operation}: widen, compute, round',
+                    source=SOURCE + ':pre-CDNA4 BF16 arithmetic')
 
 
 def ocp_fp8_narrow(hardware,source_type,count,waves):
@@ -321,7 +333,7 @@ def ocp_fp8_widen(hardware,destination_type,count,waves):
     value=add('v_or_b32',value,sign,label='attach FP16 sign')
     if destination_type=='f32':value=add('v_cvt_f32_f16',value,kind='conversion',label='FP16 intermediate -> FP32')
     return c.result(value,'f8E4M3FN -> '+destination_type+' software FP16 intermediate/NaN/denormal circuit')
-def wide_integer(hw, op, count, waves, scalar):
+def wide_integer(hw, op, count, waves, scalar, *, depth=1):
     """Price the integer limb operations that preserve a 64-bit SSA result."""
     from .predicate_estimates import uniform_compile_literal
 
@@ -329,7 +341,7 @@ def wide_integer(hw, op, count, waves, scalar):
     kind = 'salu' if scalar else 'valu'
 
     def primitive(opcode, per_result=1):
-        return hw.primitive(opcode, kind, count * per_result, waves=waves)
+        return hw.primitive(opcode, kind, count * per_result, waves=waves, serial_depth=depth)
 
     carry = {
         'arith.addi': ('s_add_u32', 's_addc_u32', 'v_add_co_u32', 'v_addc_co_u32'),
@@ -338,6 +350,16 @@ def wide_integer(hw, op, count, waves, scalar):
     if carry:
         lo, hi = carry[:2] if scalar else carry[2:]
         return primitive(lo).add(primitive(hi))
+    shift = {
+        'arith.shli': ('s_lshl_b64', 'v_lshlrev_b64'),
+        'arith.shrui': ('s_lshr_b64', 'v_lshrrev_b64'),
+        'arith.shrsi': ('s_ashr_i64', 'v_ashrrev_i64'),
+    }.get(code)
+    if shift:
+        return primitive(shift[not scalar])
+    if code in ('arith.andi', 'arith.ori', 'arith.xori'):
+        name = {'arith.andi': 'and', 'arith.ori': 'or', 'arith.xori': 'xor'}[code]
+        return primitive(f's_{name}_b64') if scalar else primitive(f'v_{name}_b32', 2)
     if code == 'arith.muli':
         for value in op.operands:
             uniform, literal = uniform_compile_literal(hw.symbolic, value)

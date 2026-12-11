@@ -1105,16 +1105,16 @@ class HardwareInference:
         return out
 
     def reduction_combiner(self,combiner,count=1,waves=None,serial_depth=1):
-        out=Plan()
-        keys={'arith.addf':'v_add_f32','arith.subf':'v_add_f32','arith.mulf':'v_mul_f32',
-              'arith.maxnumf':'v_max_f32','arith.minnumf':'v_min_f32','arith.addi':'v_add_u32',
-              'arith.xori':'v_xor_b32','arith.andi':'v_and_b32','arith.ori':'v_or_b32',
-              'arith.select':'v_cndmask_b32'}
+        from .ttgir_arithmetic import typed_pointwise
+
+        out = Plan()
         for inner in combiner:
-            components=max(1,math.ceil(inner.results[0].typ.bits/32)) if inner.results else 1
-            out.add(self.primitive(keys.get(inner.opcode,'v_add_u32'),'valu',count*components,waves=waves,serial_depth=serial_depth*components,
-                                   notes='TTGIR reduction combiner '+inner.opcode+'; '+str(components)+' 32-bit result components.'+(' Ordered serial recurrence within each output.' if serial_depth>1 else '')))
-        if not combiner:out.add(self.primitive('v_add_f32','valu',count,waves=waves,serial_depth=serial_depth))
+            part = typed_pointwise(self, inner, count, waves, depth=serial_depth)
+            if part is None:
+                typ = inner.results[0].typ.element if inner.results else 'void'
+                key = f'unmodeled_reduction_combiner:{inner.opcode}:{typ}'
+                part = Plan(unknown={key: count * (self.p.warps if waves is None else waves)})
+            out.add(part)
         return out
 
     def dpp_combine(self,combiner,outputs,updates=1,fusion_allowed=True,waves=None, *, pinned_form=False):
@@ -1122,7 +1122,7 @@ class HardwareInference:
         combine=self.reduction_combiner(combiner,outputs,waves)
         if not fusion_allowed or (self.backend_scenario!='fused_dpp' and not pinned_form):
             return move.add(combine)
-        if not move.lookups or not combine.lookups:return move.add(combine)
+        if move.unknown or combine.unknown or not move.lookups or len(combine.lookups) != 1:return move.add(combine)
         a,b=move.lookups[0]['price'],combine.lookups[0]['price']
         # Routing and arithmetic coexist in a source-modified VOP. This fixed
         # max is a primitive-family witness, not a fitted fused-opcode price.
@@ -1522,40 +1522,6 @@ class HardwareInference:
                 count = min(count, self.compiler_component_groups(op.results[0], ignore_affine_constants=affine_base))
         scalar_integer = not typ.shape and (typ.element.startswith('i') or typ.pointer) and self.scalar_uniform(op.results[0])
 
-        if code == 'arith.cmpi' and len(op.operands) == 2 and op.operands[0].typ.bits in (16, 32, 64):
-            predicate = op.attrs.get('predicate', '')
-            bits = op.operands[0].typ.bits
-            relation = {'eq':'eq', 'ne':'lg' if scalar_integer else 'ne', 'slt':'lt', 'sle':'le',
-                        'sgt':'gt', 'sge':'ge', 'ult':'lt', 'ule':'le', 'ugt':'gt', 'uge':'ge'}.get(predicate)
-            if relation is not None:
-                scalar_compare = scalar_integer and (bits <= 32 or relation in ('eq', 'lg'))
-                form = 's' if scalar_compare else 'v'
-                if form == 'v' and relation == 'lg':
-                    relation = 'ne'
-                signedness = 'i' if predicate.startswith('s') else 'u'
-                width = max(bits, 32) if scalar_compare else bits
-                return self.primitive(f'{form}_cmp_{relation}_{signedness}{width}',
-                                      'salu' if scalar_compare else 'valu', count, waves=waves)
-        if code == 'arith.cmpf' and len(op.operands) == 2 and op.operands[0].typ.element in ('bf16', 'f16', 'f32'):
-            relation = {'oeq': 'eq', 'ogt': 'gt', 'oge': 'ge', 'olt': 'lt', 'ole': 'le', 'one': 'lg',
-                        'ord': 'o', 'ueq': 'nlg', 'ugt': 'nle', 'uge': 'nlt', 'ult': 'nge',
-                        'ule': 'ngt', 'une': 'neq', 'uno': 'u'}.get(op.attrs.get('predicate'))
-            if relation is not None:
-                element = op.operands[0].typ.element
-                if element == 'bf16':
-                    operands = len({value.uid for value in op.operands})
-                    out.add(self.primitive('v_lshlrev_b32', 'valu', count * operands, waves=waves,
-                                           notes='Pre-CDNA4 BF16 comparison widens each distinct source.'))
-                    element = 'f32'
-                return out.add(self.primitive(f'v_cmp_{relation}_{element}', 'valu', count, waves=waves))
-        if code == 'arith.select' and typ.bits in (16, 32, 64) and not typ.pointer:
-            if scalar_integer:
-                return self.primitive(f's_cselect_b{max(typ.bits, 32)}', 'salu', count, waves=waves)
-            return self.primitive('v_cndmask_b32', 'valu', count * math.ceil(typ.bits / 32), waves=waves)
-        if code in ('arith.andi','arith.ori','arith.xori') and typ.element=='i1':
-            key={'arith.andi':'s_and_b','arith.ori':'s_or_b','arith.xori':'s_xor_b'}[code]+str(self.p.wave_size)
-            return self.primitive(key,'salu',count,waves=waves,
-                                  notes='Predicate i1 lane-mask boolean arithmetic in scalar wave-mask registers; not a vector integer add. Source: LLVM SILowerI1Copies at pinned llvm-hash.')
         if code in ('arith.extui','arith.extsi') and op.operands and op.operands[0].typ.element=='i1':
             uniform=self.scalar_uniform(op.operands[0])
             return self.primitive('s_cselect_b32' if uniform else 'v_cndmask_b32','salu' if uniform else 'valu',count,waves=waves,
@@ -1608,7 +1574,8 @@ class HardwareInference:
                             integer_alias=group[own][0].results[0].uid, fixed_wave_math=self.p.target == 'hip:gfx936')
             divisor = power_of_two_divisor(self.symbolic, op)
             if divisor is not None:
-                return self.primitive('s_lshr_b32' if scalar_integer else 'v_lshrrev_b32','salu' if scalar_integer else 'valu',0 if divisor == 1 and 'div' in code else count,waves=waves,notes='Power-of-two integer division/remainder is strength-reduced; uniform integer arguments use scalar ALU.')
+                from .ttgir_division import constant_power_of_two
+                return constant_power_of_two(self, op, divisor, count, waves, scalar_integer)
             out.fixed_wave_math = self.p.target == 'hip:gfx936'
             scalar_route = out.fixed_wave_math and scalar_operands(self, op)
             if own == 'rem' and group and group['div']:
@@ -1634,7 +1601,7 @@ class HardwareInference:
                 return scalar_variable_division(self, op, waves)
             out.add(self.primitive('v_rcp_iflag_f32','sfu',count,waves=waves,notes='Opaque wave-local quotient chain.'))
             out.add(self.primitive('v_mul_lo_u32','valu',count*4,waves=waves,serial_depth=4)); return out
-        if code == 'arith.divf':
+        if code == 'arith.divf' and typ.element == 'f32':
             from .predicate_estimates import uniform_compile_literal
             is_constant,divisor=uniform_compile_literal(self.symbolic,op.operands[1]) if len(op.operands)>1 else (False,None)
             if is_constant and isinstance(divisor,(int,float)) and math.isfinite(divisor) and divisor:
@@ -1695,26 +1662,6 @@ class HardwareInference:
                     out.add(self.primitive('v_pack_b32_f16', 'valu', count / 2, waves=waves,
                                            notes='HCU groups narrowed FP16 K components into MMAC source dwords.'))
             return out
-        if code in ('arith.addf','arith.subf','arith.mulf','arith.maxnumf','arith.minnumf'):
-            from .ttgir_codegen import contiguous_narrow_pair
-            packed = typ.element == 'f32' and bool(typ.shape) and count >= 2 and contiguous_narrow_pair(self,op)
-            # The opcode must actually perform two operations, and the
-            # per-lane pair must be contiguous. Actual packing is a backend
-            # register-allocation decision that the TTGIR cannot prove, so the
-            # point keeps separate scalar instructions and the packed form is
-            # retained as an eliminable endpoint, matching the single-use FMA
-            # fusion contract below.
-            paired = packed and code in ('arith.addf','arith.subf','arith.mulf')
-            scalar_key = 'v_mul_f32' if code == 'arith.mulf' else 'v_max_f32' if code == 'arith.maxnumf' else 'v_min_f32' if code == 'arith.minnumf' else 'v_add_f32'
-            out = self.primitive(scalar_key,'valu',count,waves=waves)
-            if paired:
-                saved = out.demand.get('VALU',0.) - self.primitive('v_pk_mul_f32' if code=='arith.mulf' else 'v_pk_add_f32','valu',math.ceil(count/2),waves=waves).demand.get('VALU',0.)
-                if saved > 0:
-                    out.eliminable_demand['VALU'] = out.eliminable_demand.get('VALU',0.) + saved
-                    out.geometry.append({'backend_choice':{'kind':'contiguous_narrow_pair_packing','eligible_steps':math.ceil(count/2),
-                        'unfused_resource_work_retained':True,'actual_backend_packing_observed':False,
-                        'eliminable_resource_work':{'VALU':saved}}})
-            return out
         if code == 'tt.addptr':
             from .ttgir_codegen import wide_global_gep
             chain = wide_global_gep(self, op)
@@ -1728,26 +1675,13 @@ class HardwareInference:
                 return out
         if code in ('tt.addptr','tle.local_pointers'):
             return self.primitive('s_add_u32' if scalar_integer else 'v_add_u32','salu' if scalar_integer else 'valu',count*(1 if code == 'tle.local_pointers' else 2),waves=waves)
-        if code == 'tt.clampf': return self.primitive('v_med3_f32','valu',count,waves=waves)
+        if code == 'tt.clampf' and typ.element == 'f32': return self.primitive('v_med3_f32','valu',count,waves=waves)
         if code == 'arith.sitofp' and typ.element == 'f32' and op.operands[0].typ.element == 'i32':
             return self.primitive('v_cvt_f32_i32', 'conversion', count, waves=waves)
-        integer = {
-            'arith.addi': ('add_u32', 'add_u32'), 'arith.subi': ('sub_u32', 'sub_u32'),
-            'arith.muli': ('mul_i32', 'mul_lo_u32'), 'arith.andi': ('and_b32', 'and_b32'),
-            'arith.ori': ('or_b32', 'or_b32'), 'arith.xori': ('xor_b32', 'xor_b32'),
-            'arith.shli': ('lshl_b32', 'lshlrev_b32'), 'arith.shrui': ('lshr_b32', 'lshrrev_b32'),
-            'arith.shrsi': ('ashr_i32', 'ashrrev_i32'), 'arith.maxsi': ('max_i32', 'max_i32'),
-            'arith.minsi': ('min_i32', 'min_i32'), 'arith.maxui': ('max_u32', 'max_u32'),
-            'arith.minui': ('min_u32', 'min_u32'),
-        }.get(code)
-        if integer and typ.element in ('i16', 'i32'):
-            return self.primitive('s_' + integer[0] if scalar_integer else 'v_' + integer[1],
-                                  'salu' if scalar_integer else 'valu', count, waves=waves)
-        if typ.element == 'i64' and integer:
-            from .ttgir_lowering import wide_integer
-            plan = wide_integer(self, op, count, waves, scalar_integer)
-            if plan is not None:
-                return plan
+        from .ttgir_arithmetic import typed_pointwise
+        typed = typed_pointwise(self, op, count, waves, scalar_integer=scalar_integer)
+        if typed is not None:
+            return typed
         out.unknown['unmodeled_ttgir_operation:'+code] = count*waves; return out
 
     def plan(self,op):
