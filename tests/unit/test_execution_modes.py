@@ -35,6 +35,33 @@ class OutputPolicyTests(unittest.TestCase):
 
 
 class RetryableAnalysisTests(unittest.TestCase):
+    def test_online_scoring_bypasses_candidate_cache_but_keeps_input_and_stage_keys(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from cost_model_ttgir.storage import digest, identity
+
+        predictor = Predictor()
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'kernel.ttgir'
+            path.write_text('module {}')
+            candidate = {'id': 'a', 'layout_identity': 'a', 'ttgir': {'kernels': [{'ttgir': str(path)}]}}
+            request = {'schema': 'ttgir-request.v1', 'id': 'bypass', 'instance': {}, 'candidates': [candidate],
+                       'read_contract': {str(path): digest(path)}}
+            with patch('cost_model_ttgir.core.plan.score_plan', side_effect=[{'score': 1.}, {'score': 2.}]) as compute:
+                self.assertEqual(predictor.score_ttgir(request, candidate)['score'], 1.)
+                with patch('cost_model_ttgir.candidate_scoring.identity', wraps=identity) as key:
+                    online = predictor.score_ttgir(request, candidate, cache_result=False)
+                    key.assert_called_once()
+                    self.assertIsInstance(key.call_args.args[0], tuple)  # Stage model conditions.
+                self.assertEqual(online['score'], 2.)
+                self.assertFalse(online['cache_hit'])
+                self.assertEqual(predictor.score_ttgir(request, candidate)['score'], 1.)
+                path.write_text('module []')
+                changed = predictor.score_ttgir(request, candidate, cache_result=False)
+                self.assertNotEqual(changed['status'], 'scored')
+                self.assertEqual(compute.call_count, 2)
+
     def test_timeout_and_execution_failure_are_not_candidate_negative_cache(self):
         import tempfile
         from pathlib import Path

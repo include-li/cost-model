@@ -45,8 +45,9 @@ class CandidateScoring:
 
     def score_ttgir(self, request, candidate, *, prepared=None, verified=None, repeated=None,
                     cache_result=True, remaining=None, refine_stages=(), packed_stages=()):
-        """Guarded implementation; cache identity has no pool/opponent."""
+        """Guarded scoring with optional candidate memoization and independent stage reuse."""
         start=time.monotonic();opened=set();stage_memo=None;stage_before={}
+        key = None
         self.stage_score_memo.evidence_handles.clear()
         if prepared is None:  # The ordered executor reports only committed events.
             self._notify_score_event('score_requested',candidate['id'])
@@ -72,7 +73,7 @@ class CandidateScoring:
             conditions = self._score_model_conditions()
             calibration_key = self._calibration_fingerprint
             base['model_conditions']=conditions
-            if prepared is None:
+            if cache_result and prepared is None:
                 key=identity([spec,request['instance'],closure,self.code_hash,calibration_key,conditions,
                               output_mode(), selection_only(), refine_stages, packed_stages])
                 if not hasattr(self,'candidate_score_cache'):self.candidate_score_cache={}
@@ -147,7 +148,7 @@ class CandidateScoring:
         if prepared is None:
             self._notify_score_event('score_completed',candidate['id'],status=base['status'],
                                      execution_status=base['execution_status'],reason_code=base.get('reason_code'))
-        if cache_result and 'key' in locals() and base.get('execution_status') == 'completed':
+        if key is not None and base.get('execution_status') == 'completed':
             payload = pickle.dumps(base, protocol=5)
             if len(payload) <= 1 << 20:
                 if len(self.candidate_score_cache) >= 64:
