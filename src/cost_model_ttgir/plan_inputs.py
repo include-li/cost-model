@@ -1,5 +1,6 @@
 """Source/ABI validation and comparison identity, independent of the scorer."""
 from .models.ttgir.safety import UnsupportedTarget
+from .models.ttgir.ttgir_ir import UnsupportedSyntax
 from .storage import read_bound_json as read_json, identity
 from .compiler_graph import comparison_proof, stages as compiler_stages
 from .launch_projection import validate_ttgir_launch_projection
@@ -27,24 +28,21 @@ def _caller(model, spec, instance):
     if ir.get('dialect') == 'compiler_operator_graph.v1':
         try:
             return compiler_stages(model, spec, instance)
-        except UnsupportedTarget:
+        except (UnsupportedTarget, UnsupportedSyntax):
             raise
         except (ValueError, KeyError, TypeError, OSError) as error:
             raise Unscorable(str(error), 'caller_rejected') from error
     if ir.get('dialect') == 'source_launch_geometry.v1' and hasattr(model, 'program'):
-        reason = validate_ttgir_launch_projection(ir, records, instance, model.program(records[0]).symbol)
+        try:
+            symbol = model.program(records[0]).symbol
+        except UnsupportedSyntax as error:
+            error.stage_index = 0
+            raise
+        reason = validate_ttgir_launch_projection(ir, records, instance, symbol)
     else:
         reason = model.check_caller(spec, instance)
     if reason:
         raise Unscorable(reason, 'caller_rejected')
-    ir = read_json(upper)
-    if ir.get('dialect') == 'compiler_operator_graph.v1':
-        try:
-            return compiler_stages(model, spec, instance)
-        except UnsupportedTarget:
-            raise
-        except (ValueError, KeyError, TypeError, OSError) as error:
-            raise Unscorable(str(error), 'caller_rejected') from error
     operations = ir['operations']
     if ir.get('dialect') == 'host_ast_ssa.v1':
         by_id = {op['result']: op for op in operations}

@@ -967,7 +967,9 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                                       'retained_wave_pc': runtime_control is not None,
                                       'synchronous_issue_boundary': issue_boundary,
                                       'geometry': 'proved affine/residue classes' if groups[0][0][0] is not None else 'common affine iteration with bounded unknown carries',
-                                      'geometry_classes':sum(len(indices) for indices,_ in groups)})
+                                      'geometry_classes':sum(len(indices) for indices,_ in groups),
+                                      **({'pipeline_stage_hint': op.attrs['tt.num_stages']}
+                                         if 'tt.num_stages' in op.attrs else {})})
             continue
         if op.opcode == 'scf.if':
             predicate = condition(op.operands[0],hw.eval)

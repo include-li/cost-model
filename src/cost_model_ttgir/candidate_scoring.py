@@ -125,7 +125,13 @@ class CandidateScoring:
         except UnsupportedTarget as exc:
             base.update(reason=str(exc), reason_code='unsupported_target', failure_scope='stage')
         except UnsupportedSyntax as exc:
-            base.update(reason=str(exc),reason_code='unsupported_ttgir_syntax',evidence_gaps={'line':exc.line})
+            gaps = {'line': exc.line}
+            if exc.stage_index is not None:
+                gaps['failed_stage_index'] = exc.stage_index
+            if exc.artifact is not None:
+                gaps['artifact'] = exc.artifact
+            base.update(reason=str(exc), reason_code='unsupported_ttgir_syntax',
+                        evidence_gaps=gaps, failure_scope='stage')
         except DomainError as exc:
             base.update(reason=str(exc),reason_code='unproved_launch_domain')
         except InputError as exc:

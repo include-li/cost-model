@@ -3,7 +3,7 @@ import json
 
 from .model import TTGIRBaseModel
 from .safety import provenance_sha256, load_json, sha256
-from .ttgir_ir import parse_program, program_artifacts
+from .ttgir_ir import UnsupportedSyntax, parse_program, program_artifacts
 from .ttgir_atomic_contracts import ttgir_calibration
 from .expression_reuse import (ExpressionFacts, LogicalFacts, acyclic_fact_graph,
                                expression_key, logical_fact_key)
@@ -79,8 +79,12 @@ class TTGIRProgramModel(TTGIRBaseModel):
                 return 'Caller/kernel stage coverage differs.'
             if any((launch.get('control_conditions') for launch in launches)):
                 return 'Caller control requires source specialization.'
-            for record, launch in zip(records, launches):
-                name = self.program(record).symbol
+            for index, (record, launch) in enumerate(zip(records, launches)):
+                try:
+                    name = self.program(record).symbol
+                except UnsupportedSyntax as error:
+                    error.stage_index = index
+                    raise
                 symbol = launch['kernel_symbol']
                 linked = name == symbol or name.startswith(symbol + '_')
                 if not linked:
@@ -101,6 +105,8 @@ class TTGIRProgramModel(TTGIRBaseModel):
             for proof in omitted:
                 if sha256(proof['ttgir']) != proof['ttgir_sha256']:
                     return 'Common TTGIR stage changed.'
+        except UnsupportedSyntax:
+            raise
         except (KeyError, ValueError, OSError, TypeError) as exc:
             return 'Invalid caller IR: ' + str(exc)
         return None

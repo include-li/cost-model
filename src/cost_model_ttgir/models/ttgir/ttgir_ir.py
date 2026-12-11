@@ -267,6 +267,8 @@ class Program:
 class UnsupportedSyntax(InputError):
     def __init__(self, line, detail):
         self.line = line
+        self.stage_index = None
+        self.artifact = None
         super().__init__(f'TTGIR line {line}: {detail}')
 
 
@@ -280,6 +282,43 @@ def check_one_operation(tail, line):
     for token in EXTRA_OP.finditer(tail):
         if token.group(1) or token.group(2):
             raise UnsupportedSyntax(line, 'expected one operation per line')
+
+
+def scf_trailer(closing, line, opcode):
+    """Read an SCF attribute dictionary followed by an optional location."""
+    tail = closing[1:].strip()
+    if tail.startswith('attributes '):
+        tail = tail.removeprefix('attributes ').lstrip()
+        if not tail.startswith('{'):
+            raise UnsupportedSyntax(line, f'missing attribute dictionary after {opcode}')
+    attrs = {}
+    try:
+        if tail.startswith('{'):
+            dictionary, end = balanced(tail, 0, '{', '}')
+            if dictionary[1:-1].strip():
+                for field in split_top(dictionary[1:-1]):
+                    item = re.fullmatch(r'([\w.$-]+|"(?:\\.|[^"\\])*")(?:\s*=\s*(.+))?', field)
+                    if item is None:
+                        raise UnsupportedSyntax(line, f'invalid attribute on {opcode}')
+                    name, value = item.groups()
+                    name = name.removeprefix('"').removesuffix('"')
+                    if name in attrs:
+                        raise UnsupportedSyntax(line, f'duplicate attribute {name} on {opcode}')
+                    integer = re.fullmatch(r'(-?\d+)\s*:\s*i\d+', value or '')
+                    attrs[name] = int(integer[1]) if integer else True if value in (None, 'unit') else value
+                    if name == 'unsignedCmp' and attrs[name] is not True:
+                        raise UnsupportedSyntax(line, 'unsignedCmp must be a unit attribute')
+            tail = tail[end:].strip()
+        if tail.startswith('loc('):
+            _, end = balanced(tail, 3, '(', ')')
+            tail = tail[end:].strip()
+    except UnsupportedSyntax:
+        raise
+    except InputError as error:
+        raise UnsupportedSyntax(line, f'invalid {opcode} trailer: {error}') from error
+    if tail:
+        raise UnsupportedSyntax(line, f'unread end of {opcode}')
+    return attrs
 
 
 class Reader:
@@ -428,9 +467,10 @@ class Reader:
             fastmath = re.search(r'fastmath<([^>]*)>',syntax)
             if fastmath: attrs['fastmath'] = tuple(v.strip() for v in fastmath.group(1).split(','))
             if opcode == 'tt.extern_elementwise':
-                symbol = re.search(r'\bsymbol\s*=\s*"([^"\\]*)"', syntax)
-                if symbol:
-                    attrs['symbol'] = symbol.group(1)
+                for field in ('symbol', 'libname', 'libpath'):
+                    literal = re.search(r'\b' + field + r'\s*=\s*"((?:\\.|[^"\\])*)"', syntax)
+                    if literal:
+                        attrs[field] = literal[1]
             if opcode == 'arith.constant': attrs['literal'] = syntax[len('arith.constant'):].split(' : ',1)[0].strip()
             if opcode in ('arith.cmpi', 'arith.cmpf', 'tt.atomic_rmw', 'hcug.buffer_atomic_rmw'):
                 tail = syntax[len(opcode):].strip(); attrs['predicate'] = tail.split(',',1)[0]
@@ -462,8 +502,8 @@ class Reader:
                         if output_types: v.typ = output_types[min(i,len(output_types)-1)]
                 if closing == {'scf.if': '} else {', 'scf.while': '} do {'}.get(opcode):
                     other,close,closing = self.region(close+1,scope); op.regions.append(other)
-                if opcode.startswith('scf.') and not re.fullmatch(r'\}(?:\s+loc\(.*\))?', closing):
-                    raise UnsupportedSyntax(close+1, f'unread end of {opcode}')
+                if opcode.startswith('scf.'):
+                    op.attrs.update(scf_trailer(closing, close + 1, opcode))
                 refs=re.findall(r'loc\((#loc[\w]*)\)',closing)
                 if refs:op.location_ref=refs[-1]
                 if opcode == 'scf.for':
@@ -524,7 +564,11 @@ def parse_program(artifacts):
     else:
         raise InputError('TTGIR process bundle contains no GPU function')
     # Match text-mode newline handling while reporting the digest of the file bytes.
-    program = Reader(text.replace('\r\n', '\n').replace('\r', '\n')).read()
+    try:
+        program = Reader(text.replace('\r\n', '\n').replace('\r', '\n')).read()
+    except UnsupportedSyntax as error:
+        error.artifact = path
+        raise
     program.selected_path = path
     program.paths = list(artifacts)
     program.hashes = {path: entry[0] for path, entry in artifacts.items()}

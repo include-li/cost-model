@@ -96,6 +96,29 @@ class TTGIRReaderTests(unittest.TestCase):
     tt.return''')
         self.assertEqual(Evaluator(p).evaluate(p.root.operations[1].results[0],(7,2)),30)
 
+    def test_nested_scf_attributes_with_quoted_delimiters(self):
+        from cost_model_ttgir.models.ttgir.ttgir_ir import UnsupportedSyntax
+
+        text = """    %zero = arith.constant 0 : i32
+    %one = arith.constant 1 : i32
+    scf.for %i = %zero to %n step %one : i32 {
+      scf.for %j = %zero to %n step %one : i32 {
+        scf.yield
+      } {cfg = {label = "slot }, [", stages = array<i32: 1, 2>}} loc("inner")
+      scf.yield
+    } {tt.num_stages = 4 : i32, tt.disallow_acc_multi_buffer} loc(fused["outer", "scope"])
+    tt.return"""
+        ir = program(text)
+        outer, inner = [op for op in ir.operations if op.opcode == 'scf.for']
+        self.assertEqual(outer.attrs['tt.num_stages'], 4)
+        self.assertIs(outer.attrs['tt.disallow_acc_multi_buffer'], True)
+        self.assertEqual(inner.attrs['cfg'], '{label = "slot }, [", stages = array<i32: 1, 2>}')
+        self.assertEqual(Evaluator(ir, {'n': 8}).loop_count(outer)[0], 8)
+        with self.assertRaisesRegex(UnsupportedSyntax, r'TTGIR line \d+: unread end of scf.for'):
+            program(text.replace('loc("inner")', 'loc("inner") bad'))
+        with self.assertRaisesRegex(UnsupportedSyntax, r'TTGIR line \d+: invalid scf.for trailer'):
+            program(text.replace('stages = array<i32: 1, 2>}}', 'stages = array<i32: 1, 2>}'))
+
     def test_symbolic_loop_not_filename_binding(self):
         p = program('''    %c0 = arith.constant 0 : i32
     %c1 = arith.constant 1 : i32

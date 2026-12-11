@@ -3,6 +3,7 @@ import math
 from ..storage import read_bound_json as read_json, identity
 from ..plan_inputs import Unscorable, _caller, comparison_domain
 from ..compiler_graph import DIALECT, comparison_proof
+from ..models.ttgir.ttgir_ir import UnsupportedSyntax
 from ..stage_scoring import score_stage as memoized_stage
 from . import VERSION
 
@@ -31,6 +32,9 @@ def score_plan(model, spec, instance):
         try:
             program = model.program(record)
             checked.append((program, check_control(program, bound, grid)))
+        except UnsupportedSyntax as error:
+            error.stage_index = index
+            raise
         except Unscorable as error:
             error.details['failed_stage_index'] = index
             raise

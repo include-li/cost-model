@@ -1568,17 +1568,27 @@ class HardwareInference:
             plan = workitem_range(self, op, count, waves)
             return plan if plan is not None else self.primitive('v_mbcnt_lo_u32_b32','valu',1)
         if (code == 'tt.extern_elementwise' and self.p.target == 'hip:gfx936'
-                and op.attrs.get('pure') is True and op.attrs.get('symbol') == '__ocml_exp_f32'
+                and op.attrs.get('pure') is True
                 and len(op.operands) == len(op.results) == 1
                 and op.operands[0].typ.element == typ.element == 'f32'
                 and op.operands[0].typ.shape == typ.shape):
-            note = 'TTGIR proxy for pure __ocml_exp_f32; OCML internal paths are not modeled.'
-            out.add(self.primitive('v_mul_f32', 'valu', count, waves=waves, notes=note))
-            out.add(self.primitive('v_exp_f32', 'sfu', count, waves=waves, notes=note))
-            return out
+            symbol = op.attrs.get('symbol')
+            if symbol == '__ocml_exp_f32':
+                note = 'TTGIR proxy for pure __ocml_exp_f32; OCML internal paths are not modeled.'
+                out.add(self.primitive('v_mul_f32', 'valu', count, waves=waves, notes=note))
+                out.add(self.primitive('v_exp_f32', 'sfu', count, waves=waves, notes=note))
+                return out
+            if (symbol == '__ocml_exp2_f32' and not op.attrs.get('libname')
+                    and not op.attrs.get('libpath')):
+                return self.primitive('v_exp_f32', 'sfu', count, waves=waves,
+                    notes='Default gfx936 OCML exp2 observed as one v_exp_f32 per component in DTK 26.04.')
         if code == 'math.exp' and self.p.target == 'hip:gfx936' and typ.element == 'f32':
             from .ttgir_lowering import fp32_exp
             return fp32_exp(self, count, waves)
+        if (code == 'math.absf' and self.p.target == 'hip:gfx936'
+                and len(op.operands) == 1 and op.operands[0].typ == typ and typ.element == 'bf16'):
+            return self.primitive('v_and_b32', 'valu', count, waves=waves,
+                notes='gfx936 BF16 sign-mask lowering; use the measured b32 AND for its plain/SDWA forms.')
         if code.startswith('math.'):
             key = {'math.exp2':'v_exp_f32','math.exp':'v_exp_f32','math.log2':'v_log_f32','math.log':'v_log_f32','math.rsqrt':'v_rsq_f32','math.sqrt':'v_sqrt_f32','math.sin':'v_sin_f32','math.cos':'v_cos_f32'}.get(code)
             if key and typ.element == 'f32':

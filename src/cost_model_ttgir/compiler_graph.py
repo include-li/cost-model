@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 from .models.static_memory import written_bases
 from .models.ttgir.safety import UnsupportedTarget
+from .models.ttgir.ttgir_ir import UnsupportedSyntax
 from .storage import read_bound_json as read_json, digest, identity
 DIALECT = 'compiler_operator_graph.v1'
 
@@ -68,9 +69,15 @@ def _validate_spec(spec, instance, symbol_for):
         for effect in fixed:
             if effect.get('layout_invariant') is not True or not effect.get('source_provenance'):return 'Fixed effect lacks source/invariance proof'
             if not set(effect['reads']+effect['writes'])<=set(buffers):return 'Unbound fixed-effect storage'
-        for record,op,call in zip(records,operations,graph_calls):
+        for index, (record, op, call) in enumerate(zip(records, operations, graph_calls)):
             if op['callsite']!=call['id'] or op['grid']!=call['grid'] or op['grid_provenance']!=call['grid_provenance'] or call.get('stream')!='serial0':return 'Compiler invocation/source differs'
-            if op['kernel_symbol']!=symbol_for(record):return 'Compiler caller/kernel symbol mismatch'
+            try:
+                symbol = symbol_for(record)
+            except UnsupportedSyntax as error:
+                error.stage_index = index
+                raise
+            if op['kernel_symbol'] != symbol:
+                return 'Compiler caller/kernel symbol mismatch'
             if len(op['grid'])!=3 or any(type(x) is not int or x<0 for x in op['grid']):return 'Invalid launch extent'
             args=op['compiler_argument_bindings'];bindings=sorted(call['arguments'],key=lambda x:x['index'])
             if [a['index'] for a in args]!=list(range(len(args))) or len(args)!=len(bindings):return 'Incomplete ABI binding'
@@ -86,7 +93,7 @@ def _validate_spec(spec, instance, symbol_for):
                     if type(arg['value']) not in (int,float,bool) or not math.isfinite(arg['value']):return 'Invalid control scalar'
                 elif arg['kind']!='null' or binding.get('null_pointer') is not True:return 'Unknown ABI kind'
         return None
-    except UnsupportedTarget:
+    except (UnsupportedTarget, UnsupportedSyntax):
         raise
     except (KeyError,TypeError,ValueError,OSError) as error:return 'Invalid compiler operator graph: '+str(error)
 
