@@ -11,9 +11,11 @@ from .clock_factoring import (PullClockWeights, ShiftedClockWeights, factor_cloc
 from .clock_rows import ClockInputs, ClockRow, ClockRows, block_origins, successor_links
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ClockProgram:
     links: tuple
+    join_slots: tuple
+    publish: bytes
     joins: tuple
     weights: PullClockWeights | None = None
     shifted: ShiftedClockWeights | None = None
@@ -60,9 +62,9 @@ class ClockProgram:
             if n > 1:
                 slots[event] = len(counts)
                 counts.append(n)
-        links = tuple(tuple((target, delta, slots[target], external[target]) for target, delta in children)
-                      for children in uses)
-        return cls(links, tuple(counts), weights, shifted)
+        # Join slots and publication flags belong to the destination clock.
+        # Store them once, even when many source rows feed the same clock.
+        return cls(tuple(map(tuple, uses)), tuple(slots), bytes(external), tuple(counts), weights, shifted)
 
 
 def forward_zero_joins(uses, indegrees, external):

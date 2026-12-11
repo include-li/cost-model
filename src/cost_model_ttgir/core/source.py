@@ -1264,7 +1264,8 @@ def score_stage(model, record, instance, grid, *, program=None, control=_UNCHECK
         if refine_ready:
             nodes = share_lds_read_bases(hw, nodes, evidence.setdefault('lds_immediate_reads', []), replay_work)
             nodes = expose_register_reductions(hw, nodes, evidence.setdefault('register_reduction_frontiers', []), replay_work, local_services)
-            nodes = expose_frontiers(hw, nodes, evidence.setdefault('operand_frontiers', []), replay_work, local_services)
+            operand_evidence = None if selection_only() else evidence.setdefault('operand_frontiers', [])
+            nodes = expose_frontiers(hw, nodes, operand_evidence, replay_work, local_services)
             nodes = expose_register_views(hw, nodes, evidence.setdefault('register_view_frontiers', []), local_services)
             nodes = expose_register_pointwise(hw, nodes, evidence.setdefault('register_pointwise_frontiers', []),
                                                replay_work, local_services)

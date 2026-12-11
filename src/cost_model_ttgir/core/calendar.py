@@ -653,20 +653,27 @@ def pull_clock_value(state, row):
 def pull_ready_successors(state, index, tick):
     inputs = state.graph[0]
     state.stamps[inputs.ids[index]] = tick
+    program = state.program
+    links, slots, publish = program.links, program.join_slots, program.publish
+    pending = state.pending
+    rows = len(inputs.rows)
+    events = []
     notifications = [index]
     while notifications:
-        for child, _, slot, deliver in state.program.links[notifications.pop()]:
+        for child, _ in links[notifications.pop()]:
+            slot = slots[child]
             if slot >= 0:
-                state.pending[slot] -= 1
-                if state.pending[slot]:
+                pending[slot] -= 1
+                if pending[slot]:
                     continue
-            if child < len(inputs.rows):
+            if child < rows:
                 ready = pull_clock_value(state, child)
-                if deliver:
-                    yield ready, child
+                if publish[child]:
+                    events.append((ready, child))
                     continue
                 state.stamps[inputs.ids[child]] = ready
             notifications.append(child)
+    return events
 
 
 def ready_successors(state, index, tick):
@@ -678,11 +685,12 @@ def ready_successors(state, index, tick):
     tie order of any physical event.
     """
     arrivals, pending, program = state.arrivals, state.pending, state.program
+    if program is not None and program.weights is not None:
+        return pull_ready_successors(state, index, tick)
+    events = []
     if program is not None:
-        if program.weights is not None:
-            yield from pull_ready_successors(state, index, tick)
-            return
-        links, origin, shifted = program.links, state.origin, program.shifted
+        links, slots, publish = program.links, program.join_slots, program.publish
+        origin, shifted = state.origin, program.shifted
         stamps, shape_values = state.stamps, state.shape_values
         stamp_count = len(stamps) if stamps is not None else 0
         joins = []
@@ -692,8 +700,9 @@ def ready_successors(state, index, tick):
                     stamps[index] = tick
                 elif (action := shifted.actions[index]) is not None:
                     tick = shifted.value(action, stamps, shape_values, origin)
-            for child, delta, slot, deliver in links[index]:
+            for child, delta in links[index]:
                 arrival = tick + delta
+                slot = slots[child]
                 if slot < 0:
                     ready = arrival if arrival > origin else origin
                 else:
@@ -706,12 +715,12 @@ def ready_successors(state, index, tick):
                     pending[slot] = remaining
                     if remaining:
                         continue
-                if deliver:
-                    yield ready, child
+                if publish[child]:
+                    events.append((ready, child))
                 else:
                     joins.append((child, ready))
             if not joins:
-                return
+                return events
             index, tick = joins.pop()
     uses, _, ports = state.graph
     terminal = len(ports) - 1
@@ -724,11 +733,11 @@ def ready_successors(state, index, tick):
             if pending[child]:
                 continue
             if ports[child] or child == terminal:
-                yield ready, child
+                events.append((ready, child))
             else:
                 joins.append((child, ready))
         if not joins:
-            return
+            return events
         index, tick = joins.pop()
 
 

@@ -35,6 +35,21 @@ def dense_rows(inputs, outputs):
 
 
 class WeightedClockFactoring(unittest.TestCase):
+    def test_packed_links_preserve_equal_tick_delivery_and_join_order(self):
+        rows = [(), ((0, 0.),), ((0, 0.),), ((1, .25), (2, .25)),
+                ((3, 0.),), ((2, .25),), ((4, 1.), (5, 1.))]
+        ports = [(), (('VALU', 1.),), (('LDS_MEMORY', 1.),), (),
+                 (('VALU', 1.),), (('LDS_MEMORY', 1.),), ()]
+        graph = from_rows(rows, ports)
+        for order in ((1, 2), (2, 1)):
+            plain = clock_state(graph, None, 10., 0)
+            packed = clock_state(graph, ClockProgram.compile(graph, share_clocks=False), 10., 0)
+            for event in (0, *order, 4, 5):
+                tick = 10. if event < 4 else 10.25
+                reference = ready_successors(plain, event, tick)
+                self.assertEqual(ready_successors(packed, event, tick), reference)
+            self.assertEqual(reference, [(11.25, 6)])
+
     def test_wide_clock_joins_hold_the_same_rounded_weights(self):
         clocks = ClockRows()
         left = {i: math.nextafter(1. + i / 57, math.inf) for i in range(512)}

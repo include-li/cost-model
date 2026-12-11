@@ -169,7 +169,8 @@ def expose_frontiers(hw, nodes, evidence, replay_work, normalized):
         for parent, work in qualified:
             replaced[id(parent)] = (work,)
         replaced[id(node)] = expanded.nodes
-        evidence.append({'dot_line': node.source, 'read_lines': [p.source for p, _ in qualified],
-                         'independent_accumulator_tiles_per_wave': mt * nt,
-                         'k_fragments': kt, 'ds_prefix_results': sum(len(work.lds_results) for _, work in qualified)})
+        if evidence is not None:
+            evidence.append({'dot_line': node.source, 'read_lines': [p.source for p, _ in qualified],
+                             'independent_accumulator_tiles_per_wave': mt * nt,
+                             'k_fragments': kt, 'ds_prefix_results': sum(len(work.lds_results) for _, work in qualified)})
     return [entry for node in nodes for entry in replaced.get(id(node), (node,))]
