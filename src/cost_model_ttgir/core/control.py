@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import re
 from ..models.ttgir.ttgir_ir import known, SSAValueBinding, Pointer
 from ..models.ttgir.geometry import Expr
-from ..models.ttgir.runtime_facts import AffineBinding, uniform_integer
+from ..models.ttgir.runtime_facts import AffineBinding, LoopValue, uniform_integer
 from ..models.ttgir.runtime_estimates import coordinate_axes
 from ..models.ttgir.preflight import forward_cfg
 
@@ -97,19 +97,6 @@ def affine_step(evaluator,argument,yielded):
 
 
 @dataclass(frozen=True)
-class LoopValue(SSAValueBinding):
-    identity: str
-    axes: tuple
-
-    def resolve(self,coordinate):
-        token=Expr.symbol(self.identity+':'+repr(tuple(coordinate[a] for a in self.axes)))
-        initial=self.evaluator.evaluate(self.value,coordinate)
-        if isinstance(initial,Pointer):
-            return Pointer(initial.base,initial.offset.plus(token),initial.element_bytes,initial.address_space)
-        return token
-
-
-@dataclass(frozen=True)
 class LoopBindingRecipe:
     op: object
     evaluator: object
@@ -146,10 +133,6 @@ class LoopBindingRecipe:
             bindings[self.op.induction.uid] = (iteration.times(step).plus(start) if isinstance(iteration, Expr)
                                                else start.plus(index * step) if isinstance(start, Expr)
                                                else start + index * step)
-        elif self.op.opcode == 'scf.while':
-            for child in self.op.regions:
-                for argument, carry in zip(child.arguments, self.op.loop_arguments):
-                    bindings[argument.uid] = bindings[carry.uid]
         return bindings, dict(self.bounds), self.steps
 
 
@@ -161,9 +144,8 @@ def prepare_loop_bindings(program, op, evaluator, count, proof):
     body = op.regions[-1]
     yielded = next((term for term in reversed(body.operations) if term.opcode == 'scf.yield'), None)
     carries, steps = [], {}
-    for position, (argument, value) in enumerate(zip(op.loop_arguments, yielded.operands if yielded else ())):
-        body_argument = body.arguments[position] if op.opcode == 'scf.while' and position < len(body.arguments) else argument
-        step = affine_step(evaluator, body_argument, value)
+    for argument, value in zip(op.loop_arguments, yielded.operands if yielded else ()):
+        step = affine_step(evaluator, argument, value)
         steps[argument.uid] = step
         if step is None and count != 1:
             axes = tuple(sorted(coordinate_axes(value, program)))

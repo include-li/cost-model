@@ -35,6 +35,7 @@ class FrameFacts:
     version: tuple
     intervals: dict = field(default_factory=dict)
     address_forms: dict = field(default_factory=dict)
+    while_iterations: dict = field(default_factory=dict)
     predicate_identities: dict = field(default_factory=dict)
     predicates: object = None
     addresses: object = None

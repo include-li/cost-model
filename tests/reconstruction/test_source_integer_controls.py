@@ -20,6 +20,70 @@ def fact(values):
 
 
 class SourceIntegerControls(unittest.TestCase):
+    def test_while_uses_forwarded_ports_and_the_final_before_value(self):
+        from cost_model_ttgir.models.ttgir.ttgir_while import analyze_while
+
+        program = Reader("""module {
+  tt.func public @kernel(%limit: i32) {
+    %one = arith.constant 1 : i32
+    %two = arith.constant 2 : i32
+    %result = scf.while (%step = %one, %i = %one) : (i32, i32) -> i32 {
+      %next = arith.addi %i, %step : i32
+      %cond = arith.cmpi slt, %i, %limit : i32
+      scf.condition(%cond) %next : i32
+    } do {
+    ^bb0(%body: i32):
+      scf.yield %two, %body : i32, i32
+    }
+    tt.return
+  }
+}""").read()
+        loop = next(op for op in program.operations if op.opcode == 'scf.while')
+        for limit, starts, result in ((7, [1, 2, 4, 6, 8], 10), (1, [1], 2)):
+            evaluator = Evaluator(program, {'limit': limit})
+            plan, _ = analyze_while(evaluator, loop)
+            self.assertEqual([state[loop.loop_arguments[1].uid] for state in plan.states], starts)
+            self.assertEqual(evaluator.loop_count(loop)[0], len(starts) - 1)
+            self.assertEqual(evaluator.evaluate(loop.results[0]), result)
+
+    def test_while_closed_form_checks_direction_invariance_and_wrap(self):
+        source = """module {
+  tt.func public @kernel(%limit: i32, %step: i32) {
+    %start = arith.constant START : TYPE
+    %one = arith.constant STEP : TYPE
+    %stop = arith.constant STOP : TYPE
+    %result = scf.while (%i = %start) : (TYPE) -> TYPE {
+      %cond = arith.cmpi PRED, %i, %stop : TYPE
+      scf.condition(%cond) %i : TYPE
+    } do {
+    ^bb0(%body: TYPE):
+      %next = UPDATE %body, %one : TYPE
+      scf.yield %next : TYPE
+    }
+    tt.return
+  }
+}"""
+        cases = [
+            ('i32', 301, 3, 1, 'sge', 'arith.subi', 101, -2),
+            ('i32', 0, 1, 300, 'slt', 'arith.addi', 300, 300),
+            ('i32', 1, 1, 16, 'slt', 'arith.addi', 15, 16),
+            ('i32', 1, 1, 300, 'slt', 'arith.muli', None, None),
+            ('i8', 120, 16, 127, 'slt', 'arith.addi', None, None),
+        ]
+        for kind, start, step, stop, predicate, update, count, result in cases:
+            with self.subTest(kind=kind, start=start, update=update):
+                text = source
+                for token, value in zip(('TYPE', 'START', 'STEP', 'STOP', 'PRED', 'UPDATE'),
+                                        (kind, start, step, stop, predicate, update)):
+                    text = text.replace(token, str(value))
+                program = Reader(text).read()
+                loop = next(op for op in program.operations if op.opcode == 'scf.while')
+                evaluator = Evaluator(program)
+                self.assertEqual(evaluator.loop_count(loop)[0], count)
+                if count is not None:
+                    from cost_model_ttgir.models.ttgir.ttgir_ir import known
+                    self.assertEqual(known(evaluator.evaluate(loop.results[0])), result)
+
     def test_carried_cursor_uses_previous_inner_loop_result(self):
         text = '''module attributes {"ttg.num-warps" = 1 : i32} {
           tt.func public @nested(%ends: !tt.ptr<i32>) {

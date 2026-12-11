@@ -58,6 +58,7 @@ from .source_loop_control import retained_for_control, synchronous_tensor_recurr
 from .control import condition, flow, loop_bindings, incoming_values, prepare_loop_bindings
 from .source_grid import AccessWindow, resident_capacity
 from ..models.ttgir.ttgir_integer_loops import resolve as fixed_integer_loop
+from ..models.ttgir.ttgir_while import analyze_while
 
 
 POLICY = dict(runtime_data_estimates=True, sample_loop_geometry=True,
@@ -114,7 +115,8 @@ def check_control(program, instance, grid):
                 predicate = op.operands[0]
             if op.opcode in ('scf.for', 'scf.while'):
                 count, proof = ev.loop_count(op)
-                if count is None:count,proof=uniform_trip_count(ev,op)
+                if count is None and op.opcode == 'scf.for':
+                    count, proof = uniform_trip_count(ev, op)
                 dependencies = list(op.bounds)
                 if op.opcode == 'scf.while':
                     dependencies += [term.operands[0] for child in op.regions for term in child.operations
@@ -122,6 +124,28 @@ def check_control(program, instance, grid):
                 if count is None and any(runtime_dependent(value) for value in dependencies):
                     raise Unscorable('Loop count depends on runtime tensor contents',
                                      'runtime_data_dependent_control', {'line': op.source_line, 'operation': op.opcode})
+                if op.opcode == 'scf.while' and count is not None:
+                    plan, _ = analyze_while(ev, op)
+                    if collect:
+                        envelope[op.uid] = None  # The fixed-for template cannot represent two regions.
+                        retain_paths = False
+                    indices = range(count) if plan.states is not None else (None,)
+                    bounds = dict(getattr(ev, 'symbol_bounds', {}))
+                    bounds[plan.token(op, ev)] = (0, max(0, count - 1))
+                    for index in indices:
+                        before = ev.fork(plan.before_bindings(op, ev, index),
+                                         ev.evaluation_epoch + ((op.uid, 'while-before', index),))
+                        before.symbol_bounds = bounds
+                        times = repetitions * (count if index is None else 1)
+                        walk(op.regions[0], before, times)
+                        after = before.fork(plan.after_bindings(op, before))
+                        after.symbol_bounds = bounds
+                        walk(op.regions[1], after, times)
+                    final = ev.fork(plan.before_bindings(op, ev, count),
+                                    ev.evaluation_epoch + ((op.uid, 'while-exit', count),))
+                    final.symbol_bounds = bounds
+                    walk(op.regions[0], final, repetitions)
+                    continue
                 if collect:
                     bounds = tuple(known(v) for v in proof.get('bounds', ()))
                     prior = envelope.get(op.uid, ())
@@ -726,6 +750,57 @@ def materialization_pressure(hw, nodes, evidence):
     return out, pressure_summary
 
 
+def extract_while(hw, op, evidence, multiplier):
+    plan, proof = analyze_while(hw.eval, op)
+    if plan is None:
+        raise Unscorable('Loop trip count is not bound by the instance', 'unbound_loop_count', proof)
+    before_region, after_region = op.regions
+    count = plan.count
+    hw.clear_read_history()
+    bounds = dict(getattr(hw.eval, 'symbol_bounds', {}))
+    bounds[plan.token(op, hw.eval)] = (0, max(0, count - 1))
+
+    def before_context(index, phase):
+        child = hw.runtime_context(plan.before_bindings(op, hw.eval, index),
+                                   hw.eval.evaluation_epoch + ((op.uid, phase, index),))
+        child.eval.symbol_bounds = bounds
+        child.private_read_frame = None
+        return child
+
+    # A while can forward a different number or type of results than it
+    # carries. Keep the backedge clocks on the before arguments and publish
+    # the actual forwarded SSA values only after the final condition.
+    carries = tuple((arg.uid, arg.initial.uid, yielded.uid, arg.uid)
+                    for arg, yielded in zip(op.loop_arguments, plan.yielded))
+    cycle = []
+    repetitions = 1 if plan.states is not None else count
+    control = Work(0., inputs=(plan.condition.operands[0].uid,), gate=True, source=plan.condition.source_line)
+    if count:
+        indices = range(count) if plan.states is not None else (None,)
+        for index in indices:
+            before = before_context(index, 'while-before')
+            if index:
+                cycle.extend(Work(0., inputs=(yielded.uid,), outputs=(arg.uid,))
+                             for arg, yielded in zip(op.loop_arguments, plan.yielded))
+            cycle.extend(extract(before, before_region, evidence, multiplier * repetitions))
+            cycle.append(control)
+            after = before.runtime_context(plan.after_bindings(op, before.eval),
+                                           hw.eval.evaluation_epoch + ((op.uid, 'while-after', index),))
+            after.eval.symbol_bounds = bounds
+            cycle.extend(Work(0., inputs=(source.uid,), outputs=(arg.uid,))
+                         for arg, source in zip(after_region.arguments, plan.forwarded))
+            cycle.extend(extract(after, after_region, evidence, multiplier * repetitions))
+    nodes = [Loop(cycle, repetitions if count else 0, carries, op.source_line)]
+    final = before_context(count, 'while-exit')
+    nodes.extend(extract(final, before_region, evidence, multiplier))
+    nodes.append(control)
+    nodes.extend(Work(0., inputs=(source.uid,), outputs=(result.uid,))
+                 for result, source in zip(op.results, plan.forwarded))
+    evidence['loops'].append({'line': op.source_line, 'count': count, 'geometry': proof['source'],
+                              'geometry_classes': count if plan.states is not None else 1})
+    return nodes
+
+
 def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
     packed_loads, packed_values = {}, set()
     widened = {}
@@ -802,7 +877,10 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
             window = getattr(hw, 'local_read_window', None)
             if window is not None:
                 window.stop()
-        if op.opcode in ('scf.for', 'scf.while'):
+        if op.opcode == 'scf.while':
+            nodes.extend(extract_while(hw, op, evidence, multiplier))
+            continue
+        if op.opcode == 'scf.for':
             envelope = getattr(hw, 'fixed_loop_envelope', None)
             site = None if envelope is None else envelope.get(op.uid)
             if site is not None:
@@ -837,7 +915,7 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
             if any(step is None for step in steps.values()) and count != 1:
                 binding_recipe.bind()  # Preserve the original symbolic probe for unknown carries.
             groups=None
-            if site is None and op.opcode=='scf.for' and all(step is not None for uid,step in steps.items()
+            if site is None and all(step is not None for uid,step in steps.items()
                                           if any(v.uid==uid and (v.typ.pointer or v.typ.element.startswith('i')) for v in op.loop_arguments)):
                 try:
                     classes=iteration_classes(hw,op,proof['bounds'],int(count),{uid:step for uid,step in steps.items() if step is not None})
@@ -876,13 +954,8 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                                                 if parent_frame is not None else None)
                     if position:
                         cycle.extend(Work(0.,inputs=(value.uid,),outputs=(arg.uid,)) for arg,value in zip(op.loop_arguments,yielded))
-                    if op.opcode=='scf.while':
-                        for child_region in op.regions:
-                            cycle.extend(Work(0.,inputs=(arg.uid,),outputs=(alias.uid,)) for arg,alias in zip(op.loop_arguments,child_region.arguments))
-                            cycle.extend(extract(child,child_region,evidence,multiplier*repetitions))
-                    else:
-                        cycle.extend(extract(child, iteration_body, evidence, multiplier * repetitions,
-                                             packed_recurrences=recurrence_pairs))
+                    cycle.extend(extract(child, iteration_body, evidence, multiplier * repetitions,
+                                         packed_recurrences=recurrence_pairs))
                     if runtime_control is not None:
                         cycle.extend(runtime_control.latch)
                     elif issue_boundary:
@@ -890,13 +963,6 @@ def extract(hw, region, evidence, multiplier=1, *, packed_recurrences=None):
                 bindings_ready=tuple((arg,result if previous else initial,yielded,result) for arg,initial,yielded,result in carries)
                 nodes.append(Loop(cycle, repetitions, bindings_ready, op.source_line,
                                   token if parent_frame is not None else None, control_site));previous=True
-            if op.opcode=='scf.while':
-                final,bounds,_=binding_recipe.bind(int(count))
-                child=hw.runtime_context(final,hw.eval.evaluation_epoch+((op.uid,int(count)),))
-                child.eval.symbol_bounds=bounds
-                child.private_read_frame = None
-                nodes.extend(Work(0.,inputs=(result.uid,),outputs=(arg.uid,)) for arg,result in zip(op.regions[0].arguments,op.results))
-                nodes.extend(extract(child,op.regions[0],evidence,multiplier))
             evidence['loops'].append({'line': op.source_line, 'count': count, 'latch_layout_lines':latch_conversions,
                                       'retained_wave_pc': runtime_control is not None,
                                       'synchronous_issue_boundary': issue_boundary,

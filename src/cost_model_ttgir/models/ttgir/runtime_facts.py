@@ -19,6 +19,21 @@ class SSAValueBinding:
         return self.evaluator.evaluate(self.value, coordinate)
 
 
+@dataclass(frozen=True)
+class LoopValue(SSAValueBinding):
+    identity: str
+    axes: tuple
+
+    def resolve(self, coordinate):
+        from .geometry import Expr
+        from .ttgir_ir import Pointer
+        token=Expr.symbol(self.identity+':'+repr(tuple(coordinate[a] for a in self.axes)))
+        initial=self.evaluator.evaluate(self.value,coordinate)
+        if isinstance(initial,Pointer):
+            return Pointer(initial.base,initial.offset.plus(token),initial.element_bytes,initial.address_space)
+        return token
+
+
 class Bindings(dict):
     def __init__(self, values=()):
         super().__init__(values)

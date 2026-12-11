@@ -166,11 +166,13 @@ class AccessWindow:
             elif ('atomic' in code or 'async' in code or 'load_to_local' in code or
                   code in ('tt.call', 'tt.extern_elementwise', 'tt.elementwise_inline_asm')):
                 return False
-            elif code in ('scf.for', 'scf.while'):
+            elif code == 'scf.while':
+                return False  # Even a zero-trip while enters its before region.
+            elif code == 'scf.for':
                 count, proof = evaluator.loop_count(op)
                 if count == 0:
                     continue
-                if count is None or code != 'scf.for':
+                if count is None:
                     return False
                 bindings, bounds, _ = loop_bindings(self.program, op, evaluator, int(count), proof)
                 child = evaluator.fork(bindings, evaluator.evaluation_epoch + ((op.uid, 'launch-window'),))

@@ -196,6 +196,8 @@ class AddressAnalysis:
             if axis is not None:
                 source = self.node(op.operands[value.result_index])
                 return lambda c: source(c[:axis] + (0,) + c[axis:])
+        if code == 'scf.while':
+            return lambda c: e.evaluate(value, c)
         if code == 'scf.for' and e.static_memory is not None:
             from .ttgir_integer_loops import resolve, scalar_integer
             if scalar_integer(value):

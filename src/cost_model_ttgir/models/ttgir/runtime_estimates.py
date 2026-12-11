@@ -26,8 +26,8 @@ def prepare_dependencies(program):
             if op.opcode in LOADS:loaded.add(value.uid)
         for dependency in dependencies:reverse[dependency.uid].add(value.uid)
     for op in program.operations:
-        if op.opcode=='scf.for' and op.regions:
-            terminal=next((term for term in reversed(op.regions[0].operations) if term.opcode=='scf.yield'),None)
+        if op.opcode in ('scf.for','scf.while') and op.regions:
+            terminal=next((term for term in reversed(op.regions[-1].operations) if term.opcode=='scf.yield'),None)
             if terminal:
                 carried=getattr(program,'runtime_carried_sources',None)
                 if carried is None:carried={};program.runtime_carried_sources=carried

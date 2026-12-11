@@ -461,7 +461,7 @@ class Reader:
                     for i,v in enumerate(results):
                         if output_types: v.typ = output_types[min(i,len(output_types)-1)]
                 if closing == {'scf.if': '} else {', 'scf.while': '} do {'}.get(opcode):
-                    other,close,closing = self.region(close+1,scope,loop_bindings); op.regions.append(other)
+                    other,close,closing = self.region(close+1,scope); op.regions.append(other)
                 if opcode.startswith('scf.') and not re.fullmatch(r'\}(?:\s+loc\(.*\))?', closing):
                     raise UnsupportedSyntax(close+1, f'unread end of {opcode}')
                 refs=re.findall(r'loc\((#loc[\w]*)\)',closing)
@@ -469,10 +469,12 @@ class Reader:
                 if opcode == 'scf.for':
                     child.arguments = list(loop_bindings.values())+child.arguments
                 elif opcode == 'scf.while':
-                    for ch in op.regions:
-                        for i,arg in enumerate(ch.arguments):
-                            if i < len(carried): arg.initial = carried[i].initial
-                    child.arguments = carried+child.arguments
+                    child.arguments = carried + child.arguments
+                    if len(op.regions) == 2 and child.terminators:
+                        condition = child.terminators[-1]
+                        if condition.opcode == 'scf.condition':
+                            for arg, source in zip(op.regions[1].arguments, condition.operands[1:]):
+                                arg.initial = source
                 index = close+1
                 continue
             if opcode in ('scf.yield','scf.condition','tt.reduce.return','tt.scan.return','tt.return','cf.br','cf.cond_br'):
@@ -878,6 +880,13 @@ class Evaluator:
                 masking=tuple(ev(i) for i in range(mask_index,len(a))) if len(a)>mask_index else ()
                 return self.opaque('load',(op.uid,self.evaluation_epoch,v.typ.element,pointer.base,pointer.offset,masking))
             return Expr.symbol('load:'+str(op.uid)+':'+repr(self.evaluation_epoch)+':'+str(c))
+        if code == 'scf.while':
+            from .ttgir_while import analyze_while
+            plan, _ = analyze_while(self, op)
+            if plan is not None:
+                final = plan.before_bindings(op, self, plan.count)
+                before = self.fork(final, self.evaluation_epoch + ((op.uid, 'while-exit', plan.count),))
+                return before.evaluate(plan.forwarded[v.result_index], c)
         if code == 'scf.if':
             condition = known(ev(0))
             branches = op.regions if condition is None else op.regions[0:1] if condition else op.regions[1:2]
@@ -951,14 +960,8 @@ class Evaluator:
             count,proof=uniform_trip_count(self,op)
             if count is not None:return count,proof
             return None, {'bounds':vals,'source':'unresolved TTGIR loop bounds'}
-        if op.opcode == 'scf.while' and op.regions:
-            condition = next((o for o in op.regions[0].operations if o.opcode == 'scf.condition'),None)
-            pred = condition.operands[0].producer if condition and condition.operands else None
-            body = op.regions[-1]
-            yield_op = next((o for o in reversed(body.operations) if o.opcode == 'scf.yield'),None)
-            if pred and pred.opcode == 'arith.cmpi' and yield_op and len(pred.operands) == 2 and pred.attrs.get('predicate','').endswith('lt'):
-                start = known(structural_value(self,pred.operands[0])); bound = known(structural_value(self,pred.operands[1]))
-                last = known(structural_value(self,yield_op.operands[0])) if yield_op.operands else None
-                if all(isinstance(v,(int,float)) for v in (start,bound,last)) and last > start:
-                    return max(0,math.ceil((bound-start)/(last-start))), {'bounds':[start,bound,last-start],'source':'TTGIR while predicate and yielded induction recurrence'}
+        if op.opcode == 'scf.while':
+            from .ttgir_while import analyze_while
+            plan, proof = analyze_while(self, op)
+            return plan.count if plan is not None else None, proof
         return None, {'source':'non-affine/dynamic loop retained as a mechanism gap'}
